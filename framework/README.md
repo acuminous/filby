@@ -1351,7 +1351,9 @@ Values are written as follows:
 | An array or an object, such as an enum array or a `JSONB` object | JSON text, such as `["Sandy","Shingle"]`. |
 | Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. |
 
-A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Every line ends with a carriage return and a line feed. The response has `Content-Type: text/csv; charset=utf-8`, and otherwise the same headers as the JSON response. Filters, `fby_page` and `fby_page_size` work as they do for JSON.
+A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Filby does not otherwise escape a cell, so a system that reads the feed receives the value that is stored. A text value that begins with `=`, `+`, `-` or `@` is therefore written unchanged, and a spreadsheet may read it as a formula.
+
+Every line ends with a carriage return and a line feed. The response has `Content-Type: text/csv; charset=utf-8`, and otherwise the same headers as the JSON response. Filters, `fby_page` and `fby_page_size` work as they do for JSON.
 
 A request for CSV from a projection with nests receives a `400`, and so does a `fby_format` other than `json` or `csv`. Errors are JSON whichever format was requested.
 
