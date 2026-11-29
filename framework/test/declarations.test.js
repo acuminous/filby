@@ -563,6 +563,9 @@ describe('Declarations', () => {
 
   describe('Enums', () => {
 
+    const ADD_CHANGE_SET_1 = loadYaml('ADD_CHANGE_SET_1');
+    const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
+
     const ADD_ENUMS = `
 - operation: ADD_ENUM
   name: Customer Type
@@ -575,16 +578,23 @@ describe('Declarations', () => {
     - Outdoor
     - Indoor`;
 
+    const ALTER_CUSTOMER_TYPE = `
+- operation: ALTER_ENUM
+  name: Customer Type
+  add:
+    - Staff
+    - Contractor`;
+
+    const CUSTOMER_TYPE = { name: 'customer_type', values: [{ value: 'Guest', since: null }, { value: 'Owner', since: null }] };
+    const AMENITY_CATEGORY = { name: 'amenity_category', values: [{ value: 'Outdoor', since: null }, { value: 'Indoor', since: null }] };
+
     it('should list every enum by name with its values in declared order', async (t) => {
       await filby.applyYaml(t.name, ADD_ENUMS);
 
       const response = await get('/enums');
       eq(response.status, 200);
       eq(response.headers.get('Cache-Control'), 'no-cache');
-      deq(await response.json(), [
-        { name: 'amenity_category', values: ['Outdoor', 'Indoor'] },
-        { name: 'customer_type', values: ['Guest', 'Owner'] },
-      ]);
+      deq(await response.json(), [AMENITY_CATEGORY, CUSTOMER_TYPE]);
     });
 
     it('should list no enums when none are declared', async () => {
@@ -597,7 +607,7 @@ describe('Declarations', () => {
       const response = await get('/enums/customer_type');
       eq(response.status, 200);
       eq(response.headers.get('Cache-Control'), 'no-cache');
-      deq(await response.json(), { name: 'customer_type', values: ['Guest', 'Owner'] });
+      deq(await response.json(), CUSTOMER_TYPE);
     });
 
     it('should use the canonical name that an entity field of the enum type has', async (t) => {
@@ -616,15 +626,20 @@ describe('Declarations', () => {
     });
 
     it('should list the values in declared order after ALTER_ENUM', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENUMS, `
-- operation: ALTER_ENUM
-  name: Customer Type
-  add:
-    - Staff
-    - Contractor`);
+      await filby.applyYaml(t.name, ADD_ENUMS, ALTER_CUSTOMER_TYPE);
 
-      deq(await (await get('/enums/customer_type')).json(), { name: 'customer_type', values: ['Guest', 'Owner', 'Staff', 'Contractor'] });
-      deq((await (await get('/enums')).json())[1], { name: 'customer_type', values: ['Guest', 'Owner', 'Staff', 'Contractor'] });
+      const expected = ['Guest', 'Owner', 'Staff', 'Contractor'];
+      deq((await (await get('/enums/customer_type')).json()).values.map(({ value }) => value), expected);
+      deq((await (await get('/enums')).json())[1].values.map(({ value }) => value), expected);
+    });
+
+    it('should give each value that ALTER_ENUM added the first change set id allocated after it', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENUMS, ADD_ENTITY, ADD_CHANGE_SET_1, ALTER_CUSTOMER_TYPE, ADD_CHANGE_SET_2);
+      const { rows: [{ id: since }] } = await filby.withTransaction((tx) => tx.query("SELECT id FROM fby_change_set WHERE description = '2021 VAT Rates'"));
+
+      const expected = { name: 'customer_type', values: [...CUSTOMER_TYPE.values, { value: 'Staff', since }, { value: 'Contractor', since }] };
+      deq(await (await get('/enums/customer_type')).json(), expected);
+      deq((await (await get('/enums')).json())[1], expected);
     });
 
     it('should respond with 404 for an enum named as declared rather than canonically', async (t) => {
@@ -647,7 +662,7 @@ describe('Declarations', () => {
   name: Customer Type`);
 
       eq((await get('/enums/customer_type')).status, 404);
-      deq(await (await get('/enums')).json(), [{ name: 'amenity_category', values: ['Outdoor', 'Indoor'] }]);
+      deq(await (await get('/enums')).json(), [AMENITY_CATEGORY]);
     });
 
     it('should respond with 400 for an enum name that cannot be decoded', async () => {
@@ -657,7 +672,7 @@ describe('Declarations', () => {
     });
 
     it('should describe the responses of the enum routes', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENUMS);
+      await filby.applyYaml(t.name, ADD_ENUMS, ALTER_CUSTOMER_TYPE);
 
       const document = await (await get('/openapi.json')).json();
       deq(document.paths['/enums'].get.operationId, 'listEnumDeclarations');
@@ -670,7 +685,8 @@ describe('Declarations', () => {
       const enums = await (await get('/enums')).json();
       eq(list(enums), true, JSON.stringify(list.errors));
       eq(declaration(await (await get('/enums/customer_type')).json()), true, JSON.stringify(declaration.errors));
-      eq(declaration({ name: 'customer_type', values: ['Guest'], extra: true }), false);
+      eq(declaration({ ...CUSTOMER_TYPE, extra: true }), false);
+      eq(declaration({ name: 'customer_type', values: [{ value: 'Guest', since: null, extra: true }] }), false);
     });
   });
 

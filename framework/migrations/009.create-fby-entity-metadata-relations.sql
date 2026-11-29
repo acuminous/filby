@@ -24,6 +24,7 @@ CREATE TABLE fby_enum (
   given_name TEXT,
   position INTEGER NOT NULL,
   value TEXT NOT NULL,
+  since INTEGER,
   PRIMARY KEY (name, position),
   CONSTRAINT uniq_fby_enum_name_value UNIQUE (name, value)
 );

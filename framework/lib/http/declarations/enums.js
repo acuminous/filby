@@ -38,7 +38,8 @@ const paths = {
 };
 
 const schemas = {
-  EnumDeclaration: object({ name: STRING, values: { type: 'array', items: STRING } }),
+  EnumDeclaration: object({ name: STRING, values: { type: 'array', items: { $ref: '#/components/schemas/EnumValue' } } }),
+  EnumValue: object({ value: STRING, since: { type: ['integer', 'null'] } }),
 };
 
 async function listEnums(filby) {
