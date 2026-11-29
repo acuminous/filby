@@ -31,19 +31,21 @@ function openRow(event: MouseEvent) {
 type NameProps = { name: string; version: number; versions: number; href?: string };
 
 export function Name({ name, version, versions, href }: NameProps) {
+  const versioned = (
+    <>
+      {name} <span class="version">v{version}</span>
+    </>
+  );
   return (
     <>
       {href ? (
         <a class="name" href={href}>
-          {name}
+          {versioned}
         </a>
       ) : (
-        <span class="name">{name}</span>
-      )}{' '}
-      <span class="version">
-        v{version}
-        {versions > 1 && ` · ${plural(versions, 'version')}`}
-      </span>
+        <span class="name">{versioned}</span>
+      )}
+      {versions > 1 && <span class="version"> · {plural(versions, 'version')}</span>}
     </>
   );
 }

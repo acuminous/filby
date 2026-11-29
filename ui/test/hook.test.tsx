@@ -120,11 +120,11 @@ describe('Hook', () => {
     renderAt(EVERY_PATH);
     const found = within(await main().findByRole('region', { name: 'Deliveries' }));
     expect(found.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['VAT Rates', '/production/projections/VAT%20Rates/v1'],
-      ['Parks (Detailed)', '/production/projections/Parks%20(Detailed)/v3'],
-      ['Amenities', '/production/projections/Amenities/v1'],
-      ['Parks', '/production/projections/Parks/v1'],
-      ['Parks', '/production/projections/Parks/v2'],
+      ['VAT Rates v1', '/production/projections/VAT%20Rates/v1'],
+      ['Parks (Detailed) v3', '/production/projections/Parks%20(Detailed)/v3'],
+      ['Amenities v1', '/production/projections/Amenities/v1'],
+      ['Parks v1', '/production/projections/Parks/v1'],
+      ['Parks v2', '/production/projections/Parks/v2'],
     ]);
   });
 
@@ -258,7 +258,7 @@ describe('Hook', () => {
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed'));
     await deliveries();
-    expect(main().getAllByRole('link', { name: 'Parks (Detailed)' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3']);
+    expect(main().getAllByRole('link', { name: 'Parks (Detailed) v3' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3']);
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Hooks' }).getAttribute('href')).toBe('/filby/production/hooks');
     expect(hookRequests(requests).sort()).toEqual(['/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed', '/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed/status']);
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);

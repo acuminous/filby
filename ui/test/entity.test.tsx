@@ -186,7 +186,7 @@ describe('Entity', () => {
     it('opens on the latest version from the index and switches to the other, keeping the tab', async () => {
       const requests = stubApi(production());
       renderAt('/production/entities');
-      fireEvent.click(await main().findByRole('link', { name: 'Park Season' }));
+      fireEvent.click(await main().findByRole('link', { name: 'Park Season v2' }));
       await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2'));
       await history();
       fireEvent.click(tab('Design'));
@@ -247,7 +247,7 @@ describe('Entity', () => {
       mountUnder('/filby/');
       const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [SEASON_V1, SEASON_V2], touched: { 'Park Season v2': TOUCHED } }, '/filby') });
       renderAt('/filby/production/entities');
-      const row = await main().findByRole('link', { name: 'Park Season' });
+      const row = await main().findByRole('link', { name: 'Park Season v2' });
       expect(row.getAttribute('href')).toBe('/filby/production/entities/Park%20Season/v2');
       fireEvent.click(row);
       await waitFor(() => expect(location.pathname).toBe('/filby/production/entities/Park%20Season/v2'));

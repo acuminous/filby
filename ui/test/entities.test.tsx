@@ -68,9 +68,9 @@ describe('Entities', () => {
     renderAt('/production/entities');
     await table();
     expect(main().getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href'), link.closest('tr')?.className])).toEqual([
-      ['Park', '/production/entities/Park/v1', 'row'],
-      ['Park Photo', '/production/entities/Park%20Photo/v1', 'row'],
-      ['Park Season', '/production/entities/Park%20Season/v2', 'row'],
+      ['Park v1', '/production/entities/Park/v1', 'row'],
+      ['Park Photo v1', '/production/entities/Park%20Photo/v1', 'row'],
+      ['Park Season v2', '/production/entities/Park%20Season/v2', 'row'],
     ]);
   });
 
@@ -78,7 +78,7 @@ describe('Entities', () => {
     stubApi(production());
     renderAt('/production/entities');
     await table();
-    const row = main().getByRole('link', { name: 'Park Photo' }).closest('tr');
+    const row = main().getByRole('link', { name: 'Park Photo v1' }).closest('tr');
     fireEvent.click(row?.querySelector('td:nth-child(2)') as HTMLElement);
     await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Photo/v1'));
   });

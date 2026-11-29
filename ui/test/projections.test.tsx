@@ -45,9 +45,9 @@ describe('Projections', () => {
     expect(await table()).toEqual({
       headers: ['Projection', 'Description', 'Root', 'Change sets'],
       rows: [
-        ['Parks v1', 'Holiday parks and their seasons', 'Park', '3'],
+        ['Parks v1', 'Holiday parks and their seasons', 'Park v1', '3'],
         ['Summary v3', 'A function', 'Custom SQL', '1'],
-        ['VAT Rates v1', '', 'VAT Rate', '0'],
+        ['VAT Rates v1', '', 'VAT Rate v1', '0'],
       ],
     });
     expect(screen.getByRole('heading').textContent).toBe('Projections');
@@ -61,15 +61,15 @@ describe('Projections', () => {
     renderAt('/production/projections');
     await table();
     const roots = Array.from(screen.getByRole('main').querySelectorAll('tbody td:nth-child(3)')).map((cell) => cell.querySelector('a'));
-    expect(roots.map((link) => link && [link.textContent, link.getAttribute('href')])).toEqual([['Park', '/production/entities/Park/v3'], null, ['VAT Rate', '/production/entities/VAT%20Rate/v1']]);
+    expect(roots.map((link) => link && [link.textContent, link.getAttribute('href')])).toEqual([['Park v3', '/production/entities/Park/v3'], null, ['VAT Rate v1', '/production/entities/VAT%20Rate/v1']]);
     expect(roots.map((link) => link?.parentElement?.closest('a'))).toEqual([null, undefined, null]);
-    expect(main().getByRole('link', { name: 'Parks' }).getAttribute('href')).toBe('/production/projections/Parks/v2');
+    expect(main().getByRole('link', { name: 'Parks v2' }).getAttribute('href')).toBe('/production/projections/Parks/v2');
   });
 
   it('lists the projections of another server', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/staging/projections');
-    expect((await table()).rows).toEqual([['Beaches v1', 'The beaches the parks reach', 'Beach', '1']]);
+    expect((await table()).rows).toEqual([['Beaches v1', 'The beaches the parks reach', 'Beach v1', '1']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Staging');
   });
 
@@ -89,8 +89,8 @@ describe('Projections', () => {
     );
     renderAt('/production/projections');
     expect((await table()).rows).toEqual([
-      ['Parks v2 · 2 versions', 'The second', 'Park', '2'],
-      ['VAT Rates v1', '', 'VAT Rate', '0'],
+      ['Parks v2 · 2 versions', 'The second', 'Park v2', '2'],
+      ['VAT Rates v1', '', 'VAT Rate v1', '0'],
     ]);
     expect(requests.filter(({ pathname }) => pathname.endsWith('/changelog')).map(({ search }) => search)).toEqual(['?projection=Parks&version=2', '?projection=VAT+Rates&version=1']);
   });
@@ -98,7 +98,7 @@ describe('Projections', () => {
   it('opens the change sets of the latest version from a row', async () => {
     stubApi(serverRoutes('production', { projections: [projection(), projection({ version: 2 }), VAT_RATES], changeLogs: { 'Parks v2': [changeSet({ description: '2020 Parks' })] } }));
     renderAt('/production/projections');
-    const link = await main().findByRole('link', { name: 'Parks' });
+    const link = await main().findByRole('link', { name: 'Parks v2' });
     expect(link.getAttribute('href')).toBe('/production/projections/Parks/v2');
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v2'));
@@ -119,14 +119,14 @@ describe('Projections', () => {
     await table();
     fireEvent.click(main().getByText('A function'), { metaKey: true });
     expect(location.pathname).toBe('/production/projections');
-    fireEvent.click(main().getByRole('link', { name: 'VAT Rate' }));
+    fireEvent.click(main().getByRole('link', { name: 'VAT Rate v1' }));
     await waitFor(() => expect(location.pathname).toBe('/production/entities/VAT%20Rate/v1'));
   });
 
   it('encodes the name of a projection in its address', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect((await main().findByRole('link', { name: 'VAT Rates' })).getAttribute('href')).toBe('/production/projections/VAT%20Rates/v1');
+    expect((await main().findByRole('link', { name: 'VAT Rates v1' })).getAttribute('href')).toBe('/production/projections/VAT%20Rates/v1');
   });
 
   it('shows the API error', async () => {

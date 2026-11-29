@@ -478,10 +478,6 @@ main {
   font-size: 0.8125rem;
 }
 
-.entity-design .used-by a:hover {
-  background: var(--color-base-200);
-}
-
 .entity-design .used-by .name {
   font-weight: 600;
 }
@@ -532,12 +528,31 @@ main {
   white-space: pre-wrap;
 }
 
-a.ref {
+a.ref,
+table.index a.name,
+.dependencies a,
+.structure a,
+.documents-note a,
+.history .reissued a,
+.entity-design .used-by a {
   color: var(--color-primary);
 }
 
-a.ref:hover {
+a.ref:hover,
+table.index a.name:hover,
+table.index tr.row:hover a.name,
+.dependencies a:hover,
+.structure a:hover,
+.documents-note a:hover,
+.history .reissued a:hover,
+.entity-design .used-by a:hover {
   text-decoration: underline;
+}
+
+a .version,
+table.index a .version,
+.entity-design .used-by a .version {
+  color: inherit;
 }
 
 .page-header .title > .type {
@@ -641,6 +656,10 @@ table.index .name.mono {
   font-weight: 500;
 }
 
+table.index .name .version {
+  font-weight: 400;
+}
+
 table.index .version {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -710,6 +729,10 @@ table.index .detail {
   padding: 0.75rem 0.75rem 0.75rem 0;
   border-radius: var(--radius-box);
   color: inherit;
+}
+
+.history li > a:hover {
+  background: color-mix(in oklab, var(--color-base-200) 60%, transparent);
 }
 
 .history li > a:hover .what b {
@@ -807,11 +830,6 @@ table.index .detail {
   vertical-align: -0.0625rem;
 }
 
-.history .reissued a {
-  color: var(--color-base-content);
-  text-decoration: underline;
-}
-
 .history .id {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -903,16 +921,6 @@ table.index .detail {
 
 .dependencies li {
   padding: 0.125rem 0;
-}
-
-.dependencies a,
-.structure a {
-  color: var(--color-primary);
-}
-
-.dependencies a:hover,
-.structure a:hover {
-  text-decoration: underline;
 }
 
 .structure {
@@ -1353,14 +1361,6 @@ table.index .detail {
   margin-bottom: 0.875rem;
   font-size: 0.8125rem;
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
-}
-
-.documents-note a {
-  color: var(--color-primary);
-}
-
-.documents-note a:hover {
-  text-decoration: underline;
 }
 
 .filters {

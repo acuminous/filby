@@ -19,7 +19,7 @@ describe('Under a base path', () => {
   it('requests every route and links every page under it', async () => {
     const requests = stub();
     renderAt('/filby/production/projections');
-    const link = await within(screen.getByRole('main')).findByRole('link', { name: 'Parks' });
+    const link = await within(screen.getByRole('main')).findByRole('link', { name: 'Parks v1' });
     expect(link.getAttribute('href')).toBe('/filby/production/projections/Parks/v1');
     const menu = within(screen.getByRole('complementary'));
     expect(menu.getAllByRole('link').map((item) => item.getAttribute('href'))).toEqual(['/filby/', '/filby/production/projections', '/filby/production/entities', '/filby/production/enums', '/filby/production/hooks']);
@@ -42,7 +42,7 @@ describe('Under a base path', () => {
     stub();
     for (const url of ['/filby', '/filby/']) {
       const { unmount } = renderAt(url);
-      expect(await within(screen.getByRole('main')).findByRole('link', { name: 'Parks' })).toBeTruthy();
+      expect(await within(screen.getByRole('main')).findByRole('link', { name: 'Parks v1' })).toBeTruthy();
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
       unmount();
     }
