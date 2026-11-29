@@ -21,7 +21,10 @@ const config: ApplicationConfig = {
       password: 'fby_example',
     },
     migrations: [
-      path.resolve(__dirname, '..', 'migrations'),
+      {
+        path: path.resolve(__dirname, '..', 'migrations'),
+        url: 'https://github.com/acuminous/filby/blob/main/examples/migrations',
+      },
     ],
     notifications: {
       interval: '5s',

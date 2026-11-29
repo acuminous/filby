@@ -22,7 +22,9 @@ export type HookStatus = { name: string; event: string; projection: Reference | 
 
 export type ChangeSet = { id: number; effective: string; description: string; lastModified: string; entityTag: string; reissuedFrom?: number };
 
-export type ProjectionChangeSet = ChangeSet & { migration: string | null };
+export type Migration = { name: string; url: string | null };
+
+export type ProjectionChangeSet = ChangeSet & { migration: Migration | null };
 
 export type EntityChangeSet = ProjectionChangeSet & { set: number; deleted: number };
 

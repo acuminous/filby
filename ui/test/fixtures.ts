@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { ChangeSet, Document, EntityChangeSet, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, PendingNotification, ProjectionSummary, Server } from '../src/types';
+import type { ChangeSet, Document, EntityChangeSet, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, Migration, PendingNotification, ProjectionSummary, Server } from '../src/types';
 
 export type Stub = { status?: number; body?: unknown; text?: string; headers?: Record<string, string> };
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
@@ -71,8 +71,12 @@ export function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
   return { id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks', lastModified: '2019-12-01T10:30:00.000Z', entityTag: 'a1b2c3d4', ...overrides };
 }
 
+export function migration(name: string, url: string | null = null): Migration {
+  return { name, url };
+}
+
 export function touching(overrides: Partial<EntityChangeSet> = {}): EntityChangeSet {
-  return { ...changeSet(), migration: '0002.parks.yaml', set: 1, deleted: 0, ...overrides };
+  return { ...changeSet(), migration: migration('0002.parks.yaml'), set: 1, deleted: 0, ...overrides };
 }
 
 export function park(overrides: Partial<Document> = {}): Document {

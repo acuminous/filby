@@ -1,8 +1,8 @@
 import type { ProjectionChangeSet, ProjectionDeclaration, ProjectionField, ProjectionNest, ProjectionOrder, ProjectionParameter } from '../src/types';
-import { type Routes, changeSet } from './fixtures';
+import { type Routes, changeSet, migration } from './fixtures';
 
 export function applied(overrides: Partial<ProjectionChangeSet> = {}): ProjectionChangeSet {
-  return { ...changeSet(), migration: '0002.parks.yaml', ...overrides };
+  return { ...changeSet(), migration: migration('0002.parks.yaml'), ...overrides };
 }
 
 export function declaration(overrides: Partial<ProjectionDeclaration> = {}): ProjectionDeclaration {

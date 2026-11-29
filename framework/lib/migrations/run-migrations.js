@@ -9,13 +9,25 @@ const MIGRATION_LOCK_KEY = 102105108098121;
 
 async function scanMigrations(config) {
   const filbyDirectory = path.join(import.meta.dirname, '..', '..', 'migrations');
-  const migrationDirectories = config.migrations || ['migrations'];
-  const directories = new Set([filbyDirectory, ...migrationDirectories.map((directory) => path.resolve(directory))]);
-  const migrations = await Promise.all([...directories].map(async (directory) => {
+  const directories = new Map([[filbyDirectory, undefined]]);
+  for (const entry of config.migrations || ['migrations']) {
+    const { path: directory, url } = typeof entry === 'string' ? { path: entry } : entry;
+    const resolved = path.resolve(directory);
+    directories.set(resolved, directories.get(resolved) ?? url);
+  }
+  const migrations = await Promise.all([...directories].map(async ([directory, url]) => {
     const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
-    return scanned.map((migration) => ({ ...migration, directory })).sort((a, b) => a.level - b.level);
+    return scanned.map((migration) => ({ ...migration, directory, url })).sort((a, b) => a.level - b.level);
   }));
   return migrations.flat();
+}
+
+function locateMigrations(migrations) {
+  const urls = new Map();
+  for (const { filename, url } of migrations) {
+    urls.set(filename, urls.has(filename) || !url ? null : `${url.replace(/\/+$/, '')}/${encodeURIComponent(filename)}`);
+  }
+  return urls;
 }
 
 async function runMigrations(client, migrations, config) {
@@ -44,4 +56,4 @@ function audited({ directives }) {
 
 function noop() {}
 
-export { MIGRATION_LOCK_KEY, scanMigrations, runMigrations, checkMigrations };
+export { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, runMigrations, checkMigrations };
