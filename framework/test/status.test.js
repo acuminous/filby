@@ -1,11 +1,11 @@
-import { strictEqual as eq, deepEqual as deq } from 'node:assert';
+import { strictEqual as eq, deepEqual as deq, match } from 'node:assert';
 import { describe, it, before, beforeEach, afterEach, after } from 'node:test';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
 import TestFilby from './TestFilby.js';
-import { until } from './until.js';
+import { until, once } from './until.js';
 
 const config = {
   notifications: {
@@ -107,17 +107,15 @@ describe('Status', () => {
 
       const response = await get('/status');
       eq(response.status, 200);
-      deq(await response.json(), {
-        hooks: [
-          { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, deliveries: [] },
-          { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, deliveries: [] },
-          { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, deliveries: [] },
-        ],
-      });
+      deq((await response.json()).hooks, [
+        { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, deliveries: [] },
+        { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, deliveries: [] },
+        { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, deliveries: [] },
+      ]);
     });
 
     it('should respond with an empty list when there are no hooks', async () => {
-      deq(await (await get('/status')).json(), { hooks: [] });
+      deq(await getHooks(), []);
     });
 
     it('should report a delivered notification as the last delivery, with nothing pending', async () => {
@@ -290,6 +288,159 @@ describe('Status', () => {
     });
   });
 
+  describe('Notifications', () => {
+
+    it('should report the overall notification figures beside the hooks', async () => {
+      const other = new TestFilby(config);
+      try {
+        const response = await other.fetchAdmin(new Request('http://localhost/status'));
+        eq(response.status, 200);
+        deq(await response.json(), {
+          hooks: [],
+          notifications: {
+            counts: { pending: 0, claimed: 0, overdue: 0, exhausted: 0 },
+            instance: { started: false, poller: null, lastSuccessfulPollAt: null, failuresSinceLastSuccess: 0, lastError: null },
+          },
+        });
+      } finally {
+        await other.stop();
+      }
+    });
+
+    it('should count the pending, claimed, overdue and exhausted notifications of every hook', async () => {
+      const past = new Date(Date.now() - 3600000);
+      const future = new Date(Date.now() + 3600000);
+      await addHooks(
+        [1, 'a/add-change-set', 'ADD_CHANGE_SET', null],
+        [2, 'b/add-change-set', 'ADD_CHANGE_SET', null],
+      );
+      await addNotifications(
+        { hook: 1, projection: ['Parks', 1], scheduledFor: future },
+        { hook: 1, projection: ['Parks', 2], attempts: 2, scheduledFor: past },
+        { hook: 2, projection: ['Parks', 1], attempts: 3, scheduledFor: past },
+        { hook: 2, projection: ['Parks', 2], status: 'CLAIMED', attempts: 1, scheduledFor: past },
+        { hook: 2, projection: ['VAT Rates', 1], status: 'OK', attempts: 1, scheduledFor: past },
+      );
+
+      const response = await get('/status');
+      eq(response.status, 200);
+      deq((await response.json()).notifications.counts, { pending: 3, claimed: 1, overdue: 1, exhausted: 1 });
+    });
+
+    it('should count exhausted notifications against the default maximum when none is configured', async () => {
+      const unconfigured = new TestFilby({});
+      try {
+        await addHooks([1, 'a/add-change-set', 'ADD_CHANGE_SET', null]);
+        await addNotifications(
+          { hook: 1, projection: ['Parks', 1], attempts: 9 },
+          { hook: 1, projection: ['Parks', 2], attempts: 10 },
+        );
+
+        eq((await getFigures(unconfigured)).counts.exhausted, 1);
+      } finally {
+        await unconfigured.stop();
+      }
+    });
+
+    it('should report the poller once the instance has started notifications', async () => {
+      await filby.startNotifications();
+
+      const { instance } = await getFigures();
+      eq(instance.started, true);
+      eq(['idle', 'running'].includes(instance.poller), true, instance.poller);
+    });
+
+    it('should report the last successful poll as an ISO 8601 string in UTC', async () => {
+      const other = new TestFilby(config);
+      try {
+        await other.startNotifications();
+        await until(async () => (await other.getNotificationStatus()).lastSuccessfulPollAt);
+        await other.stopNotifications();
+        const { lastSuccessfulPollAt } = await other.getNotificationStatus();
+
+        deq((await getFigures(other)).instance, {
+          started: false,
+          poller: null,
+          lastSuccessfulPollAt: lastSuccessfulPollAt.toISOString(),
+          failuresSinceLastSuccess: 0,
+          lastError: null,
+        });
+      } finally {
+        await other.stop();
+      }
+    });
+
+    it('should report failed polls and the last error without judging whether the instance is healthy', async () => {
+      const other = new TestFilby(config);
+      try {
+        await failPoll(other);
+        const { lastError } = await other.getNotificationStatus();
+
+        const response = await other.fetchAdmin(new Request('http://localhost/status'));
+        eq(response.status, 200);
+        const { instance } = (await response.json()).notifications;
+        deq(instance, {
+          started: false,
+          poller: null,
+          lastSuccessfulPollAt: null,
+          failuresSinceLastSuccess: 1,
+          lastError: { at: lastError.at.toISOString(), message: lastError.message },
+        });
+        match(instance.lastError.message, /fby_notification/);
+      } finally {
+        await other.stop();
+      }
+    });
+
+    it('should not report a failed delivery as a failed poll or serve the error its handler threw', async () => {
+      await addHooks([1, 'data-lake/add-change-set/*', 'ADD_CHANGE_SET', null]);
+      await addNotifications({ hook: 1, projection: ['Parks', 1] });
+      const other = new TestFilby(config);
+      other.subscribe('data-lake/add-change-set/*', () => {
+        throw new Error('POST https://example.com responded with 503');
+      });
+      try {
+        const failed = once(other, TestFilby.NOTIFICATION_ERROR);
+        await other.startNotifications();
+        const { error } = await failed;
+        await other.stopNotifications();
+        eq(error.message, 'POST https://example.com responded with 503');
+
+        const body = await (await other.fetchAdmin(new Request('http://localhost/status'))).text();
+        const { instance } = JSON.parse(body).notifications;
+        eq(instance.failuresSinceLastSuccess, 0);
+        eq(instance.lastError, null);
+        eq(body.includes('responded with 503'), false);
+      } finally {
+        await other.stop();
+      }
+    });
+
+    it('should report the same counts from every instance and the polling state of the one that answered', async () => {
+      await addHooks([1, 'data-lake/add-change-set/*', 'ADD_CHANGE_SET', null]);
+      await addNotifications({ hook: 1, projection: ['Parks', 1], attempts: 3 });
+      const other = new TestFilby(config);
+      try {
+        await filby.startNotifications();
+
+        const started = await getFigures(filby);
+        const idle = await getFigures(other);
+        deq(started.counts, { pending: 1, claimed: 0, overdue: 0, exhausted: 1 });
+        deq(idle.counts, started.counts);
+        eq(started.instance.started, true);
+        eq(idle.instance.started, false);
+      } finally {
+        await other.stop();
+      }
+    });
+
+    it('should leave the figures out of the status of one hook', async () => {
+      await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
+
+      deq(Object.keys(await getHook('data-lake')), ['name', 'event', 'projection', 'subscribers', 'deliveries']);
+    });
+  });
+
   describe('OpenAPI', () => {
 
     it('should serve a document that validates against the OpenAPI 3.1 schema', async () => {
@@ -328,6 +479,42 @@ describe('Status', () => {
       eq(hook(await getHook('data-lake/add-change-set/*')), true, JSON.stringify(hook.errors));
       eq(hook({ ...body.hooks[0], extra: true }), false);
     });
+
+    it('should describe the notification figures of the status route', async () => {
+      const other = new TestFilby(config);
+      try {
+        const document = await (await get('/openapi.json')).json();
+        const ajv = new Ajv({ strict: false });
+        addFormats(ajv);
+        ajv.addSchema({ $id: 'status', ...document });
+        const status = ajv.compile({ $ref: 'status#/components/schemas/Status' });
+
+        const idle = await (await other.fetchAdmin(new Request('http://localhost/status'))).json();
+        eq(idle.notifications.instance.lastSuccessfulPollAt, null);
+        eq(status(idle), true, JSON.stringify(status.errors));
+
+        await failPoll(other);
+        await other.startNotifications();
+        await until(async () => (await other.getNotificationStatus()).lastSuccessfulPollAt);
+        const polled = await (await other.fetchAdmin(new Request('http://localhost/status'))).json();
+        const { counts, instance } = polled.notifications;
+        eq(typeof instance.poller, 'string');
+        eq(typeof instance.lastSuccessfulPollAt, 'string');
+        eq(typeof instance.lastError.at, 'string');
+        eq(status(polled), true, JSON.stringify(status.errors));
+
+        eq(status({ hooks: polled.hooks }), false);
+        eq(status({ ...polled, notifications: { counts } }), false);
+        eq(status({ ...polled, notifications: { instance } }), false);
+        eq(status({ ...polled, notifications: { counts, instance, extra: true } }), false);
+        eq(status({ ...polled, notifications: { counts: { ...counts, extra: true }, instance } }), false);
+        eq(status({ ...polled, notifications: { counts, instance: { ...instance, extra: true } } }), false);
+        eq(status({ ...polled, notifications: { counts, instance: { ...instance, poller: 'disabled' } } }), false);
+        eq(status({ ...polled, notifications: { counts, instance: { ...instance, lastError: { ...instance.lastError, extra: true } } } }), false);
+      } finally {
+        await other.stop();
+      }
+    });
   });
 
   async function addHooks(...hooks) {
@@ -355,6 +542,23 @@ describe('Status', () => {
   async function getHooks() {
     const { hooks } = await (await get('/status')).json();
     return hooks;
+  }
+
+  async function getFigures(instance = filby) {
+    const { notifications } = await (await instance.fetchAdmin(new Request('http://localhost/status'))).json();
+    return notifications;
+  }
+
+  async function failPoll(instance) {
+    await filby.withTransaction((tx) => tx.query('ALTER TABLE fby_notification RENAME TO fby_notification_hidden'));
+    const failed = once(instance, TestFilby.NOTIFICATION_ERROR);
+    try {
+      await instance.startNotifications();
+      await failed;
+      await instance.stopNotifications();
+    } finally {
+      await filby.withTransaction((tx) => tx.query('ALTER TABLE fby_notification_hidden RENAME TO fby_notification'));
+    }
   }
 
   async function getHook(name) {
