@@ -32,7 +32,8 @@ describe('the development server', () => {
   it('serves the server list named by the same variables as the launcher', async () => {
     const response = await fetch(`${base}/config.json`);
     expect(response.headers.get('Content-Type')).toBe('application/json');
-    expect(await response.json()).toEqual({ servers: [{ id, name: id.replace('-', ':'), migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+    const address = id.replace('-', ':');
+    expect(await response.json()).toEqual({ servers: [{ id, name: address, apiUrl: `http://${address}/reference`, adminUrl: `http://${address}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
   });
 
   it('serves each server under the same routes as the launcher', async () => {

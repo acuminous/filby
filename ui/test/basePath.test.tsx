@@ -34,7 +34,7 @@ describe('Under a base path', () => {
     await waitFor(() => expect(requests.map(({ pathname }) => pathname)).toContain('/filby/servers/production/api/projections/Parks/v1'));
     expect((await screen.findByRole('link', { name: 'JSON' })).getAttribute('href')).toBe('/filby/production/projections/Parks/v1/change-sets/1?fby_view=json');
     fireEvent.click(screen.getByRole('link', { name: 'JSON' }));
-    expect(await screen.findByText(`${location.origin}/filby/servers/production/api/projections/Parks/v1?fby_change_set_id=1`)).toBeTruthy();
+    expect(await screen.findByText('/projections/Parks/v1?fby_change_set_id=1')).toBeTruthy();
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
   });
 
