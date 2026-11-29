@@ -2,191 +2,177 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { configure } from '../lib/config.js';
-import { createApp, rewriteBasePath } from '../lib/server.js';
-
-type Server = ReturnType<typeof serve>;
+import { configure, usage } from '../lib/config.js';
+import { type Seen, type Server, application, close, listen } from './upstream.js';
 
 const BIN = path.resolve('bin/filby-ui.js');
-const DIST = path.resolve('test/fixtures/dist');
 
 describe('config', () => {
-  it('requires the host and port', () => {
-    expect(configure({})).toEqual({ missing: ['FILBY_API_HOST', 'FILBY_API_PORT'] });
-    expect(configure({ FILBY_API_HOST: 'localhost' })).toEqual({ missing: ['FILBY_API_PORT'] });
+  it('requires the host and port', async () => {
+    expect(await configure({})).toEqual({ missing: ['FILBY_API_HOST', 'FILBY_API_PORT'] });
+    expect(await configure({ FILBY_API_HOST: 'localhost' })).toEqual({ missing: ['FILBY_API_PORT'] });
   });
 
-  it('defaults the path, protocol and port', () => {
-    expect(configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000' })).toEqual({ target: 'http://localhost:3000', basePath: '/api', port: 4000 });
+  it('defaults the name, paths, protocol and port', async () => {
+    const server = { name: 'localhost:3000', url: 'http://localhost:3000', apiPath: '/api', adminPath: '/admin' };
+    expect(await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000' })).toEqual({ options: { servers: [server] }, port: 4000 });
   });
 
-  it('honours the path, protocol and port', () => {
-    const env = { FILBY_API_HOST: 'example.com', FILBY_API_PORT: '443', FILBY_API_PATH: '/reference/', FILBY_API_PROTOCOL: 'https', PORT: '8080' };
-    expect(configure(env)).toEqual({ target: 'https://example.com:443', basePath: '/reference', port: 8080 });
+  it('honours the name, paths, protocol and port', async () => {
+    const env = { FILBY_API_HOST: 'example.com', FILBY_API_PORT: '443', FILBY_API_PATH: '/reference', FILBY_ADMIN_PATH: '/manage', FILBY_API_PROTOCOL: 'https', FILBY_SERVER_NAME: 'Production', PORT: '8080' };
+    const server = { name: 'Production', url: 'https://example.com:443', apiPath: '/reference', adminPath: '/manage' };
+    expect(await configure(env)).toEqual({ options: { servers: [server] }, port: 8080 });
   });
 
-  it('treats an empty path as the root', () => {
-    expect(configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', FILBY_API_PATH: '' })).toEqual({ target: 'http://localhost:3000', basePath: '', port: 4000 });
-  });
-});
-
-describe('rewriteBasePath', () => {
-  it('rewrites a location', () => {
-    expect(rewriteBasePath('/reference/projections/Parks/v1?fby_change_set_id=3', '/reference')).toBe('/api/projections/Parks/v1?fby_change_set_id=3');
+  it('treats an empty path as the root', async () => {
+    const { options } = await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', FILBY_API_PATH: '', FILBY_ADMIN_PATH: '' });
+    expect(options.servers[0]).toMatchObject({ apiPath: '', adminPath: '' });
   });
 
-  it('rewrites every link', () => {
-    const link = '</reference/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </reference/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"';
-    expect(rewriteBasePath(link, '/reference')).toBe('</api/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"');
+  it('takes the options from the default export of the file named by FILBY_UI_CONFIG', async () => {
+    const options = {
+      basePath: '/filby',
+      servers: [
+        { name: 'Production', url: 'https://filby.example.com' },
+        { name: 'Staging', url: 'https://staging.example.com', apiPath: '/reference' },
+      ],
+    };
+    expect(await configure({ FILBY_UI_CONFIG: 'test/fixtures/servers.json' })).toEqual({ options, port: 4000 });
+    expect(await configure({ FILBY_UI_CONFIG: path.resolve('test/fixtures/servers.json'), FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', PORT: '8080' })).toEqual({ options, port: 8080 });
   });
 
-  it('rewrites an absolute location', () => {
-    expect(rewriteBasePath('http://localhost:3000/reference/projections/Parks/v1', '/reference')).toBe('http://localhost:3000/api/projections/Parks/v1');
-  });
-
-  it('prefixes a root base path', () => {
-    expect(rewriteBasePath('</projections/Parks/v1?fby_page=2>; rel="next"', '')).toBe('</api/projections/Parks/v1?fby_page=2>; rel="next"');
-  });
-
-  it('leaves other paths alone', () => {
-    expect(rewriteBasePath('/references/projections', '/reference')).toBe('/references/projections');
-  });
-});
-
-describe('proxy', () => {
-  let upstream: Server;
-  let proxy: Server;
-  let base: string;
-
-  beforeAll(async () => {
-    const stub = new Hono();
-    stub.get('/reference/echo', (c) => c.json({ url: c.req.url, accept: c.req.header('Accept') }, 200, { 'X-Total-Count': '7', ETag: 'abc', 'Last-Modified': 'Mon, 01 Jan 2024 00:00:00 GMT', 'Cache-Control': 'max-age=31536000, immutable', 'X-Secret': 'hidden' }));
-    stub.get('/reference/projections/Parks/v1', (c) => {
-      if (!c.req.query('fby_change_set_id')) return c.body(null, 307, { Location: '/reference/projections/Parks/v1?fby_change_set_id=3' });
-      return c.json([{ code: 'DC' }], 200, { Link: '</reference/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </reference/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"' });
-    });
-    stub.get('/reference/missing', (c) => c.json({ error: 'No route for /reference/missing' }, 404));
-    upstream = serve({ fetch: stub.fetch, port: 0 });
-    const target = `http://localhost:${await port(upstream)}`;
-    proxy = serve({ fetch: createApp({ target, basePath: '/reference', dist: DIST }).fetch, port: 0 });
-    base = `http://localhost:${await port(proxy)}`;
-  });
-
-  afterAll(async () => {
-    await Promise.all([close(proxy), close(upstream)]);
-  });
-
-  it('forwards the path and query string', async () => {
-    const response = await fetch(`${base}/api/echo?types=a&types=b&code=D%20C`);
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.url).toMatch(/\/reference\/echo\?types=a&types=b&code=D%20C$/);
-    expect(body.accept).toBe('application/json');
-  });
-
-  it('passes through the listed headers only', async () => {
-    const response = await fetch(`${base}/api/echo`);
-    expect(response.headers.get('Content-Type')).toBe('application/json');
-    expect(response.headers.get('X-Total-Count')).toBe('7');
-    expect(response.headers.get('ETag')).toBe('abc');
-    expect(response.headers.get('Last-Modified')).toBe('Mon, 01 Jan 2024 00:00:00 GMT');
-    expect(response.headers.get('Cache-Control')).toBe('max-age=31536000, immutable');
-    expect(response.headers.get('X-Secret')).toBeNull();
-  });
-
-  it('rewrites the base path in a redirect without following it', async () => {
-    const response = await fetch(`${base}/api/projections/Parks/v1`, { redirect: 'manual' });
-    expect(response.status).toBe(307);
-    expect(response.headers.get('Location')).toBe('/api/projections/Parks/v1?fby_change_set_id=3');
-  });
-
-  it('rewrites the base path in paging links', async () => {
-    const response = await fetch(`${base}/api/projections/Parks/v1?fby_change_set_id=3`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Link')).toBe('</api/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"');
-    expect(await response.json()).toEqual([{ code: 'DC' }]);
-  });
-
-  it('passes through errors', async () => {
-    const response = await fetch(`${base}/api/missing`);
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: 'No route for /reference/missing' });
-  });
-
-  it('refuses anything but GET', async () => {
-    for (const url of [`${base}/api/echo`, `${base}/`]) {
-      const response = await fetch(url, { method: 'POST' });
-      expect(response.status).toBe(405);
-      expect(response.headers.get('Allow')).toBe('GET');
-      expect(await response.json()).toEqual({ error: 'Method POST is not allowed' });
-    }
-  });
-
-  it('serves the bundle, cached for a year because its file names are hashed', async () => {
-    const response = await fetch(`${base}/assets/app.js`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Content-Type')).toMatch(/javascript/);
-    expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
-    expect(await response.text()).toBe('console.log(1);\n');
-  });
-
-  it('falls back to the page for any other path, revalidated on every load', async () => {
-    for (const url of [`${base}/`, `${base}/index.html`, `${base}/projections/Parks/v1/change-sets/3?code=DC`]) {
-      const response = await fetch(url);
-      expect(response.status).toBe(200);
-      expect(response.headers.get('Content-Type')).toMatch(/text\/html/);
-      expect(response.headers.get('Cache-Control')).toBe('no-cache');
-      expect(await response.text()).toContain('<div id="app">');
-    }
-  });
-
-  it('leaves the cache headers of proxied responses to the target', async () => {
-    const response = await fetch(`${base}/api/projections/Parks/v1?fby_change_set_id=3`);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Cache-Control')).toBeNull();
+  it('describes the launcher as it is published', () => {
+    expect(usage()).toMatch(/npx @filby\/ui$/);
+    expect(usage()).not.toMatch(/filby\.fetch\b|github:/);
+    for (const name of ['FILBY_UI_CONFIG', 'FILBY_API_HOST', 'FILBY_API_PORT', 'FILBY_API_PROTOCOL', 'FILBY_API_PATH', 'FILBY_ADMIN_PATH', 'FILBY_SERVER_NAME', 'PORT']) expect(usage()).toContain(name);
   });
 });
 
 describe('bin', () => {
-  it('prints usage and exits when the target is not configured', async () => {
+  const production: Seen[] = [];
+  const staging: Seen[] = [];
+  const upstreams: Server[] = [];
+  let ports: number[];
+
+  beforeAll(async () => {
+    const applications = [application({ '/api': 'projections', '/admin': 'admin' }, production), application({ '/reference': 'projections', '/manage': 'admin' }, staging)];
+    const listening = await Promise.all(applications.map(listen));
+    upstreams.push(...listening.map(({ server }) => server));
+    ports = listening.map(({ port }) => port);
+  });
+
+  afterAll(async () => {
+    await Promise.all(upstreams.map(close));
+  });
+
+  it('prints usage and exits when no server is configured', async () => {
     const child = spawn(process.execPath, [BIN], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
     const stderr = collect(child.stderr);
     const [code] = await once(child, 'exit');
     expect(code).toBe(1);
-    expect(await stderr).toMatch(/FILBY_API_HOST/);
-    expect(await stderr).toMatch(/FILBY_API_PORT/);
+    expect(await stderr).toMatch(/FILBY_UI_CONFIG/);
+    expect(await stderr).toMatch(/Missing: FILBY_API_HOST, FILBY_API_PORT/);
   });
 
-  it('announces where it is listening and what it proxies', async () => {
-    const env = { PATH: process.env.PATH, FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3999', PORT: '0' };
-    const child = spawn(process.execPath, [BIN], { env, cwd: os.tmpdir(), stdio: ['ignore', 'pipe', 'pipe'] });
-    try {
-      const line = await firstLine(child.stdout);
-      const match = line.match(/^filby-ui listening on http:\/\/localhost:(\d+), proxying \/api to http:\/\/localhost:3999\/api$/);
+  it('starts with the two required variables alone', async () => {
+    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]) };
+    await launch(env, os.tmpdir(), async (line) => {
+      const match = line.match(/^filby-ui listening on http:\/\/localhost:(\d+), serving localhost:(\d+)$/);
       expect(match, line).not.toBeNull();
-      const response = await fetch(`http://localhost:${match?.[1]}/projections/Parks/v1`);
+      expect(match?.[2]).toBe(String(ports[0]));
+      const base = `http://localhost:${match?.[1]}`;
+      const id = `localhost-${ports[0]}`;
+
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id, name: `localhost:${ports[0]}` }] });
+      expect(await (await fetch(`${base}/servers/${id}/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/${id}/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+
+      const redirect = await fetch(`${base}/servers/${id}/api/projections/Parks/v1`, { redirect: 'manual' });
+      expect(redirect.status).toBe(307);
+      expect(redirect.headers.get('Location')).toBe(`/servers/${id}/api/projections/Parks/v1?fby_change_set_id=3`);
+    });
+  });
+
+  it('serves the build with assets that resolve from any of its routes', async () => {
+    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]) };
+    await launch(env, os.tmpdir(), async (line) => {
+      const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
+      const response = await fetch(`${base}/production/projections/Parks/v1`);
       expect(response.status).toBe(200);
-      expect(await response.text()).toContain('<div id="app">');
-    } finally {
-      child.kill();
-      await once(child, 'exit');
-    }
+      const html = await response.text();
+      expect(html).toContain('<div id="app">');
+      expect(html).toMatch(/<head>\s*<base href="\/">/);
+      const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((match) => match[1] ?? '');
+      expect(assets.length).toBeGreaterThan(0);
+      for (const asset of assets) {
+        expect(asset).toMatch(/^\.\/assets\//);
+        const bundle = await fetch(new URL(asset, `${base}/`));
+        expect(bundle.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+        expect((await bundle.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+      }
+    });
+  });
+
+  it('starts with FILBY_UI_CONFIG naming a file with two servers', async () => {
+    const env = { FILBY_UI_CONFIG: 'test/fixtures/servers.js', PRODUCTION_URL: `http://localhost:${ports[0]}`, PRODUCTION_TOKEN: 'secret', STAGING_URL: `http://localhost:${ports[1]}` };
+    await launch(env, process.cwd(), async (line) => {
+      const match = line.match(/^filby-ui listening on http:\/\/localhost:(\d+), serving Production, Staging$/);
+      expect(match, line).not.toBeNull();
+      const base = `http://localhost:${match?.[1]}`;
+      production.length = 0;
+      staging.length = 0;
+
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production' },
+          { id: 'staging', name: 'Staging' },
+        ],
+      });
+      expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections' });
+      expect(await (await fetch(`${base}/servers/production/admin/echo`)).json()).toMatchObject({ handler: 'admin' });
+      expect(await (await fetch(`${base}/servers/staging/api/echo`)).json()).toMatchObject({ handler: 'projections' });
+      expect(await (await fetch(`${base}/servers/staging/admin/echo`)).json()).toMatchObject({ handler: 'admin' });
+
+      expect(production.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/api/echo', 'Bearer secret'], ['/admin/echo', 'Bearer secret']]);
+      expect(staging.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/reference/echo', undefined], ['/manage/echo', undefined]]);
+    });
+  });
+
+  it('starts with FILBY_UI_CONFIG naming a JSON file, under the base path it sets', async () => {
+    await launch({ FILBY_UI_CONFIG: 'test/fixtures/servers.json' }, process.cwd(), async (line) => {
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
+      expect(match, line).not.toBeNull();
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production' },
+          { id: 'staging', name: 'Staging' },
+        ],
+      });
+      expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);
+    });
+  });
+
+  it('exits when the configuration is rejected', async () => {
+    const env = { PATH: process.env.PATH, FILBY_UI_CONFIG: 'test/fixtures/servers.js', PRODUCTION_URL: 'http://localhost:1', STAGING_URL: 'nonsense' };
+    const child = spawn(process.execPath, [BIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const stderr = collect(child.stderr);
+    const [code] = await once(child, 'exit');
+    expect(code).toBe(1);
+    expect(await stderr).toMatch(/Server 'Staging' has an invalid url 'nonsense'/);
   });
 });
 
-async function port(server: Server) {
-  if (!server.listening) await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Not listening on a port');
-  return address.port;
-}
-
-function close(server: Server) {
-  return new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+async function launch(env: Record<string, string>, cwd: string, check: (line: string) => Promise<void>) {
+  const child = spawn(process.execPath, [BIN], { env: { PATH: process.env.PATH, PORT: '0', ...env }, cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = once(child, 'exit');
+  try {
+    await check(await firstLine(child.stdout));
+  } finally {
+    child.kill();
+    await exited;
+  }
 }
 
 async function collect(stream: NodeJS.ReadableStream) {

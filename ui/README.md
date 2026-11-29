@@ -1,26 +1,101 @@
 # Filby UI
 
-A read-only web UI for any application that mounts the `filby.fetchProjections` HTTP handler of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows the projections, the change sets of each projection and the documents at any change set, so that people can see the timeline of their reference data rather than be told about it. It uses nothing but the routes `filby.fetchProjections` serves, so it works against every Filby application without that application changing, and it never writes anything.
+A read-only web UI for any application that mounts the `filby.fetchProjections` and `filby.fetchAdmin` HTTP handlers of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows the projections, the change sets of each projection and the documents at any change set, so that people can see the timeline of their reference data rather than be told about it. It reads nothing but the routes those two handlers serve, and it never writes anything.
 
 ## Usage
+
+Filby UI shows one or more of these applications, which it calls servers. The browser never talks to a server itself. It asks the UI's own handler, which passes each request on. The servers therefore need no CORS configuration, and their addresses and credentials never reach the browser.
+
+### One application
 
 ```
 FILBY_API_HOST=localhost FILBY_API_PORT=3000 npx @filby/ui
 ```
 
-This starts a small local server on port 4000 that serves the UI and proxies `/api` to the target application, which sidesteps CORS. Open http://localhost:4000. The example above points at Filby's example application, which mounts `filby.fetchProjections` under `/api` on port 3000.
+This starts a small local server on port 4000 that serves the UI for one application. Open http://localhost:4000. The example above points at Filby's example application, which mounts `filby.fetchProjections` under `/api` and `filby.fetchAdmin` under `/admin` on port 3000.
 
-The target is configured with environment variables.
+The launcher is configured with environment variables.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `FILBY_API_HOST` | required | The host of the application that mounts `filby.fetchProjections` |
+| `FILBY_API_HOST` | required | The host of the application |
 | `FILBY_API_PORT` | required | Its port |
-| `FILBY_API_PATH` | `/api` | The base path the application mounted `filby.fetchProjections` under |
 | `FILBY_API_PROTOCOL` | `http` | `http` or `https` |
+| `FILBY_API_PATH` | `/api` | The path the application mounts `filby.fetchProjections` under |
+| `FILBY_ADMIN_PATH` | `/admin` | The path it mounts `filby.fetchAdmin` under |
+| `FILBY_SERVER_NAME` | the host and port | The name the menu shows for the application |
+| `FILBY_UI_CONFIG` | none | A configuration file that replaces the six variables above, as described under [Several servers](#several-servers) |
 | `PORT` | `4000` | The port the UI listens on |
 
-The proxy forwards `GET /api/*` to the target as given, preserving the query string, and answers anything else with 405. Redirects and paging links from the target are rewritten so they keep working when `FILBY_API_PATH` is not `/api`. There is no authentication; put the UI behind whatever already protects the API.
+### Beside a Filby application
+
+`@filby/ui` exports `createUi(options)`, which returns an object with a `fetch` function. Like Filby's own handlers, `fetch` accepts a standard [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request) and returns a standard [Response](https://developer.mozilla.org/en-US/docs/Web/API/Response), so it mounts in any web framework. An application that already serves Filby can therefore serve the UI from the same process, and nobody who uses the UI has to run anything:
+
+```js
+import { createUi } from '@filby/ui';
+
+const ui = createUi({
+  basePath: '/ui',
+  servers: [{ name: 'Production', filby }],
+});
+
+app.all('/api/*', (c) => filby.fetchProjections(c.req.raw, { basePath: '/api' }));
+app.all('/admin/*', (c) => filby.fetchAdmin(c.req.raw, { basePath: '/admin' }));
+app.all('/ui/*', (c) => ui.fetch(c.req.raw));
+```
+
+The example uses [Hono](https://hono.dev/) and serves the UI at `/ui`. A server given as a `filby` instance is read by calling its two handlers directly, with no HTTP request.
+
+`createUi` takes these options.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `servers` | required | The servers, in the order the menu lists them |
+| `basePath` | none | The path the handler is mounted under, such as `/ui`. Leave it out when the handler is mounted at the root |
+
+Each server has a `name` and either a `filby` instance or a `url`.
+
+| Property | Default | Meaning |
+|----------|---------|---------|
+| `name` | required | The name the menu shows |
+| `filby` | | A Filby instance in the same process |
+| `url` | | The address of a Filby application, such as `https://filby.example.com`. Requests are passed on to it over HTTP |
+| `apiPath` | `/api` | With `url`, the path the application mounts `filby.fetchProjections` under |
+| `adminPath` | `/admin` | With `url`, the path it mounts `filby.fetchAdmin` under |
+| `headers` | none | With `url`, headers added to every request to that server, such as a bearer token |
+
+The UI knows each server by an id, which appears in the UI's addresses. The id is the name in lower case, with each run of characters other than `a` to `z` and `0` to `9` replaced by a hyphen. A hyphen at either end is removed, so `Staging (EU)` becomes `staging-eu`. `createUi` throws an error naming both servers when two names give the same id. It also throws when a name leaves the id empty.
+
+The handler answers `GET` and `HEAD` requests and refuses any other method with a `405`. It has no sign-in of its own, which is the position Filby takes for its own handlers. Anyone who can open the UI can read every server in its list, so protect the path it is mounted under.
+
+### Several servers
+
+The launcher can also show several servers, such as Production and Staging. Write the options for `createUi` as the default export of a JavaScript or JSON module:
+
+```js
+export default {
+  servers: [
+    {
+      name: 'Production',
+      url: 'https://filby.example.com',
+      headers: { Authorization: `Bearer ${process.env.PRODUCTION_TOKEN}` },
+    },
+    {
+      name: 'Staging',
+      url: 'https://filby.staging.example.com',
+      apiPath: '/reference',
+    },
+  ],
+};
+```
+
+Then name the file with `FILBY_UI_CONFIG`:
+
+```
+FILBY_UI_CONFIG=filby-ui.config.mjs npx @filby/ui
+```
+
+A relative path is resolved from the working directory. A JavaScript file can read tokens from the environment, as the Production server does above, so no secret has to be written in the file. `PORT` still sets the port the UI listens on, and the launcher ignores its other variables.
 
 ## Screens
 
@@ -52,7 +127,7 @@ npm run build --workspace ui
 npm run lint
 ```
 
-`npm run dev` starts Vite with hot reloading and proxies `/api` to the target named by the same environment variables as above. `npm run build` type checks the source and writes the bundle to `dist/`, which is not committed. `npm test` builds it first, because one test starts the real server. `npm start --workspace ui` serves the last build, and publishing builds it again through the `prepack` script. `npm run lint` runs Biome over the whole repository, and a pre-commit hook runs it on staged files.
+`npm run dev` starts Vite with hot reloading and reads the servers named by the same environment variables as the launcher, `FILBY_UI_CONFIG` included. Vite serves the UI at the root, so a `basePath` in a configuration file is ignored. `npm run build` type checks the source and writes the bundle to `dist/`, which is not committed. `npm test` builds it first, because one test starts the real server. `npm start --workspace ui` serves the last build, and publishing builds it again through the `prepack` script. `npm run lint` runs Biome over the whole repository, and a pre-commit hook runs it on staged files.
 
 The UI is Preact with [Tailwind](https://tailwindcss.com) and [daisyUI](https://daisyui.com) for the components, themed in `src/styles.css` for light and dark colour schemes, which also limits Tailwind to the classes used in `src/` and `index.html`, with IBM Plex Sans and IBM Plex Mono bundled so that nothing is fetched from the network.
 

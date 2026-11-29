@@ -2,4 +2,9 @@
 
 ## 1.0.0
 
-The first release of Filby UI as `@filby/ui`. It works with any application that mounts the `fetchProjections` handler of `@filby/framework` 1.0.0 or later.
+The first release of Filby UI as `@filby/ui`. It works with any application that mounts the `fetchProjections` and `fetchAdmin` handlers of `@filby/framework` 1.0.0 or later.
+
+- `createUi(options)` returns a handler that accepts a standard Request and returns a standard Response, so the UI can be mounted in any web framework and served beside a Filby application. `options.basePath` names the path it is mounted under.
+- The UI reads a list of named servers in place of one target. A server is given as a `url`, with optional `apiPath`, `adminPath` and `headers`, or as a `filby` instance whose handlers are called directly. The browser is told each server's name and id, and never its address or headers.
+- The handler serves each server's `fetchProjections` under `/servers/<id>/api` and its `fetchAdmin` under `/servers/<id>/admin`, in place of the single `/api` proxy. It passes `HEAD` and `If-None-Match` on, and returns a `304` as it is.
+- `npx @filby/ui` gains `FILBY_ADMIN_PATH`, `FILBY_SERVER_NAME` and `FILBY_UI_CONFIG`. `FILBY_UI_CONFIG` names a JavaScript or JSON module that holds the options for several servers.

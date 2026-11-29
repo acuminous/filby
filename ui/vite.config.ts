@@ -2,15 +2,13 @@ import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-import { target } from './lib/target.js';
+import { devServers } from './lib/dev.js';
+
+const SERVER_TESTS = ['test/bin.test.ts', 'test/createUi.test.ts', 'test/dev.test.ts'];
 
 export default defineConfig({
-  plugins: [preact(), tailwindcss()],
-  server: {
-    proxy: {
-      ...(target(process.env) ? { '/api': target(process.env) } : {}),
-    },
-  },
+  base: './',
+  plugins: [preact(), tailwindcss(), devServers(process.env)],
   test: {
     projects: [
       {
@@ -19,7 +17,7 @@ export default defineConfig({
           name: 'client',
           environment: 'happy-dom',
           include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
-          exclude: ['test/bin.test.ts'],
+          exclude: SERVER_TESTS,
           setupFiles: ['test/setup.ts'],
         },
       },
@@ -28,7 +26,7 @@ export default defineConfig({
         test: {
           name: 'bin',
           environment: 'node',
-          include: ['test/bin.test.ts'],
+          include: SERVER_TESTS,
         },
       },
     ],

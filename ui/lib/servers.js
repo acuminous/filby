@@ -1,0 +1,87 @@
+const PASSTHROUGH = ['Content-Type', 'ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count'];
+const REWRITTEN = ['Location', 'Link'];
+const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
+const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
+export function createServers(servers) {
+  if (!Array.isArray(servers)) throw new Error('The servers option must be a list');
+  const list = servers.map(createServer);
+  for (const [index, server] of list.entries()) {
+    const earlier = list.slice(0, index).find(({ id }) => id === server.id);
+    if (earlier) throw new Error(`Servers '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
+  }
+  return list;
+}
+
+export function rewritePrefix(value, origin, from, to) {
+  return value.replace(new RegExp(`(^|<)(?:${escapeRegExp(origin)})?${escapeRegExp(from)}(?=[/?>]|$)`, 'g'), (_, lead) => `${lead}${to}`);
+}
+
+function createServer(server, index) {
+  const { name, url, filby } = server ?? {};
+  if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
+  if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
+  if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
+  const id = toId(name);
+  if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
+  const send = filby === undefined ? remote(server) : local(filby);
+  return { id, name, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+}
+
+function toId(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) {
+  const { origin, pathname } = parse(name, url);
+  const paths = { api: join(pathname, apiPath), admin: join(pathname, adminPath) };
+  return async (request, kind, prefix, rest) => {
+    const condition = request.headers.get('If-None-Match');
+    const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual' };
+    const response = await fetch(`${origin}${paths[kind]}${rest}`, init).catch(() => unreachable(name));
+    return { response, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
+  };
+}
+
+function local(filby) {
+  return async (request, kind, prefix) => {
+    const response = await filby[HANDLERS[kind]](request, { basePath: prefix });
+    return { response, rewrite: (value) => value };
+  };
+}
+
+async function relay(request, send, kind, prefix, rest) {
+  const { response, rewrite } = await send(request, kind, prefix, rest);
+  const headers = new Headers();
+  for (const name of PASSTHROUGH) {
+    const value = response.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  for (const name of REWRITTEN) {
+    const value = rewrite(response.headers.get(name) ?? '');
+    if (value && !ABSOLUTE.test(value)) headers.set(name, value);
+  }
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function parse(name, url) {
+  const parsed = URL.canParse(url) ? new URL(url) : undefined;
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) throw new Error(`Server '${name}' has an invalid url '${url}'; it must start with http:// or https://`);
+  return { origin: parsed.origin, pathname: trim(parsed.pathname) };
+}
+
+function unreachable(name) {
+  return new Response(JSON.stringify({ error: `Server '${name}' could not be reached` }), { status: 502, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' } });
+}
+
+function join(pathname, path) {
+  return trim(`${pathname}/${path.replace(/^\/+/, '')}`);
+}
+
+function trim(path) {
+  return path.replace(/\/+$/, '');
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+}
