@@ -1,50 +1,82 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError, getChangeLog, getDocuments, getOpenApi, getProjections, openapi, parseLink } from '../src/api';
-import { changeSet, openapi as openapiDocument, park, projection, stubApi } from './fixtures';
+import { getServers } from '../src/api/config';
+import { getEntity, listEntities } from '../src/api/entities';
+import { listEnums } from '../src/api/enums';
+import { getStatus, listHooks } from '../src/api/hooks';
+import { ApiError, parseLink } from '../src/api/http';
+import { getChangeLog, getDocuments, getOpenApi, listProjections } from '../src/api/projections';
+import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, openapi, park, projection, stubApi } from './fixtures';
 
 describe('api', () => {
-  it('lists the projections', async () => {
-    const requests = stubApi({ '/api/projections': { body: [projection()] } });
-    expect(await getProjections()).toEqual([projection()]);
-    expect(requests.map(String)).toEqual(['http://localhost/api/projections']);
+  it('lists the servers, keeping only their ids and names', async () => {
+    const requests = stubApi({ '/config.json': { body: { servers: SERVERS.map((server) => ({ ...server, url: 'https://example.com' })) } } });
+    expect(await getServers()).toEqual(SERVERS);
+    expect(requests.map(String)).toEqual(['http://localhost/config.json']);
   });
 
-  it('fetches the OpenAPI document once and holds it in a signal', async () => {
-    const requests = stubApi({ '/api/openapi.json': { body: openapiDocument() } });
-    expect(await getOpenApi()).toEqual(openapiDocument());
-    expect(await getOpenApi()).toEqual(openapiDocument());
-    expect(requests).toHaveLength(1);
-    expect(openapi.value).toEqual(openapiDocument());
+  it('lists the projections of a server from its admin handler', async () => {
+    const requests = stubApi({ '/servers/staging/admin/projections': { body: [projection()] } });
+    expect(await listProjections('staging')).toEqual([projection()]);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/staging/admin/projections']);
+  });
+
+  it('lists the entities and fetches the declaration of one', async () => {
+    const requests = stubApi({ '/servers/production/admin/entities': { body: [{ name: 'Park Season', version: 2, description: null }] }, '/servers/production/admin/entities/Park%20Season/v2': { body: entity({ name: 'Park Season', version: 2 }) } });
+    expect(await listEntities('production')).toEqual([{ name: 'Park Season', version: 2, description: null }]);
+    expect(await getEntity('production', 'Park Season', 2)).toEqual(entity({ name: 'Park Season', version: 2 }));
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/entities', 'http://localhost/servers/production/admin/entities/Park%20Season/v2']);
+  });
+
+  it('lists the enums', async () => {
+    const requests = stubApi({ '/servers/production/admin/enums': { body: [enumeration()] } });
+    expect(await listEnums('production')).toEqual([enumeration()]);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/enums']);
+  });
+
+  it('lists the hooks and the delivery status of each', async () => {
+    const requests = stubApi({ '/servers/production/admin/hooks': { body: [hook()] }, '/servers/production/admin/status': { body: { hooks: [hookStatus()] } } });
+    expect(await listHooks('production')).toEqual([hook()]);
+    expect(await getStatus('production')).toEqual([hookStatus()]);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks', 'http://localhost/servers/production/admin/status']);
+  });
+
+  it('fetches the OpenAPI document of a server', async () => {
+    const requests = stubApi({ '/servers/production/api/openapi.json': { body: openapi() } });
+    expect(await getOpenApi('production')).toEqual(openapi());
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/openapi.json']);
   });
 
   it('fetches the change log of a projection', async () => {
-    const requests = stubApi({ '/api/changelog': { body: [changeSet()] } });
-    expect(await getChangeLog('VAT Rates', 2)).toEqual([changeSet()]);
-    expect(requests.map(String)).toEqual(['http://localhost/api/changelog?projection=VAT+Rates&version=2']);
+    const requests = stubApi({ '/servers/production/api/changelog': { body: [changeSet()] } });
+    expect(await getChangeLog('production', 'VAT Rates', 2)).toEqual([changeSet()]);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/changelog?projection=VAT+Rates&version=2']);
   });
 
   it('fetches a page of documents with its total and links', async () => {
-    const headers = { 'X-Total-Count': '5', Link: '</api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3>; rel="next"' };
-    const requests = stubApi({ '/api/projections/VAT%20Rates/v1': { body: [park()], headers } });
+    const headers = {
+      'X-Total-Count': '5',
+      Link: '</servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3>; rel="next"',
+    };
+    const requests = stubApi({ '/servers/production/api/projections/VAT%20Rates/v1': { body: [park()], headers } });
     const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['fby_page', '2']]);
-    expect(await getDocuments('VAT Rates', 1, 3, query)).toEqual({
+    expect(await getDocuments('production', 'VAT Rates', 1, 3, query)).toEqual({
       documents: [park()],
       total: 5,
-      prev: '/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1',
-      next: '/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3',
+      prev: '/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1',
+      next: '/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3',
     });
-    expect(requests.map(String)).toEqual(['http://localhost/api/projections/VAT%20Rates/v1?types=a&types=b&fby_page=2&fby_change_set_id=3']);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/projections/VAT%20Rates/v1?types=a&types=b&fby_page=2&fby_change_set_id=3']);
   });
 
   it('falls back to the document count when there is no total', async () => {
-    stubApi({ '/api/projections/Parks/v1': { body: [park(), park({ code: 'PV' })] } });
-    expect(await getDocuments('Parks', 1, 3, new URLSearchParams())).toEqual({ documents: [park(), park({ code: 'PV' })], total: 2 });
+    stubApi({ '/servers/production/api/projections/Parks/v1': { body: [park(), park({ code: 'PV' })] } });
+    expect(await getDocuments('production', 'Parks', 1, 3, new URLSearchParams())).toEqual({ documents: [park(), park({ code: 'PV' })], total: 2 });
   });
 
   it('throws the API error message and status', async () => {
-    stubApi({ '/api/changelog': { status: 404, body: { error: "Projection 'Parks v9' does not exist" } } });
-    const error = await getChangeLog('Parks', 9).catch((err) => err);
+    stubApi({ '/servers/production/api/changelog': { status: 404, body: { error: "Projection 'Parks v9' does not exist" } } });
+    const error = await getChangeLog('production', 'Parks', 9).catch((err) => err);
     expect(error).toBeInstanceOf(ApiError);
     expect(error.status).toBe(404);
     expect(error.message).toBe("Projection 'Parks v9' does not exist");
@@ -52,7 +84,7 @@ describe('api', () => {
 
   it('describes an error without a JSON body', async () => {
     vi.stubGlobal('fetch', async () => new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }));
-    const error = await getProjections().catch((err) => err);
+    const error = await listProjections('production').catch((err) => err);
     expect(error.status).toBe(502);
     expect(error.message).toBe('Bad Gateway');
   });

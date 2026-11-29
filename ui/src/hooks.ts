@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 
-import { ApiError } from './api';
+import { ApiError } from './api/http';
 import { type NestState, loadNests, saveNests } from './nests';
 import { type Screen, type View, loadView, saveView, withView } from './views';
 
@@ -26,6 +26,13 @@ export function useResource<T>(load: () => Promise<T>, key: string): Resource<T>
     };
   }, [key]);
   return state.value;
+}
+
+export function both<A, B>(first: Resource<A>, second: Resource<B>): Resource<[A, B]> {
+  if (first.status === 'error') return first;
+  if (second.status === 'error') return second;
+  if (first.status === 'loading' || second.status === 'loading') return { status: 'loading' };
+  return { status: 'ready', data: [first.data, second.data] };
 }
 
 export function useNests(key: string): [NestState, (state: NestState) => void] {
@@ -75,7 +82,7 @@ export function useQuery() {
   return new URLSearchParams(new URL(url, location.origin).search);
 }
 
-function toApiError(err: unknown) {
+export function toApiError(err: unknown) {
   if (err instanceof ApiError) return err;
   return new ApiError(0, err instanceof Error ? err.message : String(err));
 }

@@ -1,6 +1,6 @@
 import { CircleAlert, Inbox } from 'lucide-preact';
 
-import type { ApiError } from '../api';
+import type { ApiError } from '../api/http';
 
 export function Loading() {
   return (

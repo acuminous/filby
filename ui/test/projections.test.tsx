@@ -1,128 +1,121 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
-import { CHANGE_SET_ID, PAGE, declared, deep, detailed, openapi, operation, parameter, projection, renamed, renamedSeasons, stubApi } from './fixtures';
+import { type Routes, changeSet, projection, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
 
-const VAT_RATES = operation({
-  summary: 'VAT Rates v1',
-  parameters: [CHANGE_SET_ID, declared('type', 'equals', ['type'], { type: 'string', enum: ['standard', 'reduced'] }), declared('types', 'in', ['type'], { type: 'array', items: { type: 'string' } }), declared('rate_from', 'range', ['rate']), declared('rate_to', 'range', ['rate']), PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1, default: 10 })],
-  responses: { 200: { description: 'Rates', content: { 'application/json': { schema: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, rate: { type: 'string' } } } } } } } },
-});
+const VAT_RATES = projection({ name: 'VAT Rates', description: null, root: { name: 'VAT Rate', version: 1 } });
+const SUMMARY = projection({ name: 'Summary', version: 3, description: 'A function', root: null });
 
-const FUNCTION = operation({
-  summary: 'Summary v3',
-  parameters: [CHANGE_SET_ID, PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })],
-  responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } },
-});
-
-function stub() {
-  return stubApi({
-    '/api/projections': { body: [projection(), projection({ name: 'VAT Rates', description: null }), projection({ name: 'Summary', version: 3, description: 'A function' })] },
-    '/api/openapi.json': { body: openapi({ '/projections/Parks/v1': operation(), '/projections/VAT%20Rates/v1': VAT_RATES, '/projections/Summary/v3': FUNCTION }) },
+function production(): Routes {
+  return serverRoutes('production', {
+    projections: [projection(), SUMMARY, VAT_RATES],
+    changeLogs: { 'Parks v1': [changeSet({ id: 1 }), changeSet({ id: 2 }), changeSet({ id: 3 })], 'Summary v3': [changeSet({ id: 3 })] },
   });
+}
+
+function staging(): Routes {
+  return serverRoutes('staging', { projections: [projection({ name: 'Beaches', description: 'The beaches the parks reach', root: { name: 'Beach', version: 1 } })], changeLogs: { 'Beaches v1': [changeSet()] } });
 }
 
 function main() {
   return within(screen.getByRole('main'));
 }
 
-async function entries() {
-  const list = await main().findByRole('list');
-  return within(list)
-    .getAllByRole('listitem')
-    .map((item) => ({
-      title: item.querySelector('.title')?.textContent,
-      description: item.querySelector('.description')?.textContent,
-      details: Array.from(item.querySelectorAll('dd')).map((dd) => dd.textContent),
-      href: item.querySelector('a')?.getAttribute('href'),
-    }));
+async function table() {
+  const found = await main().findByRole('table');
+  return {
+    headers: within(found)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent)),
+  };
 }
 
 describe('Projections', () => {
   it('shows a loading state', () => {
-    stub();
-    renderAt('/');
+    stubApi(production());
+    renderAt('/production/projections');
     expect(main().getByText('Loading…')).toBeTruthy();
   });
 
-  it('lists the projections with their shape from the OpenAPI document', async () => {
-    stub();
-    renderAt('/');
-    expect(await entries()).toEqual([
-      { title: 'Parksv1', description: 'Holiday parks and their seasons', details: ['codename', 'codeequals', 'seasons', 'none', '2 per page, up to 3'], href: '/projections/Parks/v1' },
-      { title: 'VAT Ratesv1', description: '', details: ['typerate', 'typeequalstypesin typeraterange', 'none', 'none', '10 per page'], href: '/projections/VAT%20Rates/v1' },
-      { title: 'Summaryv3', description: 'A function', details: ['function rows', 'none', 'none', 'none', 'on request'], href: '/projections/Summary/v3' },
-    ]);
-  });
-
-  it('shows nested arrays to any depth', async () => {
-    stubApi({ '/api/projections': { body: [projection()] }, '/api/openapi.json': { body: openapi({ '/projections/Parks/v1': deep() }) } });
-    renderAt('/');
-    expect((await entries())[0]?.details).toEqual(['id', 'none', 'aa.b', 'none', 'none']);
-  });
-
-  it('shows lookups as dotted paths', async () => {
-    stubApi({ '/api/projections': { body: [projection({ name: 'Parks (Detailed)' })] }, '/api/openapi.json': { body: openapi({ '/projections/Parks%20(Detailed)/v1': detailed() }) } });
-    renderAt('/');
-    expect((await entries())[0]?.details).toEqual(['codename', 'none', 'amenitiesbeach_routes', 'amenities.amenitybeach_routes.beach', 'none']);
-  });
-
-  it('shows renamed fields, parameters and lookups by their aliases', async () => {
-    stubApi({
-      '/api/projections': { body: [projection({ name: 'Parks (Renamed)' }), projection({ name: 'Seasons (Renamed)' })] },
-      '/api/openapi.json': { body: openapi({ '/projections/Parks%20(Renamed)/v1': renamed(), '/projections/Seasons%20(Renamed)/v1': renamedSeasons() }) },
+  it('lists the projections of the server in the address with their description, root entity and number of change sets', async () => {
+    const requests = stubApi({ ...production(), ...staging() });
+    renderAt('/production/projections');
+    expect(await table()).toEqual({
+      headers: ['Projection', 'Description', 'Root', 'Change sets'],
+      rows: [
+        ['Parks v1', 'Holiday parks and their seasons', 'Park', '3'],
+        ['Summary v3', 'A function', 'Custom SQL', '1'],
+        ['VAT Rates v1', '', 'VAT Rate', '0'],
+      ],
     });
-    renderAt('/');
-    expect((await entries()).map(({ details }) => details)).toEqual([
-      ['park_codenamearea', 'park_codeequalsareainamenity_nameprefix amenities.amenity.amenity_name', 'amenities', 'amenities.amenity', 'none'],
-      ['park_refcustomer_typeopens', 'park_refequalsopensrange', 'none', 'park', 'none'],
-    ]);
+    expect(screen.getByRole('heading').textContent).toBe('Projections');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(requests.map(String)).toContain('http://localhost/servers/production/api/changelog?projection=VAT+Rates&version=1');
+    expect(requests.some(({ pathname }) => pathname.startsWith('/servers/staging/'))).toBe(false);
   });
 
-  it('labels each parameter with its match and the field it filters', async () => {
-    const parameters = [
-      CHANGE_SET_ID,
-      declared('prefix', 'prefix', ['name']),
-      declared('above', 'gt', ['rate']),
-      declared('at_least', 'gte', ['rate']),
-      declared('below', 'lt', ['rate']),
-      declared('at_most', 'lte', ['rate']),
-      declared('beach_surface', 'contains', ['beach_routes', 'beach', 'surfaces']),
-      declared('region', 'equals'),
-    ];
-    stubApi({ '/api/projections': { body: [projection({ name: 'Parks (Detailed)' })] }, '/api/openapi.json': { body: openapi({ '/projections/Parks%20(Detailed)/v1': { ...detailed(), parameters } }) } });
-    renderAt('/');
-    await entries();
-    const chips = Array.from(main().getByText('Parameters').nextElementSibling?.querySelectorAll('.chip') ?? []);
-    expect(chips.map((chip) => [chip.firstChild?.textContent, chip.querySelector('.kind')?.textContent])).toEqual([
-      ['prefix', 'prefix name'],
-      ['above', 'gt rate'],
-      ['at_least', 'gte rate'],
-      ['below', 'lt rate'],
-      ['at_most', 'lte rate'],
-      ['beach_surface', 'contains beach_routes.beach.surfaces'],
-      ['region', 'equals'],
-    ]);
+  it('lists the projections of another server', async () => {
+    stubApi({ ...production(), ...staging() });
+    renderAt('/staging/projections');
+    expect((await table()).rows).toEqual([['Beaches v1', 'The beaches the parks reach', 'Beach', '1']]);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Staging');
   });
 
-  it('opens the change sets on click', async () => {
-    stub();
+  it("lists the first server's projections at /", async () => {
+    stubApi({ ...production(), ...staging() });
     renderAt('/');
-    fireEvent.click(await main().findByText('VAT Rates'));
-    await waitFor(() => expect(location.pathname).toBe('/projections/VAT%20Rates/v1'));
+    expect((await table()).rows.map(([name]) => name)).toEqual(['Parks v1', 'Summary v3', 'VAT Rates v1']);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+  });
+
+  it('shows a projection with versions 1 and 2 once, as version 2 with its number of versions', async () => {
+    const requests = stubApi(
+      serverRoutes('production', {
+        projections: [projection({ description: 'The first' }), projection({ version: 2, description: 'The second', root: { name: 'Park', version: 2 } }), VAT_RATES],
+        changeLogs: { 'Parks v1': [changeSet({ id: 1 })], 'Parks v2': [changeSet({ id: 2 }), changeSet({ id: 3 })] },
+      }),
+    );
+    renderAt('/production/projections');
+    expect((await table()).rows).toEqual([
+      ['Parks v2 · 2 versions', 'The second', 'Park', '2'],
+      ['VAT Rates v1', '', 'VAT Rate', '0'],
+    ]);
+    expect(requests.filter(({ pathname }) => pathname.endsWith('/changelog')).map(({ search }) => search)).toEqual(['?projection=Parks&version=2', '?projection=VAT+Rates&version=1']);
+  });
+
+  it('opens the change sets of the latest version from a row', async () => {
+    stubApi(serverRoutes('production', { projections: [projection(), projection({ version: 2 }), VAT_RATES], changeLogs: { 'Parks v2': [changeSet({ description: '2020 Parks' })] } }));
+    renderAt('/production/projections');
+    const link = await main().findByRole('link', { name: 'Parks' });
+    expect(link.getAttribute('href')).toBe('/production/projections/Parks/v2');
+    fireEvent.click(link);
+    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v2'));
+    expect(await screen.findByText('2020 Parks')).toBeTruthy();
+  });
+
+  it('encodes the name of a projection in its address', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    expect((await main().findByRole('link', { name: 'VAT Rates' })).getAttribute('href')).toBe('/production/projections/VAT%20Rates/v1');
   });
 
   it('shows the API error', async () => {
-    stubApi({ '/api/projections': { status: 500, body: { error: 'Database unavailable' } }, '/api/openapi.json': { body: openapi() } });
-    renderAt('/');
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Error 500 Database unavailable');
+    stubApi({ '/servers/production/admin/projections': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/projections');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
+  });
+
+  it('shows the API error of a change log', async () => {
+    stubApi({ ...production(), '/servers/production/api/changelog': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/projections');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
   });
 
   it('says when there are no projections', async () => {
-    stubApi({ '/api/projections': { body: [] }, '/api/openapi.json': { body: openapi({}) } });
-    renderAt('/');
+    stubApi(serverRoutes('production'));
+    renderAt('/production/projections');
     expect(await screen.findByText('No projections')).toBeTruthy();
   });
 });

@@ -1,17 +1,46 @@
-export function projectionsPath() {
-  return '/';
+import { basePath } from './base';
+
+export const KINDS = ['projections', 'entities', 'enums', 'hooks'] as const;
+
+export type Kind = (typeof KINDS)[number];
+
+export const LABELS: Record<Kind, string> = { projections: 'Projections', entities: 'Entities', enums: 'Enums', hooks: 'Hooks' };
+
+export function pattern(path: string) {
+  return `${basePath()}${path}`;
 }
 
-export function changeSetsPath(name: string, version: number) {
-  return `/projections/${encodeURIComponent(name)}/v${version}`;
+export function homePath() {
+  return `${basePath()}/`;
 }
 
-export function documentsPath(name: string, version: number, changeSetId: number, query?: URLSearchParams) {
+export function indexPath(server: string, kind: Kind) {
+  return `${basePath()}/${encodeURIComponent(server)}/${kind}`;
+}
+
+export function changeSetsPath(server: string, name: string, version: number) {
+  return `${indexPath(server, 'projections')}/${encodeURIComponent(name)}/v${version}`;
+}
+
+export function documentsPath(server: string, name: string, version: number, changeSetId: number, query?: URLSearchParams) {
   const search = query?.size ? `?${query}` : '';
-  return `${changeSetsPath(name, version)}/change-sets/${changeSetId}${search}`;
+  return `${changeSetsPath(server, name, version)}/change-sets/${changeSetId}${search}`;
+}
+
+export function serverIn(path: string) {
+  return segments(path)[0];
+}
+
+export function kindIn(path: string) {
+  const [server, kind] = segments(path);
+  return KINDS.find((candidate) => candidate === (server === undefined ? 'projections' : kind));
 }
 
 export function parseVersion(segment: string) {
   const match = segment.match(/^v(\d+)$/);
   return match ? Number(match[1]) : undefined;
+}
+
+function segments(path: string) {
+  return path.slice(basePath().length).split('/').filter(Boolean);
 }
