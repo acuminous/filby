@@ -526,6 +526,12 @@ main {
   overflow-wrap: anywhere;
 }
 
+.entity-design .expression div {
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+}
+
 a.ref {
   color: var(--color-primary);
 }

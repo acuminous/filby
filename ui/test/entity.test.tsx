@@ -552,6 +552,15 @@ describe('Entity', () => {
       });
     });
 
+    it('gives each condition of a check outside brackets a line of its own', async () => {
+      const offer = { name: 'park_offer_value', expression: "(offer_type = 'Offer Price' AND offer_price IS NOT NULL) OR (offer_type = 'Percent Off' AND discount_percent IS NOT NULL)" };
+      stubApi({ ...production(), '/servers/production/admin/entities/Park%20Season/v2': { body: { ...SEASON_V2, checks: [offer] } } });
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const checks = await section('Checks');
+      const lines = Array.from(checks.getByRole('table').querySelectorAll('td.expression div')).map((line) => line.textContent);
+      expect(lines).toEqual(["(offer_type = 'Offer Price' AND offer_price IS NOT NULL)", "OR (offer_type = 'Percent Off' AND discount_percent IS NOT NULL)"]);
+    });
+
     it('has no Checks section for an entity without checks', async () => {
       stubApi(production());
       renderAt('/production/entities/Park%20Photo/v1/design');

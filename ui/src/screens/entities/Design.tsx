@@ -1,3 +1,4 @@
+import { conditions } from '../../checks';
 import { FieldType } from '../../components/FieldType';
 import { IndexTable } from '../../components/IndexTable';
 import { changeSetsPath } from '../../routes';
@@ -47,7 +48,11 @@ export function Design({ server, entity }: { server: string; entity: EntityDecla
             {entity.checks.map(({ name, expression }) => (
               <tr key={name}>
                 <td class="mono">{name}</td>
-                <td class="mono expression">{expression}</td>
+                <td class="mono expression">
+                  {conditions(expression).map((condition, index) => (
+                    <div key={String(index)}>{condition}</div>
+                  ))}
+                </td>
               </tr>
             ))}
           </IndexTable>
