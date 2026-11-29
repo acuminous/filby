@@ -72,8 +72,12 @@ export function usedBy(entity: EntityDeclaration) {
   return [...new Set(entity.projections.map(({ name }) => name))];
 }
 
+export function enumOf(type: string, enums: EnumDeclaration[]) {
+  return enums.find(({ name }) => type === name || type === `${name}[]`);
+}
+
 export function uses(enumeration: EnumDeclaration, entities: EntityDeclaration[]) {
-  return entities.flatMap(({ fields }) => fields).filter(({ type }) => type === enumeration.name || type === `${enumeration.name}[]`).length;
+  return entities.flatMap((entity) => entity.fields.filter(({ type }) => enumOf(type, [enumeration])).map((field) => ({ entity, field })));
 }
 
 export function versionsOf(items: { name: string; version: number }[], name: string) {

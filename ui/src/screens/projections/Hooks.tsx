@@ -1,6 +1,8 @@
 import { HookStatusTable } from '../../components/HookStatus';
 import { Empty } from '../../components/Status';
 import { type HookReport, forProjection, report } from '../../hookStatus';
+import { hookPath } from '../../routes';
+import { useServer } from '../../server';
 import type { HookDeclaration, HookStatus, Reference } from '../../types';
 
 export type Covering = { hook: HookDeclaration; report: HookReport };
@@ -12,6 +14,7 @@ export function covering(hooks: HookDeclaration[], statuses: HookStatus[], proje
 }
 
 export function Hooks({ server, hooks }: { server: string; hooks: Covering[] }) {
+  const { id } = useServer();
   if (hooks.length === 0) return <Empty>No hooks</Empty>;
   const rows = hooks.map(({ hook, report }) => ({
     key: hook.name,
@@ -19,7 +22,9 @@ export function Hooks({ server, hooks }: { server: string; hooks: Covering[] }) 
     cells: (
       <>
         <td>
-          <span class="name mono">{hook.name}</span>
+          <a class="name mono ref" href={hookPath(id, hook.name)}>
+            {hook.name}
+          </a>
         </td>
         <td class="mono">{hook.event}</td>
         <td class="xl:whitespace-nowrap">{hook.projection ? 'This projection' : 'Every projection'}</td>

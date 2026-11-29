@@ -13,7 +13,7 @@ function production(): Routes {
       entity({ name: 'VAT Rate', fields: [field('code', 'vat_code', { key: true }), field('rate', 'NUMERIC(5,2)')], projections: [{ name: 'VAT Rates', version: 1 }] }),
       entity({ name: 'VAT Rate', version: 2, fields: [field('code', 'vat_code', { key: true }), field('percentage', 'NUMERIC(5,2)')], projections: [{ name: 'VAT Rates', version: 1 }] }),
     ],
-    enums: [enumeration('customer_type', ['Guest', 'Owner']), enumeration('vat_code', ['Standard', 'Holiday Caravan'])],
+    enums: [enumeration('customer_type', ['Guest', 'Owner'], 'Customer Type'), enumeration('heating', ['Gas', 'Electric']), enumeration('vat_code', ['Standard', 'Holiday Caravan'], 'VAT Code')],
     hooks: [hook({ name: 'sns/add-change-set/vat-rates', projection: { name: 'VAT Rates', version: 1 } }), hook({ name: 'sns/add-projection', event: 'ADD_PROJECTION' })],
     changeLogs: { 'VAT Rates v1': [changeSet({ description: '2020 VAT rates' })] },
   });
@@ -50,7 +50,7 @@ function results() {
 describe('Search', () => {
   it('sits above every page', async () => {
     stubApi(production());
-    for (const url of ['/', '/production/entities', '/production/enums', '/production/hooks', '/production/entities/VAT%20Rate/v2', '/production/projections/VAT%20Rates/v1', '/production/projections/VAT%20Rates/v1/change-sets/1']) {
+    for (const url of ['/', '/production/entities', '/production/enums', '/production/hooks', '/production/entities/VAT%20Rate/v2', '/production/enums/vat_code', '/production/hooks/sns%2Fadd-change-set%2Fvat-rates', '/production/projections/VAT%20Rates/v1', '/production/projections/VAT%20Rates/v1/change-sets/1']) {
       const { unmount } = renderAt(url);
       expect(box().getAttribute('placeholder')).toBe('Search projections, entities, enums, hooks and fields');
       expect(screen.getByRole('main').contains(box())).toBe(false);
@@ -76,7 +76,21 @@ describe('Search', () => {
   it('finds an enum value, naming its enum', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect(await search('carav', 'Enum values')).toEqual({ 'Enum values': [['Holiday Caravan', 'vat_code', '/production/enums']] });
+    expect(await search('carav', 'Enum values')).toEqual({ 'Enum values': [['Holiday Caravan', 'VAT Code', '/production/enums/vat_code']] });
+    expect(await search('electr', 'Enum values')).toEqual({ 'Enum values': [['Electric', 'heating', '/production/enums/heating']] });
+  });
+
+  it('finds an enum by its declared name and by its type name, naming both', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    expect((await search('customer t', 'Enums')).Enums).toEqual([['Customer Type', 'customer_type', '/production/enums/customer_type']]);
+    expect((await search('customer_t', 'Enums')).Enums).toEqual([['Customer Type', 'customer_type', '/production/enums/customer_type']]);
+  });
+
+  it('names an enum once when its declaration has no declared name', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    expect((await search('heat', 'Enums')).Enums).toEqual([['heating', undefined, '/production/enums/heating']]);
   });
 
   it('finds projections, entities, enums and hooks by name', async () => {
@@ -85,8 +99,8 @@ describe('Search', () => {
     expect(await search('vat', 'Fields')).toEqual({
       Projections: [['VAT Rates', 'v1', '/production/projections/VAT%20Rates/v1']],
       Entities: [['VAT Rate', 'v2', '/production/entities/VAT%20Rate/v2']],
-      Enums: [['vat_code', undefined, '/production/enums']],
-      Hooks: [['sns/add-change-set/vat-rates', 'ADD_CHANGE_SET', '/production/hooks']],
+      Enums: [['VAT Code', 'vat_code', '/production/enums/vat_code']],
+      Hooks: [['sns/add-change-set/vat-rates', 'ADD_CHANGE_SET', '/production/hooks/sns%2Fadd-change-set%2Fvat-rates']],
       Fields: [['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1']],
     });
   });
@@ -135,13 +149,35 @@ describe('Search', () => {
     expect(await within(screen.getByRole('main')).findByText('caption')).toBeTruthy();
   });
 
-  it('opens the index of a kind whose things have no page yet', async () => {
+  it('opens an enum from its result', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await search('vat c', 'Enums');
+    fireEvent.click(within(screen.getByRole('search')).getByText('VAT Code'));
+    await waitFor(() => expect(location.pathname).toBe('/production/enums/vat_code'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'VAT Code' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByText('Holiday Caravan')).toBeTruthy();
+    expect(box().value).toBe('');
+  });
+
+  it('opens the enum of an enum value from its result', async () => {
     stubApi(production());
     renderAt('/production/projections');
     await search('holiday', 'Enum values');
     fireEvent.click(within(screen.getByRole('search')).getByText('Holiday Caravan'));
-    await waitFor(() => expect(location.pathname).toBe('/production/enums'));
-    expect(await screen.findByRole('heading', { name: 'Enums' })).toBeTruthy();
+    await waitFor(() => expect(location.pathname).toBe('/production/enums/vat_code'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'VAT Code' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByText('Holiday Caravan')).toBeTruthy();
+  });
+
+  it('opens a hook from its result', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await search('sns/add-p', 'Hooks');
+    fireEvent.click(within(screen.getByRole('search')).getByText('sns/add-projection'));
+    await waitFor(() => expect(location.pathname).toBe('/production/hooks/sns%2Fadd-projection'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'sns/add-projection' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByRole('region', { name: 'Deliveries' })).toBeTruthy();
   });
 
   it('opens the first result with Enter', async () => {

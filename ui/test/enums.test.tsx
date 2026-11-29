@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { type Routes, entity, enumeration, field, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
 
-const ENUMS = [enumeration('beach_surface', ['Sandy', 'Shingle', 'Pebbles', 'Rocky']), enumeration('customer_type', ['Guest', 'Owner']), enumeration('park_region', ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'South West']), enumeration('vat_code', ['Standard'])];
+const ENUMS = [
+  enumeration('beach_surface', ['Sandy', 'Shingle', 'Pebbles', 'Rocky'], 'Beach Surface'),
+  enumeration('customer_type', ['Guest', 'Owner'], 'Customer Type'),
+  enumeration('park_region', ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'South West'], 'Park Region'),
+  enumeration('vat_code', ['Standard'], 'VAT Code'),
+];
 
 const ENTITIES = [
   entity({ name: 'Amenity', fields: [field('code', 'TEXT', { key: true }), field('vat_code', 'vat_code')] }),
@@ -32,16 +37,16 @@ async function table() {
 }
 
 describe('Enums', () => {
-  it('lists the enums with their first few values and the number of fields that use them', async () => {
+  it('lists the enums by their declared name and their type name, with their first few values and the number of fields that use them', async () => {
     stubApi(production());
     renderAt('/production/enums');
     expect(await table()).toEqual({
-      headers: ['Enum', 'Values', 'Used by'],
+      headers: ['Enum', 'Type name', 'Values', 'Used by'],
       rows: [
-        ['beach_surface', 'Sandy, Shingle, Pebbles, Rocky', '1 field'],
-        ['customer_type', 'Guest, Owner', '0 fields'],
-        ['park_region', 'Scotland, North East, Yorkshire, North West and 2 more', '1 field'],
-        ['vat_code', 'Standard', '2 fields'],
+        ['Beach Surface', 'beach_surface', 'Sandy, Shingle, Pebbles, Rocky', '1 field'],
+        ['Customer Type', 'customer_type', 'Guest, Owner', '0 fields'],
+        ['Park Region', 'park_region', 'Scotland, North East, Yorkshire, North West and 2 more', '1 field'],
+        ['VAT Code', 'vat_code', 'Standard', '2 fields'],
       ],
     });
     expect(screen.getByRole('heading').textContent).toBe('Enums');
@@ -51,14 +56,26 @@ describe('Enums', () => {
   it('lists the enums of the server in the address', async () => {
     stubApi({ ...production(), ...serverRoutes('staging', { enums: [enumeration('charge', ['Free', 'Paid'])] }) });
     renderAt('/staging/enums');
-    expect((await table()).rows).toEqual([['charge', 'Free, Paid', '0 fields']]);
+    expect((await table()).rows).toEqual([['charge', 'charge', 'Free, Paid', '0 fields']]);
   });
 
-  it('does not link its rows', async () => {
+  it('shows the type name in both columns for an enum whose declaration has no declared name', async () => {
+    stubApi(serverRoutes('production', { enums: [enumeration('heating', ['Gas', 'Electric'])] }));
+    renderAt('/production/enums');
+    expect((await table()).rows).toEqual([['heating', 'heating', 'Gas, Electric', '0 fields']]);
+    expect(main().getByRole('link', { name: 'heating' }).getAttribute('href')).toBe('/production/enums/heating');
+  });
+
+  it('links each row to the page of its enum, by the type name', async () => {
     stubApi(production());
     renderAt('/production/enums');
     await table();
-    expect(main().queryAllByRole('link')).toEqual([]);
+    expect(main().getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href'), link.closest('tr')?.className])).toEqual([
+      ['Beach Surface', '/production/enums/beach_surface', 'row'],
+      ['Customer Type', '/production/enums/customer_type', 'row'],
+      ['Park Region', '/production/enums/park_region', 'row'],
+      ['VAT Code', '/production/enums/vat_code', 'row'],
+    ]);
   });
 
   it('shows the API error', async () => {

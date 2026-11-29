@@ -22,8 +22,8 @@ export function entity(overrides: Partial<EntityDeclaration> = {}): EntityDeclar
   return { name: 'Park', version: 1, description: null, fields: [field('code', 'TEXT', { key: true }), field('name')], checks: [], projections: [{ name: 'Parks', version: 1 }], ...overrides };
 }
 
-export function enumeration(name = 'customer_type', values = ['Guest', 'Owner']): EnumDeclaration {
-  return { name, values: values.map((value) => ({ value, since: null })) };
+export function enumeration(name = 'customer_type', values: (string | EnumDeclaration['values'][number])[] = ['Guest', 'Owner'], declaredName?: string): EnumDeclaration {
+  return { name, ...(declaredName !== undefined && { declaredName }), values: values.map((value) => (typeof value === 'string' ? { value, since: null } : value)) };
 }
 
 export function hook(overrides: Partial<HookDeclaration> = {}): HookDeclaration {
@@ -44,7 +44,7 @@ export function hookStatus(declaration: HookDeclaration = hook(), deliveries: Ho
 
 export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]> };
 
-// The routes of one server behind the UI's handler: the four lists, each entity's declaration, the delivery status and each projection's change log, keyed by '<name> v<n>'.
+// The routes of one server behind the UI's handler: the four lists, each entity's, enum's and hook's declaration, the delivery status of every hook and of each, and each projection's change log, keyed by '<name> v<n>'.
 // The admin handler serves the same change log with the migration file of each change set, which is null unless the change set names one.
 export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
   const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {} } = model;
@@ -56,7 +56,10 @@ export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
     [`${admin}/entities`]: { body: entities.map(({ name, version, description }) => ({ name, version, description })) },
     ...Object.fromEntries(entities.map((declaration) => [`${admin}/entities/${encodeURIComponent(declaration.name)}/v${declaration.version}`, { body: declaration }])),
     [`${admin}/enums`]: { body: enums },
+    ...Object.fromEntries(enums.map((declaration) => [`${admin}/enums/${encodeURIComponent(declaration.name)}`, { body: declaration }])),
     [`${admin}/hooks`]: { body: hooks },
+    ...Object.fromEntries(hooks.map((declaration) => [`${admin}/hooks/${encodeURIComponent(declaration.name)}`, { body: declaration }])),
+    ...Object.fromEntries(status.map((entry) => [`${admin}/hooks/${encodeURIComponent(entry.name)}/status`, { body: entry }])),
     [`${admin}/status`]: { body: { hooks: status } },
     [`${base}/servers/${id}/api/changelog`]: (url) => ({ body: changeLogs[`${url.searchParams.get('projection')} v${url.searchParams.get('version')}`] ?? [] }),
   };

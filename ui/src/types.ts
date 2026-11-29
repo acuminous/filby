@@ -10,7 +10,7 @@ export type EntityField = { name: string; type: string; key: boolean; nullable: 
 
 export type EntityDeclaration = EntitySummary & { fields: EntityField[]; checks: { name: string; expression: string }[]; projections: Reference[] };
 
-export type EnumDeclaration = { name: string; values: { value: string; since: number | null }[] };
+export type EnumDeclaration = { name: string; declaredName?: string; values: { value: string; since: number | null }[] };
 
 export type HookDeclaration = { name: string; description: string | null; event: string; projection: Reference | null };
 

@@ -1,3 +1,4 @@
+import { FieldType } from '../../components/FieldType';
 import { IndexTable } from '../../components/IndexTable';
 import { changeSetsPath } from '../../routes';
 import type { EntityDeclaration } from '../../types';
@@ -29,7 +30,9 @@ export function Design({ server, entity }: { server: string; entity: EntityDecla
           {entity.fields.map(({ name, type, key, nullable, since }) => (
             <tr key={name}>
               <td class="mono">{name}</td>
-              <td class="mono">{type}</td>
+              <td class="mono">
+                <FieldType server={server} type={type} />
+              </td>
               <td>{key && <span class="key">KEY</span>}</td>
               <td>{nullable && 'nullable'}</td>
               <td>{since !== null && `change set ${since}`}</td>

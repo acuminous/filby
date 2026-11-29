@@ -5,6 +5,7 @@ import { Trail } from '../../components/Trail';
 import { plural } from '../../format';
 import { both } from '../../hooks';
 import { useEntities, useLists, uses } from '../../model';
+import { enumPath } from '../../routes';
 import { useServer } from '../../server';
 import type { EnumDeclaration } from '../../types';
 
@@ -21,14 +22,17 @@ export function EnumsIndex() {
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}
       {resource.status === 'ready' && resource.data[0].enums.length === 0 && <Empty>No enums</Empty>}
       {resource.status === 'ready' && resource.data[0].enums.length > 0 && (
-        <IndexTable columns={['Enum', 'Values', 'Used by']}>
+        <IndexTable columns={['Enum', 'Type name', 'Values', 'Used by']}>
           {resource.data[0].enums.map((enumeration) => (
-            <tr key={enumeration.name}>
+            <tr key={enumeration.name} class="row">
               <td>
-                <span class="name mono">{enumeration.name}</span>
+                <a class="name" href={enumPath(server.id, enumeration.name)}>
+                  {enumeration.declaredName ?? enumeration.name}
+                </a>
               </td>
+              <td class="mono">{enumeration.name}</td>
               <td class="muted">{firstValues(enumeration)}</td>
-              <td>{plural(uses(enumeration, resource.data[1]), 'field')}</td>
+              <td>{plural(uses(enumeration, resource.data[1]).length, 'field')}</td>
             </tr>
           ))}
         </IndexTable>

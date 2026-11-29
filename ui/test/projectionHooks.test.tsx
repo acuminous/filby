@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import type { HookStatus } from '../src/types';
@@ -106,10 +106,28 @@ describe('Projection hooks', () => {
     expect((await table()).rows).toEqual([[undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Never', 'Nothing waiting']]);
   });
 
-  it('shows hook names as text until their pages exist', async () => {
+  it('links the name of each hook to its page, with the name encoded as one path segment', async () => {
     stubApi(production());
     renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
-    expect(within(await main().findByRole('table')).queryAllByRole('link')).toEqual([]);
+    expect(
+      within(await main().findByRole('table'))
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['sns/commence-change-set/parks-detailed', '/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed'],
+      ['httpbin/add-change-set/*', '/production/hooks/httpbin%2Fadd-change-set%2F*'],
+      ['httpbin/add-projection', '/production/hooks/httpbin%2Fadd-projection'],
+      ['slack/commence-change-set/parks-detailed', '/production/hooks/slack%2Fcommence-change-set%2Fparks-detailed'],
+    ]);
+  });
+
+  it('opens the page of a hook from its name', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    fireEvent.click(await main().findByRole('link', { name: 'httpbin/add-change-set/*' }));
+    await waitFor(() => expect(location.pathname).toBe('/production/hooks/httpbin%2Fadd-change-set%2F*'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'httpbin/add-change-set/*' })).toBeTruthy();
+    expect(await main().findByRole('region', { name: 'Deliveries' })).toBeTruthy();
   });
 
   it('says when no hook covers the projection', async () => {

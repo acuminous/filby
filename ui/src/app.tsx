@@ -8,7 +8,9 @@ import { useServers } from './model';
 import { kindIn, pattern, serverIn } from './routes';
 import { Entity } from './screens/entities/Entity';
 import { EntitiesIndex } from './screens/entities/Index';
+import { Enum } from './screens/enums/Enum';
 import { EnumsIndex } from './screens/enums/Index';
+import { Hook } from './screens/hooks/Hook';
 import { HooksIndex } from './screens/hooks/Index';
 import { Documents } from './screens/projections/Documents';
 import { ProjectionsIndex } from './screens/projections/Index';
@@ -62,7 +64,9 @@ function Pages() {
       <Route path={pattern('/:server/entities')} component={EntitiesIndex} />
       <Route path={pattern('/:server/entities/:name/:version')} component={Entity} />
       <Route path={pattern('/:server/enums')} component={EnumsIndex} />
+      <Route path={pattern('/:server/enums/:name')} component={Enum} />
       <Route path={pattern('/:server/hooks')} component={HooksIndex} />
+      <Route path={pattern('/:server/hooks/:name')} component={Hook} />
       <Route default component={NotFound} />
     </Router>
   );

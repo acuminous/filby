@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectionDeclaration } from '../src/types';
-import { type Routes, entity, field, mountUnder, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
+import { type Routes, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
 import { applied, by, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
 
@@ -22,6 +22,8 @@ const ENTITIES = [
     ],
   }),
 ];
+
+const ENUMS = [enumeration('amenity_category', ['Pool', 'Entertainment'], 'Amenity Category'), enumeration('park_region', ['Scotland', 'Wales'], 'Park Region')];
 
 const DETAILED = declaration({
   name: 'Parks (Detailed)',
@@ -63,7 +65,7 @@ const LIVE_URL = `${location.origin}/servers/production/api/projections/Parks%20
 
 // The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
 function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE_SETS, base = ''): Routes {
-  const model = { projections: [projection({ name: shown.name, version: shown.version, root: shown.root })], changeLogs: { [`${shown.name} v${shown.version}`]: changeSets } };
+  const model = { projections: [projection({ name: shown.name, version: shown.version, root: shown.root })], enums: ENUMS, changeLogs: { [`${shown.name} v${shown.version}`]: changeSets } };
   const entities = Object.fromEntries(ENTITIES.map((body) => [`${base}${entityPath(body)}`, { body }]));
   return { ...serverRoutes('production', model, base), ...declarationRoutes('production', [shown], base), ...entities };
 }
@@ -367,7 +369,7 @@ describe('Projection design', () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
-      expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box)]))).toEqual({
+      expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box).filter(([, href]) => href?.includes('/entities/'))]))).toEqual({
         'Park v1': [
           ['Park v1', '/production/entities/Park/v1'],
           ['1 check', '/production/entities/Park/v1'],
@@ -393,12 +395,31 @@ describe('Projection design', () => {
       expect(await screen.findByRole('heading', { level: 1, name: 'Model' })).toBeTruthy();
     });
 
-    it('shows enum types as text until enums have pages', async () => {
+    it('links the type of an enum to the page of the enum, and shows every other type as text', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
-      expect(main().getByText('park_region').closest('a')).toBeNull();
-      expect(main().getByText('amenity_category').closest('a')).toBeNull();
+      await main().findByRole('link', { name: 'park_region' });
+      expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box).filter(([, href]) => !href?.includes('/entities/'))]))).toEqual({
+        'Park v1': [['park_region', '/production/enums/park_region']],
+        amenities: [],
+        amenity: [['amenity_category', '/production/enums/amenity_category']],
+        beach_routes: [],
+        models: [],
+        offers: [],
+        model: [],
+      });
+      expect(main().getByText('route_accessibility', { selector: '.type' }).closest('a')).toBeNull();
+      expect(main().getByText('offer_type', { selector: '.type' }).closest('a')).toBeNull();
+    });
+
+    it('opens the page of an enum from the type of a field', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      fireEvent.click(await main().findByRole('link', { name: 'amenity_category' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/enums/amenity_category'));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Amenity Category' })).toBeTruthy();
     });
   });
 

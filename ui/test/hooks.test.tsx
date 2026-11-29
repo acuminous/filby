@@ -125,11 +125,17 @@ describe('Hooks', () => {
     expect(main().queryByText(/error logs/)).toBeNull();
   });
 
-  it('does not link its rows', async () => {
+  it('links the name of each hook to its page, with the name encoded as one path segment', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await table();
-    expect(main().queryAllByRole('link')).toEqual([]);
+    expect(main().getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['sns/commence-change-set/parks-detailed', '/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed'],
+      ['httpbin/add-change-set/*', '/production/hooks/httpbin%2Fadd-change-set%2F*'],
+      ['httpbin/add-projection', '/production/hooks/httpbin%2Fadd-projection'],
+      ['slack/commence-change-set/parks-detailed', '/production/hooks/slack%2Fcommence-change-set%2Fparks-detailed'],
+      ['zeta/drop-projection', '/production/hooks/zeta%2Fdrop-projection'],
+    ]);
   });
 
   it('shows the API error', async () => {
