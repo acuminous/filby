@@ -25,10 +25,17 @@ describe('createUi', () => {
       expect(await response.json()).toEqual({
         servers: [
           { id: 'production', name: 'Production' },
-          { id: 'staging-eu-', name: 'Staging (EU)' },
+          { id: 'staging-eu', name: 'Staging (EU)' },
           { id: 'localhost-3000', name: 'localhost:3000' },
         ],
       });
+    });
+
+    it('makes an id from the name in lower case, with a hyphen for each run of other characters and none at either end', async () => {
+      const names = ['Production', 'Staging (EU)', '(EU) Staging', '  Blue -- Green!  ', 'localhost:3000', 'Año 2026'];
+      const response = await get(createUi({ servers: names.map((name) => ({ name, filby: instance() })), dist: DIST }), '/config.json');
+      const { servers: listed } = await response.json();
+      expect(listed.map(({ id }: { id: string }) => id)).toEqual(['production', 'staging-eu', 'eu-staging', 'blue-green', 'localhost-3000', 'a-o-2026']);
     });
 
     it('accepts an empty list', async () => {
@@ -42,12 +49,15 @@ describe('createUi', () => {
         { name: 'blue-green', url: 'http://localhost:3001' },
       ];
       expect(() => createUi({ servers: duplicates })).toThrow("Servers 'Blue Green' and 'blue-green' have the same id 'blue-green'");
+      expect(invalid([{ name: 'Staging (EU)', filby: instance() }, { name: 'staging-eu', filby: instance() }])).toThrow("Servers 'Staging (EU)' and 'staging-eu' have the same id 'staging-eu'");
     });
 
     it('rejects a server it cannot use', () => {
       expect(invalid(undefined)).toThrow('The servers option must be a list');
       expect(invalid([{ url: 'http://localhost:3000' }])).toThrow('Server 1 has no name');
       expect(invalid([{ name: 'Production', url: 'http://localhost:3000' }, { name: '', url: 'http://localhost:3001' }])).toThrow('Server 2 has no name');
+      expect(invalid([{ name: '!!!', url: 'http://localhost:3000' }])).toThrow("Server '!!!' has a name that gives an empty id");
+      expect(invalid([{ name: ' - ', filby: instance() }])).toThrow("Server ' - ' has a name that gives an empty id");
       expect(invalid([{ name: 'Production' }])).toThrow("Server 'Production' needs a url or a filby instance");
       expect(invalid([{ name: 'Production', url: 'http://localhost:3000', filby: instance() }])).toThrow("Server 'Production' has both a url and a filby instance");
       expect(invalid([{ name: 'Production', url: 'localhost:3000' }])).toThrow("Server 'Production' has an invalid url 'localhost:3000'");

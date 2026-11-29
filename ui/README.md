@@ -1,10 +1,10 @@
 # Filby UI
 
-A read-only web UI for any application that mounts the `filby.fetchProjections` HTTP handler of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows the projections, the change sets of each projection and the documents at any change set, so that people can see the timeline of their reference data rather than be told about it. It uses nothing but the routes `filby.fetchProjections` serves, so it works against every Filby application without that application changing, and it never writes anything.
+A read-only web UI for any application that mounts the `filby.fetchProjections` and `filby.fetchAdmin` HTTP handlers of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows the projections, the change sets of each projection and the documents at any change set, so that people can see the timeline of their reference data rather than be told about it. It reads nothing but the routes those two handlers serve, and it never writes anything.
 
 ## Usage
 
-Filby UI shows one or more Filby applications, which it calls servers. A server is any application that mounts both `filby.fetchProjections` and `filby.fetchAdmin`. The browser never talks to a server itself. It asks the UI's own handler, which passes each request on. The servers therefore need no CORS configuration, and their addresses and credentials never reach the browser.
+Filby UI shows one or more of these applications, which it calls servers. The browser never talks to a server itself. It asks the UI's own handler, which passes each request on. The servers therefore need no CORS configuration, and their addresses and credentials never reach the browser.
 
 ### One application
 
@@ -64,7 +64,7 @@ Each server has a `name` and either a `filby` instance or a `url`.
 | `adminPath` | `/admin` | With `url`, the path it mounts `filby.fetchAdmin` under |
 | `headers` | none | With `url`, headers added to every request to that server, such as a bearer token |
 
-The UI knows each server by an id, which is its name in lower case with each run of characters other than `a` to `z` and `0` to `9` replaced by a hyphen. `Production` becomes `production`, and the id appears in the UI's addresses. `createUi` throws an error naming both servers when two names give the same id.
+The UI knows each server by an id, which appears in the UI's addresses. The id is the name in lower case, with each run of characters other than `a` to `z` and `0` to `9` replaced by a hyphen. A hyphen at either end is removed, so `Staging (EU)` becomes `staging-eu`. `createUi` throws an error naming both servers when two names give the same id. It also throws when a name leaves the id empty.
 
 The handler answers `GET` and `HEAD` requests and refuses any other method with a `405`. It has no sign-in of its own, which is the position Filby takes for its own handlers. Anyone who can open the UI can read every server in its list, so protect the path it is mounted under.
 

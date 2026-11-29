@@ -22,12 +22,14 @@ function createServer(server, index) {
   if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
+  const id = toId(name);
+  if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const send = filby === undefined ? remote(server) : local(filby);
-  return { id: toId(name), name, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  return { id, name, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 function toId(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) {
