@@ -38,32 +38,6 @@ export type ProjectionNest = { name: string; lookup: boolean; entity: Reference;
 
 export type ProjectionDeclaration = ProjectionSummary & { dependencies: Reference[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; parameters: ProjectionParameter[]; paging: ProjectionPaging | null; nests: ProjectionNest[] };
 
-export type Schema = {
-  type?: string | string[];
-  format?: string;
-  enum?: string[];
-  items?: Schema;
-  properties?: Record<string, Schema>;
-  required?: string[];
-  additionalProperties?: boolean;
-  anyOf?: Schema[];
-  minimum?: number;
-  maximum?: number;
-  default?: number;
-};
-
-export type Parameter = { name: string; in: string; schema: Schema; required?: boolean; style?: string; explode?: boolean };
-
-export type Operation = {
-  operationId: string;
-  summary: string;
-  description?: string;
-  parameters?: Parameter[];
-  responses: Record<string, { description: string; content?: Record<string, { schema: Schema }> }>;
-};
-
-export type OpenApi = { openapi: string; paths: Record<string, { get: Operation }> };
-
 export type Document = Record<string, unknown>;
 
-export type Page = { documents: Document[]; total: number; next?: string; prev?: string };
+export type Page = { body: string; total: number; prev: boolean; next: boolean };

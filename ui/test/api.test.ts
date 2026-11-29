@@ -5,8 +5,8 @@ import { getEntity, listEntities } from '../src/api/entities';
 import { getEnum, listEnums } from '../src/api/enums';
 import { getHook, getHookStatus, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
-import { getChangeLog, getChangeSets, getDocuments, getOpenApi, getProjection, listProjections } from '../src/api/projections';
-import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, openapi, park, projection, stubApi } from './fixtures';
+import { documentsUrl, getChangeLog, getChangeSets, getDocuments, getProjection, listProjections } from '../src/api/projections';
+import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, park, projection, stubApi } from './fixtures';
 import { applied, declaration } from './projectionFixtures';
 
 describe('api', () => {
@@ -65,12 +65,6 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks', 'http://localhost/servers/production/admin/status']);
   });
 
-  it('fetches the OpenAPI document of a server', async () => {
-    const requests = stubApi({ '/servers/production/api/openapi.json': { body: openapi() } });
-    expect(await getOpenApi('production')).toEqual(openapi());
-    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/openapi.json']);
-  });
-
   it('fetches the change log of a projection', async () => {
     const requests = stubApi({ '/servers/production/api/changelog': { body: [changeSet()] } });
     expect(await getChangeLog('production', 'VAT Rates', 2)).toEqual([changeSet()]);
@@ -84,25 +78,25 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/projections/VAT%20Rates/v2', 'http://localhost/servers/production/admin/projections/VAT%20Rates/v2/change-sets']);
   });
 
-  it('fetches a page of documents with its total and links', async () => {
+  it('builds the URL of the documents at a change set, with the change set first', () => {
+    const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['fby_page', '2']]);
+    expect(documentsUrl('production', 'VAT Rates', 1, 3, query)).toBe('/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&types=a&types=b&fby_page=2');
+    expect(documentsUrl('production', 'Parks', 1, 3, new URLSearchParams())).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+  });
+
+  it('fetches a page of documents as Filby returns it, with its total and whether it has pages either side', async () => {
     const headers = {
       'X-Total-Count': '5',
       Link: '</servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3>; rel="next"',
     };
     const requests = stubApi({ '/servers/production/api/projections/VAT%20Rates/v1': { body: [park()], headers } });
-    const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['fby_page', '2']]);
-    expect(await getDocuments('production', 'VAT Rates', 1, 3, query)).toEqual({
-      documents: [park()],
-      total: 5,
-      prev: '/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1',
-      next: '/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3',
-    });
-    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/projections/VAT%20Rates/v1?types=a&types=b&fby_page=2&fby_change_set_id=3']);
+    expect(await getDocuments('/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=2')).toEqual({ body: JSON.stringify([park()]), total: 5, prev: true, next: true });
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=2']);
   });
 
-  it('falls back to the document count when there is no total', async () => {
-    stubApi({ '/servers/production/api/projections/Parks/v1': { body: [park(), park({ code: 'PV' })] } });
-    expect(await getDocuments('production', 'Parks', 1, 3, new URLSearchParams())).toEqual({ documents: [park(), park({ code: 'PV' })], total: 2 });
+  it('fetches a page of CSV as text', async () => {
+    stubApi({ '/servers/production/api/projections/Parks/v1': { text: 'code\r\nDC\r\n', headers: { 'Content-Type': 'text/csv; charset=utf-8', 'X-Total-Count': '1' } } });
+    expect(await getDocuments('/servers/production/api/projections/Parks/v1?fby_change_set_id=3&fby_format=csv')).toEqual({ body: 'code\r\nDC\r\n', total: 1, prev: false, next: false });
   });
 
   it('throws the API error message and status', async () => {

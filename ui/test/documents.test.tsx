@@ -1,423 +1,842 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CHANGE_SET_ID, PAGE, type Routes, changeSet, deep, detailed, detailedPark, linkRowPark, linkRows, openapi, operation, parameter, park, renamed, renamedPark, stubApi, stubClipboard, unavailableStorage } from './fixtures';
+import type { ProjectionDeclaration } from '../src/types';
+import { type Routes, type Stub, entity, enumeration, field, projection, serverRoutes, stubApi, stubClipboard } from './fixtures';
+import { applied, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
 
-const PARKS = [park(), park({ code: 'PV', name: null, seasons: [] })];
+const API = '/servers/production/api/projections/Parks/v1';
+const CHANGE_SETS_ROUTE = '/servers/production/admin/projections/Parks/v1/change-sets';
+const AT = '/production/projections/Parks/v1/change-sets';
+
+const CHANGE_SETS = [
+  applied({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks' }),
+  applied({ id: 2, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks' }),
+  applied({ id: 3, effective: '2022-01-01T00:00:00.000Z', description: '2022 Parks' }),
+];
 
 // Change set 2 was re-issued as 4, which takes its place in the change log
-const REISSUED = [changeSet({ id: 1 }), changeSet({ id: 4, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', reissuedFrom: 2 })];
+const REISSUED = [applied({ id: 1 }), applied({ id: 4, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', reissuedFrom: 2 })];
 
-function stub(overrides: Routes = {}) {
+const PARK = entity({ fields: [field('code', 'TEXT', { key: true }), field('name'), field('region', 'park_region'), field('opened', 'TIMESTAMP WITH TIME ZONE', { nullable: true })] });
+const ROUTE = entity({ name: 'Beach Route', fields: [field('park_code', 'TEXT', { key: true }), field('beach_code', 'TEXT', { key: true }), field('distance_metres', 'INTEGER')] });
+const BEACH = entity({ name: 'Beach', fields: [field('code', 'TEXT', { key: true }), field('name'), field('surfaces', 'beach_surface[]')] });
+const PARK_MODEL = entity({ name: 'Park Model', fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true })] });
+const MODEL = entity({ name: 'Model', fields: [field('code', 'TEXT', { key: true }), field('name'), field('berths', 'INTEGER')] });
+const OFFER = entity({ name: 'Offer', fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true }), field('year', 'INTEGER', { key: true }), field('price', 'NUMERIC(10,2)', { nullable: true })] });
+const ENTITIES = [BEACH, ROUTE, MODEL, OFFER, PARK, PARK_MODEL];
+
+const ENUMS = [enumeration('beach_surface', ['Sandy', 'Rocky', 'Shingle']), enumeration('park_region', ['Scotland', 'South West', 'Wales', 'Yorkshire'])];
+
+const PARAMETERS = [filter('code', 'equals'), filter('name', 'prefix'), filter('region', 'in'), filter('opened', 'range'), filter('beach_surface', 'contains', 'beach_routes.beach.surfaces'), filter('model', 'in', 'models.model_code'), filter('regions', 'range', 'region')];
+
+// Each park nests its beach routes, which look up a beach, and the models it sells. A model is a link row that carries no fields of its own, only the model lookup and a nest of offers.
+const PARKS = declaration({
+  dependencies: ENTITIES.map(({ name, version }) => ({ name, version })),
+  parameters: PARAMETERS,
+  paging: { pageSize: 2, pageMax: 3 },
+  nests: [
+    nest('beach_routes', 'Beach Route', { park_code: 'code' }, { nests: [lookup('beach', 'Beach', { code: 'beach_code' })] }),
+    nest('models', 'Park Model', { park_code: 'code' }, { fields: [], nests: [nest('offers', 'Offer', { park_code: 'park_code', model_code: 'model_code' }), lookup('model', 'Model', { code: 'model_code' })] }),
+  ],
+});
+
+const FLAT = declaration({ dependencies: [{ name: 'Park', version: 1 }], parameters: [filter('code', 'equals')], fields: [carried('code'), carried('name')] });
+
+const CUSTOM = declaration({ root: null, dependencies: [{ name: 'Park', version: 1 }] });
+
+const DC = {
+  code: 'DC',
+  name: 'Devon Cliffs',
+  region: 'South West',
+  opened: '2020-03-01T00:00:00.000Z',
+  beach_routes: [
+    { beach_code: 'SANDY_BAY', distance_metres: 400, beach: { name: 'Sandy Bay', surfaces: ['Sandy', 'Rocky'] } },
+    { beach_code: 'LOST_COVE', distance_metres: 1200, beach: null },
+  ],
+  models: [
+    {
+      offers: [
+        { year: 2026, price: '19995.00' },
+        { year: 2027, price: null },
+      ],
+      model: { name: 'Clearwater', berths: 6 },
+    },
+    { offers: [], model: { name: 'Rio', berths: 4 } },
+  ],
+};
+
+const PV = { code: 'PV', name: 'Primrose Valley', region: 'Yorkshire', opened: null, beach_routes: [], models: [] };
+
+const DOCUMENTS = [DC, PV];
+
+const NEXT = { 'X-Total-Count': '5', Link: `<${API}?fby_change_set_id=2&fby_page=2>; rel="next"` };
+
+function stub(overrides: Routes = {}, declarations: ProjectionDeclaration[] = [PARKS]) {
   return stubApi({
-    '/servers/production/api/openapi.json': { body: openapi() },
-    '/servers/production/api/changelog': { body: [changeSet({ id: 1 }), changeSet({ id: 2, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks' })] },
-    '/servers/production/api/projections/Parks/v1': { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</servers/production/api/projections/Parks/v1?fby_change_set_id=2&fby_page=2>; rel="next"' } },
+    ...serverRoutes('production', { projections: [projection(), projection({ version: 2 })], entities: ENTITIES, enums: ENUMS, changeLogs: { 'Parks v1': CHANGE_SETS } }),
+    ...declarationRoutes('production', declarations),
+    [API]: { body: DOCUMENTS, headers: NEXT },
     ...overrides,
   });
 }
 
-function documentRequests(requests: URL[]) {
-  return requests.filter(({ pathname }) => pathname.startsWith('/servers/production/api/projections/'));
+function sent(requests: URL[]) {
+  return requests.filter(({ pathname }) => pathname === API).map(String);
+}
+
+function request(query: string) {
+  return `http://localhost${API}?${query}`;
+}
+
+async function picker() {
+  return within(await screen.findByRole('group', { name: 'Change set' }));
+}
+
+async function filters() {
+  return within(await screen.findByRole('group', { name: 'Filters' }));
+}
+
+async function views() {
+  return within(await screen.findByRole('navigation', { name: 'View' }));
+}
+
+async function pills() {
+  return Array.from((await screen.findByRole('group', { name: 'Filters' })).querySelectorAll('.pill .edit')).map((pill) => pill.textContent);
+}
+
+async function edit(name: RegExp) {
+  const bar = await filters();
+  fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+  fireEvent.click(bar.getByRole('button', { name }));
+  return within(bar.getByRole('form'));
+}
+
+function apply(editor: ReturnType<typeof within>) {
+  fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
+}
+
+function type(box: HTMLElement, value: string) {
+  fireEvent.input(box, { target: { value } });
+}
+
+function total() {
+  return document.querySelector('.documents-total')?.textContent;
+}
+
+function headings(table: HTMLElement) {
+  return Array.from(table.querySelectorAll(':scope > thead th')).map((th) => th.textContent);
+}
+
+function rows(table: HTMLElement) {
+  return Array.from(table.querySelectorAll<HTMLElement>(':scope > tbody > tr'));
+}
+
+function cells(row: HTMLElement) {
+  return Array.from(row.querySelectorAll(':scope > td')).map((td) => td.textContent);
+}
+
+function titles(row: HTMLElement) {
+  return Array.from(row.querySelectorAll(':scope > td > .nest > .title')).map((title) => title.textContent);
+}
+
+function captureDownloads() {
+  const saved: { blob: Blob; name: string }[] = [];
+  let latest: Blob | undefined;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    latest = blob as Blob;
+    return 'blob:saved';
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    if (latest && this.getAttribute('href') === 'blob:saved') saved.push({ blob: latest, name: this.download });
+  });
+  return saved;
 }
 
 describe('Documents', () => {
-  it('shows the projection, the change set and the total', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2021-06-15T12:00:00.000Z'), toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the projection, the change set on screen and the total', async () => {
     const requests = stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect(await screen.findByText(/5 documents/)).toBeTruthy();
-    expect(screen.getByRole('heading').textContent).toBe('Parks v1');
+    renderAt(`${AT}/2`);
+    await waitFor(() => expect(total()).toBe('5 documents'));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Parks');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionProjectionsParks v1Change set 2');
-    const picker = screen.getByLabelText('Change set') as HTMLSelectElement;
-    expect(picker.value).toBe('2');
-    expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['#2 2021 Parks', '#1 2020 Parks']);
-    expect(screen.getByText('Jan 1, 2021, 12:00 AM').getAttribute('title')).toBe('2021-01-01T00:00:00.000Z');
-    expect(requests.map(String)).toContain('http://localhost/servers/production/api/projections/Parks/v1?fby_change_set_id=2');
+    expect((await picker()).getByRole('button').textContent).toBe('#22021 ParksJan 1, 2021, 12:00 AMlive');
+    expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
   });
 
-  it('moves between change sets with the picker, keeping the query', async () => {
+  it('opens the timeline of another version from the switcher beside the title', async () => {
     stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2?code=DC');
-    const picker = (await screen.findByLabelText('Change set')) as HTMLSelectElement;
-    fireEvent.change(picker, { target: { value: '1' } });
-    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1/change-sets/1'));
-    expect(location.search).toBe('?code=DC');
-  });
-
-  it('renders the documents with nested arrays as collapsed sub-tables, dates in local time and nulls muted', async () => {
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    const outer = (await screen.findByRole('table')) as HTMLTableElement;
-    expect(within(outer).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['code', 'name']);
-    const rows = Array.from(outer.querySelectorAll(':scope > tbody > tr'));
-    expect(rows.map((row) => row.className)).toEqual(['', 'nest', '', 'nest']);
-    expect(Array.from(rows[0]?.querySelectorAll('td') ?? []).map((td) => td.textContent)).toEqual(['DC', 'Devon Cliffs']);
-    const details = rows[1]?.querySelector('details') as HTMLDetailsElement;
-    expect(details.open).toBe(false);
-    expect(details.querySelector('summary')?.textContent).toBe('seasons 1');
-    expect(details.querySelector('table')).toBeNull();
-    fireEvent.click(details.querySelector('summary') as HTMLElement);
-    expect(details.open).toBe(true);
-    const inner = within(details).getByRole('table');
-    expect(within(inner).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['type', 'start', 'end']);
-    expect(Array.from(inner.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['Guests', 'Mar 1, 2020, 12:00 AM', 'Nov 1, 2020, 12:00 AM']);
-    expect(inner.querySelector('time')?.getAttribute('title')).toBe('2020-03-01T00:00:00.000Z');
-    const second = Array.from(rows[2]?.querySelectorAll('td') ?? []);
-    expect(second[1]?.textContent).toBe('null');
-    expect(second[1]?.querySelector('.null')).toBeTruthy();
-    expect(rows[3]?.querySelector('summary')?.textContent).toBe('seasons 0');
-    expect(rows[3]?.querySelector('details')?.open).toBe(false);
-    fireEvent.click(rows[3]?.querySelector('summary') as HTMLElement);
-    expect(rows[3]?.querySelector('details')?.open).toBe(true);
-    expect(rows[3]?.querySelector('table')).toBeNull();
-  });
-
-  it('expands and collapses every nest of a column, remembering the choice', async () => {
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    const button = (await screen.findByRole('button', { name: 'seasons' })) as HTMLButtonElement;
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.title).toBe('Expand all seasons');
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.title).toBe('Collapse all seasons');
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([true, true]);
-    expect(screen.getAllByRole('table')).toHaveLength(2);
-    expect(JSON.parse(localStorage.getItem('filby-ui/nests/Parks/v1') ?? '')).toEqual({ seasons: true });
-    fireEvent.click(screen.getAllByText('seasons')[1] as HTMLElement);
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([false, true]);
-    expect(JSON.parse(localStorage.getItem('filby-ui/nests/Parks/v1') ?? '')).toEqual({ seasons: true, 'seasons#0': false });
-    fireEvent.click(button);
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([false, false]);
-    expect(JSON.parse(localStorage.getItem('filby-ui/nests/Parks/v1') ?? '')).toEqual({ seasons: false });
-  });
-
-  it('restores the nests that were open', async () => {
-    localStorage.setItem('filby-ui/nests/Parks/v1', JSON.stringify({ seasons: true, 'seasons#1': false }));
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect((await screen.findByRole('button', { name: 'seasons' })).getAttribute('aria-pressed')).toBe('true');
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([true, false]);
-  });
-
-  it('renders with the nests collapsed when storage is unavailable', async () => {
-    localStorage.setItem('filby-ui/nests/Parks/v1', JSON.stringify({ seasons: true }));
-    vi.stubGlobal('localStorage', {
-      getItem() {
-        throw new Error('SecurityError');
-      },
-      setItem() {
-        throw new Error('QuotaExceededError');
-      },
-    });
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    const button = await screen.findByRole('button', { name: 'seasons' });
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([false, false]);
-    fireEvent.click(button);
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([true, true]);
-  });
-
-  it('ignores stored state that is not a record of booleans', async () => {
-    localStorage.setItem('filby-ui/nests/Parks/v1', '[1, 2');
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    await screen.findByRole('button', { name: 'seasons' });
-    expect(Array.from(document.querySelectorAll('details')).map((details) => details.open)).toEqual([false, false]);
-  });
-
-  it('renders nested arrays to any depth, expanding a column at any depth', async () => {
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': deep() }) }, '/servers/production/api/projections/Parks/v1': { body: [{ id: 1, a: [{ b: [{ c: 7 }, { c: 8 }] }] }] } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect((await screen.findAllByRole('button', { pressed: false })).map((button) => button.textContent)).toEqual(['a', 'a.b']);
-    fireEvent.click(screen.getByRole('button', { name: 'a.b' }));
-    expect(screen.getAllByRole('table')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'a' }));
-    const tables = screen.getAllByRole('table');
-    expect(tables).toHaveLength(3);
-    expect(Array.from(tables[2]?.querySelectorAll('td') ?? []).map((td) => td.textContent)).toEqual(['7', '8']);
-    expect(JSON.parse(localStorage.getItem('filby-ui/nests/Parks/v1') ?? '')).toEqual({ a: true, 'a.b': true });
-  });
-
-  it('renders lookups as columns of the parent table with bare names, prefixing a clash', async () => {
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks%20(Detailed)/v1': detailed() }) }, '/servers/production/api/projections/Parks%20(Detailed)/v1': { body: [detailedPark()] } });
-    renderAt('/production/projections/Parks%20(Detailed)/v1/change-sets/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'amenities' }));
-    fireEvent.click(screen.getByRole('button', { name: 'beach_routes' }));
-    const tables = screen.getAllByRole('table');
-    expect(tables).toHaveLength(3);
-    expect(tables[0]?.querySelectorAll(':scope > thead > tr')).toHaveLength(1);
-    const amenities = tables[1] as HTMLTableElement;
-    expect(amenities.querySelectorAll(':scope > thead > tr')).toHaveLength(1);
-    const amenityHeaders = within(amenities).getAllByRole('columnheader');
-    expect(amenityHeaders.map((th) => th.textContent)).toEqual(['amenity_code', 'name', 'category']);
-    const rows = Array.from(amenities.querySelectorAll(':scope > tbody > tr'));
-    expect(Array.from(rows[0]?.querySelectorAll('td') ?? []).map((td) => td.textContent)).toEqual(['INDOOR_POOL', 'Indoor Pool', 'Pool']);
-    expect(Array.from(rows[1]?.querySelectorAll('td') ?? []).map((td) => td.textContent)).toEqual(['LIDO', 'null', 'null']);
-    expect(rows[1]?.querySelectorAll('td .null')).toHaveLength(2);
-    const routes = tables[2] as HTMLTableElement;
-    const routeHeaders = within(routes).getAllByRole('columnheader');
-    expect(routeHeaders.map((th) => th.textContent)).toEqual(['name', 'distance_metres', 'code', 'beach.name', 'surfaces', 'surveyed']);
-    expect(Array.from(routes.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['Cliff path', '400', 'SANDY_BAY', 'Sandy Bay', 'Sandy, Rocky', 'Mar 1, 2020, 12:00 AM']);
-  });
-
-  it('renders renamed fields under their aliases, flattening a link row that carries only its lookup', async () => {
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks%20(Renamed)/v1': renamed() }) }, '/servers/production/api/projections/Parks%20(Renamed)/v1': { body: [renamedPark()] } });
-    renderAt('/production/projections/Parks%20(Renamed)/v1/change-sets/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'amenities' }));
-    const [parks, amenities] = screen.getAllByRole('table') as HTMLTableElement[];
-    expect(Array.from(parks?.querySelectorAll(':scope > thead th') ?? []).map((th) => th.textContent)).toEqual(['park_code', 'name', 'area']);
-    expect(Array.from(parks?.querySelectorAll(':scope > tbody > tr:not(.nest) > td') ?? []).map((td) => td.textContent)).toEqual(['DC', 'Devon Cliffs', 'South West']);
-    const headers = within(amenities as HTMLTableElement).getAllByRole('columnheader');
-    expect(headers.map((th) => th.textContent)).toEqual(['amenity_ref', 'amenity_name', 'category']);
-    const rows = Array.from(amenities?.querySelectorAll(':scope > tbody > tr') ?? []);
-    expect(rows.map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent))).toEqual([
-      ['INDOOR_POOL', 'Indoor Pool', 'Pool'],
-      ['null', 'null', 'null'],
+    renderAt(`${AT}/2`);
+    const versions = within(await screen.findByRole('navigation', { name: 'Version' })).getAllByRole('link');
+    expect(versions.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
+      ['v1', '/production/projections/Parks/v1', 'page'],
+      ['v2', '/production/projections/Parks/v2', null],
     ]);
   });
 
-  it('renders a link row that carries only a lookup and a nest as the lookup\'s columns with the nest beneath', async () => {
-    stub({ '/servers/production/api/projections/Parks/v1': { body: [linkRowPark()] }, '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': linkRows() }) } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'models' }));
-    fireEvent.click(screen.getByRole('button', { name: 'models.offers' }));
-    const [, models, offers] = screen.getAllByRole('table') as HTMLTableElement[];
-    const headers = Array.from(models?.querySelectorAll<HTMLTableCellElement>(':scope > thead th') ?? []);
-    expect(headers.map((th) => th.textContent)).toEqual(['code', 'name']);
-    expect(Array.from(models?.querySelectorAll(':scope > tbody > tr:not(.nest) > td') ?? []).map((td) => td.textContent)).toEqual(['CLW', 'Willerby Clearwater Lodge']);
-    expect(Array.from(offers?.querySelectorAll('td') ?? []).map((td) => td.textContent)).toEqual(['2026', '19995.00']);
-  });
-
-  it('infers lookups from the documents', async () => {
-    const rows = operation({ parameters: [CHANGE_SET_ID], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': rows }) }, '/servers/production/api/projections/Parks/v1': { body: [{ park: 'DC', region: { name: 'South West' } }, { park: 'PV', region: null }] } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    const table = (await screen.findByRole('table')) as HTMLTableElement;
-    expect(table.querySelectorAll(':scope > thead > tr')).toHaveLength(1);
-    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['park', 'name']);
-    expect(Array.from(table.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['DC', 'South West', 'PV', 'null']);
-  });
-
-  it('infers the columns of function rows from the documents', async () => {
-    const rows = operation({ parameters: [CHANGE_SET_ID, PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': rows }) }, '/servers/production/api/projections/Parks/v1': { body: [{ park: 'DC', total: 3, tags: ['a', 'b'], seasons: [{ type: 'Guests' }] }, { park: 'PV', total: 1, tags: [], seasons: [] }] } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'seasons' }));
-    const tables = screen.getAllByRole('table');
-    expect(tables).toHaveLength(2);
-    expect(Array.from(tables[0]?.querySelectorAll(':scope > thead th') ?? []).map((th) => th.textContent)).toEqual(['park', 'total', 'tags']);
-    expect(within(tables[1] as HTMLElement).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['type']);
-    const cells = Array.from(tables[0]?.querySelectorAll(':scope > tbody > tr:not(.nest) td') ?? []).map((td) => td.textContent);
-    expect(cells).toEqual(['DC', '3', 'a, b', 'PV', '1', 'empty']);
-    expect(screen.getByText(/2 documents/)).toBeTruthy();
-    expect(screen.getByText('1–2 of 2')).toBeTruthy();
-  });
-
-  it('pages with the Link header and the total', async () => {
-    const requests = stub({
-      '/servers/production/api/projections/Parks/v1': (url) =>
-        url.searchParams.get('fby_page') === '2'
-          ? { body: [park({ code: 'C' }), park({ code: 'D' })], headers: { 'X-Total-Count': '5', Link: '</servers/production/api/projections/Parks/v1?fby_change_set_id=2&fby_page=1>; rel="prev", </servers/production/api/projections/Parks/v1?fby_change_set_id=2&fby_page=3>; rel="next"' } }
-          : { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</servers/production/api/projections/Parks/v1?fby_change_set_id=2&fby_page=2>; rel="next"' } },
+  describe('change set picker', () => {
+    it('steps to the newer change set with the up arrow and to the older with the down arrow, keeping the filters', async () => {
+      stub();
+      renderAt(`${AT}/2?name=Dev`);
+      const group = await picker();
+      const [up, down] = group.getAllByRole('link');
+      expect(up?.getAttribute('aria-label')).toBe('Newer change set');
+      expect(up?.getAttribute('href')).toBe(`${AT}/3?name=Dev`);
+      expect(down?.getAttribute('aria-label')).toBe('Older change set');
+      expect(down?.getAttribute('href')).toBe(`${AT}/1?name=Dev`);
+      fireEvent.click(up as HTMLElement);
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/3`));
+      expect(location.search).toBe('?name=Dev');
+      expect(group.getByRole('button').textContent).toBe('#32022 ParksJan 1, 2022, 12:00 AM');
+      fireEvent.click(group.getByRole('link', { name: 'Older change set' }));
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/2`));
+      expect(location.search).toBe('?name=Dev');
     });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect(await screen.findByText('1–2 of 5')).toBeTruthy();
-    const previous = screen.getByText('Previous') as HTMLButtonElement;
-    const next = screen.getByText('Next') as HTMLButtonElement;
-    expect(previous.disabled).toBe(true);
-    expect(next.disabled).toBe(false);
-    fireEvent.click(next);
-    await waitFor(() => expect(location.search).toBe('?fby_page=2'));
-    expect(await screen.findByText('3–4 of 5')).toBeTruthy();
-    expect((screen.getByText('Previous') as HTMLButtonElement).disabled).toBe(false);
-    expect(requests.map(String)).toContain('http://localhost/servers/production/api/projections/Parks/v1?fby_page=2&fby_change_set_id=2');
-    fireEvent.click(screen.getByText('Previous'));
-    await waitFor(() => expect(location.search).toBe(''));
+
+    it('puts the arrows before the change set', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      const group = await screen.findByRole('group', { name: 'Change set' });
+      expect(Array.from(group.children).map((child) => child.getAttribute('aria-label') ?? child.tagName)).toEqual(['Newer change set', 'Older change set', 'BUTTON']);
+    });
+
+    it('disables the up arrow at the newest change set', async () => {
+      stub();
+      renderAt(`${AT}/3`);
+      const group = await picker();
+      const up = group.getByRole('link', { name: 'Newer change set' });
+      expect(up.getAttribute('aria-disabled')).toBe('true');
+      expect(up.hasAttribute('href')).toBe(false);
+      expect(group.getByRole('link', { name: 'Older change set' }).getAttribute('href')).toBe(`${AT}/2`);
+    });
+
+    it('disables the down arrow at the oldest change set', async () => {
+      stub();
+      renderAt(`${AT}/1`);
+      const group = await picker();
+      const down = group.getByRole('link', { name: 'Older change set' });
+      expect(down.getAttribute('aria-disabled')).toBe('true');
+      expect(down.hasAttribute('href')).toBe(false);
+      expect(group.getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe(`${AT}/2`);
+    });
+
+    it('lists the change sets newest first and jumps to the chosen one, keeping the filters', async () => {
+      stub();
+      renderAt(`${AT}/2?region=Wales`);
+      const group = await picker();
+      expect(group.queryByRole('list')).toBeNull();
+      fireEvent.click(group.getByRole('button'));
+      const items = within(group.getByRole('list', { name: 'Change sets' })).getAllByRole('link');
+      expect(items.map((item) => item.textContent)).toEqual(['#32022 ParksJan 1, 2022, 12:00 AM', '#22021 ParksliveJan 1, 2021, 12:00 AM', '#12020 ParksJan 1, 2020, 12:00 AM']);
+      expect(items.map((item) => item.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+      fireEvent.click(items[2] as HTMLElement);
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/1`));
+      expect(location.search).toBe('?region=Wales');
+      expect(group.queryByRole('list')).toBeNull();
+      expect(group.getByRole('button').textContent).toBe('#12020 ParksJan 1, 2020, 12:00 AM');
+    });
+
+    it('closes the list with Escape or a press elsewhere, without leaving the page', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      const group = await picker();
+      fireEvent.click(group.getByRole('button'));
+      expect(group.getByRole('list')).toBeTruthy();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(group.queryByRole('list')).toBeNull();
+      expect(location.pathname).toBe(`${AT}/2`);
+      fireEvent.click(group.getByRole('button'));
+      expect(group.getByRole('list')).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      expect(group.queryByRole('list')).toBeNull();
+      expect(location.pathname).toBe(`${AT}/2`);
+    });
   });
 
-  it('bounds the page size by the maximum and resets the page', async () => {
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2?fby_page=2');
-    const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
-    expect(input.value).toBe('2');
-    expect(input.getAttribute('max')).toBe('3');
-    expect(screen.getByText('max 3')).toBeTruthy();
-    fireEvent.change(input, { target: { value: '9' } });
-    await waitFor(() => expect(location.search).toBe('?fby_page_size=3'));
-  });
+  describe('filters', () => {
+    it('offers the declared parameters, each with its match in words', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      const bar = await filters();
+      fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+      const offered = within(bar.getByRole('list', { name: 'Parameters' })).getAllByRole('button');
+      expect(offered.map((button) => button.textContent)).toEqual(['code is', 'name starts with', 'region is any of', 'opened between', 'beach_surface contains beach_routes.beach.surfaces', 'model is any of models.model_code', 'regions between region']);
+    });
 
-  it('omits paging when the projection has none', async () => {
-    stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': operation({ parameters: [CHANGE_SET_ID, parameter('code')] }) }) }, '/servers/production/api/projections/Parks/v1': { body: PARKS, headers: { 'X-Total-Count': '2' } } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect(await screen.findByText(/2 documents/)).toBeTruthy();
-    expect(screen.queryByText('Next')).toBeNull();
-    expect(screen.queryByLabelText(/Page size/)).toBeNull();
-  });
-
-  it('goes up to the change sets with Escape', async () => {
-    stub();
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    await screen.findByText(/5 documents/);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1'));
-  });
-
-  it('shows the API error for the documents', async () => {
-    stub({ '/servers/production/api/projections/Parks/v1': { status: 400, body: { error: "Projection 'Parks v1' has no parameter 'colour'" } } });
-    renderAt('/production/projections/Parks/v1/change-sets/2?colour=red');
-    expect((await screen.findByRole('alert')).textContent).toBe("Error 400 Projection 'Parks v1' has no parameter 'colour'");
-  });
-
-  it('says when the change set is not in the change log', async () => {
-    stub({ '/servers/production/api/projections/Parks/v1': { status: 400, body: { error: 'Change set 9 does not exist' } } });
-    renderAt('/production/projections/Parks/v1/change-sets/9');
-    expect((await screen.findByRole('alert')).textContent).toBe('Error 400 Change set 9 does not exist');
-    expect(screen.getByText("change set not in this projection's change log")).toBeTruthy();
-    const picker = screen.getByLabelText('Change set') as HTMLSelectElement;
-    expect(picker.value).toBe('');
-    expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['9', '#2 2021 Parks', '#1 2020 Parks']);
-  });
-
-  it('notes a re-issue in the picker and the header, linking to the change set it re-issues', async () => {
-    stub({ '/servers/production/api/changelog': { body: REISSUED } });
-    renderAt('/production/projections/Parks/v1/change-sets/4?code=DC');
-    expect(await screen.findByText(/5 documents/)).toBeTruthy();
-    const picker = screen.getByLabelText('Change set') as HTMLSelectElement;
-    expect(picker.value).toBe('4');
-    expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['#4 2021 Parks (re-issues #2)', '#1 2020 Parks']);
-    expect(document.querySelector('.page-header .muted')?.textContent).toBe('Effective Jan 1, 2021, 12:00 AM · re-issues change set 2 · 5 documents');
-    fireEvent.click(screen.getByRole('link', { name: 'change set 2' }));
-    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1/change-sets/2'));
-    expect(location.search).toBe('?code=DC');
-  });
-
-  it('says that a superseded change set was re-issued, linking to the re-issue', async () => {
-    const requests = stub({ '/servers/production/api/changelog': { body: REISSUED } });
-    renderAt('/production/projections/Parks/v1/change-sets/2?code=DC');
-    expect(await screen.findByText(/5 documents/)).toBeTruthy();
-    expect(requests.map(String)).toContain('http://localhost/servers/production/api/projections/Parks/v1?code=DC&fby_change_set_id=2');
-    expect(document.querySelector('.page-header .muted')?.textContent).toBe('re-issued as change set 4 · documents as originally published · 5 documents');
-    expect(screen.queryByText("change set not in this projection's change log")).toBeNull();
-    const picker = screen.getByLabelText('Change set') as HTMLSelectElement;
-    expect(picker.value).toBe('');
-    expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['2', '#4 2021 Parks (re-issues #2)', '#1 2020 Parks']);
-    fireEvent.click(screen.getByRole('link', { name: 'change set 4' }));
-    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1/change-sets/4'));
-    expect(location.search).toBe('?code=DC');
-  });
-
-  it('says a change set is not in the change log when the change log names only a later re-issue in its chain', async () => {
-    // Change set 2 was re-issued as 3 and 3 as 4, so the change log names only 3
-    stub({ '/servers/production/api/changelog': { body: [changeSet({ id: 1 }), changeSet({ id: 4, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', reissuedFrom: 3 })] } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect(await screen.findByText("change set not in this projection's change log")).toBeTruthy();
-    expect(screen.queryByText(/re-issued as/)).toBeNull();
-  });
-
-  it('says when there are no documents', async () => {
-    stub({ '/servers/production/api/projections/Parks/v1': { body: [], headers: { 'X-Total-Count': '0' } } });
-    renderAt('/production/projections/Parks/v1/change-sets/2');
-    expect(await screen.findByText('No documents')).toBeTruthy();
-    expect(screen.getByText('0–0 of 0')).toBeTruthy();
-  });
-
-  describe('JSON view', () => {
-    const json = () => screen.getByLabelText('Response body');
-
-    it('switches between the table and the JSON of the documents without a new request, remembering the choice', async () => {
+    it('adds a filter as a pill, back on the first page with the rows closed', async () => {
       const requests = stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2');
-      await screen.findByRole('table');
-      expect((screen.getByRole('radio', { name: 'UI' }) as HTMLInputElement).checked).toBe(true);
-      const count = documentRequests(requests).length;
-      fireEvent.click(screen.getByRole('radio', { name: 'JSON' }));
-      await waitFor(() => expect(location.search).toBe('?view=json'));
-      expect(json().textContent).toBe(JSON.stringify(PARKS, null, 2));
-      expect(Array.from(json().querySelectorAll('.null')).map((span) => span.textContent)).toEqual(['null']);
-      expect(json().querySelector('.key')?.textContent).toBe('"code"');
-      expect(json().querySelector('.string')?.textContent).toBe('"DC"');
-      expect(screen.queryByRole('table')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'seasons' })).toBeNull();
-      expect(screen.getByText('1–2 of 5')).toBeTruthy();
-      expect(documentRequests(requests)).toHaveLength(count);
-      expect(localStorage.getItem('filby-ui/view/documents')).toBe('json');
-      fireEvent.click(screen.getByRole('radio', { name: 'UI' }));
-      await waitFor(() => expect(location.search).toBe(''));
-      expect(await screen.findByRole('table')).toBeTruthy();
-      expect(localStorage.getItem('filby-ui/view/documents')).toBe('ui');
-      expect(documentRequests(requests)).toHaveLength(count);
+      renderAt(`${AT}/2?fby_page=2&fby_open=0`);
+      const editor = await edit(/^name/);
+      type(editor.getByRole('textbox'), 'Dev');
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?name=Dev'));
+      expect(await pills()).toEqual(['name starts with Dev']);
+      expect((await filters()).queryByRole('form')).toBeNull();
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&name=Dev')));
     });
 
-    it('colours booleans', async () => {
-      stub({ '/servers/production/api/projections/Parks/v1': { body: [{ code: 'DC', open: true, closed: false }] } });
-      renderAt('/production/projections/Parks/v1/change-sets/2?view=json');
-      const body = await screen.findByLabelText('Response body');
-      expect(Array.from(body.querySelectorAll('.boolean')).map((span) => span.textContent)).toEqual(['true', 'false']);
-    });
-
-    it('shows the request URL, which leaves out the view, above the body', async () => {
+    it('offers the values of an enum and takes several for an in match', async () => {
       const requests = stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2?code=DC&view=json');
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^region /);
+      expect(editor.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(['Scotland', 'South West', 'Wales', 'Yorkshire']);
+      fireEvent.click(editor.getByRole('checkbox', { name: 'Wales' }));
+      fireEvent.click(editor.getByRole('checkbox', { name: 'South West' }));
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?region=South+West&region=Wales'));
+      expect(await pills()).toEqual(['region is any of South West, Wales']);
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&region=South+West&region=Wales')));
+    });
+
+    it('offers the values of an enum array and takes one for a contains match', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^beach_surface/);
+      expect(editor.getAllByRole('radio').map((box) => box.closest('label')?.textContent)).toEqual(['Sandy', 'Rocky', 'Shingle']);
+      fireEvent.click(editor.getByRole('radio', { name: 'Sandy' }));
+      fireEvent.click(editor.getByRole('radio', { name: 'Rocky' }));
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?beach_surface=Rocky'));
+      expect(await pills()).toEqual(['beach_surface contains Rocky']);
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&beach_surface=Rocky')));
+    });
+
+    it('takes two bounds for a range match, either of which can be left out', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^opened/);
+      type(editor.getByRole('textbox', { name: 'from' }), '2020-01-01');
+      type(editor.getByRole('textbox', { name: 'to' }), '2020-12-31');
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?opened_from=2020-01-01&opened_to=2020-12-31'));
+      expect(await pills()).toEqual(['opened between 2020-01-01 and 2020-12-31']);
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&opened_from=2020-01-01&opened_to=2020-12-31')));
+
+      fireEvent.click((await filters()).getByRole('button', { name: 'opened between 2020-01-01 and 2020-12-31' }));
+      const upper = within((await filters()).getByRole('form'));
+      expect((upper.getByRole('textbox', { name: 'from' }) as HTMLInputElement).value).toBe('2020-01-01');
+      expect((upper.getByRole('textbox', { name: 'to' }) as HTMLInputElement).value).toBe('2020-12-31');
+      type(upper.getByRole('textbox', { name: 'from' }), '');
+      apply(upper);
+      await waitFor(() => expect(location.search).toBe('?opened_to=2020-12-31'));
+      expect(await pills()).toEqual(['opened is at most 2020-12-31']);
+
+      fireEvent.click((await filters()).getByRole('button', { name: 'opened is at most 2020-12-31' }));
+      const lower = within((await filters()).getByRole('form'));
+      type(lower.getByRole('textbox', { name: 'from' }), '2020-06-01');
+      type(lower.getByRole('textbox', { name: 'to' }), ' ');
+      apply(lower);
+      await waitFor(() => expect(location.search).toBe('?opened_from=2020-06-01'));
+      expect(await pills()).toEqual(['opened is at least 2020-06-01']);
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&opened_from=2020-06-01')));
+    });
+
+    it('offers the values of an enum for each bound of a range match', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^regions/);
+      const [from, to] = editor.getAllByRole('combobox') as [HTMLSelectElement, HTMLSelectElement];
+      expect([from.getAttribute('aria-label'), to.getAttribute('aria-label')]).toEqual(['from', 'to']);
+      expect(Array.from(to.options).map((option) => option.value)).toEqual(['', 'Scotland', 'South West', 'Wales', 'Yorkshire']);
+      fireEvent.change(to, { target: { value: 'Wales' } });
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?regions_to=Wales'));
+      expect(await pills()).toEqual(['regions is at most Wales']);
+    });
+
+    it('takes several values for an in match on a field that is not an enum', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^model/);
+      expect(editor.getAllByRole('textbox')).toHaveLength(1);
+      type(editor.getAllByRole('textbox')[0] as HTMLElement, 'CLW');
+      expect(editor.getAllByRole('textbox')).toHaveLength(2);
+      type(editor.getAllByRole('textbox')[1] as HTMLElement, 'RIO');
+      expect(editor.getAllByRole('textbox').map((box) => (box as HTMLInputElement).value)).toEqual(['CLW', 'RIO', '']);
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?model=CLW&model=RIO'));
+      expect(await pills()).toEqual(['model is any of CLW, RIO']);
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&model=CLW&model=RIO')));
+    });
+
+    it('opens a pill for editing and removes it with its cross', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2?name=Dev&region=Wales&fby_page=2`);
+      const bar = await filters();
+      expect(await pills()).toEqual(['name starts with Dev', 'region is any of Wales']);
+      fireEvent.click(bar.getByRole('button', { name: 'name starts with Dev' }));
+      const editor = within(bar.getByRole('form', { name: 'name starts with' }));
+      expect((editor.getByRole('textbox') as HTMLInputElement).value).toBe('Dev');
+      type(editor.getByRole('textbox'), 'Prim');
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?name=Prim&region=Wales'));
+      fireEvent.click(bar.getByRole('button', { name: 'region is any of Wales' }));
+      expect(within(bar.getByRole('form')).getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+      fireEvent.click(bar.getByRole('button', { name: 'Remove region' }));
+      await waitFor(() => expect(location.search).toBe('?name=Prim'));
+      expect(await pills()).toEqual(['name starts with Prim']);
+      expect(bar.queryByRole('form')).toBeNull();
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&name=Prim')));
+    });
+
+    it('removes a filter that is applied with no value', async () => {
+      stub();
+      renderAt(`${AT}/2?name=Dev&region=Wales`);
+      const bar = await filters();
+      fireEvent.click(bar.getByRole('button', { name: 'region is any of Wales' }));
+      const editor = within(bar.getByRole('form'));
+      fireEvent.click(editor.getByRole('checkbox', { name: 'Wales' }));
+      apply(editor);
+      await waitFor(() => expect(location.search).toBe('?name=Dev'));
+    });
+
+    it('marks the parameters that are filtering and opens one with its value', async () => {
+      stub();
+      renderAt(`${AT}/2?code=DC`);
+      const bar = await filters();
+      fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+      expect(
+        within(bar.getByRole('list'))
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-current')),
+      ).toEqual(['true', null, null, null, null, null, null]);
+      fireEvent.click(bar.getByRole('button', { name: 'code is' }));
+      expect((within(bar.getByRole('form')).getByRole('textbox') as HTMLInputElement).value).toBe('DC');
+    });
+
+    it('closes the menu with Escape or a press elsewhere, without leaving the page', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      const editor = await edit(/^name/);
+      fireEvent.keyDown(editor.getByRole('textbox'), { key: 'Escape' });
+      const bar = await filters();
+      expect(bar.queryByRole('form')).toBeNull();
+      expect(location.pathname).toBe(`${AT}/2`);
+      fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+      expect(bar.getByRole('list')).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      expect(bar.queryByRole('list')).toBeNull();
+    });
+
+    it('restores the filters, the page, the page size and the view from the address', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2?fby_view=json&fby_page_size=3&fby_page=2&opened_from=2020-01-01&region=Wales&region=Scotland`);
       await screen.findByLabelText('Response body');
-      expect(screen.getByText(`${location.origin}/servers/production/api/projections/Parks/v1?code=DC&fby_change_set_id=2`)).toBeTruthy();
-      expect(requests.map(String)).toContain('http://localhost/servers/production/api/projections/Parks/v1?code=DC&fby_change_set_id=2');
-      expect(requests.some((url) => url.searchParams.has('view'))).toBe(false);
+      expect(await pills()).toEqual(['region is any of Wales, Scotland', 'opened is at least 2020-01-01']);
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2&region=Wales&region=Scotland&opened_from=2020-01-01&fby_page=2&fby_page_size=3')]);
+      expect((screen.getByLabelText(/Page size/) as HTMLInputElement).value).toBe('3');
+      expect(screen.getByText('4–5 of 5')).toBeTruthy();
+      expect((await views()).getByRole('link', { current: true }).textContent).toBe('JSON');
     });
 
-    it('opens a link to the JSON view in the JSON view', async () => {
+    it("shows Filby's error for a parameter the projection does not declare, keeping the picker and the filters", async () => {
+      const requests = stub({ [API]: { status: 400, body: { error: "Projection 'Parks v1' has no parameter 'colour'" } } });
+      renderAt(`${AT}/2?colour=red&code=DC`);
+      expect((await screen.findByRole('alert')).textContent).toBe("Error 400 Projection 'Parks v1' has no parameter 'colour'");
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2&code=DC&colour=red')]);
+      expect(await pills()).toEqual(['code is DC']);
+      expect((await picker()).getByRole('button').textContent).toContain('2021 Parks');
+    });
+  });
+
+  describe('table', () => {
+    it('shows the root fields, then a count for each nest, with dates in local time and nulls muted', async () => {
       stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2?view=json');
-      expect((await screen.findByLabelText('Response body')).textContent).toBe(JSON.stringify(PARKS, null, 2));
-      expect(screen.queryByRole('table')).toBeNull();
+      renderAt(`${AT}/2`);
+      const table = await screen.findByRole('table');
+      expect(headings(table)).toEqual(['', 'code', 'name', 'region', 'opened', 'beach_routes', 'models']);
+      const [first, second] = rows(table) as [HTMLElement, HTMLElement];
+      expect(cells(first)).toEqual(['', 'DC', 'Devon Cliffs', 'South West', 'Mar 1, 2020, 12:00 AM', '2', '2']);
+      expect(first.querySelector('time')?.getAttribute('title')).toBe('2020-03-01T00:00:00.000Z');
+      expect(cells(second)).toEqual(['', 'PV', 'Primrose Valley', 'Yorkshire', 'null', '0', '0']);
+      expect(second.querySelector('.null')?.textContent).toBe('null');
     });
 
-    it('opens in the remembered view, putting it in the URL', async () => {
-      localStorage.setItem('filby-ui/view/documents', 'json');
+    it('starts a row that has nested rows with an arrow, and no other', async () => {
       stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2?code=DC');
-      expect(await screen.findByLabelText('Response body')).toBeTruthy();
-      await waitFor(() => expect(location.search).toBe('?code=DC&view=json'));
+      renderAt(`${AT}/2`);
+      const [first, second] = rows(await screen.findByRole('table')) as [HTMLElement, HTMLElement];
+      expect(within(first).getByRole('button', { name: 'Nested rows' }).getAttribute('aria-expanded')).toBe('false');
+      expect(within(second).queryByRole('button')).toBeNull();
     });
 
-    it('keeps the JSON view across pages and change sets', async () => {
+    it('opens a row in place to show each nest as a titled table, and a nested row the same way', async () => {
       const requests = stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2?view=json');
-      fireEvent.click(await screen.findByText('Next'));
-      await waitFor(() => expect(location.search).toBe('?view=json&fby_page=2'));
-      await waitFor(() => expect(requests.map(String)).toContain('http://localhost/servers/production/api/projections/Parks/v1?fby_page=2&fby_change_set_id=2'));
-      fireEvent.change(screen.getByLabelText('Change set'), { target: { value: '1' } });
-      await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1/change-sets/1'));
-      expect(location.search).toBe('?view=json&fby_page=2');
-      expect(await screen.findByLabelText('Response body')).toBeTruthy();
+      renderAt(`${AT}/2`);
+      const table = await screen.findByRole('table');
+      fireEvent.click(rows(table)[0] as HTMLElement);
+      await waitFor(() => expect(location.search).toBe('?fby_open=0'));
+      const [opened, beneath] = rows(table) as [HTMLElement, HTMLElement];
+      expect(within(opened).getByRole('button', { name: 'Nested rows' }).getAttribute('aria-expanded')).toBe('true');
+      expect(titles(beneath)).toEqual(['beach_routes 2', 'models 2']);
+      const [routes, models] = within(beneath).getAllByRole('table') as [HTMLElement, HTMLElement];
+      expect(headings(routes)).toEqual(['beach_code', 'distance_metres', 'beach.name', 'beach.surfaces']);
+      expect(headings(models)).toEqual(['', 'name', 'berths', 'offers']);
+      expect(rows(models).map(cells)).toEqual([
+        ['', 'Clearwater', '6', '2'],
+        ['', 'Rio', '4', '0'],
+      ]);
+      expect(within(rows(models)[1] as HTMLElement).queryByRole('button')).toBeNull();
+
+      fireEvent.click(rows(models)[0] as HTMLElement);
+      await waitFor(() => expect(location.search).toBe('?fby_open=0&fby_open=0.models.0'));
+      const deeper = rows(models)[1] as HTMLElement;
+      expect(titles(deeper)).toEqual(['offers 2']);
+      const offers = within(deeper).getByRole('table');
+      expect(headings(offers)).toEqual(['year', 'price']);
+      expect(rows(offers).map(cells)).toEqual([
+        ['2026', '19995.00'],
+        ['2027', 'null'],
+      ]);
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
+
+      fireEvent.click(rows(table)[0] as HTMLElement);
+      await waitFor(() => expect(location.search).toBe(''));
+      expect(screen.getAllByRole('table')).toHaveLength(1);
+    });
+
+    it('titles an empty nest of an open row with its count, and draws no table for it', async () => {
+      stub({ [API]: { body: [{ ...DC, beach_routes: [] }], headers: { 'X-Total-Count': '1' } } });
+      renderAt(`${AT}/2?fby_open=0`);
+      await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(2));
+      const beneath = rows(screen.getAllByRole('table')[0] as HTMLElement)[1] as HTMLElement;
+      expect(titles(beneath)).toEqual(['beach_routes 0', 'models 2']);
+      expect(headings(within(beneath).getByRole('table'))).toEqual(['', 'name', 'berths', 'offers']);
+    });
+
+    it('opens the rows that the address names', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2?fby_open=0&fby_open=0.models.0`);
+      await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(4));
+      expect(screen.getAllByRole('button', { name: 'Nested rows' }).map((button) => button.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
+    });
+
+    it('does not open a row whose nests are empty', async () => {
+      stub();
+      renderAt(`${AT}/2?fby_open=1`);
+      const table = await screen.findByRole('table');
+      fireEvent.click(rows(table)[1] as HTMLElement);
+      expect(rows(table)).toHaveLength(2);
+      expect(location.search).toBe('?fby_open=1');
+    });
+
+    it("names a lookup's fields after the lookup, or by their own names when the row has no fields of its own, and shows nulls where there is no record", async () => {
+      stub();
+      renderAt(`${AT}/2?fby_open=0`);
+      await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(3));
+      const [, routes, models] = screen.getAllByRole('table') as [HTMLElement, HTMLElement, HTMLElement];
+      expect(headings(routes)).toEqual(['beach_code', 'distance_metres', 'beach.name', 'beach.surfaces']);
+      expect(rows(routes).map(cells)).toEqual([
+        ['SANDY_BAY', '400', 'Sandy Bay', 'Sandy, Rocky'],
+        ['LOST_COVE', '1200', 'null', 'null'],
+      ]);
+      expect((rows(routes)[1] as HTMLElement).querySelectorAll('.null')).toHaveLength(2);
+      expect(headings(models)).toEqual(['', 'name', 'berths', 'offers']);
+    });
+
+    it('leaves out the fields, nests and lookups that documents at the change set do not carry yet', async () => {
+      const altered = declaration({
+        dependencies: [PARK, ROUTE, BEACH].map(({ name, version }) => ({ name, version })),
+        fields: [carried('code'), carried('name', { as: 'title' }), carried('opened', { since: 3 })],
+        nests: [nest('beach_routes', 'Beach Route', { park_code: 'code' }, { since: 3 }), lookup('beach', 'Beach', { code: 'code' }, { since: 3 })],
+      });
+      stub(
+        {
+          [API]: (url) =>
+            url.searchParams.get('fby_change_set_id') === '2'
+              ? { body: [{ code: 'DC', title: 'Devon Cliffs' }], headers: { 'X-Total-Count': '1' } }
+              : { body: [{ code: 'DC', title: 'Devon Cliffs', opened: null, beach_routes: [], beach: { name: 'Sandy Bay', surfaces: [] } }], headers: { 'X-Total-Count': '1' } },
+        },
+        [altered],
+      );
+      renderAt(`${AT}/2`);
+      const before = await screen.findByRole('table');
+      expect(headings(before)).toEqual(['code', 'title']);
+      expect(rows(before).map(cells)).toEqual([['DC', 'Devon Cliffs']]);
+      fireEvent.click((await picker()).getByRole('link', { name: 'Newer change set' }));
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/3`));
+      await waitFor(() => expect(headings(screen.getByRole('table'))).toEqual(['', 'code', 'title', 'opened', 'beach.name', 'beach.surfaces', 'beach_routes']));
+      expect(rows(screen.getByRole('table')).map(cells)).toEqual([['', 'DC', 'Devon Cliffs', 'null', 'Sandy Bay', 'empty', '0']]);
+    });
+
+    it('says when there are no documents', async () => {
+      stub({ [API]: { body: [], headers: { 'X-Total-Count': '0' } } });
+      renderAt(`${AT}/2?code=XX`);
+      expect(await screen.findByText('No documents')).toBeTruthy();
+      expect(total()).toBe('0 documents');
+      expect(screen.getByText('0–0 of 0')).toBeTruthy();
+      expect(await pills()).toEqual(['code is XX']);
+    });
+  });
+
+  describe('views', () => {
+    it('offers the table and JSON for a projection with nests', async () => {
+      stub();
+      renderAt(`${AT}/2?name=Dev&fby_open=0`);
+      const links = (await views()).getAllByRole('link');
+      expect(links.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
+        ['Table', `${AT}/2?name=Dev&fby_open=0`, 'true'],
+        ['JSON', `${AT}/2?name=Dev&fby_view=json&fby_open=0`, null],
+      ]);
+    });
+
+    it('offers CSV as well for a projection without nests', async () => {
+      stub({}, [FLAT]);
+      renderAt(`${AT}/2`);
+      const links = (await views()).getAllByRole('link');
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Table', `${AT}/2`],
+        ['JSON', `${AT}/2?fby_view=json`],
+        ['CSV', `${AT}/2?fby_view=csv`],
+      ]);
+    });
+
+    it('shows the table for an address that names a format but no view', async () => {
+      const requests = stub({}, [FLAT]);
+      renderAt(`${AT}/2?fby_format=csv&fby_change_set_id=9`);
+      expect(await screen.findByRole('table')).toBeTruthy();
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
+    });
+
+    it('offers no download beside the table', async () => {
+      stub();
+      renderAt(`${AT}/2`);
+      await screen.findByRole('table');
+      expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+      expect(screen.queryByLabelText('Response body')).toBeNull();
+    });
+
+    it('shows the JSON under its request URL without a new request, and copies and downloads what is shown', async () => {
+      const writeText = stubClipboard();
+      const saved = captureDownloads();
+      const requests = stub();
+      renderAt(`${AT}/2?name=Dev`);
+      await screen.findByRole('table');
+      fireEvent.click((await views()).getByRole('link', { name: 'JSON' }));
+      await waitFor(() => expect(location.search).toBe('?name=Dev&fby_view=json'));
+      const body = await screen.findByLabelText('Response body');
+      expect(body.textContent).toBe(JSON.stringify(DOCUMENTS, null, 2));
+      expect(screen.getByText(`${location.origin}${API}?fby_change_set_id=2&name=Dev`)).toBeTruthy();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2&name=Dev')]);
+      expect(total()).toBe('5 documents');
+      expect(screen.getByText('1–2 of 5')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(JSON.stringify(DOCUMENTS, null, 2));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['Parks v1 change set 2.json', 'application/json']]);
+      expect(await saved[0]?.blob.text()).toBe(body.textContent);
+
+      fireEvent.click((await views()).getByRole('link', { name: 'Table' }));
+      await waitFor(() => expect(location.search).toBe('?name=Dev'));
+      expect(await screen.findByRole('table')).toBeTruthy();
+      expect(sent(requests)).toHaveLength(1);
+    });
+
+    it('shows the CSV as Filby returns it under its request URL, and downloads what is shown', async () => {
+      const csv = 'code,name\r\nDC,Devon Cliffs\r\nPV,Primrose Valley\r\n';
+      const saved = captureDownloads();
+      const requests = stub({ [API]: (url): Stub => (url.searchParams.get('fby_format') === 'csv' ? { text: csv, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'X-Total-Count': '2' } } : { body: [{ code: 'DC', name: 'Devon Cliffs' }], headers: { 'X-Total-Count': '2' } }) }, [FLAT]);
+      renderAt(`${AT}/2?code=DC`);
+      fireEvent.click((await views()).getByRole('link', { name: 'CSV' }));
+      await waitFor(() => expect(location.search).toBe('?code=DC&fby_view=csv'));
+      const body = await screen.findByLabelText('Response body');
+      expect(body.textContent).toBe(csv);
+      expect(screen.getByText(`${location.origin}${API}?fby_change_set_id=2&code=DC&fby_format=csv`)).toBeTruthy();
+      expect(sent(requests)).toContain(request('fby_change_set_id=2&code=DC&fby_format=csv'));
+      expect(total()).toBe('2 documents');
+      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['Parks v1 change set 2.csv', 'text/csv']]);
+      expect(await saved[0]?.blob.text()).toBe(csv);
+      fireEvent.click((await views()).getByRole('link', { name: 'Table' }));
+      expect(rows(await screen.findByRole('table')).map(cells)).toEqual([['DC', 'Devon Cliffs']]);
     });
 
     it('shows an empty page as JSON', async () => {
-      stub({ '/servers/production/api/openapi.json': { body: openapi({ '/projections/Parks/v1': operation({ parameters: [CHANGE_SET_ID] }) }) }, '/servers/production/api/projections/Parks/v1': { body: [] } });
-      renderAt('/production/projections/Parks/v1/change-sets/2?view=json');
+      stub({ [API]: { body: [], headers: { 'X-Total-Count': '0' } } });
+      renderAt(`${AT}/2?fby_view=json`);
       expect((await screen.findByLabelText('Response body')).textContent).toBe('[]');
       expect(screen.queryByText('No documents')).toBeNull();
     });
 
-    it('copies the JSON to the clipboard', async () => {
-      const writeText = stubClipboard();
-      stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2?view=json');
-      fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(writeText).toHaveBeenCalledWith(JSON.stringify(PARKS, null, 2));
+    it('keeps the view across pages and change sets', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2?fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      await waitFor(() => expect(location.search).toBe('?fby_page=2&fby_view=json'));
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page=2')));
+      fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/1`));
+      expect(location.search).toBe('?fby_page=2&fby_view=json');
+      expect(await screen.findByLabelText('Response body')).toBeTruthy();
     });
 
-    it('switches views when storage is unavailable', async () => {
-      unavailableStorage();
+    it('copies the address of the view on screen with Share', async () => {
+      const writeText = stubClipboard();
       stub();
-      renderAt('/production/projections/Parks/v1/change-sets/2');
-      await screen.findByRole('table');
-      fireEvent.click(screen.getByRole('radio', { name: 'JSON' }));
-      expect((await screen.findByLabelText('Response body')).textContent).toBe(JSON.stringify(PARKS, null, 2));
-      expect(location.search).toBe('?view=json');
+      renderAt(`${AT}/2?region=Wales&fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}${AT}/2?region=Wales&fby_view=json`));
+      fireEvent.click((await views()).getByRole('link', { name: 'Table' }));
+      await waitFor(() => expect(location.search).toBe('?region=Wales'));
+      fireEvent.click(rows(await screen.findByRole('table'))[0] as HTMLElement);
+      await waitFor(() => expect(location.search).toBe('?region=Wales&fby_open=0'));
+      fireEvent.click(screen.getByRole('button', { name: /Share|Copied/ }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${location.origin}${AT}/2?region=Wales&fby_open=0`));
     });
+  });
+
+  describe('custom SQL projection', () => {
+    const ROWS = [
+      { code: 'DC', parks: 3, tags: ['coast', 'family'], extra: { pool: true } },
+      { code: 'PV', parks: null, note: 'late' },
+    ];
+
+    it('shows its rows with no filters', async () => {
+      const requests = stub({ [API]: { body: ROWS, headers: { 'X-Total-Count': '2' } } }, [CUSTOM]);
+      renderAt(`${AT}/2`);
+      const table = await screen.findByRole('table');
+      expect(headings(table)).toEqual(['code', 'parks', 'tags', 'extra', 'note']);
+      expect(rows(table).map(cells)).toEqual([
+        ['DC', '3', 'coast, family', '{"pool":true}', 'null'],
+        ['PV', 'null', 'null', 'null', 'late'],
+      ]);
+      expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull();
+      expect(total()).toBe('2 documents');
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
+    });
+
+    it('offers CSV, because it has no nests', async () => {
+      stub({ [API]: { body: ROWS, headers: { 'X-Total-Count': '2' } } }, [CUSTOM]);
+      renderAt(`${AT}/2`);
+      expect((await views()).getAllByRole('link').map((link) => link.textContent)).toEqual(['Table', 'JSON', 'CSV']);
+    });
+  });
+
+  describe('change set outside the change log', () => {
+    it('says that a superseded change set was re-issued, linking to the re-issue', async () => {
+      const requests = stub({ [CHANGE_SETS_ROUTE]: { body: REISSUED } });
+      renderAt(`${AT}/2?name=Dev`);
+      const note = await screen.findByText(/Re-issued as/);
+      expect(note.textContent).toBe('Re-issued as change set 4 · documents as originally published');
+      expect(within(note).getByRole('link', { name: 'change set 4' }).getAttribute('href')).toBe(`${AT}/4?name=Dev`);
+      expect(await screen.findByRole('table')).toBeTruthy();
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2&name=Dev')]);
+      const group = await picker();
+      expect(group.getByRole('button').textContent).toBe('#2');
+      expect(group.getAllByRole('link').map((link) => link.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+      fireEvent.click(within(note).getByRole('link'));
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/4`));
+      expect(location.search).toBe('?name=Dev');
+      await waitFor(() => expect(screen.queryByText(/Re-issued as/)).toBeNull());
+    });
+
+    it('says when a change set is not in the change log', async () => {
+      stub({ [API]: { status: 400, body: { error: 'Change set 9 does not exist' } } });
+      renderAt(`${AT}/9`);
+      expect((await screen.findByRole('alert')).textContent).toBe('Error 400 Change set 9 does not exist');
+      expect(screen.getByText("Change set 9 is not in this projection's change log")).toBeTruthy();
+      expect((await picker()).getByRole('button').textContent).toBe('#9');
+    });
+
+    it('says a change set is not in the change log when the change log names only a later re-issue in its chain', async () => {
+      // Change set 2 was re-issued as 3 and 3 as 4, so the change log names only 3
+      stub({ [CHANGE_SETS_ROUTE]: { body: [applied({ id: 1 }), applied({ id: 4, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', reissuedFrom: 3 })] } });
+      renderAt(`${AT}/2`);
+      expect(await screen.findByText("Change set 2 is not in this projection's change log")).toBeTruthy();
+      expect(screen.queryByText(/Re-issued as/)).toBeNull();
+    });
+
+    it('has no note for a change set in the change log', async () => {
+      stub({ [CHANGE_SETS_ROUTE]: { body: REISSUED } });
+      renderAt(`${AT}/4`);
+      await screen.findByRole('table');
+      expect(document.querySelector('.documents-note')).toBeNull();
+    });
+  });
+
+  describe('paging', () => {
+    it('pages with the Link header and the total, closing the open rows', async () => {
+      const requests = stub({
+        [API]: (url) =>
+          url.searchParams.get('fby_page') === '2'
+            ? { body: DOCUMENTS, headers: { 'X-Total-Count': '5', Link: `<${API}?fby_change_set_id=2&fby_page=1>; rel="prev", <${API}?fby_change_set_id=2&fby_page=3>; rel="next"` } }
+            : { body: DOCUMENTS, headers: NEXT },
+      });
+      renderAt(`${AT}/2?fby_open=0`);
+      expect(await screen.findByText('1–2 of 5')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await waitFor(() => expect(location.search).toBe('?fby_page=2'));
+      expect(await screen.findByText('3–4 of 5')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page=2'));
+      fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      await waitFor(() => expect(location.search).toBe(''));
+    });
+
+    it('bounds the page size by the maximum and goes back to the first page', async () => {
+      const requests = stub();
+      renderAt(`${AT}/2?fby_page=2`);
+      const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
+      expect(input.value).toBe('2');
+      expect(input.getAttribute('max')).toBe('3');
+      expect(screen.getByText('max 3')).toBeTruthy();
+      fireEvent.change(input, { target: { value: '9' } });
+      await waitFor(() => expect(location.search).toBe('?fby_page_size=3'));
+      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page_size=3')));
+      expect(await screen.findByText('1–3 of 5')).toBeTruthy();
+    });
+
+    it('has no default and no maximum page size when the projection declares no paging', async () => {
+      stub({ [API]: { body: DOCUMENTS, headers: { 'X-Total-Count': '2' } } }, [declaration({ ...PARKS, paging: null })]);
+      renderAt(`${AT}/2`);
+      const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
+      expect(input.value).toBe('');
+      expect(input.hasAttribute('max')).toBe(false);
+      expect(screen.queryByText(/^max/)).toBeNull();
+      expect(screen.getByText('1–2 of 2')).toBeTruthy();
+      fireEvent.change(input, { target: { value: '1' } });
+      await waitFor(() => expect(location.search).toBe('?fby_page_size=1'));
+    });
+  });
+
+  it('goes up to the timeline with Escape', async () => {
+    stub();
+    renderAt(`${AT}/2`);
+    await screen.findByRole('table');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1'));
+  });
+
+  it('shows the API error for a projection that does not exist', async () => {
+    stub({}, []);
+    renderAt(`${AT}/2`);
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 404 No route for /servers/production/admin/projections/Parks/v1');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Parks');
+  });
+
+  it('shows a 404 for a version that is not a version', async () => {
+    stub();
+    renderAt('/production/projections/Parks/one/change-sets/2');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 404 No screen for /production/projections/Parks/one/change-sets/2');
   });
 });
 

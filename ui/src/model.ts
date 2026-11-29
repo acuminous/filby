@@ -4,7 +4,7 @@ import { getServers } from './api/config';
 import { getEntity, listEntities } from './api/entities';
 import { listEnums } from './api/enums';
 import { getStatus, listHooks } from './api/hooks';
-import { getChangeLog, getOpenApi, listProjections } from './api/projections';
+import { getChangeLog, listProjections } from './api/projections';
 import { shared, useShared } from './store';
 import type { EntityDeclaration, EntitySummary, EnumDeclaration, HookDeclaration, ProjectionSummary } from './types';
 
@@ -31,8 +31,6 @@ const changeSetCounts = shared('change-set-counts', async (server): Promise<Reco
   const changeLogs = await Promise.all(projections.map(({ name, version }) => getChangeLog(server, name, version)));
   return Object.fromEntries(projections.map(({ name }, index) => [name, changeLogs[index]?.length ?? 0]));
 });
-
-export const openApi = shared('openapi', getOpenApi);
 
 export function useServers() {
   return useShared(servers, '');
