@@ -21,7 +21,7 @@ export function describeProjection(document: OpenApi, name: string, version: num
 }
 
 export function filters(parameters: Parameter[], columns: Column[] = []): Filter[] {
-  // Filby marks each declared parameter with its match; changeSetId and the paging parameters carry none.
+  // Filby marks each declared parameter with its match; fby_change_set_id and the paging parameters carry none.
   return parameters
     .filter((parameter): parameter is Parameter & { 'x-filby-match': Match } => parameter['x-filby-match'] !== undefined)
     .flatMap((parameter): Filter[] => {
@@ -65,7 +65,7 @@ export function columns(schema: Schema): Column[] | undefined {
 }
 
 export function paging(parameters: Parameter[]): Paging | undefined {
-  const pageSize = parameters.find(({ name }) => name === 'pageSize');
+  const pageSize = parameters.find(({ name }) => name === 'fby_page_size');
   if (!pageSize) return undefined;
   return { size: pageSize.schema.default, max: pageSize.schema.maximum };
 }

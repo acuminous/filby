@@ -22,9 +22,9 @@ export function declared(name: string, match: Match, field?: string[], schema: S
   return parameter(name, schema, { ...(schema.type === 'array' && { style: 'form', explode: true }), 'x-filby-match': match, ...(field && { 'x-filby-field': field }) });
 }
 
-export const CHANGE_SET_ID = parameter('changeSetId', { type: 'integer' });
-export const PAGE = parameter('page', { type: 'integer', minimum: 1 });
-export const PAGE_SIZE = parameter('pageSize', { type: 'integer', minimum: 1, default: 2, maximum: 3 });
+export const CHANGE_SET_ID = parameter('fby_change_set_id', { type: 'integer' });
+export const PAGE = parameter('fby_page', { type: 'integer', minimum: 1 });
+export const PAGE_SIZE = parameter('fby_page_size', { type: 'integer', minimum: 1, default: 2, maximum: 3 });
 
 export const PARK_SCHEMA: Schema = {
   type: 'object',

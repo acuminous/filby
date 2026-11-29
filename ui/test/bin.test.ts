@@ -36,12 +36,12 @@ describe('config', () => {
 
 describe('rewriteBasePath', () => {
   it('rewrites a location', () => {
-    expect(rewriteBasePath('/reference/projections/Parks/v1?changeSetId=3', '/reference')).toBe('/api/projections/Parks/v1?changeSetId=3');
+    expect(rewriteBasePath('/reference/projections/Parks/v1?fby_change_set_id=3', '/reference')).toBe('/api/projections/Parks/v1?fby_change_set_id=3');
   });
 
   it('rewrites every link', () => {
-    const link = '</reference/projections/Parks/v1?changeSetId=3&page=1>; rel="prev", </reference/projections/Parks/v1?changeSetId=3&page=3>; rel="next"';
-    expect(rewriteBasePath(link, '/reference')).toBe('</api/projections/Parks/v1?changeSetId=3&page=1>; rel="prev", </api/projections/Parks/v1?changeSetId=3&page=3>; rel="next"');
+    const link = '</reference/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </reference/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"';
+    expect(rewriteBasePath(link, '/reference')).toBe('</api/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"');
   });
 
   it('rewrites an absolute location', () => {
@@ -49,7 +49,7 @@ describe('rewriteBasePath', () => {
   });
 
   it('prefixes a root base path', () => {
-    expect(rewriteBasePath('</projections/Parks/v1?page=2>; rel="next"', '')).toBe('</api/projections/Parks/v1?page=2>; rel="next"');
+    expect(rewriteBasePath('</projections/Parks/v1?fby_page=2>; rel="next"', '')).toBe('</api/projections/Parks/v1?fby_page=2>; rel="next"');
   });
 
   it('leaves other paths alone', () => {
@@ -66,8 +66,8 @@ describe('proxy', () => {
     const stub = new Hono();
     stub.get('/reference/echo', (c) => c.json({ url: c.req.url, accept: c.req.header('Accept') }, 200, { 'X-Total-Count': '7', ETag: 'abc', 'Last-Modified': 'Mon, 01 Jan 2024 00:00:00 GMT', 'Cache-Control': 'max-age=31536000, immutable', 'X-Secret': 'hidden' }));
     stub.get('/reference/projections/Parks/v1', (c) => {
-      if (!c.req.query('changeSetId')) return c.body(null, 307, { Location: '/reference/projections/Parks/v1?changeSetId=3' });
-      return c.json([{ code: 'DC' }], 200, { Link: '</reference/projections/Parks/v1?changeSetId=3&page=1>; rel="prev", </reference/projections/Parks/v1?changeSetId=3&page=3>; rel="next"' });
+      if (!c.req.query('fby_change_set_id')) return c.body(null, 307, { Location: '/reference/projections/Parks/v1?fby_change_set_id=3' });
+      return c.json([{ code: 'DC' }], 200, { Link: '</reference/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </reference/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"' });
     });
     stub.get('/reference/missing', (c) => c.json({ error: 'No route for /reference/missing' }, 404));
     upstream = serve({ fetch: stub.fetch, port: 0 });
@@ -101,13 +101,13 @@ describe('proxy', () => {
   it('rewrites the base path in a redirect without following it', async () => {
     const response = await fetch(`${base}/api/projections/Parks/v1`, { redirect: 'manual' });
     expect(response.status).toBe(307);
-    expect(response.headers.get('Location')).toBe('/api/projections/Parks/v1?changeSetId=3');
+    expect(response.headers.get('Location')).toBe('/api/projections/Parks/v1?fby_change_set_id=3');
   });
 
   it('rewrites the base path in paging links', async () => {
-    const response = await fetch(`${base}/api/projections/Parks/v1?changeSetId=3`);
+    const response = await fetch(`${base}/api/projections/Parks/v1?fby_change_set_id=3`);
     expect(response.status).toBe(200);
-    expect(response.headers.get('Link')).toBe('</api/projections/Parks/v1?changeSetId=3&page=1>; rel="prev", </api/projections/Parks/v1?changeSetId=3&page=3>; rel="next"');
+    expect(response.headers.get('Link')).toBe('</api/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"');
     expect(await response.json()).toEqual([{ code: 'DC' }]);
   });
 
@@ -145,7 +145,7 @@ describe('proxy', () => {
   });
 
   it('leaves the cache headers of proxied responses to the target', async () => {
-    const response = await fetch(`${base}/api/projections/Parks/v1?changeSetId=3`);
+    const response = await fetch(`${base}/api/projections/Parks/v1?fby_change_set_id=3`);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBeNull();
   });

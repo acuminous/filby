@@ -140,12 +140,12 @@ describe('Local date types', () => {
       });
 
       it('serves text from a root projection over HTTP', async () => {
-        const documents = await inZone(zone, () => getJson(filby, `/projections/Openings/v1?changeSetId=${changeSetId}`));
+        const documents = await inZone(zone, () => getJson(filby, `/projections/Openings/v1?fby_change_set_id=${changeSetId}`));
         deq(documents, EXPECTED);
       });
 
       it('serves text from a custom SQL projection over HTTP', async () => {
-        const rows = await inZone(zone, () => getJson(filby, `/projections/Opening%20Rows/v1?changeSetId=${changeSetId}`));
+        const rows = await inZone(zone, () => getJson(filby, `/projections/Opening%20Rows/v1?fby_change_set_id=${changeSetId}`));
         deq(rows, EXPECTED);
       });
 

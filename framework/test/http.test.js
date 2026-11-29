@@ -85,7 +85,7 @@ describe('HTTP', () => {
 
       const redirect = await get('/api/projections/VAT%20Rates/v1', { basePath: '/api' });
       eq(redirect.status, 307);
-      eq(redirect.headers.get('Location'), `/api/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      eq(redirect.headers.get('Location'), `/api/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
 
       const changelog = await get('/api/changelog?projection=VAT%20Rates&version=1', { basePath: '/api' });
       eq(changelog.status, 200);
@@ -103,7 +103,7 @@ describe('HTTP', () => {
 
       const redirect = await get('/api/projections/VAT%20Rates/v1', { basePath: '/api/' });
       eq(redirect.status, 307);
-      eq(redirect.headers.get('Location'), `/api/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      eq(redirect.headers.get('Location'), `/api/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
 
       const changelog = await get('/api/changelog?projection=VAT%20Rates&version=1', { basePath: '/api/' });
       eq(changelog.status, 200);
@@ -301,16 +301,16 @@ describe('HTTP', () => {
 
       const response = await get('/projections/VAT%20Rates/v1');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
     });
 
     it('should preserve the query when redirecting', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get('/projections/VAT%20Rates/v1?type=standard&page=2');
+      const response = await get('/projections/VAT%20Rates/v1?type=standard&fby_page=2');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?type=standard&page=2&changeSetId=${changeSetId}`);
+      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?type=standard&fby_page=2&fby_change_set_id=${changeSetId}`);
     });
 
     it('should respond with a redirect that caches must revalidate', async (t) => {
@@ -337,7 +337,7 @@ describe('HTTP', () => {
       eq(unknownName.status, 404);
       deq(await unknownName.json(), { error: "Projection 'CGT Rates v1' does not exist" });
 
-      const unknownVersion = await get('/projections/VAT%20Rates/v2?changeSetId=1');
+      const unknownVersion = await get('/projections/VAT%20Rates/v2?fby_change_set_id=1');
       eq(unknownVersion.status, 404);
       deq(await unknownVersion.json(), { error: "Projection 'VAT Rates v2' does not exist" });
 
@@ -354,7 +354,7 @@ describe('HTTP', () => {
       eq(current.status, 410);
       deq(await current.json(), { error: "Projection 'VAT Rates v1' was dropped" });
 
-      const atChangeSet = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const atChangeSet = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(atChangeSet.status, 410);
       deq(await atChangeSet.json(), { error: "Projection 'VAT Rates v1' was dropped" });
     });
@@ -368,15 +368,15 @@ describe('HTTP', () => {
     it('should respond with 400 when the change set id is not an integer', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      const response = await get('/projections/VAT%20Rates/v1?changeSetId=abc');
+      const response = await get('/projections/VAT%20Rates/v1?fby_change_set_id=abc');
       eq(response.status, 400);
-      deq(await response.json(), { error: "Query parameter 'changeSetId' must be an integer" });
+      deq(await response.json(), { error: "Query parameter 'fby_change_set_id' must be an integer" });
     });
 
     it('should respond with 400 when the change set does not exist', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      const response = await get('/projections/VAT%20Rates/v1?changeSetId=999');
+      const response = await get('/projections/VAT%20Rates/v1?fby_change_set_id=999');
       eq(response.status, 400);
       deq(await response.json(), { error: 'Change set 999 does not exist' });
     });
@@ -385,7 +385,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=3`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=3`);
       eq(response.status, 200);
       deq(await response.json(), [
         { type: 'zero', rate: '0' },
@@ -399,7 +399,7 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
       const changeSet = await filby.getChangeSet(changeSetId);
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(response.headers.get('ETag'), `"${changeSet.entityTag}"`);
       eq(response.headers.get('Last-Modified'), changeSet.lastModified.toUTCString());
       match(response.headers.get('Last-Modified'), RFC_1123);
@@ -411,9 +411,9 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const page1 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
-      const page2 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=2`);
-      const filtered = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&type=standard`);
+      const page1 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
+      const page2 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=2`);
+      const filtered = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`);
       eq(page1.headers.get('ETag'), page2.headers.get('ETag'));
       eq(page1.headers.get('ETag'), filtered.headers.get('ETag'));
     });
@@ -422,58 +422,58 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const page1 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const page1 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(page1.status, 200);
       deq((await page1.json()).map(({ type }) => type), ['a', 'b']);
       eq(page1.headers.get('X-Total-Count'), '5');
-      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=2>; rel="next"`);
+      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=2>; rel="next"`);
 
-      const page2 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=2`);
+      const page2 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=2`);
       deq((await page2.json()).map(({ type }) => type), ['c', 'd']);
       eq(page2.headers.get('X-Total-Count'), '5');
-      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=1>; rel="prev", </projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=3>; rel="next"`);
+      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=1>; rel="prev", </projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=3>; rel="next"`);
 
-      const page3 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=3`);
+      const page3 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=3`);
       deq((await page3.json()).map(({ type }) => type), ['e']);
       eq(page3.headers.get('X-Total-Count'), '5');
-      eq(page3.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=2>; rel="prev"`);
+      eq(page3.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=2>; rel="prev"`);
 
-      const page4 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=4`);
+      const page4 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=4`);
       eq(page4.status, 200);
       deq(await page4.json(), []);
       eq(page4.headers.get('X-Total-Count'), '5');
-      eq(page4.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=3>; rel="prev"`);
+      eq(page4.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=3>; rel="prev"`);
     });
 
     it('should clamp the page size to the declared maximum', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const page1 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=10`);
+      const page1 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=10`);
       deq((await page1.json()).map(({ type }) => type), ['a', 'b', 'c']);
-      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=10&page=2>; rel="next"`);
+      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=10&fby_page=2>; rel="next"`);
 
-      const page2 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=10&page=2`);
+      const page2 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=10&fby_page=2`);
       deq((await page2.json()).map(({ type }) => type), ['d', 'e']);
-      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=10&page=1>; rel="prev"`);
+      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=10&fby_page=1>; rel="prev"`);
     });
 
     it('should preserve other query parameters in link headers', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?above=0.1&changeSetId=${changeSetId}&pageSize=1&page=2`);
+      const response = await get(`/projections/VAT%20Rates/v1?above=0.1&fby_change_set_id=${changeSetId}&fby_page_size=1&fby_page=2`);
       deq((await response.json()).map(({ type }) => type), ['c']);
       eq(response.headers.get('X-Total-Count'), '4');
-      eq(response.headers.get('Link'), `</projections/VAT%20Rates/v1?above=0.1&changeSetId=${changeSetId}&pageSize=1&page=1>; rel="prev", </projections/VAT%20Rates/v1?above=0.1&changeSetId=${changeSetId}&pageSize=1&page=3>; rel="next"`);
+      eq(response.headers.get('Link'), `</projections/VAT%20Rates/v1?above=0.1&fby_change_set_id=${changeSetId}&fby_page_size=1&fby_page=1>; rel="prev", </projections/VAT%20Rates/v1?above=0.1&fby_change_set_id=${changeSetId}&fby_page_size=1&fby_page=3>; rel="next"`);
     });
 
-    it('should respond with 400 when page or pageSize is not a positive integer', async (t) => {
+    it('should respond with 400 when fby_page or fby_page_size is not a positive integer', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      for (const query of ['page=0', 'page=abc', 'page=1.5', 'pageSize=0', 'pageSize=abc']) {
-        const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&${query}`);
+      for (const query of ['fby_page=0', 'fby_page=abc', 'fby_page=1.5', 'fby_page_size=0', 'fby_page_size=abc']) {
+        const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&${query}`);
         eq(response.status, 400, query);
         deq(await response.json(), { error: `Query parameter '${query.split('=')[0]}' must be a positive integer` });
       }
@@ -485,11 +485,11 @@ describe('HTTP', () => {
 
       await assertPages(changeSetId, [
         ['', ['a', 'b', 'c', 'd', 'e'], []],
-        ['page=1', ['a', 'b', 'c', 'd', 'e'], []],
-        ['page=2', [], [['page=1', 'prev']]],
-        ['pageSize=2', ['a', 'b'], [['pageSize=2&page=2', 'next']]],
-        ['page=2&pageSize=2', ['c', 'd'], [['page=1&pageSize=2', 'prev'], ['page=3&pageSize=2', 'next']]],
-        ['pageSize=1000000', ['a', 'b', 'c', 'd', 'e'], []],
+        ['fby_page=1', ['a', 'b', 'c', 'd', 'e'], []],
+        ['fby_page=2', [], [['fby_page=1', 'prev']]],
+        ['fby_page_size=2', ['a', 'b'], [['fby_page_size=2&fby_page=2', 'next']]],
+        ['fby_page=2&fby_page_size=2', ['c', 'd'], [['fby_page=1&fby_page_size=2', 'prev'], ['fby_page=3&fby_page_size=2', 'next']]],
+        ['fby_page_size=1000000', ['a', 'b', 'c', 'd', 'e'], []],
       ]);
     });
 
@@ -498,11 +498,11 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       await assertPages(changeSetId, [
-        ['', ['a', 'b'], [['page=2', 'next']]],
-        ['page=2', ['c', 'd'], [['page=1', 'prev'], ['page=3', 'next']]],
-        ['pageSize=10', ['a', 'b', 'c'], [['pageSize=10&page=2', 'next']]],
-        ['page=2&pageSize=10', ['d', 'e'], [['page=1&pageSize=10', 'prev']]],
-        ['pageSize=1000000', ['a', 'b', 'c'], [['pageSize=1000000&page=2', 'next']]],
+        ['', ['a', 'b'], [['fby_page=2', 'next']]],
+        ['fby_page=2', ['c', 'd'], [['fby_page=1', 'prev'], ['fby_page=3', 'next']]],
+        ['fby_page_size=10', ['a', 'b', 'c'], [['fby_page_size=10&fby_page=2', 'next']]],
+        ['fby_page=2&fby_page_size=10', ['d', 'e'], [['fby_page=1&fby_page_size=10', 'prev']]],
+        ['fby_page_size=1000000', ['a', 'b', 'c'], [['fby_page_size=1000000&fby_page=2', 'next']]],
       ]);
     });
 
@@ -511,9 +511,9 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       await assertPages(changeSetId, [
-        ['pageSize=2', ['c', 'a'], [['pageSize=2&page=2', 'next']]],
-        ['pageSize=2&page=2', ['b', 'e'], [['pageSize=2&page=1', 'prev'], ['pageSize=2&page=3', 'next']]],
-        ['pageSize=2&page=3', ['d'], [['pageSize=2&page=2', 'prev']]],
+        ['fby_page_size=2', ['c', 'a'], [['fby_page_size=2&fby_page=2', 'next']]],
+        ['fby_page_size=2&fby_page=2', ['b', 'e'], [['fby_page_size=2&fby_page=1', 'prev'], ['fby_page_size=2&fby_page=3', 'next']]],
+        ['fby_page_size=2&fby_page=3', ['d'], [['fby_page_size=2&fby_page=2', 'prev']]],
       ]);
     });
 
@@ -521,17 +521,17 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const equals = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&type=standard`);
+      const equals = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`);
       deq((await equals.json()).map(({ type }) => type), ['standard']);
       eq(equals.headers.get('X-Total-Count'), '1');
 
-      const prefix = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&prefix=s`);
+      const prefix = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&prefix=s`);
       deq((await prefix.json()).map(({ type }) => type), ['standard']);
 
-      const range = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&rate_from=0.01&rate_to=0.05`);
+      const range = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&rate_from=0.01&rate_to=0.05`);
       deq((await range.json()).map(({ type }) => type), ['reduced']);
 
-      const above = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&above=0.05`);
+      const above = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&above=0.05`);
       deq((await above.json()).map(({ type }) => type), ['standard']);
     });
 
@@ -539,7 +539,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&types=standard&types=zero`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&types=standard&types=zero`);
       deq((await response.json()).map(({ type }) => type), ['zero', 'standard']);
     });
 
@@ -548,10 +548,10 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, alter);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const kinds = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&kinds=standard&kinds=zero`);
+      const kinds = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&kinds=standard&kinds=zero`);
       deq((await kinds.json()).map(({ type }) => type), ['zero', 'standard']);
 
-      const combined = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&kinds=standard&kinds=reduced&vat_to=0.07&pageSize=1`);
+      const combined = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&kinds=standard&kinds=reduced&vat_to=0.07&fby_page_size=1`);
       deq((await combined.json()).map(({ type }) => type), ['reduced']);
       eq(combined.headers.get('X-Total-Count'), '1');
     });
@@ -560,16 +560,48 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&wombat=1`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&wombat=1`);
       eq(response.status, 400);
       deq(await response.json(), { error: "Projection 'VAT Rates v1' has no parameter 'wombat'; existing parameters are 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most'" });
+    });
+
+    it('should respond with 400 for an unknown query parameter with the fby_ prefix', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_nonsense=1`);
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Projection 'VAT Rates v1' has no parameter 'fby_nonsense'; existing parameters are 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most'" });
+    });
+
+    it('should respond with 400 for changeSetId, page and pageSize, which are not parameters unless the projection declares them', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const name of ['changeSetId', 'page', 'pageSize']) {
+        const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&${name}=${changeSetId}`);
+        eq(response.status, 400, name);
+        deq(await response.json(), { error: `Projection 'VAT Rates v1' has no parameter '${name}'; existing parameters are 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most'` });
+      }
+    });
+
+    it('should filter by a declared parameter named page while fby_page selects the page', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { page: { field: 'rate' } }), setRates({ a: 1, b: 2, c: 3, d: 3, e: 3 }));
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const base = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&page=3&fby_page_size=1`;
+
+      const response = await get(`${base}&fby_page=2`);
+      eq(response.status, 200);
+      deq((await response.json()).map(({ type }) => type), ['d']);
+      eq(response.headers.get('X-Total-Count'), '3');
+      eq(response.headers.get('Link'), `<${base}&fby_page=1>; rel="prev", <${base}&fby_page=3>; rel="next"`);
     });
 
     it('should respond with 400 when a parameter that is not an in match is repeated', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&type=standard&type=zero`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard&type=zero`);
       eq(response.status, 400);
       deq(await response.json(), { error: "Query parameter 'type' must not be repeated" });
     });
@@ -578,7 +610,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&above=abc`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&above=abc`);
       eq(response.status, 400);
       deq(await response.json(), { error: 'invalid input syntax for type numeric: "abc"' });
     });
@@ -587,7 +619,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_PARK_CHANGE_SET);
       const changeSetId = await getChangeSetId('2019 Parks');
 
-      const response = await get(`/projections/Parks/v1?changeSetId=${changeSetId}&code=DC`);
+      const response = await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&code=DC`);
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '1');
       deq(await response.json(), [
@@ -608,7 +640,7 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
       await filby.withTransaction((tx) => tx.query('DROP FUNCTION get_vat_rates_v1'));
 
-      await rejects(() => get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`), { code: '42883' });
+      await rejects(() => get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`), { code: '42883' });
     });
 
     it('should respond with 410 when the projection is dropped while the request waits for it', async (t) => {
@@ -624,7 +656,7 @@ describe('HTTP', () => {
       await dropping.promise;
 
       let settled = false;
-      const pending = get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`).finally(() => { settled = true; });
+      const pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`).finally(() => { settled = true; });
       await until(async () => settled || await isWaitingForLock('%FOR SHARE%'));
       released.resolve();
       await drop;
@@ -647,7 +679,7 @@ describe('HTTP', () => {
       await locked.promise;
 
       const settled = [];
-      const pending = get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&type=standard`).finally(() => settled.push('request'));
+      const pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`).finally(() => settled.push('request'));
       await until(() => isWaitingForLock('%get_vat_rates_v1%'));
       const dropping = filby.applyYaml(t.name, DROP_PROJECTION).finally(() => settled.push('drop'));
       await until(async () => settled.includes('drop') || await isWaitingForLock('%drop projection%'));
@@ -660,7 +692,7 @@ describe('HTTP', () => {
       eq(response.status, 200);
       deq(await response.json(), [{ type: 'standard', rate: 0.1 }]);
 
-      const after = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const after = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(after.status, 410);
     });
 
@@ -678,7 +710,7 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
       const changeSet = await filby.getChangeSet(changeSetId);
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(response.status, 200);
       deq(await response.json(), [
         { type: 'reduced', rate: '0.05' },
@@ -699,7 +731,7 @@ describe('HTTP', () => {
 
       const response = await get('/projections/VAT%20Rates/v1');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
     });
 
     it('should page rows with link headers', async (t) => {
@@ -707,15 +739,15 @@ describe('HTTP', () => {
       await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const page1 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=2`);
+      const page1 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=2`);
       deq((await page1.json()).map(({ type }) => type), ['reduced', 'standard']);
       eq(page1.headers.get('X-Total-Count'), '3');
-      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=2&page=2>; rel="next"`);
+      eq(page1.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_page=2>; rel="next"`);
 
-      const page2 = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=2&page=2`);
+      const page2 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_page=2`);
       deq((await page2.json()).map(({ type }) => type), ['zero']);
       eq(page2.headers.get('X-Total-Count'), '3');
-      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&pageSize=2&page=1>; rel="prev"`);
+      eq(page2.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_page=1>; rel="prev"`);
     });
 
     it('should report the total when rows are paged past the end', async (t) => {
@@ -723,11 +755,11 @@ describe('HTTP', () => {
       await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=5&pageSize=1`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=5&fby_page_size=1`);
       eq(response.status, 200);
       deq(await response.json(), []);
       eq(response.headers.get('X-Total-Count'), '3');
-      eq(response.headers.get('Link'), `</projections/VAT%20Rates/v1?changeSetId=${changeSetId}&page=4&pageSize=1>; rel="prev"`);
+      eq(response.headers.get('Link'), `</projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=4&fby_page_size=1>; rel="prev"`);
     });
 
     it('should page rows without paging by the parameters sent, with no default and no maximum', async (t) => {
@@ -737,11 +769,11 @@ describe('HTTP', () => {
 
       await assertPages(changeSetId, [
         ['', ['a', 'b', 'c', 'd', 'e'], []],
-        ['page=1', ['a', 'b', 'c', 'd', 'e'], []],
-        ['page=2', [], [['page=1', 'prev']]],
-        ['pageSize=2', ['a', 'b'], [['pageSize=2&page=2', 'next']]],
-        ['page=2&pageSize=2', ['c', 'd'], [['page=1&pageSize=2', 'prev'], ['page=3&pageSize=2', 'next']]],
-        ['pageSize=1000000', ['a', 'b', 'c', 'd', 'e'], []],
+        ['fby_page=1', ['a', 'b', 'c', 'd', 'e'], []],
+        ['fby_page=2', [], [['fby_page=1', 'prev']]],
+        ['fby_page_size=2', ['a', 'b'], [['fby_page_size=2&fby_page=2', 'next']]],
+        ['fby_page=2&fby_page_size=2', ['c', 'd'], [['fby_page=1&fby_page_size=2', 'prev'], ['fby_page=3&fby_page_size=2', 'next']]],
+        ['fby_page_size=1000000', ['a', 'b', 'c', 'd', 'e'], []],
       ]);
     });
 
@@ -751,12 +783,12 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       await assertPages(changeSetId, [
-        ['', ['a', 'b'], [['page=2', 'next']]],
-        ['page=2', ['c', 'd'], [['page=1', 'prev'], ['page=3', 'next']]],
-        ['pageSize=10', ['a', 'b', 'c'], [['pageSize=10&page=2', 'next']]],
-        ['page=2&pageSize=10', ['d', 'e'], [['page=1&pageSize=10', 'prev']]],
-        ['pageSize=1000000', ['a', 'b', 'c'], [['pageSize=1000000&page=2', 'next']]],
-        ['page=4', [], [['page=3', 'prev']]],
+        ['', ['a', 'b'], [['fby_page=2', 'next']]],
+        ['fby_page=2', ['c', 'd'], [['fby_page=1', 'prev'], ['fby_page=3', 'next']]],
+        ['fby_page_size=10', ['a', 'b', 'c'], [['fby_page_size=10&fby_page=2', 'next']]],
+        ['fby_page=2&fby_page_size=10', ['d', 'e'], [['fby_page=1&fby_page_size=10', 'prev']]],
+        ['fby_page_size=1000000', ['a', 'b', 'c'], [['fby_page_size=1000000&fby_page=2', 'next']]],
+        ['fby_page=4', [], [['fby_page=3', 'prev']]],
       ]);
     });
 
@@ -765,7 +797,7 @@ describe('HTTP', () => {
       await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&type=standard`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`);
       eq(response.status, 400);
       deq(await response.json(), { error: "Projection 'VAT Rates v1' has no parameter 'type'; it has no parameters" });
     });
@@ -774,7 +806,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(response.status, 500);
       deq(await response.json(), { error: "Function 'get_vat_rates_v1' does not exist" });
     });
@@ -807,10 +839,10 @@ describe('HTTP', () => {
     it('should respond with 304 when the projection entity tag matches', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
-      const projection = await get(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      const projection = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       ok(projection.headers.get('Link'));
 
-      const response = await getIfNoneMatch(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`, projection.headers.get('ETag'));
+      const response = await getIfNoneMatch(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`, projection.headers.get('ETag'));
       eq(response.status, 304);
       eq(await response.text(), '');
       eq(response.headers.get('ETag'), projection.headers.get('ETag'));
@@ -848,7 +880,7 @@ describe('HTTP', () => {
       const changeLog = await getIfNoneMatch('/changelog?projection=VAT%20Rates&version=1', '*');
       eq(changeLog.status, 304);
 
-      const projection = await getIfNoneMatch(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`, '*');
+      const projection = await getIfNoneMatch(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`, '*');
       eq(projection.status, 304);
     });
 
@@ -857,7 +889,7 @@ describe('HTTP', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
       const changeSet = await filby.getChangeSet(changeSetId);
 
-      const response = await getIfNoneMatch(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`, `W/"${changeSet.entityTag}"`);
+      const response = await getIfNoneMatch(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`, `W/"${changeSet.entityTag}"`);
       eq(response.status, 304);
       eq(response.headers.get('ETag'), `"${changeSet.entityTag}"`);
     });
@@ -899,7 +931,7 @@ describe('HTTP', () => {
     it('should respond to a projection with the status and headers of GET and no body', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
-      const path = `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`;
+      const path = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`;
       const expected = await get(path);
       ok(expected.headers.get('Link'));
 
@@ -934,13 +966,13 @@ describe('HTTP', () => {
 
       const response = await head('/projections/VAT%20Rates/v1');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`);
+      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
     });
 
     it('should respond with 304 when the entity tag matches', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
-      const path = `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`;
+      const path = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`;
       const expected = await get(path);
 
       const response = await head(path, { 'If-None-Match': expected.headers.get('ETag') });
@@ -958,7 +990,7 @@ describe('HTTP', () => {
     });
 
     it('should respond with 404 and no body when the projection does not exist', async () => {
-      const response = await head('/projections/VAT%20Rates/v1?changeSetId=1');
+      const response = await head('/projections/VAT%20Rates/v1?fby_change_set_id=1');
       eq(response.status, 404);
       eq(await response.text(), '');
     });
@@ -967,7 +999,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const response = await head(`/projections/VAT%20Rates/v1?changeSetId=${changeSetId}&above=abc`);
+      const response = await head(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&above=abc`);
       eq(response.status, 400);
       eq(await response.text(), '');
     });
@@ -1096,7 +1128,7 @@ describe('HTTP', () => {
       eq(operation.summary, 'VAT Rates v1');
       eq(operation.description, 'Rates of VAT');
       deq(operation.parameters, [
-        { name: 'changeSetId', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
         { name: 'type', in: 'query', schema: { type: 'string' } },
         { name: 'prefix', in: 'query', schema: { type: 'string' } },
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
@@ -1106,8 +1138,8 @@ describe('HTTP', () => {
         { name: 'at_least', in: 'query', schema: { type: 'string' } },
         { name: 'below', in: 'query', schema: { type: 'string' } },
         { name: 'at_most', in: 'query', schema: { type: 'string' } },
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
       deq(Object.keys(operation.responses), ['200', '304', '307', '400', '404', '410']);
@@ -1135,10 +1167,10 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { parameters } = paths['/projections/VAT%20Rates/v1'].get;
-      deq(parameters.map(({ name }) => name), ['changeSetId', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'page', 'pageSize', 'If-None-Match']);
-      deq(parameters.filter(({ name }) => ['page', 'pageSize'].includes(name)), [
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1 } },
+      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'If-None-Match']);
+      deq(parameters.filter(({ name }) => ['fby_page', 'fby_page_size'].includes(name)), [
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
       ]);
     });
 
@@ -1192,7 +1224,7 @@ describe('HTTP', () => {
         },
       });
 
-      const documents = await (await get(`/projections/Parks/v1?changeSetId=${changeSetId}`)).json();
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}`)).json();
       eq(documents.length, 2);
       const validate = ajv.compile(schema);
       eq(validate(documents), true, JSON.stringify(validate.errors));
@@ -1214,7 +1246,7 @@ describe('HTTP', () => {
       });
       deq(schema.items.properties.seasons.items.required, ['type', 'start', 'rates', 'park']);
 
-      const documents = await (await get(`/projections/Parks/v1?changeSetId=${changeSetId}&code=DC`)).json();
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&code=DC`)).json();
       deq(documents[0].seasons.map((season) => season.park), [{ name: 'Devon Cliffs' }, { name: 'Devon Cliffs' }, { name: 'Devon Cliffs' }]);
       const validate = ajv.compile(schema);
       eq(validate(documents), true, JSON.stringify(validate.errors));
@@ -1231,7 +1263,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { get: operation } = paths['/projections/Parks/v1'];
-      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['changeSetId', 'integer'], ['code', 'string'], ['page', 'integer'], ['pageSize', 'integer'], ['If-None-Match', 'string']]);
+      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['If-None-Match', 'string']]);
       const { schema } = operation.responses['200'].content['application/json'];
       deq(schema, {
         type: 'array',
@@ -1272,7 +1304,7 @@ describe('HTTP', () => {
         },
       });
 
-      const documents = await (await get(`/projections/Parks/v1?changeSetId=${changeSetId}&code=DC`)).json();
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&code=DC`)).json();
       deq(documents.map((document) => Object.keys(document)), [['name', 'seasons']]);
       deq(documents[0].seasons.map((season) => Object.keys(season)), [['end', 'type', 'rates', 'park'], ['end', 'type', 'rates', 'park'], ['end', 'type', 'rates', 'park']]);
       const validate = ajv.compile(schema);
@@ -1303,7 +1335,7 @@ describe('HTTP', () => {
       });
       deq(schema.items.required, ['id', 'big', 'amount', 'flag', 'day', 'occurred', 'code', 'ref', 'span']);
 
-      const documents = await (await get(`/projections/Samples/v1?changeSetId=${changeSetId}`)).json();
+      const documents = await (await get(`/projections/Samples/v1?fby_change_set_id=${changeSetId}`)).json();
       eq(documents.length, 2);
       eq(documents[0].big, '9007199254740993');
       eq(documents[0].amount, '12.34');
@@ -1320,9 +1352,9 @@ describe('HTTP', () => {
       const { get: operation } = paths['/projections/VAT%20Rates/v1'];
       eq(operation.operationId, 'get_vat_rates_v1');
       deq(operation.parameters, [
-        { name: 'changeSetId', in: 'query', schema: { type: 'integer' } },
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
       deq(operation.responses['200'].content['application/json'].schema, { type: 'array', items: { type: 'object' } });
@@ -1332,9 +1364,9 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).set('0.paging', { page_size: 2, page_max: 3 }));
 
       const { paths } = await getDocument();
-      deq(paths['/projections/VAT%20Rates/v1'].get.parameters.filter(({ name }) => ['page', 'pageSize'].includes(name)), [
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+      deq(paths['/projections/VAT%20Rates/v1'].get.parameters.filter(({ name }) => ['fby_page', 'fby_page_size'].includes(name)), [
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
       ]);
     });
 
@@ -1387,7 +1419,7 @@ describe('HTTP', () => {
   }
 
   async function assertPages(changeSetId, pages) {
-    const base = `/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`;
+    const base = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`;
     for (const [query, types, links] of pages) {
       const response = await get(query ? `${base}&${query}` : base);
       eq(response.status, 200, query);

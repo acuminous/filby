@@ -44,7 +44,7 @@ export async function getDocuments(name: string, version: number, changeSetId: n
 
 export function documentsUrl(name: string, version: number, changeSetId: number, query: URLSearchParams) {
   const params = new URLSearchParams(query);
-  params.set('changeSetId', String(changeSetId));
+  params.set('fby_change_set_id', String(changeSetId));
   return `${projectionPath(name, version)}?${params}`;
 }
 

@@ -34,22 +34,22 @@ export function Documents() {
 
   const navigate = (next: URLSearchParams) => route(documentsPath(name, version, changeSetId, next));
   const applyFilters = (filters: URLSearchParams) => {
-    const pageSize = query.get('pageSize');
-    if (pageSize) filters.set('pageSize', pageSize);
+    const pageSize = query.get('fby_page_size');
+    if (pageSize) filters.set('fby_page_size', pageSize);
     if (view === 'json') filters.set('view', 'json');
     navigate(filters);
   };
   const changePage = (number: number) => {
     const next = new URLSearchParams(query);
-    if (number > 1) next.set('page', String(number));
-    else next.delete('page');
+    if (number > 1) next.set('fby_page', String(number));
+    else next.delete('fby_page');
     navigate(next);
   };
   const changeSize = (size: number | undefined) => {
     const next = new URLSearchParams(query);
-    next.delete('page');
-    if (size) next.set('pageSize', String(size));
-    else next.delete('pageSize');
+    next.delete('fby_page');
+    if (size) next.set('fby_page_size', String(size));
+    else next.delete('fby_page_size');
     navigate(next);
   };
   const changeChangeSet = (id: number) => route(documentsPath(name, version, id, query));
@@ -146,8 +146,8 @@ type ResultsProps = { schema: ProjectionSchema; page: Page; query: URLSearchPara
 
 function Results({ schema, page, query, url, view, nests: state, onNests, onPage, onSize }: ResultsProps) {
   const columns = schema.columns ?? inferColumns(page.documents);
-  const number = Number(query.get('page') ?? 1);
-  const size = query.has('pageSize') ? Number(query.get('pageSize')) : schema.paging?.size;
+  const number = Number(query.get('fby_page') ?? 1);
+  const size = query.has('fby_page_size') ? Number(query.get('fby_page_size')) : schema.paging?.size;
   const paging = schema.paging && <Paging paging={schema.paging} page={number} size={size} count={page.documents.length} total={page.total} prev={Boolean(page.prev)} next={Boolean(page.next)} onPage={onPage} onSize={onSize} />;
   if (view === 'json') {
     return (

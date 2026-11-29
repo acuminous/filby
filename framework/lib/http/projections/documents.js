@@ -5,7 +5,7 @@ import { toChangeSet } from '../../mappers.js';
 import { sql } from '../../database/sql.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
-const RESERVED = ['changeSetId', 'page', 'pageSize'];
+const RESERVED = ['fby_change_set_id', 'fby_page', 'fby_page_size'];
 
 const routes = [
   [PROJECTION_PATH, getProjection],
@@ -15,8 +15,8 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
   const name = decode(encoded, 'projection');
   return filby.withTransaction(async (tx) => {
     const projection = await findProjection(tx, name, Number(version));
-    if (!url.searchParams.has('changeSetId')) return redirectToCurrentChangeSet(tx, url, projection);
-    const changeSet = await findChangeSet(tx, getInteger(url, 'changeSetId'));
+    if (!url.searchParams.has('fby_change_set_id')) return redirectToCurrentChangeSet(tx, url, projection);
+    const changeSet = await findChangeSet(tx, getInteger(url, 'fby_change_set_id'));
     const declaration = await getDeclaration(tx, projection);
     const parameters = getParameters(url, projection, declaration);
     const { page, size } = getPaging(url, declaration);
@@ -39,7 +39,7 @@ async function redirectToCurrentChangeSet(tx, url, projection) {
   const [changeSet] = rows.map(toChangeSet);
   if (!changeSet) throw new HttpError(404, `Projection '${projection.key}' has no current change set`);
   const target = new URL(url);
-  target.searchParams.set('changeSetId', changeSet.id);
+  target.searchParams.set('fby_change_set_id', changeSet.id);
   return new Response(null, { status: 307, headers: { Location: `${target.pathname}${target.search}`, 'Cache-Control': 'no-cache' } });
 }
 
@@ -73,8 +73,8 @@ function parameterHint(declared) {
 }
 
 function getPaging(url, declaration) {
-  const page = getPositiveInteger(url, 'page') ?? 1;
-  const pageSize = getPositiveInteger(url, 'pageSize');
+  const page = getPositiveInteger(url, 'fby_page') ?? 1;
+  const pageSize = getPositiveInteger(url, 'fby_page_size');
   const size = declaration.page_size ? Math.min(pageSize ?? declaration.page_size, declaration.page_max) : pageSize;
   return { page, size };
 }
@@ -95,7 +95,7 @@ function links(url, page, size, count, total) {
 
 function link(url, page, rel) {
   const target = new URL(url);
-  target.searchParams.set('page', page);
+  target.searchParams.set('fby_page', page);
   return `<${target.pathname}${target.search}>; rel="${rel}"`;
 }
 

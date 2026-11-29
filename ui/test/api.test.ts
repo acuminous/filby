@@ -25,16 +25,16 @@ describe('api', () => {
   });
 
   it('fetches a page of documents with its total and links', async () => {
-    const headers = { 'X-Total-Count': '5', Link: '</api/projections/VAT%20Rates/v1?changeSetId=3&page=1>; rel="prev", </api/projections/VAT%20Rates/v1?changeSetId=3&page=3>; rel="next"' };
+    const headers = { 'X-Total-Count': '5', Link: '</api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3>; rel="next"' };
     const requests = stubApi({ '/api/projections/VAT%20Rates/v1': { body: [park()], headers } });
-    const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['page', '2']]);
+    const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['fby_page', '2']]);
     expect(await getDocuments('VAT Rates', 1, 3, query)).toEqual({
       documents: [park()],
       total: 5,
-      prev: '/api/projections/VAT%20Rates/v1?changeSetId=3&page=1',
-      next: '/api/projections/VAT%20Rates/v1?changeSetId=3&page=3',
+      prev: '/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=1',
+      next: '/api/projections/VAT%20Rates/v1?fby_change_set_id=3&fby_page=3',
     });
-    expect(requests.map(String)).toEqual(['http://localhost/api/projections/VAT%20Rates/v1?types=a&types=b&page=2&changeSetId=3']);
+    expect(requests.map(String)).toEqual(['http://localhost/api/projections/VAT%20Rates/v1?types=a&types=b&fby_page=2&fby_change_set_id=3']);
   });
 
   it('falls back to the document count when there is no total', async () => {
@@ -60,11 +60,11 @@ describe('api', () => {
 
 describe('parseLink', () => {
   it('parses the relations', () => {
-    expect(parseLink('</a?page=1>; rel="prev", </a?page=3>; rel="next"')).toEqual({ prev: '/a?page=1', next: '/a?page=3' });
+    expect(parseLink('</a?fby_page=1>; rel="prev", </a?fby_page=3>; rel="next"')).toEqual({ prev: '/a?fby_page=1', next: '/a?fby_page=3' });
   });
 
   it('parses a single relation', () => {
-    expect(parseLink('</a?page=2>; rel="next"')).toEqual({ next: '/a?page=2' });
+    expect(parseLink('</a?fby_page=2>; rel="next"')).toEqual({ next: '/a?fby_page=2' });
   });
 
   it('parses nothing', () => {
