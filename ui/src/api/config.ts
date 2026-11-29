@@ -4,5 +4,5 @@ import { getJson } from './http';
 
 export async function getServers(): Promise<Server[]> {
   const { servers } = await getJson<{ servers: Server[] }>(`${basePath()}/config.json`);
-  return servers.map(({ id, name }) => ({ id, name }));
+  return servers.map(({ id, name, migrationsUrl }) => ({ id, name, ...(migrationsUrl && { migrationsUrl }) }));
 }

@@ -13,4 +13,9 @@ The first release of Filby UI as `@filby/ui`. It works with any application that
 - A search box above every page finds projections, entities, enums, hooks, entity fields and enum values by name, on the server on screen.
 - An entity has a page of its own, which lists the projections that read it, its fields and its checks. An entity with several versions has a switcher beside the title. Rows on the Entities index and search results for entities and fields open the page.
 - Every address in the browser now starts with the server, such as `/production/projections/Parks/v1`.
+- A projection has a page with Timeline, Design and Hooks tabs, in place of the change sets screen. A switcher beside the title moves between the projection's versions.
+- The Timeline tab shows when each change set was applied and the migration file that added it. The "as of" box, the "not yet live" label, the entity tag and the JSON view are gone from it.
+- The Design tab shows the URL that returns the projection's documents at the live change set, its declared parameters and its structure as a tree of the root, nests and lookups. Each field has its type, and is marked when it is part of the key, can be null, was renamed or was added later. Each entity's name opens the entity's page.
+- The Hooks tab lists the hooks that cover the projection, with the status of their deliveries to it. A red warning triangle takes the place of the tab's count while one of them is failing or has given up.
+- A server may have a `migrationsUrl`, which `npx @filby/ui` reads from `FILBY_MIGRATIONS_URL`. The timeline then links each migration file to that address, a slash and the file name. The browser is told this address.
 - The documents screen no longer offers filters or underlines the column a lookup joins on. Both came from extensions in the OpenAPI document that Filby no longer emits.

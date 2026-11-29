@@ -1,0 +1,93 @@
+import { plural } from '../../format';
+import { entityPath } from '../../routes';
+import { type Level, type LevelField, ordered } from '../../structure';
+
+type Props = { server: string; level: Level };
+
+export function Structure({ server, level }: Props) {
+  return (
+    <ul class="structure">
+      <Node server={server} level={level} />
+    </ul>
+  );
+}
+
+function Node({ server, level }: Props) {
+  return (
+    <li class="node">
+      <Box server={server} level={level} />
+      {level.levels.length > 0 && (
+        <ul class="levels">
+          {level.levels.map((child) => (
+            <Node key={child.name} server={server} level={child} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Box({ server, level: { kind, name, entity, on, since, fields, order, paging, checks } }: Props) {
+  const reads = `${entity.name} v${entity.version}`;
+  const href = entityPath(server, entity.name, entity.version);
+  const lines = [ordered(order), paging && `${paging.pageSize} per page, up to ${paging.pageMax}`].filter(Boolean);
+  return (
+    <article class={`box ${kind}`} aria-label={name ?? reads}>
+      <div class="head">
+        <div class="title">
+          {name === undefined ? <a href={href}>{reads}</a> : <span class="mono">{name}</span>}
+          {since !== null && <span class="since">since #{since}</span>}
+          <span class={`chip ${kind}`}>{kind}</span>
+        </div>
+        {name !== undefined && (
+          <div class="sub">
+            <a href={href}>{reads}</a>
+          </div>
+        )}
+        {on.map(({ field, parentField }, index) => (
+          <div key={field} class="sub mono">
+            {index === 0 ? 'on' : 'and'} {field} = {parentField}
+          </div>
+        ))}
+      </div>
+      {fields.length > 0 ? (
+        <ul class="fields">
+          {fields.map((field) => (
+            <Field key={field.name} field={field} />
+          ))}
+        </ul>
+      ) : (
+        <div class="none">no fields of its own</div>
+      )}
+      {(lines.length > 0 || checks > 0) && (
+        <div class="foot">
+          <div>
+            {lines.map((line) => (
+              <div key={line} class="line">
+                {line}
+              </div>
+            ))}
+          </div>
+          {checks > 0 && (
+            <a class="checks" href={href}>
+              {plural(checks, 'check')}
+            </a>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function Field({ field: { name, type, key, nullable, from, since } }: { field: LevelField }) {
+  return (
+    <li>
+      <span class="name">{name}</span>
+      {from !== undefined && <span class="from">← {from}</span>}
+      {key && <span class="key">KEY</span>}
+      {nullable && <span class="nullable">nullable</span>}
+      {since !== null && <span class="since">since #{since}</span>}
+      <span class="type">{type}</span>
+    </li>
+  );
+}

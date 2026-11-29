@@ -1,4 +1,4 @@
-import type { ChangeSet, Document, OpenApi, Page, ProjectionSummary } from '../types';
+import type { ChangeSet, Document, OpenApi, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionSummary } from '../types';
 import { adminUrl, apiUrl, get, getJson, parseLink } from './http';
 
 export function listProjections(server: string) {
@@ -6,15 +6,23 @@ export function listProjections(server: string) {
 }
 
 export function getOpenApi(server: string) {
-  return getJson<OpenApi>(apiUrl(server, '/openapi.json'));
+  return getJson<OpenApi>(openApiUrl(server));
+}
+
+export function openApiUrl(server: string) {
+  return apiUrl(server, '/openapi.json');
+}
+
+export function getProjection(server: string, name: string, version: number) {
+  return getJson<ProjectionDeclaration>(adminUrl(server, `/projections/${encodeURIComponent(name)}/v${version}`));
+}
+
+export function getChangeSets(server: string, name: string, version: number) {
+  return getJson<ProjectionChangeSet[]>(adminUrl(server, `/projections/${encodeURIComponent(name)}/v${version}/change-sets`));
 }
 
 export function getChangeLog(server: string, name: string, version: number) {
-  return getJson<ChangeSet[]>(changeLogUrl(server, name, version));
-}
-
-export function changeLogUrl(server: string, name: string, version: number) {
-  return apiUrl(server, `/changelog?${new URLSearchParams({ projection: name, version: String(version) })}`);
+  return getJson<ChangeSet[]>(apiUrl(server, `/changelog?${new URLSearchParams({ projection: name, version: String(version) })}`));
 }
 
 export async function getDocuments(server: string, name: string, version: number, changeSetId: number, query: URLSearchParams): Promise<Page> {
@@ -27,5 +35,9 @@ export async function getDocuments(server: string, name: string, version: number
 export function documentsUrl(server: string, name: string, version: number, changeSetId: number, query: URLSearchParams) {
   const params = new URLSearchParams(query);
   params.set('fby_change_set_id', String(changeSetId));
-  return apiUrl(server, `/projections/${encodeURIComponent(name)}/v${version}?${params}`);
+  return `${currentDocumentsUrl(server, name, version)}?${params}`;
+}
+
+export function currentDocumentsUrl(server: string, name: string, version: number) {
+  return apiUrl(server, `/projections/${encodeURIComponent(name)}/v${version}`);
 }

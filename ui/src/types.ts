@@ -1,4 +1,4 @@
-export type Server = { id: string; name: string };
+export type Server = { id: string; name: string; migrationsUrl?: string };
 
 export type Reference = { name: string; version: number };
 
@@ -21,6 +21,22 @@ export type HookDelivery = { projection: Reference; lastDelivered: string | null
 export type HookStatus = { name: string; event: string; projection: Reference | null; subscribers: number; deliveries: HookDelivery[] };
 
 export type ChangeSet = { id: number; effective: string; description: string; lastModified: string; entityTag: string; reissuedFrom?: number };
+
+export type ProjectionChangeSet = ChangeSet & { migration: string | null };
+
+export type ProjectionField = { field: string; as: string; since: number | null };
+
+export type ProjectionOrder = { field: string; direction: 'ASC' | 'DESC'; nulls: 'FIRST' | 'LAST' | null };
+
+export type ProjectionParameter = { name: string; field: string; match: string; property: string[] | null; since: number | null };
+
+export type ProjectionPaging = { pageSize: number; pageMax: number };
+
+export type ProjectionJoin = { field: string; parentField: string };
+
+export type ProjectionNest = { name: string; lookup: boolean; entity: Reference; on: ProjectionJoin[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; nests: ProjectionNest[]; since: number | null };
+
+export type ProjectionDeclaration = ProjectionSummary & { dependencies: Reference[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; parameters: ProjectionParameter[]; paging: ProjectionPaging | null; nests: ProjectionNest[] };
 
 export type Schema = {
   type?: string | string[];

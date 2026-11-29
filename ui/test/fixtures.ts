@@ -45,11 +45,14 @@ export function hookStatus(declaration: HookDeclaration = hook(), deliveries: Ho
 export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]> };
 
 // The routes of one server behind the UI's handler: the four lists, each entity's declaration, the delivery status and each projection's change log, keyed by '<name> v<n>'.
+// The admin handler serves the same change log with the migration file of each change set, which is null unless the change set names one.
 export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
   const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {} } = model;
   const admin = `${base}/servers/${id}/admin`;
+  const logged = [...new Set([...projections.map(({ name, version }) => `${name} v${version}`), ...Object.keys(changeLogs)])];
   return {
     [`${admin}/projections`]: { body: projections },
+    ...Object.fromEntries(logged.map((key) => [`${admin}/projections/${encodeURIComponent(key.replace(/ v\d+$/, ''))}/${key.replace(/^.* /, '')}/change-sets`, { body: (changeLogs[key] ?? []).map((entry) => ({ migration: null, ...entry })) }])),
     [`${admin}/entities`]: { body: entities.map(({ name, version, description }) => ({ name, version, description })) },
     ...Object.fromEntries(entities.map((declaration) => [`${admin}/entities/${encodeURIComponent(declaration.name)}/v${declaration.version}`, { body: declaration }])),
     [`${admin}/enums`]: { body: enums },

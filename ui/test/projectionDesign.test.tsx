@@ -1,0 +1,439 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ProjectionDeclaration } from '../src/types';
+import { type Routes, entity, field, mountUnder, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
+import { applied, by, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
+import { renderAt } from './render';
+
+const ENTITIES = [
+  entity({ name: 'Park', fields: [field('code', 'TEXT', { key: true }), field('name'), field('region', 'park_region'), field('opened', 'DATE', { nullable: true, since: 10 })], checks: [{ name: 'park_code_upper', expression: 'code = upper(code)' }] }),
+  entity({ name: 'Park Amenity', fields: [field('park_code', 'TEXT', { key: true }), field('amenity_code', 'TEXT', { key: true })] }),
+  entity({ name: 'Amenity', fields: [field('code', 'TEXT', { key: true }), field('name'), field('category', 'amenity_category'), field('charge', 'charge', { nullable: true })] }),
+  entity({ name: 'Beach Route', fields: [field('park_code', 'TEXT', { key: true }), field('beach_code', 'TEXT', { key: true }), field('name', 'TEXT', { key: true }), field('distance_metres', 'INTEGER'), field('accessibility', 'route_accessibility'), field('surveyed', 'DATE', { nullable: true, since: 9 })] }),
+  entity({ name: 'Park Model', fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true })] }),
+  entity({ name: 'Model', version: 2, fields: [field('code', 'TEXT', { key: true }), field('name')] }),
+  entity({
+    name: 'Park Offer',
+    fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true }), field('year', 'INTEGER', { key: true }), field('offer_type', 'offer_type'), field('offer_price', 'NUMERIC(10,2)', { nullable: true })],
+    checks: [
+      { name: 'offer_price_positive', expression: 'offer_price > 0' },
+      { name: 'offer_year_recent', expression: 'year > 2000' },
+    ],
+  }),
+];
+
+const DETAILED = declaration({
+  name: 'Parks (Detailed)',
+  version: 3,
+  dependencies: ENTITIES.map(({ name, version }) => ({ name, version })),
+  order: [by('name')],
+  parameters: [filter('code', 'equals'), filter('name', 'prefix'), filter('region', 'in'), filter('beach_surface', 'contains', 'beach_routes.beach.surfaces'), filter('amenity', 'in', 'amenities.amenity_code', { property: null, since: 12 })],
+  paging: { pageSize: 10, pageMax: 50 },
+  nests: [
+    nest('amenities', 'Park Amenity', { park_code: 'code' }, { fields: [], order: [by('amenity_code')], nests: [lookup('amenity', 'Amenity', { code: 'amenity_code' })] }),
+    nest('beach_routes', 'Beach Route', { park_code: 'code' }, { fields: [carried('name'), carried('distance_metres', { as: 'metres' }), carried('accessibility'), carried('surveyed', { since: 12 })], order: [by('beach_code'), by('name', { direction: 'DESC', nulls: 'LAST' })] }),
+    nest(
+      'models',
+      'Park Model',
+      { park_code: 'code' },
+      {
+        fields: [],
+        order: [by('model_code')],
+        nests: [nest('offers', 'Park Offer', { park_code: 'park_code', model_code: 'model_code' }, { order: [by('year')], since: 11 }), lookup('model', 'Model', { code: 'model_code' }, { entity: { name: 'Model', version: 2 }, fields: [carried('code'), carried('name')] })],
+      },
+    ),
+  ],
+});
+
+const PRICE_LIST = declaration({
+  name: 'Price List',
+  root: null,
+  dependencies: [
+    { name: 'Model', version: 2 },
+    { name: 'Price', version: 1 },
+    { name: 'VAT Rate', version: 1 },
+  ],
+  paging: { pageSize: 50, pageMax: 500 },
+});
+
+const CHANGE_SETS = [applied({ id: 1, effective: '2020-01-01T00:00:00.000Z' }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z' }), applied({ id: 3, effective: '2022-01-01T00:00:00.000Z' })];
+
+const LIVE_URL = `${location.origin}/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`;
+
+// The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
+function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE_SETS, base = ''): Routes {
+  const model = { projections: [projection({ name: shown.name, version: shown.version, root: shown.root })], changeLogs: { [`${shown.name} v${shown.version}`]: changeSets } };
+  const entities = Object.fromEntries(ENTITIES.map((body) => [`${base}${entityPath(body)}`, { body }]));
+  return { ...serverRoutes('production', model, base), ...declarationRoutes('production', [shown], base), ...entities };
+}
+
+function entityPath({ name, version }: { name: string; version: number }) {
+  return `/servers/production/admin/entities/${encodeURIComponent(name)}/v${version}`;
+}
+
+function main() {
+  return within(screen.getByRole('main'));
+}
+
+function headings() {
+  return main()
+    .getAllByRole('heading', { level: 2 })
+    .map((heading) => heading.textContent);
+}
+
+async function request() {
+  const heading = await main().findByRole('heading', { name: 'Request' });
+  return heading.nextElementSibling as HTMLElement;
+}
+
+function links(parent: HTMLElement) {
+  return within(parent)
+    .queryAllByRole('link')
+    .map((link) => [link.textContent, link.getAttribute('href')]);
+}
+
+function texts(parent: Element | null | undefined, selector: string) {
+  return Array.from(parent?.querySelectorAll(selector) ?? []).map((element) => element.textContent);
+}
+
+function describeBox(box: Element) {
+  const fields = Array.from(box.querySelectorAll('.fields li')).map((item) => Array.from(item.children).map((part) => part.textContent));
+  return {
+    title: Array.from(box.querySelector('.title')?.children ?? []).map((part) => part.textContent),
+    sub: texts(box, '.sub'),
+    fields: fields.length > 0 ? fields : box.querySelector('.none')?.textContent,
+    foot: texts(box, '.foot .line'),
+    checks: box.querySelector('.checks')?.textContent,
+  };
+}
+
+async function boxes(): Promise<Record<string, ReturnType<typeof describeBox>>> {
+  await main().findByRole('heading', { name: 'Structure' });
+  return Object.fromEntries(
+    main()
+      .getAllByRole('article')
+      .map((box) => [box.getAttribute('aria-label') ?? '', describeBox(box)]),
+  );
+}
+
+type Tree = { [label: string]: Tree };
+
+function tree(list: Element | null | undefined): Tree {
+  return Object.fromEntries(
+    Array.from(list?.children ?? []).map((node) => {
+      const parts = Array.from(node.children);
+      return [parts.find((part) => part.tagName === 'ARTICLE')?.getAttribute('aria-label') ?? '', tree(parts.find((part) => part.tagName === 'UL'))];
+    }),
+  );
+}
+
+describe('Projection design', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2021-06-15T12:00:00.000Z'), toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the request, the filters and the structure, in that order', async () => {
+    const requests = stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+    await boxes();
+    expect(headings()).toEqual(['Request', 'Filters', 'Structure']);
+    expect(requests.map(({ pathname }) => pathname)).toContain('/servers/production/admin/projections/Parks%20(Detailed)/v3');
+    expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/admin/entities/'))).toEqual(ENTITIES.map(entityPath));
+  });
+
+  describe('Request', () => {
+    it('shows the URL that returns the documents at the live change set', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await request();
+      expect(texts(found, '.verb, .url')).toEqual(['GET', LIVE_URL]);
+    });
+
+    it('shows the URL under the path the UI is mounted under', async () => {
+      mountUnder('/filby/');
+      stubApi({ '/filby/config.json': { body: { servers: [{ id: 'production', name: 'Production' }] } }, ...production(DETAILED, CHANGE_SETS, '/filby') });
+      renderAt('/filby/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await request();
+      expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/filby/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`);
+      expect(within(found).getByRole('link', { name: 'OpenAPI' }).getAttribute('href')).toBe('/filby/servers/production/api/openapi.json');
+      expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1');
+    });
+
+    it('shows the URL without a change set while none is live', async () => {
+      stubApi(production(DETAILED, [applied({ id: 1, effective: '2022-01-01T00:00:00.000Z' })]));
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      expect((await request()).querySelector('.url')?.textContent).toBe(`${location.origin}/servers/production/api/projections/Parks%20(Detailed)/v3`);
+    });
+
+    it('copies the URL', async () => {
+      const writeText = stubClipboard();
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(LIVE_URL);
+    });
+
+    it('copies through a hidden text box when there is no clipboard, as outside a secure context', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      const calls = stubExecCommand();
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const button = within(await request()).getByRole('button', { name: 'Copy' });
+      button.focus();
+      fireEvent.click(button);
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(calls).toEqual([{ command: 'copy', text: LIVE_URL }]);
+      expect(document.querySelector('textarea')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copied' }));
+    });
+
+    it('copies through a hidden text box when the clipboard refuses the copy', async () => {
+      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
+      const calls = stubExecCommand();
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(calls).toEqual([{ command: 'copy', text: LIVE_URL }]);
+    });
+
+    it('says the copy failed when neither the clipboard nor the text box copies', async () => {
+      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
+      stubExecCommand(false);
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
+      expect(document.querySelector('textarea')).toBeNull();
+    });
+
+    it('says the copy failed when there is no clipboard and no copy command', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
+    });
+
+    it('links to the OpenAPI document, outside the UI', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const link = within(await request()).getByRole('link', { name: 'OpenAPI' });
+      expect(link.getAttribute('href')).toBe('/servers/production/api/openapi.json');
+      expect(link.getAttribute('target')).toBe('_blank');
+    });
+  });
+
+  describe('Filters', () => {
+    it('lists the declared parameters with their match and the field each filters', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const table = await main().findByRole('table');
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((th) => th.textContent),
+      ).toEqual(['Filter', 'Match', 'Field']);
+      expect(Array.from(table.querySelectorAll('tbody tr')).map((row) => texts(row, 'td'))).toEqual([
+        ['code', 'equals', 'code'],
+        ['name', 'prefix', 'name'],
+        ['region', 'in', 'region'],
+        ['beach_surface', 'contains', 'beach_routes.beach.surfaces'],
+        ['amenity', 'in', 'amenities.amenity_code'],
+      ]);
+      expect(table.textContent).not.toMatch(/fby_/);
+    });
+
+    it('is left out of a projection that declares no parameters', async () => {
+      stubApi(production({ ...DETAILED, parameters: [] }));
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      expect(headings()).toEqual(['Request', 'Structure']);
+      expect(main().queryByRole('table')).toBeNull();
+    });
+  });
+
+  describe('Structure', () => {
+    it('draws the root with its entity, every field of the entity, the order, the page size and the number of checks', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      expect((await boxes())['Park v1']).toEqual({
+        title: ['Park v1', 'root'],
+        sub: [],
+        fields: [
+          ['code', 'KEY', 'TEXT'],
+          ['name', 'TEXT'],
+          ['region', 'park_region'],
+          ['opened', 'nullable', 'since #10', 'DATE'],
+        ],
+        foot: ['ordered by name', '10 per page, up to 50'],
+        checks: '1 check',
+      });
+      expect(main().getByRole('article', { name: 'Park v1' }).className).toBe('box root');
+    });
+
+    it('tells a nest from a lookup, naming the property, the entity it reads and its join, one pair to a line', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.amenities).toMatchObject({ title: ['amenities', 'nest'], sub: ['Park Amenity v1', 'on park_code = code'] });
+      expect(found.amenity).toMatchObject({ title: ['amenity', 'lookup'], sub: ['Amenity v1', 'on code = amenity_code'] });
+      expect(found.model).toMatchObject({ title: ['model', 'lookup'], sub: ['Model v2', 'on code = model_code'] });
+      expect(found.offers).toMatchObject({ title: ['offers', 'since #11', 'nest'], sub: ['Park Offer v1', 'on park_code = park_code', 'and model_code = model_code'] });
+      expect(main().getByText('nest', { selector: '[aria-label=amenities] .chip' }).className).toBe('chip nest');
+      expect(main().getByText('lookup', { selector: '[aria-label=amenity] .chip' }).className).toBe('chip lookup');
+    });
+
+    it('leaves the fields a nest or lookup joins on out of a level that carries every field', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.amenity?.fields).toEqual([
+        ['name', 'TEXT'],
+        ['category', 'amenity_category'],
+        ['charge', 'nullable', 'charge'],
+      ]);
+      expect(found.offers?.fields).toEqual([
+        ['year', 'KEY', 'INTEGER'],
+        ['offer_type', 'offer_type'],
+        ['offer_price', 'nullable', 'NUMERIC(10,2)'],
+      ]);
+    });
+
+    it('shows the listed fields of a level, with the field one was renamed from and the change set one was added at', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.beach_routes?.fields).toEqual([
+        ['name', 'KEY', 'TEXT'],
+        ['metres', '← distance_metres', 'INTEGER'],
+        ['accessibility', 'route_accessibility'],
+        ['surveyed', 'nullable', 'since #12', 'DATE'],
+      ]);
+      expect(found.model?.fields).toEqual([
+        ['code', 'KEY', 'TEXT'],
+        ['name', 'TEXT'],
+      ]);
+    });
+
+    it('says when a level carries no fields of its own', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.amenities?.fields).toBe('no fields of its own');
+      expect(found.models?.fields).toBe('no fields of its own');
+      expect(main().getAllByText('no fields of its own')).toHaveLength(2);
+    });
+
+    it('shows the order of each level and the checks of each entity at its foot, and neither where there is none', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(Object.fromEntries(Object.entries(found).map(([label, { foot, checks }]) => [label, [foot, checks]]))).toEqual({
+        'Park v1': [['ordered by name', '10 per page, up to 50'], '1 check'],
+        amenities: [['ordered by amenity_code'], undefined],
+        amenity: [[], undefined],
+        beach_routes: [['ordered by beach_code, name desc nulls last'], undefined],
+        models: [['ordered by model_code'], undefined],
+        offers: [['ordered by year'], '2 checks'],
+        model: [[], undefined],
+      });
+      expect(main().getByRole('article', { name: 'amenity' }).querySelector('.foot')).toBeNull();
+    });
+
+    it('draws each nest and lookup beneath its parent, in the declared order', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      const root = main().getByRole('article', { name: 'Park v1' }).closest('ul');
+      expect(tree(root)).toEqual({ 'Park v1': { amenities: { amenity: {} }, beach_routes: {}, models: { offers: {}, model: {} } } });
+      expect(Object.keys(tree(root)['Park v1']?.models ?? {})).toEqual(['offers', 'model']);
+    });
+
+    it('has no legend, no count of entities and no label for a level that carries every field', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      expect(screen.getByRole('main').textContent).not.toMatch(/every field|\d+ entities/i);
+    });
+
+    it('links the entity of each level, and the number of its checks, to the page of the entity at the version the level reads', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box)]))).toEqual({
+        'Park v1': [
+          ['Park v1', '/production/entities/Park/v1'],
+          ['1 check', '/production/entities/Park/v1'],
+        ],
+        amenities: [['Park Amenity v1', '/production/entities/Park%20Amenity/v1']],
+        amenity: [['Amenity v1', '/production/entities/Amenity/v1']],
+        beach_routes: [['Beach Route v1', '/production/entities/Beach%20Route/v1']],
+        models: [['Park Model v1', '/production/entities/Park%20Model/v1']],
+        offers: [
+          ['Park Offer v1', '/production/entities/Park%20Offer/v1'],
+          ['2 checks', '/production/entities/Park%20Offer/v1'],
+        ],
+        model: [['Model v2', '/production/entities/Model/v2']],
+      });
+    });
+
+    it('opens the page of an entity from its name', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      fireEvent.click(main().getByRole('link', { name: 'Model v2' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Model/v2'));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Model' })).toBeTruthy();
+    });
+
+    it('shows enum types as text until enums have pages', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      expect(main().getByText('park_region').closest('a')).toBeNull();
+      expect(main().getByText('amenity_category').closest('a')).toBeNull();
+    });
+  });
+
+  describe('a custom SQL projection', () => {
+    it('shows its request and the entities it depends on, and no filters or tree', async () => {
+      const requests = stubApi(production(PRICE_LIST));
+      renderAt('/production/projections/Price%20List/v1/design');
+      const found = await request();
+      expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/servers/production/api/projections/Price%20List/v1?fby_change_set_id=2`);
+      expect(headings()).toEqual(['Request', 'Dependencies']);
+      expect(
+        within(main().getByRole('list'))
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Model v2', 'Price v1', 'VAT Rate v1']);
+      expect(links(main().getByRole('list'))).toEqual([
+        ['Model v2', '/production/entities/Model/v2'],
+        ['Price v1', '/production/entities/Price/v1'],
+        ['VAT Rate v1', '/production/entities/VAT%20Rate/v1'],
+      ]);
+      expect(main().queryAllByRole('article')).toEqual([]);
+      expect(main().queryByRole('table')).toBeNull();
+      expect(requests.filter(({ pathname }) => pathname.includes('/admin/entities/'))).toEqual([]);
+    });
+  });
+
+  it('shows the API error of the declaration', async () => {
+    stubApi({ ...production(), '/servers/production/admin/projections/Parks%20(Detailed)/v3': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
+  });
+
+  it('shows the API error of an entity', async () => {
+    stubApi({ ...production(), '/servers/production/admin/entities/Amenity/v1': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
+  });
+});

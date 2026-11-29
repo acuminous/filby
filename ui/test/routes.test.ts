@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeSetsPath, documentsPath, entityPath, homePath, indexPath, parseVersion, serverIn } from '../src/routes';
+import { changeSetsPath, documentsPath, entityPath, homePath, indexPath, parseVersion, projectionPath, serverIn } from '../src/routes';
 
 describe('routes', () => {
   it('builds the index paths under the server', () => {
@@ -20,6 +20,12 @@ describe('routes', () => {
     expect(documentsPath('production', 'VAT Rates', 2, 7)).toBe('/production/projections/VAT%20Rates/v2/change-sets/7');
     expect(documentsPath('staging', 'Parks', 1, 7, new URLSearchParams([['types', 'a'], ['types', 'b']]))).toBe('/staging/projections/Parks/v1/change-sets/7?types=a&types=b');
     expect(documentsPath('staging', 'Parks', 1, 7, new URLSearchParams())).toBe('/staging/projections/Parks/v1/change-sets/7');
+  });
+
+  it('builds the path of each tab of a projection, with the timeline at the path of the projection', () => {
+    expect(projectionPath('production', 'VAT Rates', 2, 'timeline')).toBe('/production/projections/VAT%20Rates/v2');
+    expect(projectionPath('production', 'VAT Rates', 2, 'design')).toBe('/production/projections/VAT%20Rates/v2/design');
+    expect(projectionPath('staging', 'Parks', 1, 'hooks')).toBe('/staging/projections/Parks/v1/hooks');
   });
 
   it('reads the server from a path', () => {

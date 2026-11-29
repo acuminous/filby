@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { inTrouble, report, worstFirst } from '../src/hookStatus';
+import { forProjection, inTrouble, report, worstFirst } from '../src/hookStatus';
 import { delivery, hook, hookStatus, pending } from './fixtures';
 
 describe('report', () => {
@@ -49,6 +49,30 @@ describe('report', () => {
     const first = pending({ attempts: 2, scheduledFor: '2026-01-01T00:00:00.000Z' });
     const second = pending({ attempts: 5, scheduledFor: '2026-02-01T00:00:00.000Z' });
     expect(report(hookStatus(hook(), [delivery({ pending: [first, second] })])).notification).toBe(first);
+  });
+});
+
+describe('forProjection', () => {
+  const parks = { name: 'Parks', version: 1 };
+  const failing = pending({ attempts: 2 });
+  const status = hookStatus(hook(), [
+    delivery({ projection: parks, lastDelivered: '2026-01-01T00:00:00.000Z' }),
+    delivery({ projection: { name: 'Parks', version: 2 }, lastDelivered: '2026-02-01T00:00:00.000Z', pending: [failing] }),
+    delivery({ projection: { name: 'VAT Rates', version: 1 }, lastDelivered: '2026-03-01T00:00:00.000Z', pending: [pending({ attempts: 10, exhausted: true })] }),
+  ]);
+
+  it('keeps the deliveries to the projection with that name and version', () => {
+    expect(forProjection(status, parks)).toEqual({ ...status, deliveries: [status.deliveries[0]] });
+    expect(report(forProjection(status, parks))).toEqual({ state: 'idle', lastSuccess: '2026-01-01T00:00:00.000Z', notification: undefined, subscribers: 1 });
+    expect(report(forProjection(status, { name: 'Parks', version: 2 }))).toEqual({ state: 'failing', lastSuccess: '2026-02-01T00:00:00.000Z', notification: failing, subscribers: 1 });
+  });
+
+  it('keeps no deliveries for a projection the hook has not notified', () => {
+    expect(report(forProjection(status, { name: 'Beaches', version: 1 }))).toEqual({ state: 'idle', lastSuccess: null, notification: undefined, subscribers: 1 });
+  });
+
+  it('leaves a hook with no status without one', () => {
+    expect(forProjection(undefined, parks)).toBeUndefined();
   });
 });
 

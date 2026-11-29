@@ -1,6 +1,6 @@
-export type Screen = 'change-sets' | 'documents';
+export type Screen = 'documents';
 
-// ui is the screen's own view, a timeline or a table, and the one it opens in when neither the URL nor storage names one.
+// ui is the screen's own view, a table, and the one it opens in when neither the URL nor storage names one.
 export type View = 'ui' | 'json';
 
 export function viewKey(screen: Screen) {
