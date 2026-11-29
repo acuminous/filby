@@ -1,6 +1,6 @@
 import { escapeIdentifier } from 'pg';
 
-import { canonicalise, aggregate, projectionFunction, projectionArguments } from '../naming.js';
+import { canonicalise, aggregate, projectionFunction, projectionArguments, parameterHint } from '../naming.js';
 import { MissingFunctionError } from '../errors.js';
 import { sql } from '../database/sql.js';
 
@@ -51,10 +51,6 @@ async function getRows(tx, projection, changeSetId, pageOffset, pageSize) {
   if (!functionExists) throw new MissingFunctionError(`Function '${functionName}' does not exist`);
   const query = async (offset, size) => (await tx.query(`SELECT *, COUNT(*) OVER () AS fby_total FROM ${escapeIdentifier(functionName)}($1) LIMIT $2 OFFSET $3`, [changeSetId, size, offset])).rows;
   return queryPage(query, pageOffset, pageSize);
-}
-
-function parameterHint(names) {
-  return names.length ? `; existing parameters are ${names.map((name) => `'${name}'`).join(', ')}` : '';
 }
 
 function semiJoin([parent, ...ancestors], alias, on) {

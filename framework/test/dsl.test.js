@@ -2901,7 +2901,7 @@ describe('DSL', () => {
       await createCustomProjection();
 
       await rejects(() => getCustomDocuments({ parameters: { type: 'standard' } }), (err) => {
-        eq(err.message, "Projection 'VAT Rates v1' has no parameter 'type'");
+        eq(err.message, "Projection 'VAT Rates v1' has no parameter 'type'; it has no parameters");
         return true;
       });
     });

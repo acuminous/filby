@@ -24,4 +24,8 @@ function projectionArguments({ name, match }) {
   return [{ name: canonical, array: match === 'in' }];
 }
 
-export { canonicalise, v, table, aggregate, projectionFunction, projectionArguments };
+function parameterHint(names) {
+  return names.length ? `; existing parameters are ${names.map((name) => `'${name}'`).join(', ')}` : '; it has no parameters';
+}
+
+export { canonicalise, v, table, aggregate, projectionFunction, projectionArguments, parameterHint };
