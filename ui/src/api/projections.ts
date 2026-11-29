@@ -5,10 +5,6 @@ export function listProjections(server: string) {
   return getJson<ProjectionSummary[]>(adminUrl(server, '/projections'));
 }
 
-export function openApiUrl(server: string) {
-  return apiUrl(server, '/openapi.json');
-}
-
 export function getProjection(server: string, name: string, version: number) {
   return getJson<ProjectionDeclaration>(adminUrl(server, `/projections/${encodeURIComponent(name)}/v${version}`));
 }

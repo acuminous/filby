@@ -162,7 +162,6 @@ describe('Projection design', () => {
       renderAt('/filby/production/projections/Parks%20(Detailed)/v3/design');
       const found = await request();
       expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/filby/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`);
-      expect(within(found).getByRole('link', { name: 'OpenAPI' }).getAttribute('href')).toBe('/filby/servers/production/api/openapi.json');
       expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1/design');
     });
 
@@ -223,12 +222,10 @@ describe('Projection design', () => {
       expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
     });
 
-    it('links to the OpenAPI document, outside the UI', async () => {
+    it('has no link to the OpenAPI document', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      const link = within(await request()).getByRole('link', { name: 'OpenAPI' });
-      expect(link.getAttribute('href')).toBe('/servers/production/api/openapi.json');
-      expect(link.getAttribute('target')).toBe('_blank');
+      expect(within(await request()).queryByRole('link')).toBeNull();
     });
   });
 

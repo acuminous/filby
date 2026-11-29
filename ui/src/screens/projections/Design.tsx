@@ -1,6 +1,4 @@
-import { ArrowUpRight } from 'lucide-preact';
-
-import { currentDocumentsUrl, documentsUrl, openApiUrl } from '../../api/projections';
+import { currentDocumentsUrl, documentsUrl } from '../../api/projections';
 import { CopyButton } from '../../components/CopyButton';
 import { IndexTable } from '../../components/IndexTable';
 import { entityPath } from '../../routes';
@@ -22,10 +20,6 @@ export function Design({ server, declaration, entities, live }: Props) {
           <span class="verb">GET</span>
           <code class="url">{url}</code>
           <CopyButton text={url} />
-          <a class="btn btn-xs btn-ghost" href={openApiUrl(server)} target="_blank" rel="noreferrer">
-            OpenAPI
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </a>
         </div>
       </section>
       {parameters.length > 0 && (
