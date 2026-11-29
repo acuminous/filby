@@ -66,7 +66,7 @@ describe('Declarations', () => {
     });
 
     it('should respond with 405 for a method other than GET or HEAD on a known path', async () => {
-      const response = await filby.fetchDeclarations(new Request('http://localhost/projections', { method: 'POST' }));
+      const response = await filby.fetchAdmin(new Request('http://localhost/projections', { method: 'POST' }));
       eq(response.status, 405);
       eq(response.headers.get('Allow'), 'GET, HEAD');
       deq(await response.json(), { error: 'Method POST is not allowed' });
@@ -76,7 +76,7 @@ describe('Declarations', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION);
       const expected = await get('/projections/VAT%20Rates/v1');
 
-      const response = await filby.fetchDeclarations(new Request('http://localhost/projections/VAT%20Rates/v1', { method: 'HEAD' }));
+      const response = await filby.fetchAdmin(new Request('http://localhost/projections/VAT%20Rates/v1', { method: 'HEAD' }));
       eq(response.status, 200);
       deq([...response.headers], [...expected.headers]);
       eq(await response.text(), '');
@@ -359,10 +359,20 @@ describe('Declarations', () => {
       const document = await response.json();
       deq(document.info, { title: 'Model', version: '2.0.0' });
       deq(document.servers, [{ url: '/admin' }]);
-      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/entities', '/entities/{name}/v{version}', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}']);
+      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/entities', '/entities/{name}/v{version}', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);
+    });
+
+    it('should give each operation its own id and define every schema it refers to', async () => {
+      const document = await (await get('/openapi.json')).json();
+
+      const operationIds = Object.values(document.paths).map((route) => route.get.operationId);
+      deq(operationIds, [...new Set(operationIds)]);
+
+      const references = new Set(JSON.stringify(document).match(/(?<=#\/components\/schemas\/)\w+/g));
+      deq([...references].filter((name) => !document.components.schemas[name]), []);
     });
 
     it('should describe the responses of the projection routes', async (t) => {
@@ -793,7 +803,7 @@ describe('Declarations', () => {
   });
 
   async function get(route, options) {
-    return filby.fetchDeclarations(new Request(`http://localhost${route}`), options);
+    return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
   }
 
   function transform(source) {

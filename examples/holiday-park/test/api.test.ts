@@ -49,9 +49,9 @@ describe('API', () => {
     });
   });
 
-  describe('GET /declarations/projections/:name/v:version', () => {
+  describe('GET /admin/projections/:name/v:version', () => {
     it('should describe how the migrations declared the projection', async () => {
-      const response = await get('/declarations/projections/Parks%20(Minimal)/v1');
+      const response = await get('/admin/projections/Parks%20(Minimal)/v1');
       eq(response.status, 200);
       deq(await response.json(), {
         name: 'Parks (Minimal)',
@@ -72,26 +72,26 @@ describe('API', () => {
     });
 
     it('should describe a parameter on a field the documents leave out by the lookup field it joins', async () => {
-      const response = await get('/declarations/projections/Parks%20(Detailed)/v1');
+      const response = await get('/admin/projections/Parks%20(Detailed)/v1');
       eq(response.status, 200);
       const { parameters } = await response.json();
       deq(parameters.find((parameter: any) => parameter.name === 'amenity'), { name: 'amenity', field: 'amenities.amenity_code', match: 'in', property: ['amenities', 'amenity', 'code'], since: null });
     });
 
     it('should allow requests from other origins', async () => {
-      const response = await application.app.request('/declarations/projections', { headers: { Origin: 'https://example.com' } });
+      const response = await application.app.request('/admin/projections', { headers: { Origin: 'https://example.com' } });
       eq(response.status, 200);
       eq(response.headers.get('Access-Control-Allow-Origin'), '*');
     });
   });
 
-  describe('GET /status/hooks', () => {
+  describe('GET /admin/status', () => {
     it('should report the delivery status of each hook to other origins', async () => {
-      const response = await application.app.request('/status/hooks', { headers: { Origin: 'https://example.com' } });
+      const response = await application.app.request('/admin/status', { headers: { Origin: 'https://example.com' } });
       eq(response.status, 200);
       eq(response.headers.get('Access-Control-Allow-Origin'), '*');
       eq(response.headers.get('Cache-Control'), 'no-store');
-      const hooks = await response.json();
+      const { hooks } = await response.json();
       deq(hooks.map(({ name, event, projection, subscribers }: any) => ({ name, event, projection, subscribers })), [
         { name: 'httpbin/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 1 },
         { name: 'httpbin/add-change-set/parks-minimal-v1', event: 'ADD_CHANGE_SET', projection: { name: 'Parks (Minimal)', version: 1 }, subscribers: 1 },

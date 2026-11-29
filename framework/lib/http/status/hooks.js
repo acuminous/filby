@@ -6,22 +6,12 @@ const DATE_TIME = { type: 'string', format: 'date-time' };
 const PROJECTION_REFERENCE = { $ref: '#/components/schemas/ProjectionReference' };
 
 const routes = [
-  [/^\/hooks$/, listHooks],
-  [/^\/hooks\/([^/]+)$/, getHook],
+  [/^\/hooks\/([^/]+)\/status$/, getHook],
+  [/^\/status$/, getStatus],
 ];
 
 const paths = {
-  '/hooks': {
-    get: {
-      operationId: 'listHookStatus',
-      summary: 'Hook delivery status',
-      description: 'The delivery status of every hook, ordered by name',
-      responses: {
-        200: response('The hooks', { type: 'array', items: { $ref: '#/components/schemas/HookStatus' } }, CACHE_CONTROL_HEADERS),
-      },
-    },
-  },
-  '/hooks/{name}': {
+  '/hooks/{name}/status': {
     get: {
       operationId: 'getHookStatus',
       summary: 'Hook delivery status',
@@ -36,9 +26,20 @@ const paths = {
       },
     },
   },
+  '/status': {
+    get: {
+      operationId: 'getStatus',
+      summary: 'Delivery status',
+      description: 'The delivery status of every hook, ordered by name',
+      responses: {
+        200: response('The status', { $ref: '#/components/schemas/Status' }, CACHE_CONTROL_HEADERS),
+      },
+    },
+  },
 };
 
 const schemas = {
+  Status: object({ hooks: { type: 'array', items: { $ref: '#/components/schemas/HookStatus' } } }),
   HookStatus: object({
     name: STRING,
     event: { enum: ['ADD_PROJECTION', 'DROP_PROJECTION', 'ADD_CHANGE_SET', 'COMMENCE_CHANGE_SET'] },
@@ -60,15 +61,16 @@ const schemas = {
   }),
 };
 
-async function listHooks(filby, _, instance) {
-  return filby.withTransaction((tx) => loadHooks(tx, instance));
-}
-
 async function getHook(filby, [, encoded], instance) {
   const name = decode(encoded, 'hook');
   const [hook] = await filby.withTransaction((tx) => loadHooks(tx, instance, name));
   if (!hook) throw new HttpError(404, `Hook '${name}' does not exist`);
   return hook;
+}
+
+async function getStatus(filby, _, instance) {
+  const hooks = await filby.withTransaction((tx) => loadHooks(tx, instance));
+  return { hooks };
 }
 
 async function loadHooks(tx, { maxAttempts, subscribers }, name) {
