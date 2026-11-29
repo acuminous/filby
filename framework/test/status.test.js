@@ -88,6 +88,12 @@ describe('Status', () => {
         eq(response.headers.get('Cache-Control'), 'no-store', route);
       }
     });
+
+    it('should respond with errors that caches must revalidate', async () => {
+      const response = await get('/hooks/data-lake/status');
+      eq(response.status, 404);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+    });
   });
 
   describe('Hooks', () => {

@@ -12,7 +12,7 @@ const routes = [
 
 export async function fetchProjections(filby, request, { basePath = '', info } = {}, loadDocuments) {
   return handle(request, basePath, (pathname, base) => {
-    if (pathname === '/openapi.json') return async () => json(200, await openapi(filby, { basePath: base, info }));
+    if (pathname === '/openapi.json') return async () => json(200, await openapi(filby, { basePath: base, info }), { 'Cache-Control': 'no-cache' });
     const route = routes.find(([pattern]) => pattern.test(pathname));
     return route && (async (url) => {
       const response = await route[1](filby, pathname.match(route[0]), url, loadDocuments);

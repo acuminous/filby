@@ -265,6 +265,8 @@ describe('DSL', () => {
 
   describe('Alter Enum', () => {
 
+    const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
+
     const ADD_ENUM_ENTITY = `
 - operation: ADD_ENTITY
   name: VAT Rate
@@ -314,6 +316,30 @@ describe('DSL', () => {
         { name: 'vat_tax_rate', position: 3, value: 'zero' },
         { name: 'vat_tax_rate', position: 4, value: 'exempt' },
         { name: 'vat_tax_rate', position: 5, value: 'outside_scope' },
+      ]);
+    });
+
+    it('should record added values with the first change set id allocated after them', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENUM, ADD_ENTITY, ADD_CHANGE_SET_1, ALTER_ENUM, ADD_CHANGE_SET_2);
+      const since = await getChangeSetId('2021 VAT Rates');
+
+      const { rows: values } = await filby.withTransaction((tx) => tx.query('SELECT value, since FROM fby_enum ORDER BY position'));
+      deq(values, [
+        { value: 'standard', since: null },
+        { value: 'reduced', since: null },
+        { value: 'zero', since: null },
+        { value: 'exempt', since },
+        { value: 'outside_scope', since },
+      ]);
+    });
+
+    it('should record values added by separate alterations with the change set id allocated after each', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENUM, ADD_ENTITY, transform(ALTER_ENUM).set('0.add', ['exempt']), ADD_CHANGE_SET_1, transform(ALTER_ENUM).set('0.add', ['outside_scope']), ADD_CHANGE_SET_2);
+
+      const { rows: values } = await filby.withTransaction((tx) => tx.query('SELECT value, since FROM fby_enum WHERE since IS NOT NULL ORDER BY position'));
+      deq(values, [
+        { value: 'exempt', since: await getChangeSetId('2020 VAT Rates') },
+        { value: 'outside_scope', since: await getChangeSetId('2021 VAT Rates') },
       ]);
     });
 

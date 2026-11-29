@@ -1237,6 +1237,8 @@ Use `ALTER_ENUM` to add values to an existing enum. New values are appended afte
 
 Put any change set that uses a new enum value in a later migration file. Postgres cannot use the value within the transaction that adds it.
 
+Each added value records `since`, which is the id the next change set will take when the `ALTER_ENUM` runs. For a field that `ALTER_ENTITY` adds, `since` decides which documents carry the field, as described in [Adding fields](#adding-fields). For an enum value, it only records when the value became available and changes nothing about documents. The [enum declaration](#enum-declarations) gives the `since` of each value.
+
 #### Removing unused definitions
 
 Use the corresponding `DROP_*` operation when a definition is no longer needed:
@@ -1315,7 +1317,9 @@ A change log gains an entry whenever a change set is added, so change log respon
 
 Clients and caches can revalidate a response that has an `ETag` by sending its value in an `If-None-Match` request header. If the tag still matches, Filby replies `304 Not Modified` with no body, so the client keeps using its stored copy. Otherwise Filby sends the full response with its new `ETag`.
 
-The projection list and OpenAPI document can change when projections are added or dropped. Filby serves them without caching headers.
+Every other response also includes `Cache-Control: no-cache`: the redirect to the current change set, the projection list, the OpenAPI document and every error. Each of them can change. The redirect points to a change set as soon as it takes effect. A cache that reused an earlier redirect would keep sending clients to the previous change set. An error stops being true when its cause goes away. For example, `Change set 12 does not exist` is wrong once change set 12 has been added. The projection list and OpenAPI document change when projections are added or dropped.
+
+Without the header, a browser or CDN would apply its own default, which can be as long as a day. These responses have no `ETag`, so Filby sends them in full on every request.
 
 #### Error handling
 
@@ -1637,6 +1641,8 @@ The enum must not already exist.
 | `name` | string | yes | |
 | `add` | list of strings, at least one | yes | Appended after the existing values, in order |
 | `description` | string | no | Accepted but not stored |
+
+Each added value records `since`, the id the next change set will take. See [Adding enum values](#adding-enum-values).
 
 The enum must exist, and must not already have the value. A change set that uses an added value must be in a later migration file.
 
@@ -2061,6 +2067,8 @@ Unmatched paths return `404`. A method other than `GET` or `HEAD` on a recognise
 
 PostgreSQL data errors, identified by SQLSTATE class 22, return `400` with PostgreSQL's error message. Other unexpected errors are thrown to the host application rather than converted into an HTTP response.
 
+Every error response includes `Cache-Control: no-cache`, so a cache does not keep serving an error after its cause has gone. A projection or change set that did not exist may be added later.
+
 #### Response headers
 
 | Header | Sent on | Value |
@@ -2068,7 +2076,7 @@ PostgreSQL data errors, identified by SQLSTATE class 22, return `400` with Postg
 | `Content-Type` | Every response with a body, and `HEAD` responses to the same requests | `application/json` |
 | `ETag` | Projection responses, non-empty change logs and their `304` responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example `"6a8f467b146c4695a674"`. |
 | `Last-Modified` | Projection responses, non-empty change logs and their `304` responses | The corresponding change set's `lastModified`, formatted as an RFC 1123 date. |
-| `Cache-Control` | Projection responses, change logs and their `304` responses | `max-age=31536000, immutable` on projection responses and `no-cache` on change logs. |
+| `Cache-Control` | Every response | `max-age=31536000, immutable` on projection responses and their `304` responses. `no-cache` on every other response: redirects, change logs and their `304` responses, the projection list, the OpenAPI document and errors. |
 | `X-Total-Count` | Projection responses | The total number of matching records, regardless of the requested page. |
 | `Link` | Paged projection responses | Links to the next and previous pages, where available. |
 | `Location` | Redirect responses | The path and query with `changeSetId` set to the current change set. |
@@ -2137,7 +2145,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 
 A migration can change the model at any time, so every successful response from a declaration route carries `Cache-Control: no-cache`, as does the OpenAPI document. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
 
-An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and error bodies behave as they do for [`fetchProjections`](#error-responses).
+An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
 #### Projection declarations
 
@@ -2206,13 +2214,22 @@ An unknown entity produces a `404`. A dropped entity also produces a `404`, beca
 
 #### Enum declarations
 
-An enum declaration is `{ name, values }`. For the `Customer Type` enum in [ADD_ENUM](#add_enum), it is:
+An enum declaration is `{ name, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [ADD_ENUM](#add_enum) when the next change set id was 15. The declaration is then:
 
 ```json
-{ "name": "customer_type", "values": ["Guest", "Owner"] }
+{
+  "name": "customer_type",
+  "values": [
+    { "value": "Guest", "since": null },
+    { "value": "Owner", "since": null },
+    { "value": "Staff", "since": 15 }
+  ]
+}
 ```
 
-`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `values` lists the values as written, in declared order, followed by any values that `ALTER_ENUM` added. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
+`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `values` lists the values in declared order, followed by any values that `ALTER_ENUM` added, with each entry as `{ value, since }`. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
+
+`value` is the value as written. `since` is the next change set id at the time `ALTER_ENUM` added the value, and `null` for a value declared by `ADD_ENUM`. It records when the value became available. Unlike the `since` of a field, it changes nothing about documents.
 
 `/enums/<name>` matches only the canonical name. `/enums/customer_type` returns the declaration above, while `/enums/Customer%20Type` produces a `404`, as does an enum that does not exist or was removed by `DROP_ENUM`. Enums are not versioned, so their paths have no `/v<n>` segment.
 

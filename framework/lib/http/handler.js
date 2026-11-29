@@ -26,8 +26,8 @@ async function respond(request, basePath, resolve) {
     if (!METHODS.includes(request.method)) throw new HttpError(405, `Method ${request.method} is not allowed`, { Allow: METHODS.join(', ') });
     return await route(url);
   } catch (err) {
-    if (err instanceof HttpError) return json(err.status, { error: err.message }, err.headers);
-    if (typeof err.code === 'string' && err.code.startsWith('22')) return json(400, { error: err.message });
+    if (err instanceof HttpError) return json(err.status, { error: err.message }, { ...err.headers, 'Cache-Control': 'no-cache' });
+    if (typeof err.code === 'string' && err.code.startsWith('22')) return json(400, { error: err.message }, { 'Cache-Control': 'no-cache' });
     throw err;
   }
 }

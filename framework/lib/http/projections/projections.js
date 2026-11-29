@@ -7,7 +7,7 @@ const routes = [
 
 async function getProjections(filby) {
   const { rows } = await filby.withTransaction((tx) => tx.query(sql.projections.listSummaries));
-  return json(200, rows);
+  return json(200, rows, { 'Cache-Control': 'no-cache' });
 }
 
 export { routes };

@@ -1,4 +1,4 @@
-SELECT name, ARRAY_AGG(value ORDER BY position) AS values
+SELECT name, JSON_AGG(JSON_BUILD_OBJECT('value', value, 'since', since) ORDER BY position) AS values
 FROM fby_enum
 WHERE $1::TEXT IS NULL OR name = $1
 GROUP BY name

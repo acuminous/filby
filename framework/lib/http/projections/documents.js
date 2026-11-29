@@ -40,7 +40,7 @@ async function redirectToCurrentChangeSet(tx, url, projection) {
   if (!changeSet) throw new HttpError(404, `Projection '${projection.key}' has no current change set`);
   const target = new URL(url);
   target.searchParams.set('changeSetId', changeSet.id);
-  return new Response(null, { status: 307, headers: { Location: `${target.pathname}${target.search}` } });
+  return new Response(null, { status: 307, headers: { Location: `${target.pathname}${target.search}`, 'Cache-Control': 'no-cache' } });
 }
 
 async function findChangeSet(tx, changeSetId) {
