@@ -84,6 +84,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
     for (const key of keys) next.delete(key);
     return next;
   };
+  const firstPage = Number(query.get('fby_page') ?? 1) > 1 ? without('fby_page', 'fby_open') : without('fby_page');
   const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without('fby_page', 'fby_open'), parameter, values)));
   const turn = (number: number) => {
     const next = without('fby_page', 'fby_open');
@@ -104,7 +105,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   return (
     <>
       <div class="documents-bar">
-        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(query, id)} />
+        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(firstPage, id)} />
         <span class="spacer" />
         <ViewSwitch views={views} view={view} href={(other) => at(withView(query, other))} />
         <CopyButton text={location.href} label="Share" class="btn btn-sm share" />
@@ -118,7 +119,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
         <p class="documents-note">
           {reissue ? (
             <>
-              Re-issued as <a href={at(query, reissue.id)}>change set {reissue.id}</a> · documents as originally published
+              Re-issued as <a href={at(firstPage, reissue.id)}>change set {reissue.id}</a> · documents as originally published
             </>
           ) : (
             `Change set ${changeSetId} is not in this projection's change log`

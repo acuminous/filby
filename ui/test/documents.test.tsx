@@ -247,6 +247,41 @@ describe('Documents', () => {
       expect(group.getByRole('button').textContent).toBe('#12020 ParksJan 1, 2020, 12:00 AM');
     });
 
+    it('goes back to the first page from the arrows and from the list, keeping the filters, the view and the page size', async () => {
+      stub();
+      renderAt(`${AT}/2?name=Dev&fby_page=2&fby_page_size=1&fby_view=json`);
+      const group = await picker();
+      expect(group.getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe(`${AT}/3?name=Dev&fby_page_size=1&fby_view=json`);
+      expect(group.getByRole('link', { name: 'Older change set' }).getAttribute('href')).toBe(`${AT}/1?name=Dev&fby_page_size=1&fby_view=json`);
+      fireEvent.click(group.getByRole('button'));
+      const items = within(group.getByRole('list', { name: 'Change sets' })).getAllByRole('link');
+      expect(items.map((item) => item.getAttribute('href'))).toEqual([3, 2, 1].map((id) => `${AT}/${id}?name=Dev&fby_page_size=1&fby_view=json`));
+      fireEvent.click(items[2] as HTMLElement);
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/1`));
+      expect(location.search).toBe('?name=Dev&fby_page_size=1&fby_view=json');
+    });
+
+    it('keeps the rows open when it moves from the first page', async () => {
+      stub();
+      renderAt(`${AT}/2?fby_page=1&fby_open=0&fby_open=0.models.0`);
+      const group = await picker();
+      expect(group.getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe(`${AT}/3?fby_open=0&fby_open=0.models.0`);
+      fireEvent.click(group.getByRole('link', { name: 'Older change set' }));
+      await waitFor(() => expect(location.pathname).toBe(`${AT}/1`));
+      expect(location.search).toBe('?fby_open=0&fby_open=0.models.0');
+      expect(group.getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe(`${AT}/2?fby_open=0&fby_open=0.models.0`);
+    });
+
+    it('closes the open rows when it moves from a later page', async () => {
+      stub();
+      renderAt(`${AT}/2?fby_page=2&fby_open=0&fby_open=0.models.0`);
+      const group = await picker();
+      expect(group.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`${AT}/3`, `${AT}/1`]);
+      fireEvent.click(group.getByRole('button'));
+      const items = within(group.getByRole('list', { name: 'Change sets' })).getAllByRole('link');
+      expect(items.map((item) => item.getAttribute('href'))).toEqual([`${AT}/3`, `${AT}/2`, `${AT}/1`]);
+    });
+
     it('closes the list with Escape or a press elsewhere, without leaving the page', async () => {
       stub();
       renderAt(`${AT}/2`);
@@ -681,7 +716,7 @@ describe('Documents', () => {
       await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page=2')));
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
       await waitFor(() => expect(location.pathname).toBe(`${AT}/1`));
-      expect(location.search).toBe('?fby_page=2&fby_view=json');
+      expect(location.search).toBe('?fby_view=json');
       expect(await screen.findByLabelText('Response body')).toBeTruthy();
     });
 
@@ -743,6 +778,20 @@ describe('Documents', () => {
       await waitFor(() => expect(location.pathname).toBe(`${AT}/4`));
       expect(location.search).toBe('?name=Dev');
       await waitFor(() => expect(screen.queryByText(/Re-issued as/)).toBeNull());
+    });
+
+    it('links a superseded change set to the first page of its re-issue, keeping the filters, the view and the page size', async () => {
+      stub({ [CHANGE_SETS_ROUTE]: { body: REISSUED } });
+      renderAt(`${AT}/2?name=Dev&fby_page=2&fby_page_size=1&fby_view=json&fby_open=0`);
+      const note = await screen.findByText(/Re-issued as/);
+      expect(within(note).getByRole('link').getAttribute('href')).toBe(`${AT}/4?name=Dev&fby_page_size=1&fby_view=json`);
+    });
+
+    it('keeps the rows open on the way to a re-issue from the first page', async () => {
+      stub({ [CHANGE_SETS_ROUTE]: { body: REISSUED } });
+      renderAt(`${AT}/2?fby_open=0`);
+      const note = await screen.findByText(/Re-issued as/);
+      expect(within(note).getByRole('link').getAttribute('href')).toBe(`${AT}/4?fby_open=0`);
     });
 
     it('says when a change set is not in the change log', async () => {
