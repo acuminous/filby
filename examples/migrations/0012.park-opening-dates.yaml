@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
+- operation: ALTER_ENTITY
+  name: Park
+  version: 1
+  add:
+    Opened: DATE
+
+- operation: ALTER_PROJECTION
+  name: Parks (Detailed)
+  version: 1
+  add:
+    nest:
+      Models:
+        lookup:
+          Model:
+            fields:
+              - Berths
+              - Bedrooms
+    parameters:
+      opened_since:
+        field: Opened
+        match: gte
+
+- operation: ADD_CHANGE_SET
+  description: Park opening dates
+  effective: 2027-02-01T00:00:00Z
+  changes:
+    - entity: Park@1
+      action: SET
+      source: ./csv/park-opening-dates/park.csv

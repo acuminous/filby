@@ -108,7 +108,7 @@ If you omit the change set id, Filby redirects the request to the change set cur
 
 You can load next year's rates today with an effective date of 1 January. Filby assigns a change set id immediately, so clients can fetch the rates before they take effect. Data a client has already retrieved remains unchanged.
 
-The [example application](#example-application) uses Filby to manage data for a holiday park business. It includes parks, beaches, amenities, a caravan catalogue, prices and VAT rates, loaded from CSV through ten change sets. Its [example queries](#example-queries) show how to retrieve everything from a park's current product range to next year's price list.
+The [example application](#example-application) uses Filby to manage data for a holiday park business. It includes parks, beaches, amenities, a caravan catalogue, prices and VAT rates, loaded from CSV through twelve change sets. Its [example queries](#example-queries) show how to retrieve everything from a park's current product range to next year's price list.
 
 ## User interfaces
 
@@ -2615,7 +2615,7 @@ Qualify references to types and functions in other schemas, such as `public`. Ot
 
 ## Example application
 
-The [holiday park example](https://github.com/acuminous/filby/tree/main/examples/holiday-park) demonstrates CSV imports, scheduled changes, projections and webhook notifications in a [Hono](https://hono.dev/) application.
+The [holiday park example](https://github.com/acuminous/filby/tree/main/examples/holiday-park) demonstrates CSV imports, scheduled changes, projections, webhook notifications and a schema that changes after it is in use, in a [Hono](https://hono.dev/) application.
 
 ### Running the example
 
@@ -2659,5 +2659,10 @@ Omit `fby_change_set_id` to receive a `307` redirect to the current change set, 
 | Preview the 2027 catalogue and prices | `/projections/Catalogue/v1?fby_change_set_id=10&code=VIC` |
 | A park after its rename | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=RI` |
 | A park after its deletion | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=GA` |
+| Parks with the opening date that was added in place | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=11` |
+| Parks opened since 1960 | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=11&opened_since=1960-01-01` |
+| A season for each year, from version 2 | `/projections/Parks%20(Detailed)/v2?fby_change_set_id=12&code=DC` |
 
 The deletion example returns an empty array. Query an earlier change set to retrieve the park before it was removed.
+
+The last three examples read the two migrations that change the schema, both of which take effect in 2027. [`0012.park-opening-dates.yaml`](https://github.com/acuminous/filby/blob/main/examples/migrations/0012.park-opening-dates.yaml) adds an opening date to version 1 of `Park` with `ALTER_ENTITY`. It also adds each model's berths and bedrooms, and the `opened_since` parameter, to version 1 of `Parks (Detailed)` with `ALTER_PROJECTION`. Documents carry the additions from change set 11, and the same requests at change set 10 leave them out, as described in [Adding fields](#adding-fields). [`0013.seasons-by-year.yaml`](https://github.com/acuminous/filby/blob/main/examples/migrations/0013.seasons-by-year.yaml) replaces the current and next season of `Park Season` with a season for each year. That changes the entity's key, so it declares version 2 of `Park Season`, and version 2 of `Parks (Detailed)` to serve it, as described in [New versions](#new-versions). Version 1 of each is still served, with the seasons it always had.

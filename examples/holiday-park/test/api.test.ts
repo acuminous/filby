@@ -8,8 +8,10 @@ import { Filby } from '@filby/framework';
 import config from '../config';
 import Application from '../lib/Application';
 
-const CURRENT_CATALOGUE_CHANGE_SET = Date.now() < Date.parse('2027-01-01T00:00:00Z') ? 5 : 10;
-const CURRENT_PARKS_CHANGE_SET = Date.now() < Date.parse('2027-01-01T00:00:00Z') ? 8 : 10;
+const earlierThan = (date: string) => Date.now() < Date.parse(date);
+const CURRENT_CATALOGUE_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 5 : 10;
+const CURRENT_PARKS_DETAILED_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 8 : earlierThan('2027-02-01T00:00:00Z') ? 10 : 11;
+const CURRENT_PARKS_MINIMAL_CHANGE_SET = earlierThan('2027-02-01T00:00:00Z') ? 8 : 11;
 
 describe('API', () => {
 
@@ -106,7 +108,7 @@ describe('API', () => {
       const response = await get('/api/projections');
       eq(response.status, 200);
       const projections = await response.json();
-      deq(projections.map(({ name, version }: any) => `${name} v${version}`), ['Amenities v1', 'Beaches v1', 'Catalogue v1', 'Grades v1', 'Models v1', 'Parks (Detailed) v1', 'Parks (Minimal) v1', 'VAT Rates v1']);
+      deq(projections.map(({ name, version }: any) => `${name} v${version}`), ['Amenities v1', 'Beaches v1', 'Catalogue v1', 'Grades v1', 'Models v1', 'Parks (Detailed) v1', 'Parks (Detailed) v2', 'Parks (Minimal) v1', 'VAT Rates v1']);
       ok(projections.every(({ description }: any) => typeof description === 'string' && description.length > 0));
     });
   });
@@ -125,7 +127,7 @@ describe('API', () => {
     it('should redirect to the current change set', async () => {
       const response = await get('/api/projections/Parks%20(Detailed)/v1?code=DC');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/api/projections/Parks%20(Detailed)/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_CHANGE_SET}`);
+      eq(response.headers.get('Location'), `/api/projections/Parks%20(Detailed)/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_DETAILED_CHANGE_SET}`);
     });
 
     it('should respond with the park, its amenities and beach routes in full, seasons, and models with their offers', async () => {
@@ -175,7 +177,7 @@ describe('API', () => {
     it('should respond with the park alone from the minimal projection', async () => {
       const redirect = await get('/api/projections/Parks%20(Minimal)/v1?code=DC');
       eq(redirect.status, 307);
-      eq(redirect.headers.get('Location'), '/api/projections/Parks%20(Minimal)/v1?code=DC&fby_change_set_id=8');
+      eq(redirect.headers.get('Location'), `/api/projections/Parks%20(Minimal)/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_MINIMAL_CHANGE_SET}`);
 
       const response = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=DC');
       eq(response.status, 200);
@@ -202,7 +204,7 @@ describe('API', () => {
       const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'holiday-park-'));
       const filby = new Filby({ ...config.filby, migrations: [...(config.filby.migrations ?? []), directory] });
       try {
-        await fs.writeFile(path.join(directory, '0012.percent-off-with-an-amount.yaml'), [
+        await fs.writeFile(path.join(directory, '0014.percent-off-with-an-amount.yaml'), [
           '- operation: ADD_CHANGE_SET',
           '  description: Percent off with an amount',
           '  effective: 2027-02-01T00:00:00Z',
@@ -217,7 +219,7 @@ describe('API', () => {
           '          Discount Amount: 500.00',
         ].join('\n'));
         await rejects(() => filby.init(), (err: Error) => {
-          eq(err.message, '0012.percent-off-with-an-amount.yaml: /0/changes/0/data/0 - new row for relation "park_offer_v1" violates check constraint "chk_park_offer_value"');
+          eq(err.message, '0014.percent-off-with-an-amount.yaml: /0/changes/0/data/0 - new row for relation "park_offer_v1" violates check constraint "chk_park_offer_value"');
           return true;
         });
       } finally {
@@ -444,6 +446,65 @@ describe('API', () => {
     });
   });
 
+  describe('The opening dates', () => {
+    it('should leave the opening date out of documents before the change set that follows ALTER_ENTITY', async () => {
+      const [park] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=10&code=DC')).json();
+      eq('opened' in park, false);
+    });
+
+    it('should carry the opening date from that change set, as null where none was given', async () => {
+      const response = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=11');
+      eq(response.status, 200);
+      const parks = await response.json();
+      deq(parks.find((park: any) => park.code === 'DC'), { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', opened: '1955-05-28' });
+      eq(parks.find((park: any) => park.code === 'HC').opened, null);
+    });
+
+    it('should report since for the field that ALTER_ENTITY added', async () => {
+      const entity = await (await get('/admin/entities/Park/v1')).json();
+      deq(entity.fields.at(-1), { name: 'opened', type: 'DATE', key: false, nullable: true, since: 11 });
+    });
+
+    it('should carry the fields that ALTER_PROJECTION added to a lookup from the same change set', async () => {
+      const [earlier] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC')).json();
+      deq(earlier.models[0].model, { code: 'AMB', name: 'ABI Ambleside' });
+      const [later] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=11&code=DC')).json();
+      deq(Object.keys(later.models[0].model), ['code', 'name', 'berths', 'bedrooms']);
+    });
+
+    it('should filter by the parameter that ALTER_PROJECTION added, at any change set', async () => {
+      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=11&opened_since=1960-01-01');
+      eq(response.status, 200);
+      deq((await response.json()).map((park: any) => park.name), ['Golden Sands', 'Kiln Park', 'Seashore']);
+      eq((await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=8&opened_since=1960-01-01')).status, 200);
+    });
+  });
+
+  describe('The seasons by year', () => {
+    it('should serve a season for each year from version 2 of the projection', async () => {
+      const response = await get('/api/projections/Parks%20(Detailed)/v2?fby_change_set_id=12&code=DC');
+      eq(response.status, 200);
+      const [park] = await response.json();
+      deq(park.seasons, [
+        { customer_type: 'Guest', year: 2026, opens: '2026-03-16', closes: '2026-11-03' },
+        { customer_type: 'Guest', year: 2027, opens: '2027-03-16', closes: '2027-11-03' },
+        { customer_type: 'Owner', year: 2026, opens: '2026-03-01', closes: '2027-01-06' },
+        { customer_type: 'Owner', year: 2027, opens: '2027-03-01', closes: '2028-01-06' },
+      ]);
+      eq(park.opened, '1955-05-28');
+    });
+
+    it('should keep serving the current and next season from version 1', async () => {
+      const [park] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=11&code=DC')).json();
+      deq(Object.keys(park.seasons[0]), ['customer_type', 'current_season_start', 'current_season_end', 'next_season_start', 'next_season_end']);
+    });
+
+    it('should list both versions of the entity', async () => {
+      const entities = await (await get('/admin/entities')).json();
+      deq(entities.filter(({ name }: any) => name === 'Park Season').map(({ version }: any) => version), [1, 2]);
+    });
+  });
+
   describe('GET /api/projections/Models/v1', () => {
     it('should page the models that match the parameters', async () => {
       const response = await get('/api/projections/Models/v1?fby_change_set_id=5&heating=Gas&heating=Electric&berths_from=6&fby_page=1&fby_page_size=5');
@@ -501,16 +562,17 @@ describe('API', () => {
       eq(response.status, 200);
       const document = await response.json();
       eq(document.info.title, 'Holiday Park Data Service');
-      deq(Object.keys(document.paths), ['/projections', '/changelog', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks%20(Detailed)/v1', '/projections/Parks%20(Minimal)/v1', '/projections/VAT%20Rates/v1']);
+      deq(Object.keys(document.paths), ['/projections', '/changelog', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks%20(Detailed)/v1', '/projections/Parks%20(Detailed)/v2', '/projections/Parks%20(Minimal)/v1', '/projections/VAT%20Rates/v1']);
 
       const minimal = schema(document, 'Parks (Minimal)');
       deq(document.paths['/projections/Parks%20(Minimal)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'name', 'region', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
-      deq(Object.keys(minimal.properties), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region']);
+      deq(Object.keys(minimal.properties), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'opened']);
+      deq(minimal.properties.opened, { type: ['string', 'null'], format: 'date', 'x-filby-since': 11 });
       deq(minimal.required, ['code', 'name', 'address', 'town', 'county', 'postcode', 'region']);
       deq(minimal.properties.region, { type: 'string', enum: ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'Midlands', 'East', 'South East', 'South West'] });
 
       const detailed = schema(document, 'Parks (Detailed)');
-      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'name', 'region', 'beach_surface', 'amenity', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       const detailedParameters = document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters;
       deq(detailedParameters.find((parameter: any) => parameter.name === 'beach_surface').schema, { type: 'string', enum: ['Sandy', 'Shingle', 'Pebbles', 'Rocky'] });
       deq(detailedParameters.find((parameter: any) => parameter.name === 'amenity').schema, { type: 'array', items: { type: 'string' } });
@@ -530,12 +592,18 @@ describe('API', () => {
       deq(Object.keys(beach.properties), ['code', 'name', 'surfaces']);
       deq(beach.properties.surfaces, { type: 'array', items: { type: 'string', enum: ['Sandy', 'Shingle', 'Pebbles', 'Rocky'] } });
       deq(Object.keys(detailed.properties.models.items.properties), ['offers', 'model']);
-      deq(Object.keys(detailed.properties.models.items.properties.model.anyOf[0].properties), ['code', 'name']);
+      deq(Object.keys(detailed.properties.models.items.properties.model.anyOf[0].properties), ['code', 'name', 'berths', 'bedrooms']);
+      deq(detailed.properties.models.items.properties.model.anyOf[0].properties.berths, { type: 'integer', 'x-filby-since': 11 });
       const offers = detailed.properties.models.items.properties.offers;
       deq(Object.keys(offers.items.properties), ['year', 'offer_type', 'offer_price', 'discount_percent', 'discount_amount']);
       deq(offers.items.required, ['year', 'offer_type']);
       deq(offers.items.properties.offer_type, { type: 'string', enum: ['Offer Price', 'Percent Off', 'Amount Off'] });
       deq(offers.items.properties.discount_percent, { type: ['string', 'null'] });
+
+      const seasons = schema(document, 'Parks (Detailed)', 2).properties.seasons.items;
+      deq(Object.keys(seasons.properties), ['customer_type', 'year', 'opens', 'closes']);
+      deq(seasons.required, ['customer_type', 'year', 'opens', 'closes']);
+      deq(Object.keys(schema(document, 'Parks (Detailed)', 2).properties.models.items.properties.model.anyOf[0].properties.berths), ['type']);
 
       const beaches = schema(document, 'Beaches');
       deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
@@ -574,8 +642,8 @@ describe('API', () => {
     });
   });
 
-  function schema(document: any, projection: string) {
-    return document.paths[`/projections/${encodeURIComponent(projection)}/v1`].get.responses['200'].content['application/json'].schema.items;
+  function schema(document: any, projection: string, version = 1) {
+    return document.paths[`/projections/${encodeURIComponent(projection)}/v${version}`].get.responses['200'].content['application/json'].schema.items;
   }
 
   function get(path: string) {
