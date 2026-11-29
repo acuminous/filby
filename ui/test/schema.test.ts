@@ -194,7 +194,7 @@ describe('paging', () => {
   });
 
   it('reads an unbounded page size', () => {
-    expect(paging([PAGE, parameter('pageSize', { type: 'integer', minimum: 1 })])).toEqual({ size: undefined, max: undefined });
+    expect(paging([PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })])).toEqual({ size: undefined, max: undefined });
   });
 
   it('is absent without paging parameters', () => {
@@ -217,7 +217,7 @@ describe('describeProjection', () => {
   });
 
   it('describes a projection served from a function', () => {
-    const get = operation({ parameters: [CHANGE_SET_ID, PAGE, parameter('pageSize', { type: 'integer', minimum: 1 })], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
+    const get = operation({ parameters: [CHANGE_SET_ID, PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
     const description = describeProjection(openapi({ '/projections/Parks/v1': get }), 'Parks', 1);
     expect(description?.filters).toEqual([]);
     expect(description?.columns).toBeUndefined();

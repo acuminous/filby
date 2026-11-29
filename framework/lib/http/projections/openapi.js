@@ -127,7 +127,7 @@ function projectionPath(projection, enums) {
       operationId: projectionFunction(projection.name, projection.version),
       summary: key,
       ...(projection.description ? { description: projection.description } : {}),
-      parameters: [queryParameter('changeSetId', INTEGER), ...declaredParameters(projection, enums), ...pagingParameters(projection), IF_NONE_MATCH],
+      parameters: [queryParameter('fby_change_set_id', INTEGER), ...declaredParameters(projection, enums), ...pagingParameters(projection), IF_NONE_MATCH],
       responses: {
         200: response(`The documents of ${key} at the change set`, { type: 'array', items: schema }, {
           ETag: ETAG,
@@ -137,7 +137,7 @@ function projectionPath(projection, enums) {
           Link: { description: 'The next and previous pages, where they exist', schema: STRING },
         }),
         304: NOT_MODIFIED,
-        307: { description: 'Redirects to the same URL with changeSetId set to the current change set', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
+        307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
         400: errorResponse('A missing or malformed query parameter, or a change set that does not exist'),
         404: errorResponse('The projection does not exist or has no current change set'),
         410: errorResponse('The projection was dropped'),
@@ -160,7 +160,7 @@ function declaredParameters(projection, enums) {
 
 function pagingParameters({ page_size, page_max }) {
   const pageSize = page_size ? { type: 'integer', minimum: 1, default: page_size, maximum: page_max } : { type: 'integer', minimum: 1 };
-  return [queryParameter('page', { type: 'integer', minimum: 1 }), queryParameter('pageSize', pageSize)];
+  return [queryParameter('fby_page', { type: 'integer', minimum: 1 }), queryParameter('fby_page_size', pageSize)];
 }
 
 function documentSchema({ fields, selection, aliases, fields_since, on = [], nests }, enums) {

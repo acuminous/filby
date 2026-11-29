@@ -5,7 +5,7 @@
     v_category TEXT;
     v_field_type TEXT;
   BEGIN
-    IF {{literal (canonical name)}} IN ('change_set_id', 'page_offset', 'page_size', 'changesetid', 'page', 'pagesize') THEN
+    IF {{literal (canonical name)}} IN ('change_set_id', 'page_offset', 'page_size') OR starts_with({{literal (canonical name)}}, 'fby_') OR ({{literal (canonical name)}} = 'fby' AND {{literal match}} = 'range') THEN
       RAISE EXCEPTION 'Projection ''%'' parameter ''%'' uses a reserved name', {{literal projection_name (v projection_version)}}, {{literal name}};
     END IF;
 

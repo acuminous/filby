@@ -13,7 +13,7 @@ function stub(overrides: Routes = {}) {
   return stubApi({
     '/api/openapi.json': { body: openapi() },
     '/api/changelog': { body: [changeSet({ id: 1 }), changeSet({ id: 2, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks' })] },
-    '/api/projections/Parks/v1': { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?changeSetId=2&page=2>; rel="next"' } },
+    '/api/projections/Parks/v1': { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?fby_change_set_id=2&fby_page=2>; rel="next"' } },
     ...overrides,
   });
 }
@@ -29,7 +29,7 @@ describe('Documents', () => {
     expect(picker.value).toBe('2');
     expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['#2 2021 Parks', '#1 2020 Parks']);
     expect(screen.getByText('Jan 1, 2021, 12:00 AM').getAttribute('title')).toBe('2021-01-01T00:00:00.000Z');
-    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?changeSetId=2');
+    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?fby_change_set_id=2');
   });
 
   it('moves between change sets with the picker, keeping the filters', async () => {
@@ -225,7 +225,7 @@ describe('Documents', () => {
   });
 
   it('infers the columns of function rows from the documents', async () => {
-    const rows = operation({ parameters: [CHANGE_SET_ID, PAGE, parameter('pageSize', { type: 'integer', minimum: 1 })], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
+    const rows = operation({ parameters: [CHANGE_SET_ID, PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })], responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } } });
     stub({ '/api/openapi.json': { body: openapi({ '/projections/Parks/v1': rows }) }, '/api/projections/Parks/v1': { body: [{ park: 'DC', total: 3, tags: ['a', 'b'], seasons: [{ type: 'Guests' }] }, { park: 'PV', total: 1, tags: [], seasons: [] }] } });
     renderAt('/projections/Parks/v1/change-sets/2');
     fireEvent.click(await screen.findByRole('button', { name: 'seasons' }));
@@ -257,7 +257,7 @@ describe('Documents', () => {
   it('builds filters from the parameters and reflects them in the URL', async () => {
     const parameters = [CHANGE_SET_ID, declared('code', 'equals', ['code']), declared('types', 'in', ['type'], { type: 'array', items: { type: 'string', enum: ['Owners', 'Guests'] } }), declared('rate_from', 'range', ['rate']), declared('rate_to', 'range', ['rate']), PAGE, PAGE_SIZE];
     const requests = stub({ '/api/openapi.json': { body: openapi({ '/projections/Parks/v1': operation({ parameters }) }) } });
-    renderAt('/projections/Parks/v1/change-sets/2?pageSize=3&page=2');
+    renderAt('/projections/Parks/v1/change-sets/2?fby_page_size=3&fby_page=2');
     const code = (await screen.findByLabelText('code')) as HTMLInputElement;
     const types = screen.getByLabelText(/types/) as HTMLInputElement;
     const from = screen.getByLabelText('from') as HTMLInputElement;
@@ -269,8 +269,8 @@ describe('Documents', () => {
     fireEvent.input(from, { target: { value: '0.1' } });
     fireEvent.input(to, { target: { value: '' } });
     fireEvent.submit(code.closest('form') as HTMLFormElement);
-    await waitFor(() => expect(location.search).toBe('?code=DC&types=Owners&types=Guests&rate_from=0.1&pageSize=3'));
-    await waitFor(() => expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&types=Owners&types=Guests&rate_from=0.1&pageSize=3&changeSetId=2'));
+    await waitFor(() => expect(location.search).toBe('?code=DC&types=Owners&types=Guests&rate_from=0.1&fby_page_size=3'));
+    await waitFor(() => expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&types=Owners&types=Guests&rate_from=0.1&fby_page_size=3&fby_change_set_id=2'));
   });
 
   it('fills the filters from the URL and clears them', async () => {
@@ -338,9 +338,9 @@ describe('Documents', () => {
   it('pages with the Link header and the total', async () => {
     const requests = stub({
       '/api/projections/Parks/v1': (url) =>
-        url.searchParams.get('page') === '2'
-          ? { body: [park({ code: 'C' }), park({ code: 'D' })], headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?changeSetId=2&page=1>; rel="prev", </api/projections/Parks/v1?changeSetId=2&page=3>; rel="next"' } }
-          : { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?changeSetId=2&page=2>; rel="next"' } },
+        url.searchParams.get('fby_page') === '2'
+          ? { body: [park({ code: 'C' }), park({ code: 'D' })], headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?fby_change_set_id=2&fby_page=1>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=2&fby_page=3>; rel="next"' } }
+          : { body: PARKS, headers: { 'X-Total-Count': '5', Link: '</api/projections/Parks/v1?fby_change_set_id=2&fby_page=2>; rel="next"' } },
     });
     renderAt('/projections/Parks/v1/change-sets/2');
     expect(await screen.findByText('1–2 of 5')).toBeTruthy();
@@ -349,23 +349,23 @@ describe('Documents', () => {
     expect(previous.disabled).toBe(true);
     expect(next.disabled).toBe(false);
     fireEvent.click(next);
-    await waitFor(() => expect(location.search).toBe('?page=2'));
+    await waitFor(() => expect(location.search).toBe('?fby_page=2'));
     expect(await screen.findByText('3–4 of 5')).toBeTruthy();
     expect((screen.getByText('Previous') as HTMLButtonElement).disabled).toBe(false);
-    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?page=2&changeSetId=2');
+    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?fby_page=2&fby_change_set_id=2');
     fireEvent.click(screen.getByText('Previous'));
     await waitFor(() => expect(location.search).toBe(''));
   });
 
   it('bounds the page size by the maximum and resets the page', async () => {
     stub();
-    renderAt('/projections/Parks/v1/change-sets/2?page=2');
+    renderAt('/projections/Parks/v1/change-sets/2?fby_page=2');
     const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
     expect(input.value).toBe('2');
     expect(input.getAttribute('max')).toBe('3');
     expect(screen.getByText('max 3')).toBeTruthy();
     fireEvent.change(input, { target: { value: '9' } });
-    await waitFor(() => expect(location.search).toBe('?pageSize=3'));
+    await waitFor(() => expect(location.search).toBe('?fby_page_size=3'));
   });
 
   it('omits paging when the projection has none', async () => {
@@ -417,7 +417,7 @@ describe('Documents', () => {
     const requests = stub({ '/api/changelog': { body: REISSUED } });
     renderAt('/projections/Parks/v1/change-sets/2?code=DC');
     expect(await screen.findByText(/5 documents/)).toBeTruthy();
-    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&changeSetId=2');
+    expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&fby_change_set_id=2');
     expect(document.querySelector('.page-header .muted')?.textContent).toBe('re-issued as change set 4 · documents as originally published · 5 documents');
     expect(screen.queryByText("change set not in this projection's change log")).toBeNull();
     const picker = screen.getByLabelText('Change set') as HTMLSelectElement;
@@ -481,8 +481,8 @@ describe('Documents', () => {
       const requests = stub();
       renderAt('/projections/Parks/v1/change-sets/2?code=DC&view=json');
       await screen.findByLabelText('Response body');
-      expect(screen.getByText(`${location.origin}/api/projections/Parks/v1?code=DC&changeSetId=2`)).toBeTruthy();
-      expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&changeSetId=2');
+      expect(screen.getByText(`${location.origin}/api/projections/Parks/v1?code=DC&fby_change_set_id=2`)).toBeTruthy();
+      expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?code=DC&fby_change_set_id=2');
       expect(requests.some((url) => url.searchParams.has('view'))).toBe(false);
     });
 
@@ -505,8 +505,8 @@ describe('Documents', () => {
       const requests = stub();
       renderAt('/projections/Parks/v1/change-sets/2?view=json');
       fireEvent.click(await screen.findByText('Next'));
-      await waitFor(() => expect(location.search).toBe('?view=json&page=2'));
-      await waitFor(() => expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?page=2&changeSetId=2'));
+      await waitFor(() => expect(location.search).toBe('?view=json&fby_page=2'));
+      await waitFor(() => expect(requests.map(String)).toContain('http://localhost/api/projections/Parks/v1?fby_page=2&fby_change_set_id=2'));
       const code = screen.getByLabelText('code') as HTMLInputElement;
       fireEvent.input(code, { target: { value: 'DC' } });
       fireEvent.submit(code.closest('form') as HTMLFormElement);

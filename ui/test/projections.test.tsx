@@ -6,13 +6,13 @@ import { renderAt } from './render';
 
 const VAT_RATES = operation({
   summary: 'VAT Rates v1',
-  parameters: [CHANGE_SET_ID, declared('type', 'equals', ['type'], { type: 'string', enum: ['standard', 'reduced'] }), declared('types', 'in', ['type'], { type: 'array', items: { type: 'string' } }), declared('rate_from', 'range', ['rate']), declared('rate_to', 'range', ['rate']), PAGE, parameter('pageSize', { type: 'integer', minimum: 1, default: 10 })],
+  parameters: [CHANGE_SET_ID, declared('type', 'equals', ['type'], { type: 'string', enum: ['standard', 'reduced'] }), declared('types', 'in', ['type'], { type: 'array', items: { type: 'string' } }), declared('rate_from', 'range', ['rate']), declared('rate_to', 'range', ['rate']), PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1, default: 10 })],
   responses: { 200: { description: 'Rates', content: { 'application/json': { schema: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, rate: { type: 'string' } } } } } } } },
 });
 
 const FUNCTION = operation({
   summary: 'Summary v3',
-  parameters: [CHANGE_SET_ID, PAGE, parameter('pageSize', { type: 'integer', minimum: 1 })],
+  parameters: [CHANGE_SET_ID, PAGE, parameter('fby_page_size', { type: 'integer', minimum: 1 })],
   responses: { 200: { description: 'Rows', content: { 'application/json': { schema: { type: 'array', items: { type: 'object' } } } } } },
 });
 

@@ -259,7 +259,7 @@ describe('DSL', () => {
 
       for (const aggregates of await Promise.all([filby.getAggregates(changeSetId, 'VAT Rate', 1), filby.getAggregates(changeSetId, 'VAT Rate', 1)])) deq(aggregates, expected);
       deq((await filby.getDocuments(projection, changeSetId)).documents, expected);
-      deq(await (await filby.fetchProjections(new Request(`http://localhost/projections/VAT%20Rates/v1?changeSetId=${changeSetId}`))).json(), expected);
+      deq(await (await filby.fetchProjections(new Request(`http://localhost/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`))).json(), expected);
     });
   });
 
@@ -2520,7 +2520,7 @@ describe('DSL', () => {
     });
 
     it('should reject reserved parameter names', async (t) => {
-      for (const name of ['change_set_id', 'page_offset', 'Page Size', 'page', 'Page', 'pageSize', 'changeSetId']) {
+      for (const name of ['change_set_id', 'page_offset', 'page_size', 'Page Size', 'fby_anything', 'FBY Page']) {
         await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { [name]: { field: 'type' } })), (err) => {
           eq(err.message, `Projection 'VAT Rates v1' parameter '${name}' uses a reserved name`);
           return true;
@@ -2529,10 +2529,29 @@ describe('DSL', () => {
     });
 
     it('should reject a range parameter with a reserved name', async (t) => {
-      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { page: { field: 'rate', match: 'range' } })), (err) => {
-        eq(err.message, "Projection 'VAT Rates v1' parameter 'page' uses a reserved name");
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { fby_rate: { field: 'rate', match: 'range' } })), (err) => {
+        eq(err.message, "Projection 'VAT Rates v1' parameter 'fby_rate' uses a reserved name");
         return true;
       });
+    });
+
+    it('should reject a range parameter named fby, whose bounds would use the reserved prefix', async (t) => {
+      for (const name of ['fby', 'FBY']) {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { [name]: { field: 'rate', match: 'range' } })), (err) => {
+          eq(err.message, `Projection 'VAT Rates v1' parameter '${name}' uses a reserved name`);
+          return true;
+        });
+      }
+    });
+
+    it('should accept parameters named page, pageSize, changeSetId and fby', async (t) => {
+      const parameters = { page: { field: 'type' }, pageSize: { field: 'type' }, changeSetId: { field: 'type' }, fby: { field: 'type' } };
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', parameters), ADD_CHANGE_SET_1);
+
+      for (const argument of ['p_page', 'p_pagesize', 'p_changesetid', 'p_fby']) {
+        const rows = await getProjectionRows(`${argument} => $2`, ['standard']);
+        deq(rows.map((row) => row.type), ['standard'], argument);
+      }
     });
 
     it('should escape parameter names', async (t) => {
@@ -2640,12 +2659,12 @@ describe('DSL', () => {
       const document = await (await filby.fetchProjections(new Request('http://localhost/openapi.json'))).json();
       const values = { type: 'string', enum: ['standard', 'reduced', 'zero'] };
       deq(document.paths['/projections/VAT%20Rates/v1'].get.parameters, [
-        { name: 'changeSetId', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
         { name: 'rate', in: 'query', schema: values },
         { name: 'rates', in: 'query', schema: { type: 'array', items: values }, style: 'form', explode: true },
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });
@@ -3865,7 +3884,7 @@ describe('DSL', () => {
 
       const document = await (await filby.fetchProjections(new Request('http://localhost/openapi.json'))).json();
       deq(document.paths['/projections/Parks/v1'].get.parameters, [
-        { name: 'changeSetId', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
         { name: 'code', in: 'query', schema: { type: 'string' } },
         { name: 'season_type', in: 'query', schema: { type: 'string' } },
         { name: 'band', in: 'query', schema: { type: 'string' } },
@@ -3873,8 +3892,8 @@ describe('DSL', () => {
         { name: 'amount_to', in: 'query', schema: { type: 'string' } },
         { name: 'tag', in: 'query', schema: { type: 'string' } },
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
-        { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+        { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });
@@ -4444,6 +4463,15 @@ describe('DSL', () => {
         eq(err.message, "Projection 'Parks v1' already has parameter 'code'");
         return true;
       });
+    });
+
+    it('should reject a parameter with a reserved name', async (t) => {
+      for (const name of ['fby_anything', 'FBY Page', 'page_size']) {
+        await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.add', { parameters: { [name]: { field: 'name' } } })), (err) => {
+          eq(err.message, `Projection 'Parks v1' parameter '${name}' uses a reserved name`);
+          return true;
+        });
+      }
     });
 
     it('should reject a parameter on a nest that does not exist', async (t) => {

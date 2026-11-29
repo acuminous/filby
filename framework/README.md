@@ -94,7 +94,7 @@ GET /api/changelog?projection=VAT%20Rates&version=1
 ```
 
 ```
-GET /api/projections/VAT%20Rates/v1?changeSetId=1
+GET /api/projections/VAT%20Rates/v1?fby_change_set_id=1
 ```
 
 ```json
@@ -152,17 +152,17 @@ Reference data is added as change sets in CSV, YAML, JSON or SQL migration files
 
 <pre>
                          Change
-                      Notification                           Webhook
-                      ┌─────────┐   ┌─────────────────────────────────────────────────────┐
-                      │         │   │                                                     │
-                      │         ▼   │                                                     ▼
-┌────────┐      ┌───────────┬──────────┐ GET /api/changelog?projection=$p&version=$v ┌──────────┐
-│        │      │           │          │◀────────────────────────────────────────────│          │
-│        │      │           │ Example  │                                             │          │
-│   DB   │◀────▶│   Filby   │   App    │                                             │  Client  │
-│        │      │           │          │ GET /api/projections/$p/v$v?changeSetId=$c  │          │
-│        │      │           │          │◀────────────────────────────────────────────│          │
-└────────┘      └───────────┴──────────┘                                             └──────────┘
+                      Notification                             Webhook
+                      ┌─────────┐   ┌──────────────────────────────────────────────────────────┐
+                      │         │   │                                                          │
+                      │         ▼   │                                                          ▼
+┌────────┐      ┌───────────┬──────────┐ GET /api/changelog?projection=$p&version=$v      ┌──────────┐
+│        │      │           │          │◀─────────────────────────────────────────────────│          │
+│        │      │           │ Example  │                                                  │          │
+│   DB   │◀────▶│   Filby   │   App    │                                                  │  Client  │
+│        │      │           │          │ GET /api/projections/$p/v$v?fby_change_set_id=$c │          │
+│        │      │           │          │◀─────────────────────────────────────────────────│          │
+└────────┘      └───────────┴──────────┘                                                  └──────────┘
                       ▲
                       │
                       │
@@ -485,7 +485,7 @@ Each parameter names a field and a matching rule. The field usually belongs to t
 
 An array field accepts only `in` and `contains`. An empty or null array never matches.
 
-Some parameter names are reserved. `change_set_id`, `page_offset` and `page_size` are the projection function's own arguments, and `page`, `pageSize` and `changeSetId` are taken by Filby's HTTP routes. Names are compared after canonicalisation, so `Page Size` and `pagesize` are reserved too. Applying a migration that declares a parameter with one of these names fails.
+Some parameter names are reserved. `change_set_id`, `page_offset` and `page_size` are the projection function's own arguments. Names that begin with `fby_` are kept for the query parameters Filby adds to a projection's HTTP route, such as `fby_page`. Names are compared after canonicalisation, so `Page Size` and `FBY Page` are reserved too. Applying a migration that declares a parameter with a reserved name fails.
 
 `order` lists the fields to sort by. Each is ascending by default, or can use `DESC` for descending order. `nulls` can specify `FIRST` or `LAST`. Records with equal sort values are ordered by the entity's key. When no order is declared, the key determines the entire order.
 
@@ -854,22 +854,22 @@ Every projection accepts two paging parameters:
 
 | Query parameter | Purpose |
 | --------------- | ------- |
-| `page` | Selects the page to return. Page numbers start at 1. |
-| `pageSize` | Requests a page size, subject to any configured maximum. |
+| `fby_page` | Selects the page to return. Page numbers start at 1. |
+| `fby_page_size` | Requests a page size, subject to any configured maximum. |
 
-For example, `?page=2&pageSize=20` requests page 2 with 20 root records per page.
+For example, `?fby_page=2&fby_page_size=20` requests page 2 with 20 root records per page. On a projection's route, Filby's own query parameters begin with `fby_`, so they cannot clash with a parameter that the projection declares.
 
-The HTTP names `page` and `pageSize` are separate from the YAML configuration properties `page_size` and `page_max`. A projection's `paging` supplies the default page size and the maximum. Without it, the parameters still work, but there is no default and no maximum:
+The HTTP names `fby_page` and `fby_page_size` are separate from the YAML configuration properties `page_size` and `page_max`. A projection's `paging` supplies the default page size and the maximum. Without it, the parameters still work, but there is no default and no maximum:
 
 | `paging` declared | Parameters sent | Result |
 | ----------------- | --------------- | ------ |
 | No | none | All matching records. |
-| No | `page` only | Page 1 is all matching records. A later page is past the last page. |
-| No | `pageSize` only | The first page of that size, with no maximum. |
+| No | `fby_page` only | Page 1 is all matching records. A later page is past the last page. |
+| No | `fby_page_size` only | The first page of that size, with no maximum. |
 | No | both | That page, with no maximum. |
 | Yes | none | The first page, of `page_size` records. |
-| Yes | `page` only | That page, of `page_size` records. |
-| Yes | `pageSize` only | The first page, with the size reduced to `page_max` if it is larger. |
+| Yes | `fby_page` only | That page, of `page_size` records. |
+| Yes | `fby_page_size` only | The first page, with the size reduced to `page_max` if it is larger. |
 | Yes | both | That page, with the size reduced to `page_max` if it is larger. |
 
 A page past the last page returns `200` with an empty array, and its headers still give the total and a link to the previous page.
@@ -1190,7 +1190,7 @@ Each added field, nest and lookup records `since` in the same way as a field tha
 }
 ```
 
-A new parameter does not change the response to any existing URL, so it works at every change set id, including those before the alteration. `?opened_since=1960-01-01` can be combined with `changeSetId=14`, although documents at that id do not carry `opened`.
+A new parameter does not change the response to any existing URL, so it works at every change set id, including those before the alteration. `?opened_since=1960-01-01` can be combined with `fby_change_set_id=14`, although documents at that id do not carry `opened`.
 
 A new nest or lookup adds its entity to the projection's dependencies, so later change sets for that entity appear in the projection's change log and notify its hooks. The entity's earlier change sets join the change log too, although the documents at their ids are unchanged, because those ids are below `since`.
 
@@ -1288,14 +1288,14 @@ All routes are relative to `options.basePath`, which defaults to an empty string
 | ------ | ----- | ------- |
 | `GET` | `/projections` | A list of projections as `{ name, version, description }`, sorted by name and version. |
 | `GET` | `/changelog?projection=<name>&version=<n>` | A projection's change log, as returned by `getChangeLog`. Accepts an optional `since=<id>`. |
-| `GET` | `/projections/<name>/v<n>?changeSetId=<id>` | The projection's documents at the specified change set, as a JSON array. |
+| `GET` | `/projections/<name>/v<n>?fby_change_set_id=<id>` | The projection's documents at the specified change set, as a JSON array. |
 | `GET` | `/openapi.json` | The generated OpenAPI document. |
 
 Every route also answers `HEAD` requests, which some caches, link checkers and health checks use to read headers such as `ETag` without downloading the body. Filby responds with the status and headers a `GET` would receive, but no body. A `HEAD` request runs the same queries as a `GET`, so it costs as much. Any other method receives a `405`.
 
 URL-encode projection names in paths. For example, `VAT Rates` becomes `/projections/VAT%20Rates/v1`.
 
-If you omit `changeSetId`, Filby returns a `307` redirect to the current change set, preserving the other query parameters. For example, `/projections/Parks/v1?code=DC` might redirect to `/projections/Parks/v1?code=DC&changeSetId=8`.
+If you omit `fby_change_set_id`, Filby returns a `307` redirect to the current change set, preserving the other query parameters. For example, `/projections/Parks/v1?code=DC` might redirect to `/projections/Parks/v1?code=DC&fby_change_set_id=8`.
 
 #### Filtering and paging
 
@@ -1305,7 +1305,7 @@ Pass a projection's declared parameters in the query string:
 - For an `in` match, repeat the parameter: `?region=Scotland&region=Wales`.
 - For a `range` match, append `_from` and `_to` to the parameter name: `?berths_from=4&berths_to=6`. Either bound can be omitted.
 
-Use `page` and `pageSize` to page any projection. Page numbers start at 1. Where the projection declares `paging`, `pageSize` defaults to its `page_size`, and values above `page_max` are reduced to that maximum. Without `paging`, there is no default and no maximum. [Paging](#paging) lists the result of each combination.
+Use `fby_page` and `fby_page_size` to page any projection. Page numbers start at 1. Where the projection declares `paging`, `fby_page_size` defaults to its `page_size`, and values above `page_max` are reduced to that maximum. Without `paging`, there is no default and no maximum. [Paging](#paging) lists the result of each combination.
 
 #### Caching and response headers
 
@@ -1561,7 +1561,6 @@ Upgrading an existing database does not run your old migration files again, but 
 - An `ADD_HOOK` with a `projection` must use the `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET` event. In 0.14.0, a projection on an `ADD_PROJECTION` or `DROP_PROJECTION` hook was ignored, so remove it.
 - A SQL migration that inserts `'POST'` frames, inserts a change set without an id, or inserts rows into an entity table without `fby_change_set_id` and `fby_action`, fails. Change it as described in [Your own SQL](#your-own-sql).
 - A `DROP_ENTITY` must include `operation: DROP_ENTITY`, like every other operation.
-- An `ADD_PROJECTION` with a parameter named `page`, `pageSize` or `changeSetId`, in any case, fails because Filby's HTTP routes use these names. Rename the parameter in the file.
 - An `ADD_ENTITY` check with an empty name fails validation. 0.14.0 accepted it and created a constraint called `chk_`, so give the check a name. An empty expression also fails validation, but it failed in 0.14.0 too, so no applied file contains one.
 
 Filby does not compare your migration files with the versions it has already applied, so you can correct old files without affecting existing databases.
@@ -1714,7 +1713,7 @@ Drops the metadata, the table and the aggregate function. The entity must exist,
 | `nest` | map of name to nest | no | | Root only |
 | `lookup` | map of name to lookup | no | | Root only |
 
-A parameter's `match` is one of `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`, and its `field` must be a field of the root or a path. A path such as `Beach Routes.Beach.Surfaces` names a nest or lookup at each level, starting from the root, and ends with a field of the last one. A lookup can only be the last name in a path. Only `in` and `contains` can be used with an array field, and `contains` can only be used with an array field. `prefix` can only be used with a text field, such as `TEXT` or `VARCHAR`, and not with an enum field. The canonical parameter names `change_set_id`, `page_offset`, `page_size`, `changesetid`, `page` and `pagesize` are reserved.
+A parameter's `match` is one of `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`, and its `field` must be a field of the root or a path. A path such as `Beach Routes.Beach.Surfaces` names a nest or lookup at each level, starting from the root, and ends with a field of the last one. A lookup can only be the last name in a path. Only `in` and `contains` can be used with an array field, and `contains` can only be used with an array field. `prefix` can only be used with a text field, such as `TEXT` or `VARCHAR`, and not with an enum field. The canonical parameter names `change_set_id`, `page_offset` and `page_size` are reserved, and so is any canonical name that begins with `fby_`. A `range` parameter cannot be named `fby`, because its query parameters would be `fby_from` and `fby_to`.
 
 A nest has these keys. A lookup has `entity`, `on` and `fields` only, and its `fields` must name at least one field.
 
@@ -2014,7 +2013,7 @@ See [Serving over HTTP](#serving-over-http) for framework integration and usage 
 | `/projections` | `200` with the projection list. |
 | `/changelog?projection=<name>&version=<n>` | `200` with the projection's change log. |
 | `/projections/<name>/v<n>` | `307` redirect to the current change set. |
-| `/projections/<name>/v<n>?changeSetId=<id>` | `200` with the projection's documents. |
+| `/projections/<name>/v<n>?fby_change_set_id=<id>` | `200` with the projection's documents. |
 | `/openapi.json` | `200` with the generated OpenAPI document. |
 
 A `HEAD` request on any route receives the same status and headers as a `GET`, including `304` and error responses, but no body.
@@ -2035,29 +2034,29 @@ Missing required parameters or invalid integers produce a `400` response. An unk
 
 #### Projection data
 
-Without `changeSetId`, Filby redirects to the projection's current change set. The response is `307`, with the destination in `Location`. All other query parameters are preserved.
+Without `fby_change_set_id`, Filby redirects to the projection's current change set. The response is `307`, with the destination in `Location`. All other query parameters are preserved.
 
 An unknown projection, or one with no current change set, produces a `404`. A dropped projection produces a `410`.
 
-With `changeSetId`, Filby returns the documents at that change set. Requests can include the projection's declared filters, `page` and `pageSize`. [Paging](#paging) describes how `page` and `pageSize` combine with the projection's `paging`.
+With `fby_change_set_id`, Filby returns the documents at that change set. Requests can include the projection's declared filters, `fby_page` and `fby_page_size`. [Paging](#paging) describes how `fby_page` and `fby_page_size` combine with the projection's `paging`.
 
 The following produce a `400` response:
 
-- `changeSetId` is not an integer or does not identify an existing change set.
-- A parameter is not declared or recognised.
+- `fby_change_set_id` is not an integer or does not identify an existing change set.
+- A parameter is not declared or recognised. This includes any other parameter that begins with `fby_`.
 - A parameter is repeated without being configured as an `in` match.
 - A supplied value cannot be converted to the expected PostgreSQL type.
-- `page` or `pageSize` is not a positive integer.
+- `fby_page` or `fby_page_size` is not a positive integer.
 
 An unknown projection produces a `404`, and a dropped projection produces a `410`.
 
-The HTTP handler reserves `page`, `pageSize` and `changeSetId`, so `ADD_PROJECTION` rejects a parameter with one of these names.
+On this route, the HTTP handler's own query parameters begin with `fby_`, so `ADD_PROJECTION` and `ALTER_PROJECTION` reject a parameter whose name begins with that prefix.
 
 ##### Custom SQL projections
 
 For a projection declared with `dependencies`, Filby calls `get_<name>_v<n>(changeSetId)` and returns its rows without reshaping them.
 
-These projections accept only `changeSetId`, `page` and `pageSize`. Their pages count rows and follow the rules in [Paging](#paging).
+These projections accept only `fby_change_set_id`, `fby_page` and `fby_page_size`. Their pages count rows and follow the rules in [Paging](#paging).
 
 If the projection's SQL function does not exist, Filby returns a `500`.
 
@@ -2087,7 +2086,7 @@ Every error response includes `Cache-Control: no-cache`, so a cache does not kee
 | `Cache-Control` | Every response | `max-age=31536000, immutable` on projection responses and their `304` responses. `no-cache` on every other response: redirects, change logs and their `304` responses, the projection list, the OpenAPI document and errors. |
 | `X-Total-Count` | Projection responses | The total number of matching records, regardless of the requested page. |
 | `Link` | Paged projection responses | Links to the next and previous pages, where available. |
-| `Location` | Redirect responses | The path and query with `changeSetId` set to the current change set. |
+| `Location` | Redirect responses | The path and query with `fby_change_set_id` set to the current change set. |
 | `Allow` | `405` responses | `GET, HEAD` |
 
 A projection's `ETag` identifies the change set rather than being calculated from the response body. It is shared across pages and filter combinations at that change set; the request URL distinguishes those responses.
@@ -2102,7 +2101,7 @@ Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all
 
 `GET /openapi.json` returns an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document generated from your projection definitions. It describes the API routes, filters, paging controls, response schemas and headers. It does not say how a projection is built, such as which field a parameter filters, how it matches, or which fields join a nest to its parent. A tool that needs those details can read the projection's declaration from [`filby.fetchDeclarations`](#serving-declarations-over-http), as described in [Declarations](#declarations).
 
-Every projection's path lists `page` and `pageSize` as optional integers of at least 1. Where the projection declares `paging`, `pageSize` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
+Every projection's path lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
 
 #### Configuration
 
@@ -2462,17 +2461,17 @@ See the [example migrations](https://github.com/acuminous/filby/tree/main/exampl
 
 All requests below use `GET`, with `http://localhost:3000/api` as the base URL.
 
-Omit `changeSetId` to receive a `307` redirect to the current change set, preserving your filters. Supply an id to read a fixed version, including future data. Use the projection's change log to find the id for a particular date.
+Omit `fby_change_set_id` to receive a `307` redirect to the current change set, preserving your filters. Supply an id to read a fixed version, including future data. Use the projection's change log to find the id for a particular date.
 
 | Example | Request |
 | ------- | ------- |
 | Current details for Devon Cliffs | `/projections/Parks%20(Detailed)/v1?code=DC` |
 | Current summary for Devon Cliffs | `/projections/Parks%20(Minimal)/v1?code=DC` |
 | Catalogue change history | `/changelog?projection=Catalogue&version=1` |
-| Catalogue on 1 June 2025 | `/projections/Catalogue/v1?changeSetId=2&code=VIC` |
-| VAT rates in August 2026 | `/projections/VAT%20Rates/v1?changeSetId=7` |
-| Preview the 2027 catalogue and prices | `/projections/Catalogue/v1?changeSetId=10&code=VIC` |
-| A park after its rename | `/projections/Parks%20(Detailed)/v1?changeSetId=6&code=RI` |
-| A park after its deletion | `/projections/Parks%20(Minimal)/v1?changeSetId=8&code=GA` |
+| Catalogue on 1 June 2025 | `/projections/Catalogue/v1?fby_change_set_id=2&code=VIC` |
+| VAT rates in August 2026 | `/projections/VAT%20Rates/v1?fby_change_set_id=7` |
+| Preview the 2027 catalogue and prices | `/projections/Catalogue/v1?fby_change_set_id=10&code=VIC` |
+| A park after its rename | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=RI` |
+| A park after its deletion | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=GA` |
 
 The deletion example returns an empty array. Query an earlier change set to retrieve the park before it was removed.
