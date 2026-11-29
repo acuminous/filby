@@ -3,9 +3,11 @@ import { MissingFunctionError } from '../../errors.js';
 import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, json } from '../handler.js';
 import { toChangeSet } from '../../mappers.js';
 import { sql } from '../../database/sql.js';
+import { getColumns, csv } from './csv.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
-const RESERVED = ['fby_change_set_id', 'fby_page', 'fby_page_size'];
+const RESERVED = ['fby_change_set_id', 'fby_page', 'fby_page_size', 'fby_format'];
+const FORMATS = ['json', 'csv'];
 
 const routes = [
   [PROJECTION_PATH, getProjection],
@@ -20,17 +22,20 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
     const declaration = await getDeclaration(tx, projection);
     const parameters = getParameters(url, projection, declaration);
     const { page, size } = getPaging(url, declaration);
+    const format = getFormat(url);
+    const columns = format === 'csv' && declaration.root_entity_id ? await getColumns(tx, projection, changeSet.id) : undefined;
     const load = (pageOffset, pageSize) => loadDocuments(tx, projection, changeSet.id, { parameters, pageOffset, pageSize }).catch((err) => {
       throw err instanceof MissingFunctionError ? new HttpError(500, err.message) : err;
     });
     const { documents, total } = await loadPage(load, page, size);
-    return json(200, documents, {
+    const headers = {
       ETag: `"${changeSet.entityTag}"`,
       'Last-Modified': changeSet.lastModified.toUTCString(),
       'Cache-Control': 'max-age=31536000, immutable',
       'X-Total-Count': String(total),
       ...links(url, page, size, documents.length, total),
-    });
+    };
+    return format === 'csv' ? csv(documents, headers, columns) : json(200, documents, headers);
   });
 }
 
@@ -77,6 +82,12 @@ function getPaging(url, declaration) {
   const pageSize = getPositiveInteger(url, 'fby_page_size');
   const size = declaration.page_size ? Math.min(pageSize ?? declaration.page_size, declaration.page_max) : pageSize;
   return { page, size };
+}
+
+function getFormat(url) {
+  const format = url.searchParams.get('fby_format') ?? 'json';
+  if (!FORMATS.includes(format)) throw new HttpError(400, "Query parameter 'fby_format' must be 'json' or 'csv'");
+  return format;
 }
 
 async function loadPage(load, page, size) {

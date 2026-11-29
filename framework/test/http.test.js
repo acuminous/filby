@@ -15,6 +15,7 @@ const config = {
   nukeCustomObjects: async (tx) => {
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_parks_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_seasons_v1');
     await tx.query('DROP TABLE IF EXISTS park_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_park_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS season_v1');
@@ -821,6 +822,255 @@ describe('HTTP', () => {
     }
   });
 
+  describe('CSV', () => {
+
+    const ADD_FEED_PROJECTION = transform(ADD_ROOT_PROJECTION).del('0.paging');
+    const ADD_SEASONS_PROJECTION = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { entity: 'park@1', on: { code: 'park_code' } } } }]);
+
+    it('should serve a projection without nests as a header row and a row for each document, in the order of the projection', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      eq(await response.text(), 'type,rate\r\nzero,0\r\nreduced,0.05\r\nstandard,0.10\r\n');
+    });
+
+    it('should send the headers of the JSON response', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const changeSet = await filby.getChangeSet(changeSetId);
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.headers.get('ETag'), `"${changeSet.entityTag}"`);
+      eq(response.headers.get('Last-Modified'), changeSet.lastModified.toUTCString());
+      eq(response.headers.get('Cache-Control'), 'max-age=31536000, immutable');
+      eq(response.headers.get('X-Total-Count'), '3');
+      eq(response.headers.get('Link'), null);
+    });
+
+    it('should filter and page as it does for JSON', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const base = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`;
+
+      const firstPage = await get(base);
+      eq(await firstPage.text(), 'type,rate\r\na,0.1\r\nb,0.2\r\n');
+      eq(firstPage.headers.get('X-Total-Count'), '5');
+      eq(firstPage.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+
+      const filtered = await get(`${base}&above=0.1&fby_page_size=1&fby_page=2`);
+      eq(await filtered.text(), 'type,rate\r\nc,0.3\r\n');
+      eq(filtered.headers.get('X-Total-Count'), '4');
+      eq(filtered.headers.get('Link'), `<${base}&above=0.1&fby_page_size=1&fby_page=1>; rel="prev", <${base}&above=0.1&fby_page_size=1&fby_page=3>; rel="next"`);
+    });
+
+    it('should write the header when the page has no rows', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const unmatched = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`);
+      eq(unmatched.status, 200);
+      eq(await unmatched.text(), 'type,rate\r\n');
+      eq(unmatched.headers.get('X-Total-Count'), '0');
+
+      const pastTheEnd = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page=2`);
+      eq(pastTheEnd.status, 200);
+      eq(await pastTheEnd.text(), 'type,rate\r\n');
+      eq(pastTheEnd.headers.get('X-Total-Count'), '3');
+    });
+
+    it('should keep fby_format when redirecting to the current change set', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get('/projections/VAT%20Rates/v1?fby_format=csv');
+      eq(response.status, 307);
+      eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_format=csv&fby_change_set_id=${changeSetId}`);
+    });
+
+    it('should write the fields of a lookup as columns named after it, and leave them empty where there is no record', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, transform(ADD_PARK_CHANGE_SET).del('0.changes.0.data.1'));
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(await response.text(), [
+        'park_code,type,start,end,park.name',
+        'DC,Guests,2019-02-01T00:00:00.000Z,2019-02-28T00:00:00.000Z,Devon Cliffs',
+        'DC,Guests,2019-03-15T00:00:00.000Z,2019-11-15T00:00:00.000Z,Devon Cliffs',
+        'DC,Owners,2019-03-01T00:00:00.000Z,2019-11-30T00:00:00.000Z,Devon Cliffs',
+        'PV,Guests,2019-03-15T00:00:00.000Z,2019-11-15T00:00:00.000Z,',
+        '',
+      ].join('\r\n'));
+    });
+
+    it('should name columns after selected and renamed fields', async (t) => {
+      const projection = transform(transform(ADD_SEASONS_PROJECTION).set('0.fields', ['type', { field: 'start', as: 'from' }])).set('0.lookup.park.fields', ['code', { field: 'name', as: 'title' }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page_size=1`);
+      eq(await response.text(), 'type,from,park.code,park.title\r\nGuests,2019-02-01T00:00:00.000Z,DC,Devon Cliffs\r\n');
+    });
+
+    it('should leave out the columns that ALTER_ENTITY and ALTER_PROJECTION added from earlier change sets, as documents do', async (t) => {
+      const alterations = YAML.stringify([
+        { operation: 'ALTER_ENTITY', name: 'season', version: 1, add: { notes: 'TEXT' } },
+        { operation: 'ALTER_PROJECTION', name: 'Seasons', version: 1, add: { lookup: { park: { fields: ['code'] }, resort: { entity: 'park@1', on: { code: 'park_code' } } } } },
+        { operation: 'ADD_CHANGE_SET', description: '2020 Parks', effective: '2020-01-01T00:00:00.000Z', changes: [{ entity: 'park@1', action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs Holiday Park' }] }] },
+      ]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_SEASONS_PROJECTION).set('0.lookup.park.fields', ['name']), ADD_PARK_CHANGE_SET, alterations);
+      const before = `/projections/Seasons/v1?fby_change_set_id=${await getChangeSetId('2019 Parks')}`;
+      const after = `/projections/Seasons/v1?fby_change_set_id=${await getChangeSetId('2020 Parks')}`;
+
+      eq(await getHeader(before), 'park_code,type,start,end,park.name');
+      eq(await getHeader(before), columnNames(await getFirstDocument(before)));
+      eq(await getHeader(after), 'park_code,type,start,end,notes,park.name,park.code,resort.name');
+      eq(await getHeader(after), columnNames(await getFirstDocument(after)));
+    });
+
+    it('should quote a value that contains a comma, a double quote or a line break', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, setRates({ 'a,b': 1, 'say "hi"': 2, 'two\nlines': 3, 'carriage\r\nreturn': 4, plain: 5 }));
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(await response.text(), 'type,rate\r\n"a,b",1\r\n"say ""hi""",2\r\n"two\nlines",3\r\n"carriage\r\nreturn",4\r\nplain,5\r\n');
+    });
+
+    it('should write null as an empty cell, arrays and JSON values as JSON text, and other values as they appear in a document', async (t) => {
+      const entity = transform(ADD_SAMPLE_ENTITY).set('0.fields.13', { name: 'categories', type: 'vat_tax_rate[]' });
+      const changeSet = transform(ADD_SAMPLE_CHANGE_SET).set('0.changes.0.data.0.categories', '{"standard","zero"}');
+      await filby.applyYaml(t.name, ADD_ENUM, entity, ADD_SAMPLE_PROJECTION, changeSet);
+      const changeSetId = await getChangeSetId('2020 Samples');
+
+      const response = await get(`/projections/Samples/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(await response.text(), [
+        'id,big,amount,ratio,flag,day,occurred,code,ref,extra,tags,category,span,categories',
+        '1,9007199254740993,12.34,0.5,true,2020-01-01,2020-01-01T12:34:56.789Z,ABC,0b3a0f0e-7c1d-4b2a-9f1e-8d7c6b5a4f3e,"{""nested"":true}","[""x"",""y""]",standard,"{""days"":1}","[""standard"",""zero""]"',
+        '2,2,0.00,,false,2020-01-02,2020-01-02T00:00:00.000Z,DEF,1b3a0f0e-7c1d-4b2a-9f1e-8d7c6b5a4f3e,,,,"{""hours"":2}",',
+        '',
+      ].join('\r\n'));
+    });
+
+    it('should respond with 400 when the projection has nests', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 400);
+      eq(response.headers.get('Content-Type'), 'application/json');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      deq(await response.json(), { error: "Projection 'Parks v1' cannot be served as CSV because it has nests" });
+    });
+
+    it('should respond with 400 at every change set when ALTER_PROJECTION added a nest', async (t) => {
+      const alteration = YAML.stringify([{ operation: 'ALTER_PROJECTION', name: 'Seasons', version: 1, add: { nest: { rates: { entity: 'rate@1', on: { park_code: 'park_code', season_type: 'type' } } } } }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET, alteration);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Projection 'Seasons v1' cannot be served as CSV because it has nests" });
+    });
+
+    it('should respond with 400 for any format other than json and csv', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const format of ['xml', 'CSV', '']) {
+        const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=${format}`);
+        eq(response.status, 400, format);
+        eq(response.headers.get('Content-Type'), 'application/json', format);
+        deq(await response.json(), { error: "Query parameter 'fby_format' must be 'json' or 'csv'" }, format);
+      }
+    });
+
+    it('should serve JSON when fby_format is json', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const expected = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=json`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'application/json');
+      deq(await response.json(), await expected.json());
+    });
+
+    it('should serve the rows of a custom SQL projection, with the columns of the first row', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
+      await createRawProjection();
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      eq(await response.text(), 'type,rate\r\nreduced,0.05\r\nstandard,0.10\r\nzero,0\r\n');
+      eq(response.headers.get('X-Total-Count'), '3');
+    });
+
+    it('should serve an empty body when a custom SQL projection has no rows', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
+      await createRawProjection();
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page=2`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      eq(await response.text(), '');
+      eq(response.headers.get('X-Total-Count'), '3');
+    });
+
+    it('should respond with 304 when the entity tag matches', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const path = `/projections/VAT%20Rates/v1?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_format=csv`;
+      const expected = await get(path);
+
+      const response = await filby.fetchProjections(new Request(`http://localhost${path}`, { headers: { 'If-None-Match': expected.headers.get('ETag') } }));
+      eq(response.status, 304);
+      eq(await response.text(), '');
+      eq(response.headers.get('ETag'), expected.headers.get('ETag'));
+      eq(response.headers.get('Content-Type'), null);
+    });
+
+    it('should respond to HEAD with the status and headers of GET and no body', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_FEED_PROJECTION, ADD_CHANGE_SET_1);
+      const path = `/projections/VAT%20Rates/v1?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_format=csv`;
+      const expected = await get(path);
+
+      const response = await filby.fetchProjections(new Request(`http://localhost${path}`, { method: 'HEAD' }));
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      deq([...response.headers], [...expected.headers]);
+      eq(await response.text(), '');
+    });
+
+    async function getHeader(path) {
+      const response = await get(`${path}&fby_format=csv`);
+      const [header] = (await response.text()).split('\r\n');
+      return header;
+    }
+
+    async function getFirstDocument(path) {
+      const [document] = await (await get(path)).json();
+      return document;
+    }
+
+    function columnNames(document) {
+      return Object.entries(document).flatMap(([name, value]) => (value !== null && typeof value === 'object' ? Object.keys(value).map((field) => `${name}.${field}`) : [name])).join(',');
+    }
+
+    async function createRawProjection() {
+      await filby.withTransaction((tx) => tx.query(`
+        CREATE FUNCTION get_vat_rates_v1(p_change_set_id INTEGER)
+        RETURNS TABLE (type TEXT, rate NUMERIC)
+        AS $$
+          SELECT type, rate FROM get_vat_rate_v1_aggregate(p_change_set_id) ORDER BY type
+        $$ LANGUAGE sql STABLE`));
+    }
+  });
+
   describe('Conditional requests', () => {
 
     it('should respond with 304 when the change log entity tag matches', async (t) => {
@@ -1140,6 +1390,7 @@ describe('HTTP', () => {
         { name: 'at_most', in: 'query', schema: { type: 'string' } },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
       deq(Object.keys(operation.responses), ['200', '304', '307', '400', '404', '410']);
@@ -1167,7 +1418,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { parameters } = paths['/projections/VAT%20Rates/v1'].get;
-      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'If-None-Match']);
+      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       deq(parameters.filter(({ name }) => ['fby_page', 'fby_page_size'].includes(name)), [
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
@@ -1263,7 +1514,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { get: operation } = paths['/projections/Parks/v1'];
-      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['If-None-Match', 'string']]);
+      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['fby_format', 'string'], ['If-None-Match', 'string']]);
       const { schema } = operation.responses['200'].content['application/json'];
       deq(schema, {
         type: 'array',
@@ -1355,9 +1606,32 @@ describe('HTTP', () => {
         { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
       deq(operation.responses['200'].content['application/json'].schema, { type: 'array', items: { type: 'object' } });
+    });
+
+    it('should describe the CSV response of a projection without nests', async (t) => {
+      const seasons = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { entity: 'park@1', on: { code: 'park_code' } } } }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, transform(ADD_PROJECTION).set('0.version', 2), ADD_PARK_ENTITIES, seasons);
+
+      const { paths } = await getDocument();
+      for (const path of ['/projections/VAT%20Rates/v1', '/projections/VAT%20Rates/v2', '/projections/Seasons/v1']) {
+        const { parameters, responses } = paths[path].get;
+        deq(parameters.find(({ name }) => name === 'fby_format'), { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } }, path);
+        deq(Object.keys(responses['200'].content), ['application/json', 'text/csv'], path);
+        deq(responses['200'].content['text/csv'], { schema: { type: 'string' } }, path);
+      }
+    });
+
+    it('should leave out the CSV response of a projection with nests', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION);
+
+      const { paths } = await getDocument();
+      const { parameters, responses } = paths['/projections/Parks/v1'].get;
+      deq(parameters.find(({ name }) => name === 'fby_format'), { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } });
+      deq(Object.keys(responses['200'].content), ['application/json']);
     });
 
     it('should publish the paging defaults and maximum of a projection declared with dependencies and paging', async (t) => {
