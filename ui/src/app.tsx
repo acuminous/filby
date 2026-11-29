@@ -6,6 +6,7 @@ import { Search } from './components/Search';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { useServers } from './model';
 import { kindIn, pattern, serverIn } from './routes';
+import { EntityData } from './screens/entities/Data';
 import { Entity } from './screens/entities/Entity';
 import { EntitiesIndex } from './screens/entities/Index';
 import { Enum } from './screens/enums/Enum';
@@ -62,7 +63,8 @@ function Pages() {
       <Route path={pattern('/:server/projections/:name/:version/:tab?')} component={Projection} />
       <Route path={pattern('/:server/projections/:name/:version/change-sets/:id')} component={Documents} />
       <Route path={pattern('/:server/entities')} component={EntitiesIndex} />
-      <Route path={pattern('/:server/entities/:name/:version')} component={Entity} />
+      <Route path={pattern('/:server/entities/:name/:version/:tab?')} component={Entity} />
+      <Route path={pattern('/:server/entities/:name/:version/change-sets/:id')} component={EntityData} />
       <Route path={pattern('/:server/enums')} component={EnumsIndex} />
       <Route path={pattern('/:server/enums/:name')} component={Enum} />
       <Route path={pattern('/:server/hooks')} component={HooksIndex} />

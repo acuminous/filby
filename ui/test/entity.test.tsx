@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Routes, SERVERS, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi } from './fixtures';
+import { type Model, type Routes, SERVERS, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi, touching } from './fixtures';
 import { renderAt } from './render';
 
 const CURRENT_ORDER = { name: 'park_season_current_order', expression: '(current_season_start < current_season_end)' };
@@ -30,8 +30,35 @@ const SEASON_V2 = entity({
   ],
 });
 
-function production(): Routes {
-  return serverRoutes('production', { projections: [projection(), projection({ version: 2 }), projection({ name: 'Parks (Detailed)' })], entities: [PARK_PHOTO, SEASON_V1, SEASON_V2], enums: [enumeration('beach_surface', ['Sandy', 'Rocky'], 'Beach Surface'), enumeration('customer_type', ['Guest', 'Owner'], 'Customer Type')] });
+const SEASON = '/servers/production/admin/entities/Park%20Season/v2';
+const MIGRATIONS_URL = 'https://github.com/acme/refdata/blob/main/migrations';
+
+const PARKS = touching({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: 'Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: '0002.parks.yaml', set: 20 });
+const SEASON_2021 = touching({ id: 3, effective: '2021-01-01T00:00:00.000Z', description: '2021 season', lastModified: '2020-12-01T09:00:00.000Z', migration: '0004.season-2021.yaml', set: 1 });
+const SOLD = touching({ id: 6, effective: '2022-01-01T00:00:00.000Z', description: 'Greenacres sold', lastModified: '2021-05-01T16:45:00.000Z', migration: '0009.greenacres-sold.yaml', set: 0, deleted: 2 });
+const TOUCHED = [PARKS, SEASON_2021, SOLD];
+
+// Greenacres was set by the first change set and deleted by the last, and no other touched it.
+const GREENACRES = [
+  { ...PARKS, set: 2 },
+  { ...SOLD, set: 0, deleted: 2 },
+];
+
+function production(model: Model = {}): Routes {
+  return {
+    ...serverRoutes('production', {
+      projections: [projection(), projection({ version: 2 }), projection({ name: 'Parks (Detailed)' })],
+      entities: [PARK_PHOTO, SEASON_V1, SEASON_V2],
+      enums: [enumeration('beach_surface', ['Sandy', 'Rocky'], 'Beach Surface'), enumeration('customer_type', ['Guest', 'Owner'], 'Customer Type')],
+      touched: { 'Park Season v2': TOUCHED },
+      ...model,
+    }),
+  };
+}
+
+// The change sets route as Filby serves it: every change set that touched the entity, or with a key filter only those that touched a matching record.
+function filtered(matching: Record<string, unknown>): Routes {
+  return { [`${SEASON}/change-sets`]: (url) => (url.search ? (matching[url.search] ? { body: matching[url.search] } : { status: 400, body: { error: `Unknown parameter in ${url.search}` } }) : { body: TOUCHED }) };
 }
 
 function main() {
@@ -55,210 +82,490 @@ function fieldNames() {
   return read(within(main().getByRole('region', { name: 'Fields' })).getByRole('table')).rows.map(([name]) => name);
 }
 
+async function history() {
+  const list = await waitFor(() => {
+    const found = screen.getByRole('main').querySelector<HTMLElement>('ol.history');
+    if (!found) throw new Error('No timeline');
+    return found;
+  });
+  return Array.from(list.children).map((item) => ({
+    when: item.querySelector('.when')?.textContent,
+    what: item.querySelector('.what')?.textContent,
+    meta: item.querySelector('.meta')?.textContent,
+    state: item.className,
+    href: item.querySelector('a')?.getAttribute('href'),
+  }));
+}
+
+function tabs() {
+  return within(screen.getByRole('navigation', { name: 'Entity' }))
+    .getAllByRole('link')
+    .map((link) => ({ label: link.firstChild?.textContent, count: link.querySelector('.count')?.textContent, href: link.getAttribute('href'), current: link.getAttribute('aria-current') }));
+}
+
+function tab(label: string) {
+  return within(screen.getByRole('navigation', { name: 'Entity' })).getByRole('link', { name: new RegExp(`^${label}`) });
+}
+
+async function filters() {
+  return within(await screen.findByRole('group', { name: 'Filters' }));
+}
+
+async function pills() {
+  return Array.from((await screen.findByRole('group', { name: 'Filters' })).querySelectorAll('.pill .edit')).map((pill) => pill.textContent);
+}
+
+async function edit(name: RegExp) {
+  const bar = await filters();
+  fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+  fireEvent.click(bar.getByRole('button', { name }));
+  return within(bar.getByRole('form'));
+}
+
+function total() {
+  return document.querySelector('.documents-total')?.textContent;
+}
+
+function asked(requests: URL[], route: string) {
+  return requests.filter(({ pathname }) => pathname === route).map(({ search }) => search);
+}
+
 describe('Entity', () => {
-  it('shows a loading state', () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Photo/v1');
-    expect(main().getByText('Loading…')).toBeTruthy();
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2021-06-15T12:00:00.000Z'), toFake: ['Date'] });
   });
 
-  it("has the entity's name as its title, under a trail that leads back to the entities", async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    await section('Fields');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
-    expect(main().getByText('When each park opens to guests and owners')).toBeTruthy();
-    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(trail.textContent).toBe('ProductionEntitiesPark Season');
-    expect(within(trail).getByRole('link', { name: 'Entities' }).getAttribute('href')).toBe('/production/entities');
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('shows the design without a tab bar', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    await section('Fields');
-    expect(main().queryByRole('tablist')).toBeNull();
-    expect(
-      main()
-        .getAllByRole('heading', { level: 2 })
-        .map((heading) => heading.textContent),
-    ).toEqual(['Used by', 'Fields', 'Checks']);
-  });
+  describe('the page', () => {
+    it('shows a loading state', () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1');
+      expect(main().getByText('Loading…')).toBeTruthy();
+    });
 
-  it('lists the projections that read the entity, each a link to that projection', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    const usedBy = await section('Used by');
-    expect(usedBy.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Parks v1', '/production/projections/Parks/v1'],
-      ['Parks v2', '/production/projections/Parks/v2'],
-      ['Parks (Detailed) v1', '/production/projections/Parks%20(Detailed)/v1'],
-    ]);
-    expect(usedBy.queryByText('None.')).toBeNull();
-  });
+    it("has the entity's name as its title, under a trail that ends with the name and version", async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
+      expect(main().getByText('When each park opens to guests and owners')).toBeTruthy();
+      const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      expect(trail.textContent).toBe('ProductionEntitiesPark Season v2');
+      expect(within(trail).getByRole('link', { name: 'Entities' }).getAttribute('href')).toBe('/production/entities');
+    });
 
-  it('says that clients cannot fetch or follow an entity that no projection reads', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Photo/v1');
-    const usedBy = await section('Used by');
-    expect(usedBy.getByText('None.').parentElement?.textContent).toBe("None. Clients cannot fetch this entity's data or be told when it changes until a projection reads it.");
-    expect(usedBy.queryAllByRole('link')).toEqual([]);
-  });
+    it('has Timeline and Design tabs, opening on the timeline, with the number of change sets on its tab', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      expect(tabs()).toEqual([
+        { label: 'Timeline', count: '3', href: '/production/entities/Park%20Season/v2', current: 'page' },
+        { label: 'Design', count: undefined, href: '/production/entities/Park%20Season/v2/design', current: null },
+      ]);
+      expect(main().queryByRole('region', { name: 'Fields' })).toBeNull();
+    });
 
-  it('lists the fields with their types, marking the key fields, the nullable fields and the fields added later', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    const fields = await section('Fields');
-    expect(read(fields.getByRole('table'))).toEqual({
-      headers: ['Field', 'Type', 'Key', 'Nullable', 'Since'],
-      rows: [
-        ['park_code', 'TEXT', 'KEY', '', ''],
-        ['customer_type', 'customer_type', 'KEY', '', ''],
-        ['current_season_start', 'DATE', '', '', ''],
-        ['current_season_end', 'DATE', '', '', ''],
-        ['next_season_start', 'DATE', '', 'nullable', ''],
-        ['next_season_end', 'DATE', '', 'nullable', ''],
-        ['surfaces', 'beach_surface[]', '', 'nullable', 'change set 12'],
-      ],
+    it('moves between the tabs without asking for the change sets again', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      fireEvent.click(tab('Design'));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2/design'));
+      await section('Fields');
+      expect(screen.queryByText('Greenacres sold')).toBeNull();
+      expect(tabs().map(({ current }) => current)).toEqual([null, 'page']);
+      fireEvent.click(tab('Timeline'));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2'));
+      expect((await history()).length).toBe(3);
+      expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['']);
+    });
+
+    it('opens on the latest version from the index and switches to the other, keeping the tab', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities');
+      fireEvent.click(await main().findByRole('link', { name: 'Park Season' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2'));
+      await history();
+      fireEvent.click(tab('Design'));
+      const versions = within(await main().findByRole('navigation', { name: 'Version' }));
+      expect(versions.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
+        ['v1', '/production/entities/Park%20Season/v1/design', null],
+        ['v2', '/production/entities/Park%20Season/v2/design', 'page'],
+      ]);
+      await section('Checks');
+      expect(fieldNames()).toEqual(['park_code', 'customer_type', 'current_season_start', 'current_season_end', 'next_season_start', 'next_season_end', 'surfaces']);
+      fireEvent.click(versions.getByRole('link', { name: 'v1' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v1/design'));
+      await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
+      expect(main().getByRole('link', { name: 'v1' }).getAttribute('aria-current')).toBe('page');
+      expect(main().getByRole('link', { name: 'v2' }).getAttribute('aria-current')).toBeNull();
+      expect(main().getByRole('link', { name: 'Seasons v1' })).toBeTruthy();
+      expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionEntitiesPark Season v1');
+      expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual([
+        '/servers/production/admin/entities/Park%20Photo/v1',
+        '/servers/production/admin/entities/Park%20Season/v2',
+        '/servers/production/admin/entities/Park%20Season/v2/change-sets',
+        '/servers/production/admin/entities/Park%20Season/v1/change-sets',
+        '/servers/production/admin/entities/Park%20Season/v1',
+      ]);
+    });
+
+    it('reads each declaration once, however often its version is opened', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities/Park%20Season/v1/design');
+      await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
+      fireEvent.click(main().getByRole('link', { name: 'v2' }));
+      await section('Checks');
+      fireEvent.click(main().getByRole('link', { name: 'v1' }));
+      await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
+      expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.startsWith('/servers/production/admin/entities/Park%20Season/') && !pathname.endsWith('/change-sets'))).toEqual(['/servers/production/admin/entities/Park%20Season/v2', '/servers/production/admin/entities/Park%20Season/v1']);
+    });
+
+    it('shows the version of an entity that has one, with nothing to switch to', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1/design');
+      await section('Fields');
+      expect(main().queryByRole('navigation', { name: 'Version' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 1 }).parentElement?.textContent).toBe('Park Photov1');
+    });
+
+    it('reads the entity from the server in the address', async () => {
+      const requests = stubApi({ ...production(), ...serverRoutes('staging', { entities: [entity({ name: 'Beach', projections: [] })] }) });
+      renderAt('/staging/entities/Beach/v1/design');
+      await section('Fields');
+      expect(fieldNames()).toEqual(['code', 'name']);
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingEntitiesBeach v1');
+      expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/staging/admin/entities/Beach/v1/change-sets', '/servers/staging/admin/entities/Beach/v1']);
+    });
+
+    it('requests the entity and links every page under a base path', async () => {
+      mountUnder('/filby/');
+      const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [SEASON_V1, SEASON_V2], touched: { 'Park Season v2': TOUCHED } }, '/filby') });
+      renderAt('/filby/production/entities');
+      const row = await main().findByRole('link', { name: 'Park Season' });
+      expect(row.getAttribute('href')).toBe('/filby/production/entities/Park%20Season/v2');
+      fireEvent.click(row);
+      await waitFor(() => expect(location.pathname).toBe('/filby/production/entities/Park%20Season/v2'));
+      expect((await history()).map(({ href }) => href)).toEqual(['/filby/production/entities/Park%20Season/v2/change-sets/6', '/filby/production/entities/Park%20Season/v2/change-sets/3', '/filby/production/entities/Park%20Season/v2/change-sets/1']);
+      expect(tabs().map(({ href }) => href)).toEqual(['/filby/production/entities/Park%20Season/v2', '/filby/production/entities/Park%20Season/v2/design']);
+      fireEvent.click(tab('Design'));
+      await section('Fields');
+      expect(main().getByRole('link', { name: 'Parks (Detailed) v1' }).getAttribute('href')).toBe('/filby/production/projections/Parks%20(Detailed)/v1');
+      expect(main().getByRole('link', { name: 'v1' }).getAttribute('href')).toBe('/filby/production/entities/Park%20Season/v1/design');
+      expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Entities' }).getAttribute('href')).toBe('/filby/production/entities');
+      expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
+    });
+
+    it('goes back to the entities with Escape', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1');
+      await screen.findByText('No change sets');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(location.pathname).toBe('/production/entities'));
+    });
+
+    it('shows the API error for an entity that does not exist', async () => {
+      const missing = { status: 404, body: { error: "Entity 'Park Photo v7' does not exist" } };
+      stubApi({ ...production(), '/servers/production/admin/entities/Park%20Photo/v7': missing, '/servers/production/admin/entities/Park%20Photo/v7/change-sets': missing });
+      renderAt('/production/entities/Park%20Photo/v7');
+      expect((await screen.findByRole('alert')).textContent).toBe("Error 404 Entity 'Park Photo v7' does not exist");
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Photo');
+      fireEvent.click(tab('Design'));
+      expect((await screen.findByRole('alert')).textContent).toBe("Error 404 Entity 'Park Photo v7' does not exist");
+    });
+
+    it('shows a 404 for a version that is not a number', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities/Park%20Photo/latest');
+      expect((await screen.findByRole('alert')).textContent).toBe('Error 404 No screen for /production/entities/Park%20Photo/latest');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Photo');
+      await waitFor(() => expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/production/admin/entities/Park%20Photo/v1', '/servers/production/admin/entities/Park%20Season/v2']));
+    });
+
+    it('shows a 404 for a tab it does not have', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/records');
+      expect((await screen.findByRole('alert')).textContent).toBe('Error 404 No screen for /production/entities/Park%20Season/v2/records');
+      expect(asked(requests, `${SEASON}/change-sets`)).toEqual([]);
     });
   });
 
-  it('links the type of an enum, and of an array of an enum, to the page of the enum, and no other type', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    const fields = await section('Fields');
-    await fields.findByRole('link', { name: 'customer_type' });
-    expect(fields.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['customer_type', '/production/enums/customer_type'],
-      ['beach_surface[]', '/production/enums/beach_surface'],
-    ]);
-  });
+  describe('Timeline', () => {
+    it('lists the change sets that touched the entity, newest first, each with the records it set and deleted, when it was applied and its file', async () => {
+      const requests = stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      expect(await history()).toEqual([
+        { when: 'Jan 1, 2022, 12:00 AM', what: '#6Greenacres sold', meta: '0 records set, 2 deleted · applied May 1, 2021, 4:45 PM · 0009.greenacres-sold.yaml', state: 'future', href: '/production/entities/Park%20Season/v2/change-sets/6' },
+        { when: 'Jan 1, 2021, 12:00 AM', what: '#32021 seasonlive', meta: '1 record set · applied Dec 1, 2020, 9:00 AM · 0004.season-2021.yaml', state: 'live', href: '/production/entities/Park%20Season/v2/change-sets/3' },
+        { when: 'Jan 1, 2020, 12:00 AM', what: '#1Parks', meta: '20 records set · applied Dec 1, 2019, 10:30 AM · 0002.parks.yaml', state: '', href: '/production/entities/Park%20Season/v2/change-sets/1' },
+      ]);
+      expect(total()).toBe('3 change sets');
+      expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['']);
+    });
 
-  it('shows a type that is not an enum on the server as text', async () => {
-    stubApi(serverRoutes('production', { entities: [SEASON_V2] }));
-    renderAt('/production/entities/Park%20Season/v2');
-    const fields = await section('Fields');
-    expect(fields.getByText('customer_type', { selector: 'td:nth-child(2)' })).toBeTruthy();
-    expect(fields.getByText('beach_surface[]')).toBeTruthy();
-    expect(fields.queryAllByRole('link')).toEqual([]);
-  });
+    it('links a file to the migrations URL of the server, outside the link to the change set', async () => {
+      stubApi({ ...production(), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } });
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      const link = main().getByRole('link', { name: '0009.greenacres-sold.yaml' });
+      expect(link.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0009.greenacres-sold.yaml`);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.parentElement?.closest('a')).toBeNull();
+    });
 
-  it('opens the page of an enum from the type of a field', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    const fields = await section('Fields');
-    fireEvent.click(await fields.findByRole('link', { name: 'beach_surface[]' }));
-    await waitFor(() => expect(location.pathname).toBe('/production/enums/beach_surface'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Beach Surface' })).toBeTruthy();
-  });
+    it('shows a file name as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {
+      stubApi(production({ touched: { 'Park Season v2': [PARKS, { ...SEASON_2021, migration: null }] } }));
+      renderAt('/production/entities/Park%20Season/v2');
+      expect((await history()).map(({ meta }) => meta)).toEqual(['1 record set · applied Dec 1, 2020, 9:00 AM', '20 records set · applied Dec 1, 2019, 10:30 AM · 0002.parks.yaml']);
+      expect(main().queryByRole('link', { name: /\.yaml$/ })).toBeNull();
+    });
 
-  it('shows each check with its SQL in full', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Season/v2');
-    const checks = await section('Checks');
-    expect(read(checks.getByRole('table'))).toEqual({
-      headers: ['Name', 'Expression'],
-      rows: [
-        [CURRENT_ORDER.name, CURRENT_ORDER.expression],
-        [NEXT_ORDER.name, NEXT_ORDER.expression],
-      ],
+    it("opens the entity's data at a change set", async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      fireEvent.click(await screen.findByText('2021 season'));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2/change-sets/3'));
+      expect(location.search).toBe('');
+    });
+
+    it('says that a re-issue re-issues the earlier change set and links to the data at it', async () => {
+      stubApi(production({ touched: { 'Park Season v2': [PARKS, { ...SEASON_2021, id: 4, reissuedFrom: 3 }] } }));
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      const link = screen.getByRole('link', { name: 'change set 3' });
+      expect(link.closest('p')?.textContent).toBe('Re-issues change set 3');
+      expect(link.getAttribute('href')).toBe('/production/entities/Park%20Season/v2/change-sets/3');
+    });
+
+    it('says when no change set has touched the entity', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1');
+      expect(await screen.findByText('No change sets')).toBeTruthy();
+      expect(tabs()[0]).toMatchObject({ label: 'Timeline', count: '0' });
+      expect(total()).toBe('0 change sets');
+    });
+
+    it('has no sentence that explains how to read it', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      expect(Array.from(screen.getByRole('main').querySelectorAll('p')).map((paragraph) => paragraph.className)).toEqual(['description', 'meta', 'meta', 'meta']);
+    });
+
+    describe('key filter', () => {
+      it('offers the key fields of the entity and no other field', async () => {
+        stubApi(production());
+        renderAt('/production/entities/Park%20Season/v2');
+        const bar = await filters();
+        fireEvent.click(bar.getByRole('button', { name: 'Filter' }));
+        expect(
+          within(bar.getByRole('list', { name: 'Parameters' }))
+            .getAllByRole('button')
+            .map((button) => button.textContent),
+        ).toEqual(['park_code is', 'customer_type is']);
+      });
+
+      it('takes a typed value, for an enum as for any other key field', async () => {
+        stubApi(production());
+        renderAt('/production/entities/Park%20Season/v2');
+        const editor = await edit(/^customer_type/);
+        expect(editor.getAllByRole('textbox')).toHaveLength(1);
+        expect(editor.queryAllByRole('radio')).toEqual([]);
+      });
+
+      it('lists only the change sets that touched a matching record, counting only its records', async () => {
+        const requests = stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES }) });
+        renderAt('/production/entities/Park%20Season/v2');
+        await history();
+        const editor = await edit(/^park_code/);
+        fireEvent.input(editor.getByRole('textbox'), { target: { value: 'GA' } });
+        fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
+        await waitFor(() => expect(location.search).toBe('?park_code=GA'));
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        expect(await history()).toMatchObject([
+          { what: '#6Greenacres sold', meta: '0 records set, 2 deleted · applied May 1, 2021, 4:45 PM · 0009.greenacres-sold.yaml', state: 'future', href: '/production/entities/Park%20Season/v2/change-sets/6?park_code=GA' },
+          { what: '#1Parks', meta: '2 records set · applied Dec 1, 2019, 10:30 AM · 0002.parks.yaml', state: '', href: '/production/entities/Park%20Season/v2/change-sets/1?park_code=GA' },
+        ]);
+        expect(await pills()).toEqual(['park_code is GA']);
+        expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['', '?park_code=GA']);
+      });
+
+      it('restores the filters from the address, in the order of the key', async () => {
+        const requests = stubApi({ ...production(), ...filtered({ '?park_code=GA&customer_type=Owner': [{ ...PARKS, set: 1 }] }) });
+        renderAt('/production/entities/Park%20Season/v2?customer_type=Owner&park_code=GA');
+        await waitFor(() => expect(total()).toBe('1 change set'));
+        expect(await pills()).toEqual(['park_code is GA', 'customer_type is Owner']);
+        expect(await history()).toMatchObject([{ what: '#1Parks', meta: '1 record set · applied Dec 1, 2019, 10:30 AM · 0002.parks.yaml', href: '/production/entities/Park%20Season/v2/change-sets/1?park_code=GA&customer_type=Owner' }]);
+        expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['', '?park_code=GA&customer_type=Owner']);
+      });
+
+      it('keeps the number of change sets that touched the entity on the tab, and marks the live one only when it is listed', async () => {
+        stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES, '?park_code=DC': TOUCHED.slice(0, 2) }) });
+        renderAt('/production/entities/Park%20Season/v2?park_code=GA');
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        expect(tabs()[0]).toMatchObject({ label: 'Timeline', count: '3' });
+        expect((await history()).map(({ state }) => state)).toEqual(['future', '']);
+        fireEvent.click(await (await filters()).findByRole('button', { name: /^park_code/ }));
+        const editor = within((await filters()).getByRole('form'));
+        fireEvent.input(editor.getByRole('textbox'), { target: { value: 'DC' } });
+        fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
+        await waitFor(() => expect(location.search).toBe('?park_code=DC'));
+        await waitFor(async () => expect((await history()).map(({ state }) => state)).toEqual(['live', '']));
+      });
+
+      it('keeps the filter on the way to the Design tab and back', async () => {
+        stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES }) });
+        renderAt('/production/entities/Park%20Season/v2?park_code=GA');
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        expect(tabs().map(({ href }) => href)).toEqual(['/production/entities/Park%20Season/v2?park_code=GA', '/production/entities/Park%20Season/v2/design?park_code=GA']);
+        fireEvent.click(tab('Design'));
+        await section('Fields');
+        fireEvent.click(tab('Timeline'));
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        expect(await pills()).toEqual(['park_code is GA']);
+      });
+
+      it('removes a filter with its cross', async () => {
+        stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES }) });
+        renderAt('/production/entities/Park%20Season/v2?park_code=GA');
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        fireEvent.click((await filters()).getByRole('button', { name: 'Remove park_code' }));
+        await waitFor(() => expect(location.search).toBe(''));
+        await waitFor(() => expect(total()).toBe('3 change sets'));
+        expect(await pills()).toEqual([]);
+      });
+
+      it('says when no change set touched a matching record', async () => {
+        stubApi({ ...production(), ...filtered({ '?park_code=XX': [] }) });
+        renderAt('/production/entities/Park%20Season/v2?park_code=XX');
+        expect(await screen.findByText('No change sets')).toBeTruthy();
+        expect(total()).toBe('0 change sets');
+        expect(tabs()[0]).toMatchObject({ count: '3' });
+      });
+
+      it("sends nothing of the page's own to Filby, and shows Filby's error for a field outside the key", async () => {
+        const requests = stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES }) });
+        renderAt('/production/entities/Park%20Season/v2?fby_view=aggregate&park_code=GA&fby_page=2');
+        await waitFor(() => expect(total()).toBe('2 change sets'));
+        expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['', '?park_code=GA']);
+        renderAt('/production/entities/Park%20Season/v2?current_season_start=2020-03-01');
+        expect((await screen.findByRole('alert')).textContent).toBe('Error 400 Unknown parameter in ?current_season_start=2020-03-01');
+      });
     });
   });
 
-  it('has no Checks section for an entity without checks', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Photo/v1');
-    await section('Fields');
-    expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
-    expect(main().queryByText('Checks')).toBeNull();
-  });
+  describe('Design', () => {
+    it('lists the projections that use the entity, then its fields, then its checks', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      await section('Fields');
+      expect(
+        main()
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => heading.textContent),
+      ).toEqual(['Used by', 'Fields', 'Checks']);
+      expect(screen.getByRole('main').querySelector('ol.history')).toBeNull();
+    });
 
-  it('opens on the latest version from the index and switches to the other', async () => {
-    const requests = stubApi(production());
-    renderAt('/production/entities');
-    fireEvent.click(await main().findByRole('link', { name: 'Park Season' }));
-    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v2'));
-    const versions = within(await main().findByRole('navigation', { name: 'Version' }));
-    expect(versions.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
-      ['v1', '/production/entities/Park%20Season/v1', null],
-      ['v2', '/production/entities/Park%20Season/v2', 'page'],
-    ]);
-    await section('Checks');
-    expect(fieldNames()).toEqual(['park_code', 'customer_type', 'current_season_start', 'current_season_end', 'next_season_start', 'next_season_end', 'surfaces']);
-    fireEvent.click(versions.getByRole('link', { name: 'v1' }));
-    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Season/v1'));
-    await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
-    expect(main().getByRole('link', { name: 'v1' }).getAttribute('aria-current')).toBe('page');
-    expect(main().getByRole('link', { name: 'v2' }).getAttribute('aria-current')).toBeNull();
-    expect(main().getByRole('link', { name: 'Seasons v1' })).toBeTruthy();
-    expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
-    expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/production/admin/entities/Park%20Photo/v1', '/servers/production/admin/entities/Park%20Season/v2', '/servers/production/admin/entities/Park%20Season/v1']);
-  });
+    it('lists the projections that read the entity, each a link to that projection', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const usedBy = await section('Used by');
+      expect(usedBy.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Parks v1', '/production/projections/Parks/v1'],
+        ['Parks v2', '/production/projections/Parks/v2'],
+        ['Parks (Detailed) v1', '/production/projections/Parks%20(Detailed)/v1'],
+      ]);
+      expect(usedBy.queryByText('None.')).toBeNull();
+    });
 
-  it('reads each declaration once, however often its version is opened', async () => {
-    const requests = stubApi(production());
-    renderAt('/production/entities/Park%20Season/v1');
-    await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
-    fireEvent.click(main().getByRole('link', { name: 'v2' }));
-    await section('Checks');
-    fireEvent.click(main().getByRole('link', { name: 'v1' }));
-    await waitFor(() => expect(fieldNames()).toEqual(['park_code', 'start']));
-    expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/Park%20Season/'))).toEqual(['/servers/production/admin/entities/Park%20Season/v2', '/servers/production/admin/entities/Park%20Season/v1']);
-  });
+    it('says that clients cannot fetch or follow an entity that no projection reads', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1/design');
+      const usedBy = await section('Used by');
+      expect(usedBy.getByText('None.').parentElement?.textContent).toBe("None. Clients cannot fetch this entity's data or be told when it changes until a projection reads it.");
+      expect(usedBy.queryAllByRole('link')).toEqual([]);
+    });
 
-  it('shows the version of an entity that has one, with nothing to switch to', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Photo/v1');
-    await section('Fields');
-    expect(main().queryByRole('navigation', { name: 'Version' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).parentElement?.textContent).toBe('Park Photov1');
-  });
+    it('lists the fields with their types, marking the key fields, the nullable fields and the fields added later', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const fields = await section('Fields');
+      expect(read(fields.getByRole('table'))).toEqual({
+        headers: ['Field', 'Type', 'Key', 'Nullable', 'Since'],
+        rows: [
+          ['park_code', 'TEXT', 'KEY', '', ''],
+          ['customer_type', 'customer_type', 'KEY', '', ''],
+          ['current_season_start', 'DATE', '', '', ''],
+          ['current_season_end', 'DATE', '', '', ''],
+          ['next_season_start', 'DATE', '', 'nullable', ''],
+          ['next_season_end', 'DATE', '', 'nullable', ''],
+          ['surfaces', 'beach_surface[]', '', 'nullable', 'change set 12'],
+        ],
+      });
+    });
 
-  it('reads the entity from the server in the address', async () => {
-    const requests = stubApi({ ...production(), ...serverRoutes('staging', { entities: [entity({ name: 'Beach', projections: [] })] }) });
-    renderAt('/staging/entities/Beach/v1');
-    await section('Fields');
-    expect(fieldNames()).toEqual(['code', 'name']);
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingEntitiesBeach');
-    expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/staging/admin/entities/Beach/v1']);
-  });
+    it('links the type of an enum, and of an array of an enum, to the page of the enum, and no other type', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const fields = await section('Fields');
+      await fields.findByRole('link', { name: 'customer_type' });
+      expect(fields.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['customer_type', '/production/enums/customer_type'],
+        ['beach_surface[]', '/production/enums/beach_surface'],
+      ]);
+    });
 
-  it('requests the declaration and links every page under a base path', async () => {
-    mountUnder('/filby/');
-    const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [SEASON_V1, SEASON_V2] }, '/filby') });
-    renderAt('/filby/production/entities');
-    const row = await main().findByRole('link', { name: 'Park Season' });
-    expect(row.getAttribute('href')).toBe('/filby/production/entities/Park%20Season/v2');
-    fireEvent.click(row);
-    await waitFor(() => expect(location.pathname).toBe('/filby/production/entities/Park%20Season/v2'));
-    await section('Fields');
-    expect(main().getByRole('link', { name: 'Parks (Detailed) v1' }).getAttribute('href')).toBe('/filby/production/projections/Parks%20(Detailed)/v1');
-    expect(main().getByRole('link', { name: 'v1' }).getAttribute('href')).toBe('/filby/production/entities/Park%20Season/v1');
-    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Entities' }).getAttribute('href')).toBe('/filby/production/entities');
-    expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
-  });
+    it('shows a type that is not an enum on the server as text', async () => {
+      stubApi(serverRoutes('production', { entities: [SEASON_V2] }));
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const fields = await section('Fields');
+      expect(fields.getByText('customer_type', { selector: 'td:nth-child(2)' })).toBeTruthy();
+      expect(fields.getByText('beach_surface[]')).toBeTruthy();
+      expect(fields.queryAllByRole('link')).toEqual([]);
+    });
 
-  it('goes back to the entities with Escape', async () => {
-    stubApi(production());
-    renderAt('/production/entities/Park%20Photo/v1');
-    await section('Fields');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(location.pathname).toBe('/production/entities'));
-  });
+    it('opens the page of an enum from the type of a field', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const fields = await section('Fields');
+      fireEvent.click(await fields.findByRole('link', { name: 'beach_surface[]' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/enums/beach_surface'));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Beach Surface' })).toBeTruthy();
+    });
 
-  it('shows the API error for an entity that does not exist', async () => {
-    stubApi({ ...production(), '/servers/production/admin/entities/Park%20Photo/v7': { status: 404, body: { error: "Entity 'Park Photo v7' does not exist" } } });
-    renderAt('/production/entities/Park%20Photo/v7');
-    expect((await screen.findByRole('alert')).textContent).toBe("Error 404 Entity 'Park Photo v7' does not exist");
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Photo');
-  });
+    it('shows each check with its SQL in full', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Season/v2/design');
+      const checks = await section('Checks');
+      expect(read(checks.getByRole('table'))).toEqual({
+        headers: ['Name', 'Expression'],
+        rows: [
+          [CURRENT_ORDER.name, CURRENT_ORDER.expression],
+          [NEXT_ORDER.name, NEXT_ORDER.expression],
+        ],
+      });
+    });
 
-  it('shows a 404 for a version that is not a number', async () => {
-    const requests = stubApi(production());
-    renderAt('/production/entities/Park%20Photo/latest');
-    expect((await screen.findByRole('alert')).textContent).toBe('Error 404 No screen for /production/entities/Park%20Photo/latest');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Photo');
-    await waitFor(() => expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/production/admin/entities/Park%20Photo/v1', '/servers/production/admin/entities/Park%20Season/v2']));
+    it('has no Checks section for an entity without checks', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1/design');
+      await section('Fields');
+      expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
+      expect(main().queryByText('Checks')).toBeNull();
+    });
+
+    it('does not wait for the change sets', async () => {
+      stubApi({ ...production(), [`${SEASON}/change-sets`]: { status: 500, body: { error: 'Database unavailable' } } });
+      renderAt('/production/entities/Park%20Season/v2/design');
+      await section('Fields');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(tabs()[0]).toEqual({ label: 'Timeline', count: undefined, href: '/production/entities/Park%20Season/v2', current: null });
+    });
   });
 });

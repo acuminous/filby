@@ -18,7 +18,7 @@ export function search(server: string, lists: Lists | undefined, entities: Entit
     { title: 'Entities', results: named(latest(lists?.entities ?? [])).map(({ name, version }) => ({ label: name, detail: `v${version}`, href: entityPath(server, name, version) })) },
     { title: 'Enums', results: (lists?.enums ?? []).filter(({ name, declaredName = name }) => matches(name) || matches(declaredName)).map(({ name, declaredName = name }) => ({ label: declaredName, detail: declaredName === name ? undefined : name, href: enumPath(server, name) })) },
     { title: 'Hooks', results: named(lists?.hooks).map(({ name, event }) => ({ label: name, detail: event, mono: true, href: hookPath(server, name) })) },
-    { title: 'Fields', results: (entities ?? []).flatMap((entity) => named(entity.fields).map(({ name }) => ({ label: name, detail: `${entity.name} · served by ${usedBy(entity).join(', ') || 'no projection'}`, mono: true, href: entityPath(server, entity.name, entity.version) }))) },
+    { title: 'Fields', results: (entities ?? []).flatMap((entity) => named(entity.fields).map(({ name }) => ({ label: name, detail: `${entity.name} · served by ${usedBy(entity).join(', ') || 'no projection'}`, mono: true, href: entityPath(server, entity.name, entity.version, 'design') }))) },
     { title: 'Enum values', results: (lists?.enums ?? []).flatMap(({ name, declaredName = name, values }) => values.filter(({ value }) => matches(value)).map(({ value }) => ({ label: value, detail: declaredName, href: enumPath(server, name) }))) },
   ];
   return groups.filter(({ results }) => results.length > 0);

@@ -56,6 +56,16 @@ describe('Projections', () => {
     expect(requests.some(({ pathname }) => pathname.startsWith('/servers/staging/'))).toBe(false);
   });
 
+  it('links a root entity to its page at the version the projection reads, outside the link that opens the projection', async () => {
+    stubApi(serverRoutes('production', { projections: [projection({ version: 2, root: { name: 'Park', version: 3 } }), SUMMARY, VAT_RATES] }));
+    renderAt('/production/projections');
+    await table();
+    const roots = Array.from(screen.getByRole('main').querySelectorAll('tbody td:nth-child(3)')).map((cell) => cell.querySelector('a'));
+    expect(roots.map((link) => link && [link.textContent, link.getAttribute('href')])).toEqual([['Park', '/production/entities/Park/v3'], null, ['VAT Rate', '/production/entities/VAT%20Rate/v1']]);
+    expect(roots.map((link) => link?.parentElement?.closest('a'))).toEqual([null, undefined, null]);
+    expect(main().getByRole('link', { name: 'Parks' }).getAttribute('href')).toBe('/production/projections/Parks/v2');
+  });
+
   it('lists the projections of another server', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/staging/projections');

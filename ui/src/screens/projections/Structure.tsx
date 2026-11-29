@@ -30,7 +30,7 @@ function Node({ server, level }: Props) {
 
 function Box({ server, level: { kind, name, entity, on, since, fields, order, paging, checks } }: Props) {
   const reads = `${entity.name} v${entity.version}`;
-  const href = entityPath(server, entity.name, entity.version);
+  const href = entityPath(server, entity.name, entity.version, 'design');
   const lines = [ordered(order), paging && `${paging.pageSize} per page, up to ${paging.pageMax}`].filter(Boolean);
   return (
     <article class={`box ${kind}`} aria-label={name ?? reads}>

@@ -114,8 +114,8 @@ describe('Enum', () => {
       ],
     });
     expect(links(usedBy)).toEqual([
-      ['Park Season', '/production/entities/Park%20Season/v2'],
-      ['Park Season', '/production/entities/Park%20Season/v2'],
+      ['Park Season', '/production/entities/Park%20Season/v2/design'],
+      ['Park Season', '/production/entities/Park%20Season/v2/design'],
     ]);
   });
 
@@ -124,7 +124,7 @@ describe('Enum', () => {
     renderAt('/production/enums/beach_surface');
     const usedBy = await section('Used by');
     expect(read(usedBy.getByRole('table')).rows).toEqual([['Beach v1', 'surfaces']]);
-    expect(links(usedBy)).toEqual([['Beach', '/production/entities/Beach/v1']]);
+    expect(links(usedBy)).toEqual([['Beach', '/production/entities/Beach/v1/design']]);
   });
 
   it('shows an empty Used by table, and no message, for an enum that no field uses', async () => {
@@ -164,7 +164,7 @@ describe('Enum', () => {
     const requests = stubApi({ ...production(), ...serverRoutes('staging', { enums: [enumeration('charge', ['Free', 'Paid'], 'Charge')], entities: [entity({ name: 'Amenity', fields: [field('code', 'TEXT', { key: true }), field('charge', 'charge')] })] }) });
     renderAt('/staging/enums/charge');
     const usedBy = await section('Used by');
-    expect(links(usedBy)).toEqual([['Amenity', '/staging/entities/Amenity/v1']]);
+    expect(links(usedBy)).toEqual([['Amenity', '/staging/entities/Amenity/v1/design']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingEnumsCharge');
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/enums/'))).toEqual(['/servers/staging/admin/enums/charge']);
   });
@@ -178,7 +178,7 @@ describe('Enum', () => {
     fireEvent.click(row);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/enums/customer_type'));
     const usedBy = await section('Used by');
-    expect(links(usedBy)[0]).toEqual(['Park Season', '/filby/production/entities/Park%20Season/v2']);
+    expect(links(usedBy)[0]).toEqual(['Park Season', '/filby/production/entities/Park%20Season/v2/design']);
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Enums' }).getAttribute('href')).toBe('/filby/production/enums');
     expect(requests.map(({ pathname }) => pathname)).toContain('/filby/servers/production/admin/enums/customer_type');
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);

@@ -61,14 +61,14 @@ describe('Search', () => {
   it('finds a field by part of its name, naming its entity and the projections that serve it', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect((await search('capt', 'Fields')).Fields).toEqual([['caption', 'Park Photo · served by no projection', '/production/entities/Park%20Photo/v1']]);
-    expect((await search('AT_CO', 'Fields')).Fields).toEqual([['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1']]);
+    expect((await search('capt', 'Fields')).Fields).toEqual([['caption', 'Park Photo · served by no projection', '/production/entities/Park%20Photo/v1/design']]);
+    expect((await search('AT_CO', 'Fields')).Fields).toEqual([['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1/design']]);
   });
 
   it('finds the fields of the latest version of an entity', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect((await search('percentage', 'Fields')).Fields).toEqual([['percentage', 'VAT Rate · served by VAT Rates', '/production/entities/VAT%20Rate/v2']]);
+    expect((await search('percentage', 'Fields')).Fields).toEqual([['percentage', 'VAT Rate · served by VAT Rates', '/production/entities/VAT%20Rate/v2/design']]);
     fireEvent.input(box(), { target: { value: 'rate' } });
     await waitFor(() => expect(results().Fields).toBeUndefined());
   });
@@ -101,7 +101,7 @@ describe('Search', () => {
       Entities: [['VAT Rate', 'v2', '/production/entities/VAT%20Rate/v2']],
       Enums: [['VAT Code', 'vat_code', '/production/enums/vat_code']],
       Hooks: [['sns/add-change-set/vat-rates', 'ADD_CHANGE_SET', '/production/hooks/sns%2Fadd-change-set%2Fvat-rates']],
-      Fields: [['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1']],
+      Fields: [['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1/design']],
     });
   });
 
@@ -114,7 +114,7 @@ describe('Search', () => {
   it('searches the server on screen', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/staging/entities');
-    expect(await search('vat', 'Fields')).toEqual({ Fields: [['vat_code', 'Beach · served by no projection', '/staging/entities/Beach/v1']] });
+    expect(await search('vat', 'Fields')).toEqual({ Fields: [['vat_code', 'Beach · served by no projection', '/staging/entities/Beach/v1/design']] });
   });
 
   it('opens a projection from its result and clears the search', async () => {
@@ -128,23 +128,23 @@ describe('Search', () => {
     expect(results()).toEqual({});
   });
 
-  it('opens an entity at its latest version from its result', async () => {
+  it('opens the timeline of an entity at its latest version from its result', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await search('vat ra', 'Entities');
     fireEvent.click(within(within(screen.getByRole('search')).getByRole('list', { name: 'Entities' })).getByText('VAT Rate'));
     await waitFor(() => expect(location.pathname).toBe('/production/entities/VAT%20Rate/v2'));
     expect(await screen.findByRole('heading', { name: 'VAT Rate' })).toBeTruthy();
-    expect(await within(screen.getByRole('main')).findByText('percentage')).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByText('No change sets')).toBeTruthy();
     expect(box().value).toBe('');
   });
 
-  it('opens the entity of a field from its result', async () => {
+  it('opens the design of the entity of a field from its result', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await search('capt', 'Fields');
     fireEvent.click(within(screen.getByRole('search')).getByText('caption'));
-    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Photo/v1'));
+    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Photo/v1/design'));
     expect(await screen.findByRole('heading', { name: 'Park Photo' })).toBeTruthy();
     expect(await within(screen.getByRole('main')).findByText('caption')).toBeTruthy();
   });

@@ -54,7 +54,7 @@ export function Design({ server, declaration, entities, live }: Props) {
           <ul class="dependencies">
             {dependencies.map((entity) => (
               <li key={`${entity.name} v${entity.version}`}>
-                <a href={entityPath(server, entity.name, entity.version)}>
+                <a href={entityPath(server, entity.name, entity.version, 'design')}>
                   {entity.name} v{entity.version}
                 </a>
               </li>

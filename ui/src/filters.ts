@@ -12,6 +12,10 @@ export function keysOf({ name, match }: ProjectionParameter) {
   return match === 'range' ? [`${name}_from`, `${name}_to`] : [name];
 }
 
+export function keyFilters(entity: EntityDeclaration): ProjectionParameter[] {
+  return entity.fields.filter(({ key }) => key).map(({ name }) => ({ name, field: name, match: 'equals', property: [name], since: null }));
+}
+
 export function readFilters(parameters: ProjectionParameter[], query: URLSearchParams): Filter[] {
   return parameters.flatMap((parameter) => {
     const keys = keysOf(parameter);

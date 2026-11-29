@@ -58,7 +58,7 @@ function Declaration({ server, enumeration, entities }: { server: string; enumer
           {uses(enumeration, entities).map(({ entity, field }) => (
             <tr key={`${entity.name}/${field.name}`}>
               <td>
-                <a class="ref" href={entityPath(server, entity.name, entity.version)}>
+                <a class="ref" href={entityPath(server, entity.name, entity.version, 'design')}>
                   {entity.name}
                 </a>{' '}
                 <span class="version">v{entity.version}</span>

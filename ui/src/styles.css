@@ -661,6 +661,11 @@ table.index tr.row a.name::after {
   inset: 0;
 }
 
+table.index tr.row a.ref {
+  position: relative;
+  z-index: 1;
+}
+
 table.index td.mark {
   width: 1.625rem;
   padding-right: 0;
@@ -791,19 +796,23 @@ table.index .detail {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.history .file {
+.history .file,
+.change-set-details .file {
   font-family: var(--font-mono);
 }
 
-.history a.file {
+.history a.file,
+.change-set-details a.file {
   color: var(--color-primary);
 }
 
-.history a.file:hover {
+.history a.file:hover,
+.change-set-details a.file:hover {
   text-decoration: underline;
 }
 
-.history a.file svg {
+.history a.file svg,
+.change-set-details a.file svg {
   display: inline;
   margin-left: 0.125rem;
   vertical-align: -0.0625rem;
@@ -1137,14 +1146,44 @@ table.index .detail {
   flex: 1;
 }
 
-.documents-bar .share {
+.documents-bar .share,
+.documents-bar .download > .btn {
   border-color: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
   background: var(--color-base-100);
   font-weight: 400;
 }
 
-.documents-bar .share:hover {
+.documents-bar .share:hover,
+.documents-bar .download > .btn:hover {
   background: var(--color-base-200);
+}
+
+.documents-bar .download {
+  position: relative;
+  display: inline-flex;
+}
+
+.documents-bar .download .popover {
+  right: 0;
+  left: auto;
+  min-width: 100%;
+}
+
+.change-set-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
+  margin: 0 0.125rem 1.125rem;
+  font-size: 0.8125rem;
+}
+
+.change-set-details > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.change-set-details dt {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }
 
 .change-set-picker {
@@ -1485,6 +1524,75 @@ table.documents td {
 
 table.documents > tbody > tr:last-child > td {
   border-bottom: 0;
+}
+
+table.records th .key {
+  margin-left: 0.3125rem;
+  font-size: 0.625rem;
+  color: var(--color-base-content);
+}
+
+table.records tr.updated > td,
+table.records tr.again > td {
+  padding-bottom: 0.1875rem;
+  border-bottom: 0;
+}
+
+table.records tr.old > td {
+  padding-top: 0.1875rem;
+  padding-bottom: 0.5625rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+table.records tr.deleted > td {
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+
+table.records del {
+  text-decoration: line-through;
+}
+
+table.records .old-value {
+  position: relative;
+  display: inline-grid;
+  padding-right: 0.625rem;
+}
+
+table.records .old-value > .sizer,
+table.records .old-value > .before {
+  grid-area: 1 / 1;
+}
+
+table.records .old-value > .sizer {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+table.records .old-value > .before {
+  display: flex;
+  align-items: center;
+}
+
+table.records .old-value > .before::after {
+  content: '';
+  flex: 1;
+  margin-left: 0.25rem;
+  border-top: 1.4px solid color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+
+table.records .mark {
+  position: absolute;
+  top: calc(50% - 1.4375rem);
+  right: 0;
+  width: 0.625rem;
+  height: 1.75rem;
+  fill: none;
+  stroke: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 table.documents th.count,
