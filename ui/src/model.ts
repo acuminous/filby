@@ -1,3 +1,5 @@
+import { useMemo } from 'preact/hooks';
+
 import { getServers } from './api/config';
 import { getEntity, listEntities } from './api/entities';
 import { listEnums } from './api/enums';
@@ -52,6 +54,11 @@ export function useChangeSetCounts(server: string) {
   return useShared(changeSetCounts, server);
 }
 
+export function useEntity(server: string, name: string, version: number) {
+  const source = useMemo(() => shared(`entities/${name}/v${version}`, async (scope) => (await entities.get(scope)).find((entity) => entity.name === name && entity.version === version) ?? getEntity(scope, name, version)), [name, version]);
+  return useShared(source, server);
+}
+
 export function latest<T extends { name: string; version: number }>(items: T[]): Latest<T>[] {
   const found = new Map<string, Latest<T>>();
   for (const item of items) {
@@ -67,4 +74,11 @@ export function usedBy(entity: EntityDeclaration) {
 
 export function uses(enumeration: EnumDeclaration, entities: EntityDeclaration[]) {
   return entities.flatMap(({ fields }) => fields).filter(({ type }) => type === enumeration.name || type === `${enumeration.name}[]`).length;
+}
+
+export function versionsOf(items: { name: string; version: number }[], name: string) {
+  return items
+    .filter((item) => item.name === name)
+    .map(({ version }) => version)
+    .sort((a, b) => a - b);
 }
