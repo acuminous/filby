@@ -1,0 +1,449 @@
+import path from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createUi } from '../lib/index.js';
+import { rewritePrefix } from '../lib/servers.js';
+import { type Call, type Seen, type Server, application, close, instance, listen } from './upstream.js';
+
+type Ui = ReturnType<typeof createUi>;
+
+const DIST = path.resolve('test/fixtures/dist');
+
+describe('createUi', () => {
+  describe('the server list', () => {
+    const servers = [
+      { name: 'Production', url: 'http://production.internal:3000', headers: { Authorization: 'Bearer secret' } },
+      { name: 'Staging (EU)', filby: instance() },
+      { name: 'localhost:3000', url: 'http://localhost:3000' },
+    ];
+
+    it('lists the id and name of each server in the configured order, and nothing else', async () => {
+      const response = await get(createUi({ servers, dist: DIST }), '/config.json');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toBe('application/json');
+      expect(response.headers.get('Cache-Control')).toBe('no-cache');
+      expect(await response.json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production' },
+          { id: 'staging-eu-', name: 'Staging (EU)' },
+          { id: 'localhost-3000', name: 'localhost:3000' },
+        ],
+      });
+    });
+
+    it('accepts an empty list', async () => {
+      const response = await get(createUi({ servers: [], dist: DIST }), '/config.json');
+      expect(await response.json()).toEqual({ servers: [] });
+    });
+
+    it('rejects two servers whose names give the same id', () => {
+      const duplicates = [
+        { name: 'Blue Green', url: 'http://localhost:3000' },
+        { name: 'blue-green', url: 'http://localhost:3001' },
+      ];
+      expect(() => createUi({ servers: duplicates })).toThrow("Servers 'Blue Green' and 'blue-green' have the same id 'blue-green'");
+    });
+
+    it('rejects a server it cannot use', () => {
+      expect(invalid(undefined)).toThrow('The servers option must be a list');
+      expect(invalid([{ url: 'http://localhost:3000' }])).toThrow('Server 1 has no name');
+      expect(invalid([{ name: 'Production', url: 'http://localhost:3000' }, { name: '', url: 'http://localhost:3001' }])).toThrow('Server 2 has no name');
+      expect(invalid([{ name: 'Production' }])).toThrow("Server 'Production' needs a url or a filby instance");
+      expect(invalid([{ name: 'Production', url: 'http://localhost:3000', filby: instance() }])).toThrow("Server 'Production' has both a url and a filby instance");
+      expect(invalid([{ name: 'Production', url: 'localhost:3000' }])).toThrow("Server 'Production' has an invalid url 'localhost:3000'");
+      expect(invalid([{ name: 'Production', url: 'nonsense' }])).toThrow("Server 'Production' has an invalid url 'nonsense'");
+    });
+  });
+
+  describe('a server given as a url', () => {
+    const seen: Seen[] = [];
+    let upstream: Server;
+    let origin: string;
+    let ui: Ui;
+
+    beforeAll(async () => {
+      const mounts = { '/api': 'projections', '/admin': 'admin', '/staging/reference': 'projections', '/staging/manage': 'admin' } as const;
+      const { server, port } = await listen(application(mounts, seen));
+      upstream = server;
+      origin = `http://localhost:${port}`;
+      ui = createUi({
+        dist: DIST,
+        servers: [
+          { name: 'Production', url: origin, headers: { Authorization: 'Bearer secret' } },
+          { name: 'Staging', url: `${origin}/staging/`, apiPath: '/reference/', adminPath: '/manage' },
+        ],
+      });
+    });
+
+    beforeEach(() => {
+      seen.length = 0;
+    });
+
+    afterAll(async () => {
+      await close(upstream);
+    });
+
+    it('passes a request under the api prefix to the url and api path, with the configured headers', async () => {
+      const response = await get(ui, '/servers/production/api/echo?types=a&types=b&code=D%20C');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ handler: 'projections', path: '/echo', query: '?types=a&types=b&code=D%20C' });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({ method: 'GET', path: '/api/echo?types=a&types=b&code=D%20C', headers: { authorization: 'Bearer secret' } });
+    });
+
+    it('passes a request under the admin prefix to the url and admin path, with the configured headers', async () => {
+      const response = await get(ui, '/servers/production/admin/echo?name=Parks');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ handler: 'admin', path: '/echo', query: '?name=Parks' });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({ method: 'GET', path: '/admin/echo?name=Parks', headers: { authorization: 'Bearer secret' } });
+    });
+
+    it('honours a path in the url, the api path and the admin path', async () => {
+      expect(await (await get(ui, '/servers/staging/api/echo')).json()).toEqual({ handler: 'projections', path: '/echo', query: '' });
+      expect(await (await get(ui, '/servers/staging/admin/echo')).json()).toEqual({ handler: 'admin', path: '/echo', query: '' });
+      expect(seen.map(({ path }) => path)).toEqual(['/staging/reference/echo', '/staging/manage/echo']);
+    });
+
+    it('keeps the headers of the browser and of other servers to itself', async () => {
+      await get(ui, '/servers/staging/api/echo', { headers: { Cookie: 'session=1', Authorization: 'Bearer browser' } });
+      expect(seen[0]?.headers).not.toHaveProperty('cookie');
+      expect(seen[0]?.headers).not.toHaveProperty('authorization');
+    });
+
+    it('passes back the listed headers only', async () => {
+      const echo = await get(ui, '/servers/production/api/echo');
+      expect(echo.headers.get('Content-Type')).toBe('application/json');
+      expect(echo.headers.get('Cache-Control')).toBe('no-cache');
+      expect(echo.headers.get('X-Secret')).toBeNull();
+      expect(echo.headers.get('Set-Cookie')).toBeNull();
+
+      const documents = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(documents.status).toBe(200);
+      expect(documents.headers.get('ETag')).toBe('"abc"');
+      expect(documents.headers.get('Last-Modified')).toBe('Mon, 01 Jan 2024 00:00:00 GMT');
+      expect(documents.headers.get('Cache-Control')).toBe('max-age=31536000, immutable');
+      expect(documents.headers.get('X-Total-Count')).toBe('7');
+      expect(await documents.json()).toEqual([{ code: 'DC' }]);
+    });
+
+    it('passes If-None-Match on and the 304 back', async () => {
+      const response = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3', { headers: { 'If-None-Match': '"abc"' } });
+      expect(seen[0]?.headers).toMatchObject({ 'if-none-match': '"abc"' });
+      expect(response.status).toBe(304);
+      expect(response.headers.get('ETag')).toBe('"abc"');
+      expect(response.headers.get('Cache-Control')).toBe('max-age=31536000, immutable');
+      expect(await response.text()).toBe('');
+    });
+
+    it('passes HEAD on as HEAD', async () => {
+      const response = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3', { method: 'HEAD' });
+      expect(seen[0]).toMatchObject({ method: 'HEAD', path: '/api/projections/Parks/v1?fby_change_set_id=3' });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Total-Count')).toBe('7');
+      expect(await response.text()).toBe('');
+    });
+
+    it('returns a redirect with its Location under the same prefix, without following it', async () => {
+      const api = await get(ui, '/servers/production/api/projections/Parks/v1');
+      expect(api.status).toBe(307);
+      expect(api.headers.get('Location')).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(api.headers.get('Cache-Control')).toBe('no-cache');
+
+      const admin = await get(ui, '/servers/staging/admin/projections/Parks/v1');
+      expect(admin.status).toBe(307);
+      expect(admin.headers.get('Location')).toBe('/servers/staging/admin/projections/Parks/v1?fby_change_set_id=3');
+      expect(seen).toHaveLength(2);
+    });
+
+    it('returns paging links under the same prefix', async () => {
+      const api = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(api.headers.get('Link')).toBe(links('/servers/production/api/projections/Parks/v1'));
+
+      const staging = await get(ui, '/servers/staging/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(staging.headers.get('Link')).toBe(links('/servers/staging/api/projections/Parks/v1'));
+    });
+
+    it("drops the server's address from an absolute Location", async () => {
+      const response = await get(ui, '/servers/staging/api/moved');
+      expect(response.status).toBe(307);
+      expect(response.headers.get('Location')).toBe('/servers/staging/api/echo');
+    });
+
+    it('withholds a Location or Link that still names an address', async () => {
+      const response = await get(ui, '/servers/production/api/elsewhere');
+      expect(response.status).toBe(307);
+      expect(response.headers.get('Location')).toBeNull();
+      expect(response.headers.get('Link')).toBeNull();
+    });
+
+    it('passes errors back', async () => {
+      const response = await get(ui, '/servers/production/admin/missing');
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'No route for /admin/missing' });
+    });
+
+    it('answers 502 without the address when the server cannot be reached', async () => {
+      const { server, port } = await listen(() => new Response(null));
+      await close(server);
+      const unreachable = createUi({ dist: DIST, servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const response = await get(unreachable, '/servers/production/api/projections');
+      expect(response.status).toBe(502);
+      expect(response.headers.get('Cache-Control')).toBe('no-cache');
+      const body = await response.text();
+      expect(JSON.parse(body)).toEqual({ error: "Server 'Production' could not be reached" });
+      expect(body).not.toContain(String(port));
+    });
+  });
+
+  describe('a server given as a filby instance', () => {
+    const calls: Call[] = [];
+    const ui = createUi({ dist: DIST, servers: [{ name: 'Production', filby: instance(calls) }] });
+
+    beforeEach(() => {
+      calls.length = 0;
+      vi.spyOn(globalThis, 'fetch');
+    });
+
+    afterEach(() => {
+      expect(fetch).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
+
+    it('answers the api prefix by calling fetchProjections, with no HTTP request', async () => {
+      const response = await get(ui, '/servers/production/api/echo?types=a&types=b&code=D%20C');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ handler: 'projections', path: '/echo', query: '?types=a&types=b&code=D%20C' });
+      expect(calls).toEqual([{ handler: 'projections', method: 'GET', path: '/servers/production/api/echo?types=a&types=b&code=D%20C', basePath: '/servers/production/api' }]);
+    });
+
+    it('answers the admin prefix by calling fetchAdmin, with no HTTP request', async () => {
+      const response = await get(ui, '/servers/production/admin/echo?name=Parks');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ handler: 'admin', path: '/echo', query: '?name=Parks' });
+      expect(calls).toEqual([{ handler: 'admin', method: 'GET', path: '/servers/production/admin/echo?name=Parks', basePath: '/servers/production/admin' }]);
+    });
+
+    it('passes back the listed headers only', async () => {
+      const echo = await get(ui, '/servers/production/api/echo');
+      expect(echo.headers.get('Content-Type')).toBe('application/json');
+      expect(echo.headers.get('X-Secret')).toBeNull();
+      expect(echo.headers.get('Set-Cookie')).toBeNull();
+
+      const documents = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(documents.headers.get('ETag')).toBe('"abc"');
+      expect(documents.headers.get('Last-Modified')).toBe('Mon, 01 Jan 2024 00:00:00 GMT');
+      expect(documents.headers.get('Cache-Control')).toBe('max-age=31536000, immutable');
+      expect(documents.headers.get('X-Total-Count')).toBe('7');
+      expect(await documents.json()).toEqual([{ code: 'DC' }]);
+    });
+
+    it('passes If-None-Match on and the 304 back', async () => {
+      const response = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3', { headers: { 'If-None-Match': '"abc"' } });
+      expect(response.status).toBe(304);
+      expect(response.headers.get('ETag')).toBe('"abc"');
+      expect(await response.text()).toBe('');
+    });
+
+    it('passes HEAD on as HEAD', async () => {
+      const response = await get(ui, '/servers/production/admin/echo', { method: 'HEAD' });
+      expect(calls).toMatchObject([{ handler: 'admin', method: 'HEAD' }]);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toBe('application/json');
+      expect(await response.text()).toBe('');
+    });
+
+    it('returns a redirect and paging links under the same prefix', async () => {
+      const redirect = await get(ui, '/servers/production/api/projections/Parks/v1');
+      expect(redirect.status).toBe(307);
+      expect(redirect.headers.get('Location')).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+
+      const documents = await get(ui, '/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(documents.headers.get('Link')).toBe(links('/servers/production/api/projections/Parks/v1'));
+    });
+
+    it('passes errors back', async () => {
+      const response = await get(ui, '/servers/production/admin/missing');
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'No route for /servers/production/admin/missing' });
+    });
+  });
+
+  describe('methods and unknown servers', () => {
+    const calls: Call[] = [];
+    const ui = createUi({ dist: DIST, servers: [{ name: 'Production', filby: instance(calls) }] });
+
+    it('refuses anything but GET and HEAD', async () => {
+      for (const route of ['/', '/config.json', '/servers/production/api/echo', '/servers/production/admin/echo']) {
+        const response = await get(ui, route, { method: 'POST' });
+        expect(response.status, route).toBe(405);
+        expect(response.headers.get('Allow')).toBe('GET, HEAD');
+        expect(response.headers.get('Cache-Control')).toBe('no-cache');
+        expect(await response.json()).toEqual({ error: 'Method POST is not allowed' });
+      }
+      expect(calls).toEqual([]);
+    });
+
+    it('answers 404 for a server that is not in the list', async () => {
+      for (const route of ['/servers/staging/api/projections', '/servers/staging/admin/projections', '/servers/Production/api/projections']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(404);
+        expect(response.headers.get('Cache-Control')).toBe('no-cache');
+        expect(await response.json()).toEqual({ error: `Server '${route.split('/')[2]}' does not exist` });
+      }
+    });
+  });
+
+  describe('the built UI', () => {
+    const ui = createUi({ dist: DIST, servers: [{ name: 'Production', filby: instance() }] });
+
+    it('serves the bundle, cached for a year because its file names are hashed', async () => {
+      const response = await get(ui, '/assets/app.js');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toMatch(/javascript/);
+      expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+      expect(await response.text()).toBe('console.log(1);\n');
+    });
+
+    it('falls back to the page for any other path, revalidated on every load', async () => {
+      for (const route of ['/', '/index.html', '/production/projections/Parks/v1/change-sets/3?code=DC', '/servers/production/projections', '/assets', '/assets/missing.js']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(200);
+        expect(response.headers.get('Content-Type')).toMatch(/text\/html/);
+        expect(response.headers.get('Cache-Control')).toBe('no-cache');
+        expect(await response.text()).toContain('<div id="app">');
+      }
+    });
+
+    it('answers HEAD without a body', async () => {
+      const response = await get(ui, '/assets/app.js', { method: 'HEAD' });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toMatch(/javascript/);
+      expect(await response.text()).toBe('');
+    });
+
+    it('serves nothing from outside the build', async () => {
+      for (const route of ['/..%2Fservers.json', '/assets/..%2F..%2Fservers.json', '/..%5Cservers.json', '/%2e%2e/servers.json', '/assets/%00']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(200);
+        expect(await response.text(), route).toContain('<div id="app">');
+      }
+    });
+  });
+
+  describe('mounted under a base path', () => {
+    const seen: Seen[] = [];
+    let upstream: Server;
+    let ui: Ui;
+
+    beforeAll(async () => {
+      const { server, port } = await listen(application({ '/api': 'projections', '/admin': 'admin' }, seen));
+      upstream = server;
+      ui = createUi({
+        basePath: '/filby/',
+        dist: DIST,
+        servers: [
+          { name: 'Production', url: `http://localhost:${port}` },
+          { name: 'Staging', filby: instance() },
+        ],
+      });
+    });
+
+    afterAll(async () => {
+      await close(upstream);
+    });
+
+    it('serves the page with a base element ahead of its assets, so that they and the routes resolve under the path', async () => {
+      for (const route of ['/filby', '/filby/', '/filby/production/projections/Parks/v1']) {
+        const html = await (await get(ui, route)).text();
+        expect(html, route).toContain('<head><base href="/filby/"><title>');
+        expect(html).toContain('src="./assets/app.js"');
+      }
+    });
+
+    it('serves the page with a root base element when there is no base path', async () => {
+      const root = createUi({ dist: DIST, servers: [] });
+      expect(await (await get(root, '/production/projections')).text()).toContain('<head><base href="/"><title>');
+    });
+
+    it('serves the bundle and the server list under the path', async () => {
+      const bundle = await get(ui, '/filby/assets/app.js');
+      expect(bundle.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+      expect(await bundle.text()).toBe('console.log(1);\n');
+
+      const config = await get(ui, '/filby/config.json');
+      expect(await config.json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production' },
+          { id: 'staging', name: 'Staging' },
+        ],
+      });
+    });
+
+    it('serves each server under the path, with redirects and paging links that stay under it', async () => {
+      for (const id of ['production', 'staging']) {
+        const prefix = `/filby/servers/${id}`;
+        expect(await (await get(ui, `${prefix}/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+        expect(await (await get(ui, `${prefix}/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+
+        const redirect = await get(ui, `${prefix}/api/projections/Parks/v1`);
+        expect(redirect.headers.get('Location'), id).toBe(`${prefix}/api/projections/Parks/v1?fby_change_set_id=3`);
+
+        const documents = await get(ui, `${prefix}/api/projections/Parks/v1?fby_change_set_id=3`);
+        expect(documents.headers.get('Link'), id).toBe(links(`${prefix}/api/projections/Parks/v1`));
+      }
+      expect(seen.map(({ path }) => path)).toEqual(['/api/echo', '/admin/echo', '/api/projections/Parks/v1', '/api/projections/Parks/v1?fby_change_set_id=3']);
+    });
+
+    it('answers 404 outside the path', async () => {
+      for (const route of ['/', '/config.json', '/filbyx', '/servers/production/api/echo']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(404);
+        expect(await response.json()).toEqual({ error: `No route for ${route}` });
+      }
+    });
+  });
+});
+
+describe('rewritePrefix', () => {
+  const origin = 'http://localhost:3000';
+
+  it('rewrites a location', () => {
+    expect(rewritePrefix('/reference/projections/Parks/v1?fby_change_set_id=3', origin, '/reference', '/servers/production/api')).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+  });
+
+  it('rewrites every link', () => {
+    const link = '</reference/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </reference/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"';
+    expect(rewritePrefix(link, origin, '/reference', '/ui/servers/a/api')).toBe('</ui/servers/a/api/projections/Parks/v1?fby_change_set_id=3&fby_page=1>; rel="prev", </ui/servers/a/api/projections/Parks/v1?fby_change_set_id=3&fby_page=3>; rel="next"');
+  });
+
+  it("drops the server's origin", () => {
+    expect(rewritePrefix('http://localhost:3000/reference/projections/Parks/v1', origin, '/reference', '/servers/a/api')).toBe('/servers/a/api/projections/Parks/v1');
+    expect(rewritePrefix('<http://localhost:3000/reference?fby_page=2>; rel="next"', origin, '/reference', '/servers/a/api')).toBe('</servers/a/api?fby_page=2>; rel="next"');
+  });
+
+  it('prefixes a root path', () => {
+    expect(rewritePrefix('</projections/Parks/v1?fby_page=2>; rel="next"', origin, '', '/servers/a/api')).toBe('</servers/a/api/projections/Parks/v1?fby_page=2>; rel="next"');
+  });
+
+  it('leaves other paths and other origins alone', () => {
+    expect(rewritePrefix('/references/projections', origin, '/reference', '/servers/a/api')).toBe('/references/projections');
+    expect(rewritePrefix('http://localhost:3001/reference/projections', origin, '/reference', '/servers/a/api')).toBe('http://localhost:3001/reference/projections');
+  });
+
+  it('treats the new prefix as text', () => {
+    expect(rewritePrefix('/reference/projections', origin, '/reference', '/$1/servers/a/api')).toBe('/$1/servers/a/api/projections');
+  });
+});
+
+function get(ui: Ui, route: string, init?: RequestInit) {
+  return ui.fetch(new Request(`http://ui.test${route}`, init));
+}
+
+function links(route: string) {
+  return `<${route}?fby_change_set_id=3&fby_page=1>; rel="prev", <${route}?fby_change_set_id=3&fby_page=3>; rel="next"`;
+}
+
+function invalid(servers: unknown) {
+  return () => createUi({ servers } as never);
+}
