@@ -145,7 +145,7 @@ Design shows how the projection is declared, in three parts. Request is the URL 
 | since #12 | Documents carry the field, nest or lookup from change set 12 onwards, because `ALTER_ENTITY` or `ALTER_PROJECTION` added it later |
 | Foot | The declared order, the default and maximum page size for the root, and the number of checks the entity has |
 
-A level that declares no fields carries every field of its entity, apart from the fields a nest or lookup joins on, and its box lists them. A projection served by custom SQL has no tree, so Design shows its request and the entities it depends on. Entity names, enum types and hook names on this page are not links yet.
+A level that declares no fields carries every field of its entity, apart from the fields a nest or lookup joins on, and its box lists them. A projection served by custom SQL has no tree, so Design shows its request and the entities it depends on. An entity's name opens the page of that entity at the version the projection reads, as does the number of checks at the foot of a box. Enum types and hook names are not links yet.
 
 Hooks lists the hooks that cover the projection. These are the hooks restricted to this version of the projection and the hooks that cover every projection. The table has the columns, marks and order of the hooks index, and the same line pointing to the error logs. Covers says "This projection" or "Every projection". Last success and Status describe the deliveries to this projection only, so a hook that is failing for another projection is not marked here. The tab shows the number of hooks. While any of them is failing or has given up, a red warning triangle takes the number's place.
 

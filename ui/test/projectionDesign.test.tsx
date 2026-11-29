@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectionDeclaration } from '../src/types';
@@ -87,6 +87,12 @@ async function request() {
   return heading.nextElementSibling as HTMLElement;
 }
 
+function links(parent: HTMLElement) {
+  return within(parent)
+    .queryAllByRole('link')
+    .map((link) => [link.textContent, link.getAttribute('href')]);
+}
+
 function texts(parent: Element | null | undefined, selector: string) {
   return Array.from(parent?.querySelectorAll(selector) ?? []).map((element) => element.textContent);
 }
@@ -155,6 +161,7 @@ describe('Projection design', () => {
       const found = await request();
       expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/filby/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`);
       expect(within(found).getByRole('link', { name: 'OpenAPI' }).getAttribute('href')).toBe('/filby/servers/production/api/openapi.json');
+      expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1');
     });
 
     it('shows the URL without a change set while none is live', async () => {
@@ -356,11 +363,42 @@ describe('Projection design', () => {
       expect(screen.getByRole('main').textContent).not.toMatch(/every field|\d+ entities/i);
     });
 
-    it('shows entity names, types and checks as text until their pages exist', async () => {
+    it('links the entity of each level, and the number of its checks, to the page of the entity at the version the level reads', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
-      expect(main().getAllByRole('article').flatMap((box) => within(box).queryAllByRole('link'))).toEqual([]);
+      expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box)]))).toEqual({
+        'Park v1': [
+          ['Park v1', '/production/entities/Park/v1'],
+          ['1 check', '/production/entities/Park/v1'],
+        ],
+        amenities: [['Park Amenity v1', '/production/entities/Park%20Amenity/v1']],
+        amenity: [['Amenity v1', '/production/entities/Amenity/v1']],
+        beach_routes: [['Beach Route v1', '/production/entities/Beach%20Route/v1']],
+        models: [['Park Model v1', '/production/entities/Park%20Model/v1']],
+        offers: [
+          ['Park Offer v1', '/production/entities/Park%20Offer/v1'],
+          ['2 checks', '/production/entities/Park%20Offer/v1'],
+        ],
+        model: [['Model v2', '/production/entities/Model/v2']],
+      });
+    });
+
+    it('opens the page of an entity from its name', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      fireEvent.click(main().getByRole('link', { name: 'Model v2' }));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Model/v2'));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Model' })).toBeTruthy();
+    });
+
+    it('shows enum types as text until enums have pages', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      await boxes();
+      expect(main().getByText('park_region').closest('a')).toBeNull();
+      expect(main().getByText('amenity_category').closest('a')).toBeNull();
     });
   });
 
@@ -376,6 +414,11 @@ describe('Projection design', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent),
       ).toEqual(['Model v2', 'Price v1', 'VAT Rate v1']);
+      expect(links(main().getByRole('list'))).toEqual([
+        ['Model v2', '/production/entities/Model/v2'],
+        ['Price v1', '/production/entities/Price/v1'],
+        ['VAT Rate v1', '/production/entities/VAT%20Rate/v1'],
+      ]);
       expect(main().queryAllByRole('article')).toEqual([]);
       expect(main().queryByRole('table')).toBeNull();
       expect(requests.filter(({ pathname }) => pathname.includes('/admin/entities/'))).toEqual([]);

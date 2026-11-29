@@ -1,22 +1,25 @@
 import { plural } from '../../format';
+import { entityPath } from '../../routes';
 import { type Level, type LevelField, ordered } from '../../structure';
 
-export function Structure({ root }: { root: Level }) {
+type Props = { server: string; level: Level };
+
+export function Structure({ server, level }: Props) {
   return (
     <ul class="structure">
-      <Node level={root} />
+      <Node server={server} level={level} />
     </ul>
   );
 }
 
-function Node({ level }: { level: Level }) {
+function Node({ server, level }: Props) {
   return (
     <li class="node">
-      <Box level={level} />
+      <Box server={server} level={level} />
       {level.levels.length > 0 && (
         <ul class="levels">
           {level.levels.map((child) => (
-            <Node key={child.name} level={child} />
+            <Node key={child.name} server={server} level={child} />
           ))}
         </ul>
       )}
@@ -24,18 +27,23 @@ function Node({ level }: { level: Level }) {
   );
 }
 
-function Box({ level: { kind, name, entity, on, since, fields, order, paging, checks } }: { level: Level }) {
+function Box({ server, level: { kind, name, entity, on, since, fields, order, paging, checks } }: Props) {
   const reads = `${entity.name} v${entity.version}`;
+  const href = entityPath(server, entity.name, entity.version);
   const lines = [ordered(order), paging && `${paging.pageSize} per page, up to ${paging.pageMax}`].filter(Boolean);
   return (
     <article class={`box ${kind}`} aria-label={name ?? reads}>
       <div class="head">
         <div class="title">
-          {name === undefined ? <span class="entity">{reads}</span> : <span class="mono">{name}</span>}
+          {name === undefined ? <a href={href}>{reads}</a> : <span class="mono">{name}</span>}
           {since !== null && <span class="since">since #{since}</span>}
           <span class={`chip ${kind}`}>{kind}</span>
         </div>
-        {name !== undefined && <div class="sub">{reads}</div>}
+        {name !== undefined && (
+          <div class="sub">
+            <a href={href}>{reads}</a>
+          </div>
+        )}
         {on.map(({ field, parentField }, index) => (
           <div key={field} class="sub mono">
             {index === 0 ? 'on' : 'and'} {field} = {parentField}
@@ -60,7 +68,11 @@ function Box({ level: { kind, name, entity, on, since, fields, order, paging, ch
               </div>
             ))}
           </div>
-          {checks > 0 && <span class="checks">{plural(checks, 'check')}</span>}
+          {checks > 0 && (
+            <a class="checks" href={href}>
+              {plural(checks, 'check')}
+            </a>
+          )}
         </div>
       )}
     </article>

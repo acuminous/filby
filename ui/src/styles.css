@@ -848,6 +848,16 @@ table.index .detail {
   padding: 0.125rem 0;
 }
 
+.dependencies a,
+.structure a {
+  color: var(--color-primary);
+}
+
+.dependencies a:hover,
+.structure a:hover {
+  text-decoration: underline;
+}
+
 .structure {
   --line: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
   --lookup: #6b4aa0;

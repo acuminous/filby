@@ -3,6 +3,7 @@ import { ArrowUpRight } from 'lucide-preact';
 import { currentDocumentsUrl, documentsUrl, openApiUrl } from '../../api/projections';
 import { CopyButton } from '../../components/CopyButton';
 import { IndexTable } from '../../components/IndexTable';
+import { entityPath } from '../../routes';
 import { structure } from '../../structure';
 import type { ChangeSet, EntityDeclaration, ProjectionDeclaration } from '../../types';
 import { Structure } from './Structure';
@@ -44,7 +45,7 @@ export function Design({ server, declaration, entities, live }: Props) {
       {root && (
         <section>
           <h2>Structure</h2>
-          <Structure root={root} />
+          <Structure server={server} level={root} />
         </section>
       )}
       {!root && dependencies.length > 0 && (
@@ -53,7 +54,9 @@ export function Design({ server, declaration, entities, live }: Props) {
           <ul class="dependencies">
             {dependencies.map((entity) => (
               <li key={`${entity.name} v${entity.version}`}>
-                {entity.name} v{entity.version}
+                <a href={entityPath(server, entity.name, entity.version)}>
+                  {entity.name} v{entity.version}
+                </a>
               </li>
             ))}
           </ul>
