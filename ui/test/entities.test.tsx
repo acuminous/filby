@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import { type Routes, entity, field, serverRoutes, stubApi } from './fixtures';
@@ -72,6 +72,15 @@ describe('Entities', () => {
       ['Park Photo', '/production/entities/Park%20Photo/v1', 'row'],
       ['Park Season', '/production/entities/Park%20Season/v2', 'row'],
     ]);
+  });
+
+  it('opens an entity from any cell of its own row', async () => {
+    stubApi(production());
+    renderAt('/production/entities');
+    await table();
+    const row = main().getByRole('link', { name: 'Park Photo' }).closest('tr');
+    fireEvent.click(row?.querySelector('td:nth-child(2)') as HTMLElement);
+    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Photo/v1'));
   });
 
   it('shows the API error', async () => {

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import { type Routes, entity, enumeration, field, serverRoutes, stubApi } from './fixtures';
@@ -76,6 +76,15 @@ describe('Enums', () => {
       ['Park Region', '/production/enums/park_region', 'row'],
       ['VAT Code', '/production/enums/vat_code', 'row'],
     ]);
+  });
+
+  it('opens an enum from any cell of its own row', async () => {
+    stubApi(production());
+    renderAt('/production/enums');
+    await table();
+    const row = main().getByRole('link', { name: 'Customer Type' }).closest('tr');
+    fireEvent.click(row?.querySelector('td:nth-child(3)') as HTMLElement);
+    await waitFor(() => expect(location.pathname).toBe('/production/enums/customer_type'));
   });
 
   it('shows the API error', async () => {

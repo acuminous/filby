@@ -105,6 +105,24 @@ describe('Projections', () => {
     expect(await screen.findByText('2020 Parks')).toBeTruthy();
   });
 
+  it('opens a projection from any cell of its own row', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await table();
+    fireEvent.click(main().getByText('Holiday parks and their seasons'));
+    await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1'));
+  });
+
+  it('opens the root entity from its name, and leaves the row alone for a click with a modifier key', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await table();
+    fireEvent.click(main().getByText('A function'), { metaKey: true });
+    expect(location.pathname).toBe('/production/projections');
+    fireEvent.click(main().getByRole('link', { name: 'VAT Rate' }));
+    await waitFor(() => expect(location.pathname).toBe('/production/entities/VAT%20Rate/v1'));
+  });
+
   it('encodes the name of a projection in its address', async () => {
     stubApi(production());
     renderAt('/production/projections');

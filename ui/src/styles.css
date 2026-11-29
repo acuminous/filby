@@ -648,22 +648,11 @@ table.index .version {
 }
 
 table.index tr.row {
-  position: relative;
+  cursor: pointer;
 }
 
 table.index tr.row:hover td {
   background: color-mix(in oklab, var(--color-base-200) 60%, transparent);
-}
-
-table.index tr.row a.name::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-table.index tr.row a.ref {
-  position: relative;
-  z-index: 1;
 }
 
 table.index td.mark {
