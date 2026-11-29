@@ -1584,7 +1584,7 @@ describe('DSL', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ALTER_PARK, ADD_SEASON_CHANGE_SET);
       const since = await getChangeSetId('2020 Seasons');
 
-      const { fields } = await (await filby.fetchDeclarations(new Request('http://localhost/entities/park/v1'))).json();
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields, [
         { name: 'code', type: 'TEXT', key: true, nullable: false, since: null },
         { name: 'name', type: 'TEXT', key: false, nullable: true, since: null },
@@ -1595,7 +1595,7 @@ describe('DSL', () => {
     it('should add several fields in the order given', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { Opened: 'DATE', Closed: { type: 'DATE', nullable: false } }));
 
-      const { fields } = await (await filby.fetchDeclarations(new Request('http://localhost/entities/park/v1'))).json();
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields.map(({ name, nullable }) => ({ name, nullable })), [
         { name: 'code', nullable: false },
         { name: 'name', nullable: true },
@@ -1678,7 +1678,7 @@ describe('DSL', () => {
       await fs.promises.unlink(path.join(path.resolve(filby.config.migrations[0]), '001.custom.yaml'));
       await filby.applyYaml(t.name, ALTER_PARK);
 
-      const { fields } = await (await filby.fetchDeclarations(new Request('http://localhost/entities/park/v1'))).json();
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       ok(fields.some(({ name }) => name === 'opened'));
 
       const documents = await getDocuments('2019 Parks');
@@ -1789,7 +1789,7 @@ describe('DSL', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_PARK_CHANGE_SET, ALTER_PARK, transform(ALTER_PARK).set('0.add', { capacity: 'INTEGER' }), ADD_SEASON_CHANGE_SET);
       const since = await getChangeSetId('2020 Seasons');
 
-      const { fields } = await (await filby.fetchDeclarations(new Request('http://localhost/entities/park/v1'))).json();
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields.slice(2).map((field) => ({ name: field.name, since: field.since })), [
         { name: 'opened', since },
         { name: 'capacity', since },
@@ -1904,7 +1904,7 @@ describe('DSL', () => {
 
     it('should describe an added field in the OpenAPI document', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARK).set('0.add', { opened: 'DATE', closed: { type: 'DATE', nullable: false } }));
-      const { fields } = await (await filby.fetchDeclarations(new Request('http://localhost/entities/park/v1'))).json();
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       const { since } = fields.find(({ name }) => name === 'opened');
       ok(Number.isInteger(since));
 
@@ -4328,7 +4328,7 @@ describe('DSL', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SELECTED_PROJECTION, ADD_PARK_CHANGE_SET, ALTER_PARK, ALTER_SEASON, transform(ALTER_PARKS).set('0.add', add), ADD_SEASON_CHANGE_SET);
       const since = await getChangeSetId('2020 Seasons');
 
-      const declaration = await (await filby.fetchDeclarations(new Request('http://localhost/projections/Parks/v1'))).json();
+      const declaration = await (await filby.fetchAdmin(new Request('http://localhost/projections/Parks/v1'))).json();
       deq(declaration.fields, [
         { field: 'code', as: 'code', since: null },
         { field: 'name', as: 'name', since: null },

@@ -54,7 +54,7 @@ describe('Status', () => {
     });
 
     it('should respond with 405 for a method other than GET or HEAD on a known path', async () => {
-      const response = await filby.fetchStatus(new Request('http://localhost/hooks', { method: 'POST' }));
+      const response = await filby.fetchAdmin(new Request('http://localhost/status', { method: 'POST' }));
       eq(response.status, 405);
       eq(response.headers.get('Allow'), 'GET, HEAD');
       deq(await response.json(), { error: 'Method POST is not allowed' });
@@ -62,9 +62,9 @@ describe('Status', () => {
 
     it('should respond to HEAD requests with the status and headers of GET and no body', async () => {
       await addHooks([1, 'data-lake/add-change-set/*', 'ADD_CHANGE_SET', null]);
-      const expected = await get('/hooks/data-lake%2Fadd-change-set%2F*');
+      const expected = await get('/hooks/data-lake%2Fadd-change-set%2F*/status');
 
-      const response = await filby.fetchStatus(new Request('http://localhost/hooks/data-lake%2Fadd-change-set%2F*', { method: 'HEAD' }));
+      const response = await filby.fetchAdmin(new Request('http://localhost/hooks/data-lake%2Fadd-change-set%2F*/status', { method: 'HEAD' }));
       eq(response.status, 200);
       deq([...response.headers], [...expected.headers]);
       eq(await response.text(), '');
@@ -73,16 +73,16 @@ describe('Status', () => {
     it('should serve routes relative to the base path', async () => {
       await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
 
-      eq((await get('/status/hooks', { basePath: '/status' })).status, 200);
-      eq((await get('/status/hooks/data-lake', { basePath: '/status/' })).status, 200);
-      eq((await get('/status/openapi.json', { basePath: '/status' })).status, 200);
-      eq((await get('/hooks', { basePath: '/status' })).status, 404);
+      eq((await get('/admin/status', { basePath: '/admin' })).status, 200);
+      eq((await get('/admin/hooks/data-lake/status', { basePath: '/admin/' })).status, 200);
+      eq((await get('/admin/openapi.json', { basePath: '/admin' })).status, 200);
+      eq((await get('/status', { basePath: '/admin' })).status, 404);
     });
 
     it('should respond with JSON that caches must not store', async () => {
       await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
 
-      for (const route of ['/hooks', '/hooks/data-lake', '/openapi.json']) {
+      for (const route of ['/status', '/hooks/data-lake/status']) {
         const response = await get(route);
         eq(response.headers.get('Content-Type'), 'application/json', route);
         eq(response.headers.get('Cache-Control'), 'no-store', route);
@@ -90,7 +90,7 @@ describe('Status', () => {
     });
 
     it('should respond with errors that caches must revalidate', async () => {
-      const response = await get('/hooks/data-lake');
+      const response = await get('/hooks/data-lake/status');
       eq(response.status, 404);
       eq(response.headers.get('Cache-Control'), 'no-cache');
     });
@@ -105,17 +105,19 @@ describe('Status', () => {
         [3, 'data-lake/add-change-set/*', 'ADD_CHANGE_SET', null],
       );
 
-      const response = await get('/hooks');
+      const response = await get('/status');
       eq(response.status, 200);
-      deq(await response.json(), [
-        { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, deliveries: [] },
-        { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, deliveries: [] },
-        { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, deliveries: [] },
-      ]);
+      deq(await response.json(), {
+        hooks: [
+          { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, deliveries: [] },
+          { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, deliveries: [] },
+          { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, deliveries: [] },
+        ],
+      });
     });
 
     it('should respond with an empty list when there are no hooks', async () => {
-      deq(await (await get('/hooks')).json(), []);
+      deq(await (await get('/status')).json(), { hooks: [] });
     });
 
     it('should report a delivered notification as the last delivery, with nothing pending', async () => {
@@ -181,7 +183,7 @@ describe('Status', () => {
         { hook: 3, projection: ['Parks', 1], status: 'CLAIMED', attempts: 3, lastAttempted: '2026-11-23T10:02:00Z' },
       );
 
-      const exhausted = (await (await get('/hooks')).json()).map(({ name, deliveries }) => [name, deliveries[0].pending[0].exhausted]);
+      const exhausted = (await getHooks()).map(({ name, deliveries }) => [name, deliveries[0].pending[0].exhausted]);
       deq(exhausted, [
         ['a/add-change-set', false],
         ['b/add-change-set', true],
@@ -201,8 +203,8 @@ describe('Status', () => {
           { hook: 2, projection: ['Parks', 1], attempts: 10 },
         );
 
-        const response = await unconfigured.fetchStatus(new Request('http://localhost/hooks'));
-        deq((await response.json()).map(({ deliveries }) => deliveries[0].pending[0].exhausted), [false, true]);
+        const response = await unconfigured.fetchAdmin(new Request('http://localhost/status'));
+        deq((await response.json()).hooks.map(({ deliveries }) => deliveries[0].pending[0].exhausted), [false, true]);
       } finally {
         await unconfigured.stop();
       }
@@ -254,21 +256,35 @@ describe('Status', () => {
       filby.subscribe('a/add-change-set', () => {});
       filby.subscribe('a/add-change-set', () => {});
 
-      deq((await (await get('/hooks')).json()).map(({ subscribers }) => subscribers), [2, 0]);
+      deq((await getHooks()).map(({ subscribers }) => subscribers), [2, 0]);
       eq((await getHook('a/add-change-set')).subscribers, 2);
 
       filby.unsubscribe('a/add-change-set');
       eq((await getHook('a/add-change-set')).subscribers, 0);
     });
 
+    it('should report a hook named status', async () => {
+      await addHooks([1, 'status', 'ADD_CHANGE_SET', null]);
+      await addNotifications({ hook: 1, projection: ['Parks', 1], status: 'OK', attempts: 1, lastAttempted: '2026-11-20T09:14:03Z' });
+
+      deq(await getHook('status'), {
+        name: 'status',
+        event: 'ADD_CHANGE_SET',
+        projection: null,
+        subscribers: 0,
+        deliveries: [{ projection: { name: 'Parks', version: 1 }, lastDelivered: '2026-11-20T09:14:03.000Z', pending: [] }],
+      });
+      deq(await (await get('/hooks/status')).json(), { name: 'status', description: null, event: 'ADD_CHANGE_SET', projection: null });
+    });
+
     it('should respond with 404 for a hook that does not exist', async () => {
-      const response = await get('/hooks/data-lake%2Fadd-change-set%2F*');
+      const response = await get('/hooks/data-lake%2Fadd-change-set%2F*/status');
       eq(response.status, 404);
       deq(await response.json(), { error: "Hook 'data-lake/add-change-set/*' does not exist" });
     });
 
     it('should respond with 400 for a hook name that cannot be URL-decoded', async () => {
-      const response = await get('/hooks/%E0%A4%A');
+      const response = await get('/hooks/%E0%A4%A/status');
       eq(response.status, 400);
       deq(await response.json(), { error: "Malformed hook name '%E0%A4%A'" });
     });
@@ -277,12 +293,12 @@ describe('Status', () => {
   describe('OpenAPI', () => {
 
     it('should serve a document that validates against the OpenAPI 3.1 schema', async () => {
-      const response = await get('/status/openapi.json', { basePath: '/status', info: { title: 'Operations', version: '2.0.0' } });
+      const response = await get('/admin/openapi.json', { basePath: '/admin', info: { title: 'Operations', version: '2.0.0' } });
       eq(response.status, 200);
       const document = await response.json();
       deq(document.info, { title: 'Operations', version: '2.0.0' });
-      deq(document.servers, [{ url: '/status' }]);
-      deq(Object.keys(document.paths), ['/hooks', '/hooks/{name}']);
+      deq(document.servers, [{ url: '/admin' }]);
+      deq(Object.keys(document.paths).filter((route) => route.endsWith('/status')), ['/hooks/{name}/status', '/status']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);
@@ -303,13 +319,14 @@ describe('Status', () => {
       const ajv = new Ajv({ strict: false });
       addFormats(ajv);
       ajv.addSchema({ $id: 'status', ...document });
-      const list = ajv.compile({ type: 'array', items: { $ref: 'status#/components/schemas/HookStatus' } });
+      const status = ajv.compile({ $ref: 'status#/components/schemas/Status' });
       const hook = ajv.compile({ $ref: 'status#/components/schemas/HookStatus' });
 
-      const hooks = await (await get('/hooks')).json();
-      eq(list(hooks), true, JSON.stringify(list.errors));
+      const body = await (await get('/status')).json();
+      eq(status(body), true, JSON.stringify(status.errors));
+      eq(status({ ...body, extra: true }), false);
       eq(hook(await getHook('data-lake/add-change-set/*')), true, JSON.stringify(hook.errors));
-      eq(hook({ ...hooks[0], extra: true }), false);
+      eq(hook({ ...body.hooks[0], extra: true }), false);
     });
   });
 
@@ -335,13 +352,18 @@ describe('Status', () => {
     return rows;
   }
 
+  async function getHooks() {
+    const { hooks } = await (await get('/status')).json();
+    return hooks;
+  }
+
   async function getHook(name) {
-    const response = await get(`/hooks/${encodeURIComponent(name)}`);
+    const response = await get(`/hooks/${encodeURIComponent(name)}/status`);
     eq(response.status, 200);
     return response.json();
   }
 
   async function get(route, options) {
-    return filby.fetchStatus(new Request(`http://localhost${route}`), options);
+    return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
   }
 });

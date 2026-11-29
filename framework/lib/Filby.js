@@ -7,8 +7,7 @@ import { getDocuments } from './documents/get-documents.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
-import { fetchDeclarations } from './http/declarations/fetch-declarations.js';
-import { fetchStatus } from './http/status/fetch-status.js';
+import { fetchAdmin } from './http/admin/fetch-admin.js';
 import { exportBundle } from './export/export-bundle.js';
 import { toChangeSet, toProjection } from './mappers.js';
 import { aggregate } from './naming.js';
@@ -278,17 +277,8 @@ class Filby {
    * @param {FetchOptions} [options]
    * @returns {Promise<Response>}
    */
-  async fetchDeclarations(request, options) {
-    return fetchDeclarations(this, request, options);
-  }
-
-  /**
-   * @param {Request} request
-   * @param {FetchOptions} [options]
-   * @returns {Promise<Response>}
-   */
-  async fetchStatus(request, options) {
-    return fetchStatus(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name) });
+  async fetchAdmin(request, options) {
+    return fetchAdmin(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name) });
   }
 
   /**
