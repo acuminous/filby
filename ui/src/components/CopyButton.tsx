@@ -4,7 +4,9 @@ import { useEffect } from 'preact/hooks';
 
 type Copied = 'idle' | 'copied' | 'failed';
 
-export function CopyButton({ text }: { text: string }) {
+type Props = { text: string; label?: string; class?: string };
+
+export function CopyButton({ text, label = 'Copy', class: className = 'btn btn-xs btn-ghost' }: Props) {
   const copied = useSignal<Copied>('idle');
   useEffect(() => {
     if (copied.value === 'idle') return;
@@ -20,9 +22,9 @@ export function CopyButton({ text }: { text: string }) {
         () => (copied.value = 'failed'),
       );
   return (
-    <button type="button" class="btn btn-xs btn-ghost" onClick={copy}>
+    <button type="button" class={className} onClick={copy}>
       {copied.value === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      {copied.value === 'copied' ? 'Copied' : copied.value === 'failed' ? 'Copy failed' : 'Copy'}
+      {copied.value === 'copied' ? 'Copied' : copied.value === 'failed' ? 'Copy failed' : label}
     </button>
   );
 }

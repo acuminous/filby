@@ -1,175 +1,157 @@
-import { ChevronsDownUp, ChevronsUpDown } from 'lucide-preact';
+import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
+import { type View, apiQuery, arrange, openIn, toggle, viewIn, withOpen, withView } from '../../address';
+import { getEntity } from '../../api/entities';
 import { ApiError } from '../../api/http';
-import { documentsUrl, getChangeLog, getDocuments } from '../../api/projections';
+import { documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
+import { ChangeSetPicker } from '../../components/ChangeSetPicker';
+import { CopyButton } from '../../components/CopyButton';
 import { DocumentTable } from '../../components/DocumentTable';
-import { JsonBody, ViewToggle } from '../../components/Json';
-import { PageHeader } from '../../components/PageHeader';
+import { Filters } from '../../components/Filters';
 import { Paging } from '../../components/Paging';
+import { ResponseBody } from '../../components/ResponseBody';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
-import { formatDateTime, plural } from '../../format';
-import { type Resource, useEscape, useNests, useQuery, useResource, useView } from '../../hooks';
-import { openApi } from '../../model';
-import { type NestState, storageKey, withAll } from '../../nests';
+import { VersionSwitcher } from '../../components/VersionSwitcher';
+import { ViewSwitch } from '../../components/ViewSwitch';
+import { optionsFor, readFilters, withFilter } from '../../filters';
+import { both, useEscape, useQuery, useResource } from '../../hooks';
+import { useLists, versionsOf } from '../../model';
+import { resolveChangeSet } from '../../resolveChangeSet';
 import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
-import { type ProjectionSchema, describeProjection, inferColumns, nests } from '../../schema';
 import { useServer } from '../../server';
-import type { ChangeSet, Page } from '../../types';
-import { type View, withoutView } from '../../views';
+import { inferShape, shapeOf } from '../../shape';
+import { type Level, structure } from '../../structure';
+import type { Document, EntityDeclaration, EnumDeclaration, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionParameter, Server } from '../../types';
 
 export function Documents() {
   const { params } = useRoute();
-  const { route } = useLocation();
   const server = useServer();
-  const query = useQuery();
-  const apiQuery = withoutView(query);
   const name = params.name ?? '';
-  const version = parseVersion(params.version ?? '') ?? Number.NaN;
-  const changeSetId = Number(params.id);
-  useEscape(changeSetsPath(server.id, name, version));
-  const [nestState, setNests] = useNests(storageKey(name, version));
-  const [view, setView] = useView('documents');
-
-  const context = useResource(() => loadContext(server.id, name, version), `${server.id}/${name}/${version}/${changeSetId}`);
-  const page = useResource(() => getDocuments(server.id, name, version, changeSetId, apiQuery), `${server.id}/${name}/${version}/${changeSetId}?${apiQuery}`);
-
-  const navigate = (next: URLSearchParams) => route(documentsPath(server.id, name, version, changeSetId, next));
-  const changePage = (number: number) => {
-    const next = new URLSearchParams(query);
-    if (number > 1) next.set('fby_page', String(number));
-    else next.delete('fby_page');
-    navigate(next);
-  };
-  const changeSize = (size: number | undefined) => {
-    const next = new URLSearchParams(query);
-    next.delete('fby_page');
-    if (size) next.set('fby_page_size', String(size));
-    else next.delete('fby_page_size');
-    navigate(next);
-  };
-  const changeChangeSet = (id: number) => route(documentsPath(server.id, name, version, id, query));
-
-  return (
-    <>
-      <Trail server={server} kind="projections" crumbs={[{ label: `${name} ${params.version}`, href: changeSetsPath(server.id, name, version) }, { label: `Change set ${params.id}` }]} />
-      {context.status === 'loading' && (
-        <>
-          <PageHeader name={name} version={version} />
-          <Loading />
-        </>
-      )}
-      {context.status === 'error' && (
-        <>
-          <PageHeader name={name} version={version} />
-          <ErrorMessage error={context.error} />
-        </>
-      )}
-      {context.status === 'ready' && (
-        <>
-          <Header server={server.id} name={name} version={version} changeSetId={changeSetId} changeLog={context.data.changeLog} query={query} page={page} view={view} onChangeSet={changeChangeSet} onView={setView} />
-          {page.status === 'loading' && <Loading />}
-          {page.status === 'error' && <ErrorMessage error={page.error} />}
-          {page.status === 'ready' && <Results schema={context.data.schema} page={page.data} query={query} url={documentsUrl(server.id, name, version, changeSetId, apiQuery)} view={view} nests={nestState} onNests={setNests} onPage={changePage} onSize={changeSize} />}
-        </>
-      )}
-    </>
-  );
+  const version = parseVersion(params.version ?? '');
+  useEscape(version === undefined ? undefined : changeSetsPath(server.id, name, version));
+  if (version === undefined) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
+  return <Screen server={server} name={name} version={version} changeSetId={Number(params.id)} />;
 }
 
-type Context = { schema: ProjectionSchema; changeLog: ChangeSet[] };
+type ScreenProps = { server: Server; name: string; version: number; changeSetId: number };
 
-async function loadContext(server: string, name: string, version: number): Promise<Context> {
-  const [document, changeLog] = await Promise.all([openApi.get(server), getChangeLog(server, name, version)]);
-  const schema = describeProjection(document, name, version);
-  if (!schema) throw new ApiError(404, `Projection '${name} v${version}' is not described by the OpenAPI document`);
-  return { schema, changeLog };
-}
-
-type HeaderProps = { server: string; name: string; version: number; changeSetId: number; changeLog: ChangeSet[]; query: URLSearchParams; page: Resource<Page>; view: View; onChangeSet: (id: number) => void; onView: (view: View) => void };
-
-function Header({ server, name, version, changeSetId, changeLog, query, page, view, onChangeSet, onView }: HeaderProps) {
-  const changeSet = changeLog.find(({ id }) => id === changeSetId);
-  const reissue = changeSet ? undefined : changeLog.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
-  const ordered = [...changeLog].sort((a, b) => Date.parse(b.effective) - Date.parse(a.effective) || b.id - a.id);
-  const total = page.status === 'ready' && ` · ${plural(page.data.total, 'document')}`;
-  const link = (id: number) => <a href={documentsPath(server, name, version, id, query)}>change set {id}</a>;
-  const description = changeSet ? (
-    <>
-      Effective{' '}
-      <time dateTime={changeSet.effective} title={changeSet.effective}>
-        {formatDateTime(changeSet.effective)}
-      </time>
-      {changeSet.reissuedFrom !== undefined && <> · re-issues {link(changeSet.reissuedFrom)}</>}
-      {total}
-    </>
-  ) : reissue ? (
-    <>
-      re-issued as {link(reissue.id)} · documents as originally published{total}
-    </>
-  ) : (
-    "change set not in this projection's change log"
+function Screen({ server, name, version, changeSetId }: ScreenProps) {
+  const lists = useLists(server.id);
+  const resource = both(
+    useResource(() => load(server.id, name, version), `${server.id}/${name}/${version}`),
+    lists,
   );
+  const versions = lists.status === 'ready' ? versionsOf(lists.data.projections, name) : [];
   return (
-    <PageHeader name={name} version={version}>
-      <label class="as-of">
-        Change set
-        <select class="select select-sm w-72" value={changeSet ? String(changeSetId) : ''} onChange={(event) => onChangeSet(Number((event.currentTarget as HTMLSelectElement).value))}>
-          {!changeSet && <option value="">{changeSetId}</option>}
-          {ordered.map((entry) => (
-            <option key={entry.id} value={String(entry.id)}>
-              #{entry.id} {entry.description}
-              {entry.reissuedFrom !== undefined && ` (re-issues #${entry.reissuedFrom})`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span class="muted">{description}</span>
-      <ViewToggle
-        views={[
-          ['ui', 'UI'],
-          ['json', 'JSON'],
-        ]}
-        value={view}
-        onChange={onView}
-      />
-    </PageHeader>
-  );
-}
-
-type ResultsProps = { schema: ProjectionSchema; page: Page; query: URLSearchParams; url: string; view: View; nests: NestState; onNests: (state: NestState) => void; onPage: (page: number) => void; onSize: (size: number | undefined) => void };
-
-function Results({ schema, page, query, url, view, nests: state, onNests, onPage, onSize }: ResultsProps) {
-  const columns = schema.columns ?? inferColumns(page.documents);
-  const number = Number(query.get('fby_page') ?? 1);
-  const size = query.has('fby_page_size') ? Number(query.get('fby_page_size')) : schema.paging?.size;
-  const paging = schema.paging && <Paging paging={schema.paging} page={number} size={size} count={page.documents.length} total={page.total} prev={Boolean(page.prev)} next={Boolean(page.next)} onPage={onPage} onSize={onSize} />;
-  if (view === 'json') {
-    return (
-      <div class="panel">
-        <JsonBody url={url} body={page.documents} />
-        {paging}
-      </div>
-    );
-  }
-  if (page.documents.length === 0 && !schema.paging) return <Empty>No documents</Empty>;
-  const paths = page.documents.length > 0 ? nests(columns) : [];
-  return (
-    <div class="panel">
-      {paths.length > 0 && (
-        <div class="head">
-          <span>Nests</span>
-          {paths.map((path) => (
-            <button type="button" key={path} class={`btn btn-xs btn-ghost${state[path] ? ' btn-active' : ''}`} aria-pressed={Boolean(state[path])} title={`${state[path] ? 'Collapse' : 'Expand'} all ${path}`} onClick={() => onNests(withAll(state, path, !state[path]))}>
-              {state[path] ? <ChevronsDownUp size={14} aria-hidden="true" /> : <ChevronsUpDown size={14} aria-hidden="true" />}
-              {path}
-            </button>
-          ))}
+    <>
+      <Trail server={server} kind="projections" crumbs={[{ label: `${name} v${version}`, href: changeSetsPath(server.id, name, version) }, { label: `Change set ${changeSetId}` }]} />
+      <header class="page-header compact">
+        <div class="title">
+          <h1>{name}</h1>
+          <VersionSwitcher version={version} versions={versions} href={(other) => changeSetsPath(server.id, name, other)} />
         </div>
-      )}
-      {page.documents.length === 0 ? <Empty>No documents</Empty> : <DocumentTable columns={columns} documents={page.documents} nests={state} onNests={onNests} />}
-      {paging}
-    </div>
+      </header>
+      {resource.status === 'loading' && <Loading />}
+      {resource.status === 'error' && <ErrorMessage error={resource.error} />}
+      {resource.status === 'ready' && <Results server={server.id} changeSetId={changeSetId} {...resource.data[0]} enums={resource.data[1].enums} />}
+    </>
   );
+}
+
+async function load(server: string, name: string, version: number) {
+  const [declaration, changeSets] = await Promise.all([getProjection(server, name, version), getChangeSets(server, name, version)]);
+  const entities = declaration.root ? await Promise.all(declaration.dependencies.map((entity) => getEntity(server, entity.name, entity.version))) : [];
+  return { declaration, changeSets, entities };
+}
+
+type ResultsProps = { server: string; changeSetId: number; declaration: ProjectionDeclaration; changeSets: ProjectionChangeSet[]; entities: EntityDeclaration[]; enums: EnumDeclaration[] };
+
+function Results({ server, changeSetId, declaration, changeSets, entities, enums }: ResultsProps) {
+  const { route } = useLocation();
+  const query = useQuery();
+  const { name, version, parameters, paging } = declaration;
+  const view = viewIn(query);
+  const open = openIn(query);
+  const url = documentsUrl(server, name, version, changeSetId, apiQuery(query, parameters));
+  const page = useResource(() => getDocuments(url), url);
+  const level = useMemo(() => structure(declaration, entities), [declaration, entities]);
+
+  const at = (next: URLSearchParams, id = changeSetId) => documentsPath(server, name, version, id, arrange(next, parameters));
+  const without = (...keys: string[]) => {
+    const next = new URLSearchParams(query);
+    for (const key of keys) next.delete(key);
+    return next;
+  };
+  const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without('fby_page', 'fby_open'), parameter, values)));
+  const turn = (number: number) => {
+    const next = without('fby_page', 'fby_open');
+    if (number > 1) next.set('fby_page', String(number));
+    route(at(next));
+  };
+  const resize = (size: number | undefined) => {
+    const next = without('fby_page', 'fby_page_size', 'fby_open');
+    if (size) next.set('fby_page_size', String(size));
+    route(at(next));
+  };
+
+  const listed = changeSets.some(({ id }) => id === changeSetId);
+  const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
+  const views: View[] = declaration.nests.some(({ lookup }) => !lookup) ? ['table', 'json'] : ['table', 'json', 'csv'];
+  const requested = query.has('fby_page_size') ? Number(query.get('fby_page_size')) : undefined;
+  const size = paging ? Math.min(requested ?? paging.pageSize, paging.pageMax) : requested;
+  return (
+    <>
+      <div class="documents-bar">
+        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(query, id)} />
+        <span class="spacer" />
+        <ViewSwitch views={views} view={view} href={(other) => at(withView(query, other))} />
+        <CopyButton text={location.href} label="Share" class="btn btn-sm share" />
+      </div>
+      <div class="documents-filters">
+        {parameters.length > 0 && <Filters parameters={parameters} filters={readFilters(parameters, query)} options={(parameter) => optionsFor(parameter, declaration, entities, enums)} onChange={filter} />}
+        {page.status === 'ready' && (
+          <span class="documents-total">
+            <b>{page.data.total}</b> {page.data.total === 1 ? 'document' : 'documents'}
+          </span>
+        )}
+      </div>
+      {!listed && (
+        <p class="documents-note">
+          {reissue ? (
+            <>
+              Re-issued as <a href={at(query, reissue.id)}>change set {reissue.id}</a> · documents as originally published
+            </>
+          ) : (
+            `Change set ${changeSetId} is not in this projection's change log`
+          )}
+        </p>
+      )}
+      {page.status === 'loading' && <Loading />}
+      {page.status === 'error' && <ErrorMessage error={page.error} />}
+      {page.status === 'ready' && (
+        <>
+          {view === 'table' && <Table page={page.data} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
+          {view !== 'table' && <Body page={page.data} view={view} url={new URL(url, location.origin).href} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
+          <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
+        </>
+      )}
+    </>
+  );
+}
+
+type TableProps = { page: Page; level: Level | undefined; changeSetId: number; open: string[]; onToggle: (key: string) => void };
+
+function Table({ page, level, changeSetId, open, onToggle }: TableProps) {
+  const rows = useMemo(() => JSON.parse(page.body) as Document[], [page]);
+  if (rows.length === 0) return <Empty>No documents</Empty>;
+  return <DocumentTable shape={level ? shapeOf(level, changeSetId) : inferShape(rows)} rows={rows} open={open} onToggle={onToggle} />;
+}
+
+type BodyProps = { page: Page; view: View; url: string; filename: string };
+
+function Body({ page, view, url, filename }: BodyProps) {
+  const body = useMemo(() => (view === 'json' ? JSON.stringify(JSON.parse(page.body), null, 2) : page.body), [page, view]);
+  return <ResponseBody url={url} body={body} type={view === 'json' ? 'application/json' : 'text/csv'} filename={filename} />;
 }

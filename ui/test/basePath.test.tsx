@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import { SERVERS, changeSet, entity, mountUnder, park, projection, serverRoutes, stubApi } from './fixtures';
+import { declaration, declarationRoutes } from './projectionFixtures';
 import { renderAt } from './render';
 
 function stub() {
@@ -9,7 +10,7 @@ function stub() {
   return stubApi({
     '/filby/config.json': { body: { servers: SERVERS } },
     ...serverRoutes('production', { projections: [projection()], entities: [entity()], changeLogs: { 'Parks v1': [changeSet({ description: '2020 Parks' })] } }, '/filby'),
-    '/filby/servers/production/api/openapi.json': { body: { openapi: '3.1.0', paths: {} } },
+    ...declarationRoutes('production', [declaration()], '/filby'),
     '/filby/servers/production/api/projections/Parks/v1': { body: [park()] },
   });
 }
@@ -31,6 +32,9 @@ describe('Under a base path', () => {
     fireEvent.click(changeSetLink);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/projections/Parks/v1/change-sets/1'));
     await waitFor(() => expect(requests.map(({ pathname }) => pathname)).toContain('/filby/servers/production/api/projections/Parks/v1'));
+    expect((await screen.findByRole('link', { name: 'JSON' })).getAttribute('href')).toBe('/filby/production/projections/Parks/v1/change-sets/1?fby_view=json');
+    fireEvent.click(screen.getByRole('link', { name: 'JSON' }));
+    expect(await screen.findByText(`${location.origin}/filby/servers/production/api/projections/Parks/v1?fby_change_set_id=1`)).toBeTruthy();
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
   });
 

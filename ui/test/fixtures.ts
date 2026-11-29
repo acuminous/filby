@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
 
-import type { ChangeSet, Document, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, OpenApi, Operation, Parameter, PendingNotification, ProjectionSummary, Schema, Server } from '../src/types';
+import type { ChangeSet, Document, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, PendingNotification, ProjectionSummary, Server } from '../src/types';
 
-export type Stub = { status?: number; body?: unknown; headers?: Record<string, string> };
+export type Stub = { status?: number; body?: unknown; text?: string; headers?: Record<string, string> };
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
 
 export const SERVERS: Server[] = [
@@ -69,48 +69,6 @@ export function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
   return { id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks', lastModified: '2019-12-01T10:30:00.000Z', entityTag: 'a1b2c3d4', ...overrides };
 }
 
-export function parameter(name: string, schema: Schema = { type: 'string' }, extra: Partial<Parameter> = {}): Parameter {
-  return { name, in: 'query', schema, ...extra };
-}
-
-export const CHANGE_SET_ID = parameter('fby_change_set_id', { type: 'integer' });
-export const PAGE = parameter('fby_page', { type: 'integer', minimum: 1 });
-export const PAGE_SIZE = parameter('fby_page_size', { type: 'integer', minimum: 1, default: 2, maximum: 3 });
-
-export const PARK_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    code: { type: 'string' },
-    name: { type: ['string', 'null'] },
-    seasons: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { type: { type: 'string', enum: ['Owners', 'Guests'] }, start: { type: 'string', format: 'date-time' }, end: { type: ['string', 'null'], format: 'date-time' } },
-        required: ['type', 'start'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['code', 'seasons'],
-  additionalProperties: false,
-};
-
-export function operation(overrides: Partial<Operation> = {}): Operation {
-  return {
-    operationId: 'get_parks_v1',
-    summary: 'Parks v1',
-    description: 'Holiday parks and their seasons',
-    parameters: [CHANGE_SET_ID, parameter('code'), PAGE, PAGE_SIZE],
-    responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: PARK_SCHEMA } } } } },
-    ...overrides,
-  };
-}
-
-export function openapi(operations: Record<string, Operation> = { '/projections/Parks/v1': operation() }): OpenApi {
-  return { openapi: '3.1.0', paths: Object.fromEntries(Object.entries(operations).map(([path, get]) => [path, { get }])) };
-}
-
 export function park(overrides: Partial<Document> = {}): Document {
   return { code: 'DC', name: 'Devon Cliffs', seasons: [{ type: 'Guests', start: '2020-03-01T00:00:00.000Z', end: '2020-11-01T00:00:00.000Z' }], ...overrides };
 }
@@ -131,152 +89,10 @@ export function stubApi(routes: Routes) {
     requests.push(url);
     const route = served[url.pathname];
     if (!route) return new Response(JSON.stringify({ error: `No route for ${url.pathname}` }), { status: 404, headers: { 'Content-Type': 'application/json' } });
-    const { status = 200, body, headers = {} } = typeof route === 'function' ? route(url) : route;
-    return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+    const { status = 200, body, text, headers = {} } = typeof route === 'function' ? route(url) : route;
+    return new Response(text ?? (body === undefined ? null : JSON.stringify(body)), { status, headers: { 'Content-Type': 'application/json', ...headers } });
   });
   return requests;
-}
-
-const AMENITY: Schema = { type: 'object', properties: { name: { type: 'string' }, category: { type: 'string', enum: ['Pool', 'Entertainment'] } }, required: ['name', 'category'], additionalProperties: false };
-
-const BEACH: Schema = { type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' }, surfaces: { type: 'array', items: { type: 'string', enum: ['Sandy', 'Rocky'] } }, surveyed: { type: 'string', format: 'date-time' } }, required: ['code', 'name', 'surfaces', 'surveyed'], additionalProperties: false };
-
-export const DETAILED_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    code: { type: 'string' },
-    name: { type: 'string' },
-    amenities: {
-      type: 'array',
-      items: { type: 'object', properties: { amenity_code: { type: 'string' }, amenity: { anyOf: [AMENITY, { type: 'null' }] } }, required: ['amenity_code', 'amenity'], additionalProperties: false },
-    },
-    beach_routes: {
-      type: 'array',
-      items: { type: 'object', properties: { name: { type: 'string' }, distance_metres: { type: 'integer' }, beach: { anyOf: [BEACH, { type: 'null' }] } }, required: ['name', 'distance_metres', 'beach'], additionalProperties: false },
-    },
-  },
-  required: ['code', 'name', 'amenities', 'beach_routes'],
-  additionalProperties: false,
-};
-
-export function detailed(): Operation {
-  return operation({ operationId: 'get_parks_detailed_v1', summary: 'Parks (Detailed) v1', parameters: [CHANGE_SET_ID], responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: DETAILED_SCHEMA } } } } } });
-}
-
-export function detailedPark(overrides: Partial<Document> = {}): Document {
-  return {
-    code: 'DC',
-    name: 'Devon Cliffs',
-    amenities: [
-      { amenity_code: 'INDOOR_POOL', amenity: { name: 'Indoor Pool', category: 'Pool' } },
-      { amenity_code: 'LIDO', amenity: null },
-    ],
-    beach_routes: [{ name: 'Cliff path', distance_metres: 400, beach: { code: 'SANDY_BAY', name: 'Sandy Bay', surfaces: ['Sandy', 'Rocky'], surveyed: '2020-03-01T00:00:00.000Z' } }],
-    ...overrides,
-  };
-}
-
-export const DEEP_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    id: { type: 'integer' },
-    a: { type: 'array', items: { type: 'object', properties: { b: { type: 'array', items: { type: 'object', properties: { c: { type: 'integer' } } } } } } },
-  },
-};
-
-export function deep(): Operation {
-  return operation({ parameters: [CHANGE_SET_ID], responses: { 200: { description: 'Deep', content: { 'application/json': { schema: { type: 'array', items: DEEP_SCHEMA } } } } } });
-}
-
-// Parks with the models they sell, as the holiday park example's Parks (Detailed) serves them from Filby 1.0.0. Each model is a link row that carries no fields of its own (fields: []),
-// only the model lookup and a nest of offers.
-export const LINK_ROW_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    code: { type: 'string' },
-    models: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          offers: {
-            type: 'array',
-            items: { type: 'object', properties: { year: { type: 'integer' }, offer_price: { type: ['string', 'null'] } }, required: ['year'], additionalProperties: false },
-          },
-          model: { anyOf: [{ type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' } }, required: ['code', 'name'], additionalProperties: false }, { type: 'null' }] },
-        },
-        required: ['offers', 'model'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['code', 'models'],
-  additionalProperties: false,
-};
-
-export function linkRows(): Operation {
-  return operation({ parameters: [CHANGE_SET_ID], responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: LINK_ROW_SCHEMA } } } } } });
-}
-
-export function linkRowPark(overrides: Partial<Document> = {}): Document {
-  return { code: 'DC', models: [{ offers: [{ year: 2026, offer_price: '19995.00' }], model: { code: 'CLW', name: 'Willerby Clearwater Lodge' } }], ...overrides };
-}
-
-const REGIONS: Schema = { type: 'string', enum: ['South West', 'Yorkshire', 'Wales'] };
-
-// Parks as Filby 1.0.0 serves a projection that renames fields with { field, as }, whose amenities are link rows carrying no fields of their own (fields: []), only a lookup.
-// Filby writes each alias into the property name, so park_code is Code, area is Region and amenity_ref and amenity_name are the amenity's Code and Name.
-export const RENAMED_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    park_code: { type: 'string' },
-    name: { type: 'string' },
-    area: REGIONS,
-    amenities: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          amenity: { anyOf: [{ type: 'object', properties: { amenity_ref: { type: 'string' }, amenity_name: { type: 'string' }, category: { type: 'string', enum: ['Pool', 'Entertainment'] } }, required: ['amenity_ref', 'amenity_name', 'category'], additionalProperties: false }, { type: 'null' }] },
-        },
-        required: ['amenity'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['park_code', 'name', 'area', 'amenities'],
-  additionalProperties: false,
-};
-
-export function renamed(): Operation {
-  return operation({
-    operationId: 'get_parks_renamed_v1',
-    summary: 'Parks (Renamed) v1',
-    parameters: [CHANGE_SET_ID, parameter('park_code'), parameter('area', { type: 'array', items: REGIONS }), parameter('amenity_name')],
-    responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: RENAMED_SCHEMA } } } } },
-  });
-}
-
-export function renamedPark(overrides: Partial<Document> = {}): Document {
-  return {
-    park_code: 'DC',
-    name: 'Devon Cliffs',
-    area: 'South West',
-    amenities: [{ amenity: { amenity_ref: 'INDOOR_POOL', amenity_name: 'Indoor Pool', category: 'Pool' } }, { amenity: null }],
-    ...overrides,
-  };
-}
-
-// Storage that throws on every access, as a browser's does when storage is disabled or full.
-export function unavailableStorage() {
-  vi.stubGlobal('localStorage', {
-    getItem() {
-      throw new Error('SecurityError');
-    },
-    setItem() {
-      throw new Error('QuotaExceededError');
-    },
-  });
 }
 
 // happy-dom's document has no execCommand, so define one that records the command and the selected text box's value; test/setup.ts removes it after each test.
