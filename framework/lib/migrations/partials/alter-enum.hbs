@@ -29,11 +29,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-INSERT INTO fby_enum (name, given_name, position, value)
-SELECT {{literal (canonical name)}}, e.given_name, e.position + v.ordinal, v.value
+INSERT INTO fby_enum (name, given_name, position, value, since)
+SELECT {{literal (canonical name)}}, e.given_name, e.position + v.ordinal, v.value, c.last_id + 1
 FROM (
   SELECT MIN(given_name) AS given_name, COALESCE(MAX(position), 0) AS position FROM fby_enum WHERE name = {{literal (canonical name)}}
 ) e
+CROSS JOIN fby_change_set_counter c
 CROSS JOIN (
   VALUES
   {{#add}}

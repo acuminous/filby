@@ -1243,6 +1243,8 @@ Use `ALTER_ENUM` to add values to an existing enum. New values are appended afte
 
 Put any change set that uses a new enum value in a later migration file. Postgres cannot use the value within the transaction that adds it.
 
+Each added value records `since`, which is the id the next change set will take when the `ALTER_ENUM` runs. For a field that `ALTER_ENTITY` adds, `since` decides which documents carry the field, as described in [Adding fields](#adding-fields). For an enum value, it only records when the value became available and changes nothing about documents. The [enum declaration](#enum-declarations) gives the `since` of each value.
+
 #### Removing unused definitions
 
 Use the corresponding `DROP_*` operation when a definition is no longer needed:
@@ -1645,6 +1647,8 @@ The enum must not already exist.
 | `name` | string | yes | |
 | `add` | list of strings, at least one | yes | Appended after the existing values, in order |
 | `description` | string | no | Accepted but not stored |
+
+Each added value records `since`, the id the next change set will take. See [Adding enum values](#adding-enum-values).
 
 The enum must exist, and must not already have the value. A change set that uses an added value must be in a later migration file.
 
@@ -2214,13 +2218,22 @@ An unknown entity produces a `404`. A dropped entity also produces a `404`, beca
 
 #### Enum declarations
 
-An enum declaration is `{ name, values }`. For the `Customer Type` enum in [ADD_ENUM](#add_enum), it is:
+An enum declaration is `{ name, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [ADD_ENUM](#add_enum) when the next change set id was 15. The declaration is then:
 
 ```json
-{ "name": "customer_type", "values": ["Guest", "Owner"] }
+{
+  "name": "customer_type",
+  "values": [
+    { "value": "Guest", "since": null },
+    { "value": "Owner", "since": null },
+    { "value": "Staff", "since": 15 }
+  ]
+}
 ```
 
-`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `values` lists the values as written, in declared order, followed by any values that `ALTER_ENUM` added. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
+`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `values` lists the values in declared order, followed by any values that `ALTER_ENUM` added, with each entry as `{ value, since }`. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
+
+`value` is the value as written. `since` is the next change set id at the time `ALTER_ENUM` added the value, and `null` for a value declared by `ADD_ENUM`. It records when the value became available. Unlike the `since` of a field, it changes nothing about documents.
 
 `/enums/<name>` matches only the canonical name. `/enums/customer_type` returns the declaration above, while `/enums/Customer%20Type` produces a `404`, as does an enum that does not exist or was removed by `DROP_ENUM`. Enums are not versioned, so their paths have no `/v<n>` segment.
 
