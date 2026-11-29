@@ -106,9 +106,19 @@ code,
   outline-offset: 2px;
 }
 
+:root {
+  --color-failing: #d98a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-failing: #f0b74a;
+  }
+}
+
 .shell {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 13rem minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -118,7 +128,8 @@ code,
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 1.25rem 0.75rem;
+  padding: 0 0.5rem;
+  overflow-y: auto;
   background: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
 }
@@ -127,9 +138,9 @@ code,
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 0.5rem;
+  padding: 1rem 0.625rem 0.875rem;
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -137,61 +148,207 @@ code,
   color: var(--color-primary);
 }
 
-.sidebar .section {
-  margin: 1.75rem 0 0.375rem;
-  padding: 0 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 500;
+.sidebar svg {
+  flex: none;
+}
+
+.sidebar .server {
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem 0.375rem;
+  border-radius: var(--radius-field);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar .server svg {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.sidebar .server svg:last-child {
+  margin-left: auto;
 }
 
 .sidebar ul {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  margin-left: 0.875rem;
 }
 
 .sidebar li a {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-field);
   color: inherit;
 }
 
+.sidebar .server:hover,
 .sidebar li a:hover {
   background: color-mix(in oklab, var(--color-base-300) 60%, transparent);
 }
 
-.sidebar li a[aria-current='true'] {
+.sidebar li a[aria-current='page'] {
   background: var(--color-base-100);
-  box-shadow: inset 0 0 0 1px var(--color-base-300);
-  font-weight: 500;
+  border-color: var(--color-base-300);
+  font-weight: 600;
 }
 
-.sidebar li a .version {
-  font-size: 0.75rem;
+.sidebar .count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.sidebar .warning {
+  margin-left: auto;
 }
 
 .sidebar .foot {
   margin-top: auto;
-  padding: 0 0.5rem;
+  padding: 0.75rem 0.625rem;
   font-size: 0.75rem;
   line-height: 1.4;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.sidebar .quiet {
-  padding: 0.25rem 0.5rem;
+.warning {
+  display: inline-flex;
+  vertical-align: -0.1875rem;
+}
+
+.warning.gave-up {
+  color: var(--color-error);
+}
+
+.warning.failing {
+  color: var(--color-failing);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  padding: 0.625rem 2rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 27.5rem;
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-100);
   font-size: 0.8125rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
+.search:focus-within {
+  border-color: var(--color-primary);
+}
+
+.search > svg {
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--color-base-content);
+  text-overflow: ellipsis;
+}
+
+.search input::placeholder {
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.search kbd {
+  flex: none;
+  padding: 0 0.25rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+.search .results {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 30;
+  min-width: 100%;
+  max-height: 30rem;
+  overflow: auto;
+  padding: 0.375rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+  box-shadow: 0 8px 24px rgb(20 30 40 / 0.16);
+  color: var(--color-base-content);
+}
+
+.search .results .title {
+  padding: 0.5rem 0.625rem 0.125rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.search .results .none {
+  padding: 0.375rem 0.625rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.search .results a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-field);
+  white-space: nowrap;
+  color: inherit;
+}
+
+.search .results a:hover,
+.search .results a:focus-visible {
+  background: var(--color-base-200);
+}
+
+.search .results .term {
+  font-weight: 600;
+}
+
+.search .results .term.mono {
+  font-weight: 400;
+}
+
+.search .results .detail {
+  margin-left: auto;
+  padding-left: 1.125rem;
+  font-size: 0.6875rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
 main {
-  padding: 1.5rem 2.5rem 4rem;
+  padding: 1.375rem 2rem 4rem;
   max-width: 80rem;
 }
 
@@ -266,80 +423,99 @@ main {
   color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
 }
 
-.chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
-  margin: 0 0.25rem 0.25rem 0;
-  padding: 0.0625rem 0.375rem;
-  border: 1px solid var(--color-base-300);
-  border-radius: 0.25rem;
-  background: var(--color-base-100);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+.panel.scrolls {
+  overflow-x: auto;
 }
 
-.chip .kind {
-  font-family: var(--font-sans);
+table.index {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84375rem;
+}
+
+table.index th {
+  padding: 0.4375rem 0.875rem;
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.catalog {
-  border-top: 1px solid var(--color-base-300);
-}
-
-.catalog li a {
-  display: block;
-  padding: 1rem 0.75rem;
-  margin: 0 -0.75rem;
+table.index td {
+  padding: 0.625rem 0.875rem;
   border-bottom: 1px solid var(--color-base-300);
-  color: inherit;
+  vertical-align: top;
 }
 
-.catalog li a:hover {
-  background: var(--color-base-200);
+table.index tr:last-child td {
+  border-bottom: 0;
 }
 
-.catalog .title {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-size: 1.0625rem;
+table.index .name {
   font-weight: 600;
 }
 
-.catalog .title .version {
+table.index .name.mono {
+  font-weight: 500;
+}
+
+table.index .version {
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 500;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.catalog .title svg {
-  margin-left: auto;
-  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+table.index tr.row {
+  position: relative;
 }
 
-.catalog .description {
+table.index tr.row:hover td {
+  background: color-mix(in oklab, var(--color-base-200) 60%, transparent);
+}
+
+table.index tr.row a.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+table.index td.mark {
+  width: 1.625rem;
+  padding-right: 0;
+}
+
+table.index tr.gave-up td {
+  background: color-mix(in oklab, var(--color-error) 6%, transparent);
+}
+
+table.index tr.failing td {
+  background: color-mix(in oklab, var(--color-failing) 8%, transparent);
+}
+
+table.index div.gave-up {
+  font-weight: 600;
+  color: var(--color-error);
+}
+
+table.index div.failing,
+table.index .unused {
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
+table.index .detail {
   margin-top: 0.125rem;
-  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
-}
-
-.catalog dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-  column-gap: 1rem;
-  row-gap: 0.375rem;
-  margin-top: 0.75rem;
-  font-size: 0.8125rem;
-}
-
-.catalog dt {
+  font-size: 0.75rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.catalog dd {
-  min-width: 0;
+.logs {
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
 .as-of {
@@ -466,64 +642,6 @@ main {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.toolbar .field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
-}
-
-.toolbar .field > label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.toolbar .caption {
-  font-size: 0.6875rem;
-  line-height: 1rem;
-  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
-}
-
-.toolbar .note {
-  display: flex;
-  flex-basis: 100%;
-  align-items: center;
-  gap: 0.375rem;
-  margin: 0;
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
-}
-
-/* Not range, which is daisyUI's slider component class. */
-.toolbar .bounds {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.toolbar .bounds label {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.toolbar .actions {
-  display: flex;
-  gap: 0.375rem;
-  /* Level with the inputs, which sit above their caption. */
-  margin-bottom: 1.25rem;
-}
-
 .panel {
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box);
@@ -602,13 +720,6 @@ table.documents > thead th {
   font-weight: 500;
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
   white-space: nowrap;
-}
-
-table.documents > thead th.joined {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
-  text-underline-offset: 0.25em;
 }
 
 table.documents > tbody > tr:last-child > td {
@@ -732,6 +843,10 @@ section.json .null {
     border-bottom: 1px solid var(--color-base-300);
   }
 
+  .topbar {
+    padding: 0.625rem 1rem;
+  }
+
   main {
     padding: 1.25rem 1rem 3rem;
   }
@@ -747,10 +862,6 @@ section.json .null {
   .history .what,
   .history .meta {
     grid-column: 2;
-  }
-
-  .catalog dl {
-    grid-template-columns: max-content minmax(0, 1fr);
   }
 
   .panel {

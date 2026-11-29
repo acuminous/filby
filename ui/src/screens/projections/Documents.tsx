@@ -1,44 +1,41 @@
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-preact';
 import { useLocation, useRoute } from 'preact-iso';
 
-import { ApiError, documentsUrl, getChangeLog, getDocuments, getOpenApi } from '../api';
-import { Breadcrumb } from '../components/Breadcrumb';
-import { DocumentTable } from '../components/DocumentTable';
-import { Filters } from '../components/Filters';
-import { JsonBody, ViewToggle } from '../components/Json';
-import { PageHeader } from '../components/PageHeader';
-import { Paging } from '../components/Paging';
-import { Empty, ErrorMessage, Loading } from '../components/Status';
-import { formatDateTime, plural } from '../format';
-import { type Resource, useEscape, useNests, useQuery, useResource, useView } from '../hooks';
-import { type NestState, storageKey, withAll } from '../nests';
-import { changeSetsPath, documentsPath, parseVersion, projectionsPath } from '../routes';
-import { type ProjectionSchema, describeProjection, inferColumns, nests } from '../schema';
-import type { ChangeSet, Page } from '../types';
-import { type View, withoutView } from '../views';
+import { ApiError } from '../../api/http';
+import { documentsUrl, getChangeLog, getDocuments } from '../../api/projections';
+import { DocumentTable } from '../../components/DocumentTable';
+import { JsonBody, ViewToggle } from '../../components/Json';
+import { PageHeader } from '../../components/PageHeader';
+import { Paging } from '../../components/Paging';
+import { Empty, ErrorMessage, Loading } from '../../components/Status';
+import { Trail } from '../../components/Trail';
+import { formatDateTime, plural } from '../../format';
+import { type Resource, useEscape, useNests, useQuery, useResource, useView } from '../../hooks';
+import { openApi } from '../../model';
+import { type NestState, storageKey, withAll } from '../../nests';
+import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
+import { type ProjectionSchema, describeProjection, inferColumns, nests } from '../../schema';
+import { useServer } from '../../server';
+import type { ChangeSet, Page } from '../../types';
+import { type View, withoutView } from '../../views';
 
 export function Documents() {
   const { params } = useRoute();
   const { route } = useLocation();
+  const server = useServer();
   const query = useQuery();
   const apiQuery = withoutView(query);
   const name = params.name ?? '';
   const version = parseVersion(params.version ?? '') ?? Number.NaN;
   const changeSetId = Number(params.id);
-  useEscape(changeSetsPath(name, version));
+  useEscape(changeSetsPath(server.id, name, version));
   const [nestState, setNests] = useNests(storageKey(name, version));
   const [view, setView] = useView('documents');
 
-  const context = useResource(() => loadContext(name, version), `${name}/${version}/${changeSetId}`);
-  const page = useResource(() => getDocuments(name, version, changeSetId, apiQuery), `${name}/${version}/${changeSetId}?${apiQuery}`);
+  const context = useResource(() => loadContext(server.id, name, version), `${server.id}/${name}/${version}/${changeSetId}`);
+  const page = useResource(() => getDocuments(server.id, name, version, changeSetId, apiQuery), `${server.id}/${name}/${version}/${changeSetId}?${apiQuery}`);
 
-  const navigate = (next: URLSearchParams) => route(documentsPath(name, version, changeSetId, next));
-  const applyFilters = (filters: URLSearchParams) => {
-    const pageSize = query.get('fby_page_size');
-    if (pageSize) filters.set('fby_page_size', pageSize);
-    if (view === 'json') filters.set('view', 'json');
-    navigate(filters);
-  };
+  const navigate = (next: URLSearchParams) => route(documentsPath(server.id, name, version, changeSetId, next));
   const changePage = (number: number) => {
     const next = new URLSearchParams(query);
     if (number > 1) next.set('fby_page', String(number));
@@ -52,11 +49,11 @@ export function Documents() {
     else next.delete('fby_page_size');
     navigate(next);
   };
-  const changeChangeSet = (id: number) => route(documentsPath(name, version, id, query));
+  const changeChangeSet = (id: number) => route(documentsPath(server.id, name, version, id, query));
 
   return (
     <>
-      <Breadcrumb crumbs={[{ label: 'Projections', href: projectionsPath() }, { label: `${name} ${params.version}`, href: changeSetsPath(name, version) }, { label: `Change set ${params.id}` }]} />
+      <Trail server={server} kind="projections" crumbs={[{ label: `${name} ${params.version}`, href: changeSetsPath(server.id, name, version) }, { label: `Change set ${params.id}` }]} />
       {context.status === 'loading' && (
         <>
           <PageHeader name={name} version={version} />
@@ -71,11 +68,10 @@ export function Documents() {
       )}
       {context.status === 'ready' && (
         <>
-          <Header name={name} version={version} changeSetId={changeSetId} changeLog={context.data.changeLog} query={query} page={page} view={view} onChangeSet={changeChangeSet} onView={setView} />
-          {context.data.schema.filters.length > 0 && <Filters filters={context.data.schema.filters} query={apiQuery} onSubmit={applyFilters} />}
+          <Header server={server.id} name={name} version={version} changeSetId={changeSetId} changeLog={context.data.changeLog} query={query} page={page} view={view} onChangeSet={changeChangeSet} onView={setView} />
           {page.status === 'loading' && <Loading />}
           {page.status === 'error' && <ErrorMessage error={page.error} />}
-          {page.status === 'ready' && <Results schema={context.data.schema} page={page.data} query={query} url={documentsUrl(name, version, changeSetId, apiQuery)} view={view} nests={nestState} onNests={setNests} onPage={changePage} onSize={changeSize} />}
+          {page.status === 'ready' && <Results schema={context.data.schema} page={page.data} query={query} url={documentsUrl(server.id, name, version, changeSetId, apiQuery)} view={view} nests={nestState} onNests={setNests} onPage={changePage} onSize={changeSize} />}
         </>
       )}
     </>
@@ -84,21 +80,21 @@ export function Documents() {
 
 type Context = { schema: ProjectionSchema; changeLog: ChangeSet[] };
 
-async function loadContext(name: string, version: number): Promise<Context> {
-  const [document, changeLog] = await Promise.all([getOpenApi(), getChangeLog(name, version)]);
+async function loadContext(server: string, name: string, version: number): Promise<Context> {
+  const [document, changeLog] = await Promise.all([openApi.get(server), getChangeLog(server, name, version)]);
   const schema = describeProjection(document, name, version);
   if (!schema) throw new ApiError(404, `Projection '${name} v${version}' is not described by the OpenAPI document`);
   return { schema, changeLog };
 }
 
-type HeaderProps = { name: string; version: number; changeSetId: number; changeLog: ChangeSet[]; query: URLSearchParams; page: Resource<Page>; view: View; onChangeSet: (id: number) => void; onView: (view: View) => void };
+type HeaderProps = { server: string; name: string; version: number; changeSetId: number; changeLog: ChangeSet[]; query: URLSearchParams; page: Resource<Page>; view: View; onChangeSet: (id: number) => void; onView: (view: View) => void };
 
-function Header({ name, version, changeSetId, changeLog, query, page, view, onChangeSet, onView }: HeaderProps) {
+function Header({ server, name, version, changeSetId, changeLog, query, page, view, onChangeSet, onView }: HeaderProps) {
   const changeSet = changeLog.find(({ id }) => id === changeSetId);
   const reissue = changeSet ? undefined : changeLog.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
   const ordered = [...changeLog].sort((a, b) => Date.parse(b.effective) - Date.parse(a.effective) || b.id - a.id);
   const total = page.status === 'ready' && ` · ${plural(page.data.total, 'document')}`;
-  const link = (id: number) => <a href={documentsPath(name, version, id, query)}>change set {id}</a>;
+  const link = (id: number) => <a href={documentsPath(server, name, version, id, query)}>change set {id}</a>;
   const description = changeSet ? (
     <>
       Effective{' '}

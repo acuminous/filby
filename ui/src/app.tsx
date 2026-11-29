@@ -1,27 +1,68 @@
-import { LocationProvider, Route, Router } from 'preact-iso';
+import { LocationProvider, Route, Router, useLocation } from 'preact-iso';
 
-import { ApiError } from './api';
-import { Sidebar } from './components/Sidebar';
-import { ErrorMessage } from './components/Status';
-import { ChangeSets } from './screens/ChangeSets';
-import { Documents } from './screens/Documents';
-import { Projections } from './screens/Projections';
+import { ApiError } from './api/http';
+import { Menu } from './components/Menu';
+import { Search } from './components/Search';
+import { Empty, ErrorMessage, Loading } from './components/Status';
+import { useServers } from './model';
+import { kindIn, pattern, serverIn } from './routes';
+import { EntitiesIndex } from './screens/entities/Index';
+import { EnumsIndex } from './screens/enums/Index';
+import { HooksIndex } from './screens/hooks/Index';
+import { ChangeSets } from './screens/projections/ChangeSets';
+import { Documents } from './screens/projections/Documents';
+import { ProjectionsIndex } from './screens/projections/Index';
+import { ServerContext } from './server';
 
 export function App() {
   return (
     <LocationProvider>
-      <div class="shell">
-        <Sidebar />
+      <Shell />
+    </LocationProvider>
+  );
+}
+
+function Shell() {
+  const { path } = useLocation();
+  const resource = useServers();
+  const servers = resource.status === 'ready' ? resource.data : [];
+  const id = serverIn(path);
+  const server = id === undefined ? servers[0] : servers.find((candidate) => candidate.id === id);
+  return (
+    <div class="shell">
+      <Menu servers={servers} viewed={server} kind={kindIn(path)} />
+      <div class="page">
+        <header class="topbar">
+          <Search server={server} />
+        </header>
         <main>
-          <Router>
-            <Route path="/" component={Projections} />
-            <Route path="/projections/:name/:version" component={ChangeSets} />
-            <Route path="/projections/:name/:version/change-sets/:id" component={Documents} />
-            <Route default component={NotFound} />
-          </Router>
+          {resource.status === 'loading' && <Loading />}
+          {resource.status === 'error' && <ErrorMessage error={resource.error} />}
+          {resource.status === 'ready' && servers.length === 0 && <Empty>No servers</Empty>}
+          {resource.status === 'ready' && servers.length > 0 && !server && <NotFound />}
+          {server && (
+            <ServerContext.Provider value={server}>
+              <Pages />
+            </ServerContext.Provider>
+          )}
         </main>
       </div>
-    </LocationProvider>
+    </div>
+  );
+}
+
+function Pages() {
+  return (
+    <Router>
+      <Route path={pattern('/')} component={ProjectionsIndex} />
+      <Route path={pattern('/:server/projections')} component={ProjectionsIndex} />
+      <Route path={pattern('/:server/projections/:name/:version')} component={ChangeSets} />
+      <Route path={pattern('/:server/projections/:name/:version/change-sets/:id')} component={Documents} />
+      <Route path={pattern('/:server/entities')} component={EntitiesIndex} />
+      <Route path={pattern('/:server/enums')} component={EnumsIndex} />
+      <Route path={pattern('/:server/hooks')} component={HooksIndex} />
+      <Route default component={NotFound} />
+    </Router>
   );
 }
 

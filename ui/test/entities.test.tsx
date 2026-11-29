@@ -1,0 +1,84 @@
+import { screen, within } from '@testing-library/preact';
+import { describe, expect, it } from 'vitest';
+
+import { type Routes, entity, field, serverRoutes, stubApi } from './fixtures';
+import { renderAt } from './render';
+
+const PARK = entity({ projections: [{ name: 'Parks', version: 1 }, { name: 'Parks', version: 2 }, { name: 'Parks (Detailed)', version: 1 }] });
+const PARK_PHOTO = entity({ name: 'Park Photo', fields: [field('park_code', 'TEXT', { key: true }), field('position', 'INTEGER', { key: true }), field('url'), field('caption', 'TEXT', { nullable: true })], projections: [] });
+const SEASON_V1 = entity({ name: 'Park Season', fields: [field('park_code', 'TEXT', { key: true }), field('start', 'DATE')], projections: [{ name: 'Seasons', version: 1 }] });
+const SEASON_V2 = entity({ name: 'Park Season', version: 2, fields: [field('park_code', 'TEXT', { key: true }), field('customer_type', 'customer_type', { key: true }), field('start', 'DATE')], projections: [{ name: 'Parks (Detailed)', version: 1 }] });
+
+function production(): Routes {
+  return serverRoutes('production', { entities: [PARK, PARK_PHOTO, SEASON_V1, SEASON_V2] });
+}
+
+function main() {
+  return within(screen.getByRole('main'));
+}
+
+async function table() {
+  const found = await main().findByRole('table');
+  return {
+    headers: within(found)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent)),
+  };
+}
+
+describe('Entities', () => {
+  it('lists the entities with their key fields, number of fields and the projections that use them', async () => {
+    stubApi(production());
+    renderAt('/production/entities');
+    expect(await table()).toEqual({
+      headers: ['Entity', 'Key', 'Fields', 'Used by'],
+      rows: [
+        ['Park v1', 'code', '2', 'Parks, Parks (Detailed)'],
+        ['Park Photo v1', 'park_code, position', '4', 'None'],
+        ['Park Season v2 · 2 versions', 'park_code, customer_type', '3', 'Parks (Detailed)'],
+      ],
+    });
+    expect(screen.getByRole('heading').textContent).toBe('Entities');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+  });
+
+  it('marks an entity that no projection reads', async () => {
+    stubApi(production());
+    renderAt('/production/entities');
+    await table();
+    expect(main().getByText('None').className).toBe('unused');
+  });
+
+  it('reads the declaration of the latest version of each entity', async () => {
+    const requests = stubApi(production());
+    renderAt('/production/entities');
+    await table();
+    expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/production/admin/entities/Park/v1', '/servers/production/admin/entities/Park%20Photo/v1', '/servers/production/admin/entities/Park%20Season/v2']);
+  });
+
+  it('lists the entities of the server in the address', async () => {
+    stubApi({ ...production(), ...serverRoutes('staging', { entities: [entity({ name: 'Beach', projections: [] })] }) });
+    renderAt('/staging/entities');
+    expect((await table()).rows).toEqual([['Beach v1', 'code', '2', 'None']]);
+  });
+
+  it('does not link its rows', async () => {
+    stubApi(production());
+    renderAt('/production/entities');
+    await table();
+    expect(main().queryAllByRole('link')).toEqual([]);
+  });
+
+  it('shows the API error', async () => {
+    stubApi({ ...production(), '/servers/production/admin/entities/Park/v1': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/entities');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
+  });
+
+  it('says when there are no entities', async () => {
+    stubApi(serverRoutes('production'));
+    renderAt('/production/entities');
+    expect(await screen.findByText('No entities')).toBeTruthy();
+  });
+});

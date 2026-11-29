@@ -1,4 +1,24 @@
-export type Projection = { name: string; version: number; description: string | null };
+export type Server = { id: string; name: string };
+
+export type Reference = { name: string; version: number };
+
+export type ProjectionSummary = Reference & { description: string | null; root: Reference | null };
+
+export type EntitySummary = Reference & { description: string | null };
+
+export type EntityField = { name: string; type: string; key: boolean; nullable: boolean; since: number | null };
+
+export type EntityDeclaration = EntitySummary & { fields: EntityField[]; checks: { name: string; expression: string }[]; projections: Reference[] };
+
+export type EnumDeclaration = { name: string; values: { value: string; since: number | null }[] };
+
+export type HookDeclaration = { name: string; description: string | null; event: string; projection: Reference | null };
+
+export type PendingNotification = { status: 'PENDING' | 'CLAIMED'; scheduledFor: string; attempts: number; lastAttempted: string | null; exhausted: boolean };
+
+export type HookDelivery = { projection: Reference; lastDelivered: string | null; pending: PendingNotification[] };
+
+export type HookStatus = { name: string; event: string; projection: Reference | null; subscribers: number; deliveries: HookDelivery[] };
 
 export type ChangeSet = { id: number; effective: string; description: string; lastModified: string; entityTag: string; reissuedFrom?: number };
 
@@ -14,12 +34,9 @@ export type Schema = {
   minimum?: number;
   maximum?: number;
   default?: number;
-  'x-filby-on'?: Record<string, string>;
 };
 
-export type Match = 'equals' | 'prefix' | 'in' | 'contains' | 'range' | 'gt' | 'gte' | 'lt' | 'lte';
-
-export type Parameter = { name: string; in: string; schema: Schema; required?: boolean; style?: string; explode?: boolean; 'x-filby-match'?: Match; 'x-filby-field'?: string[] };
+export type Parameter = { name: string; in: string; schema: Schema; required?: boolean; style?: string; explode?: boolean };
 
 export type Operation = {
   operationId: string;

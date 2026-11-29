@@ -1,12 +1,62 @@
 import { vi } from 'vitest';
 
-import type { ChangeSet, Document, Match, OpenApi, Operation, Parameter, Projection, Schema } from '../src/types';
+import type { ChangeSet, Document, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, OpenApi, Operation, Parameter, PendingNotification, ProjectionSummary, Schema, Server } from '../src/types';
 
 export type Stub = { status?: number; body?: unknown; headers?: Record<string, string> };
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
 
-export function projection(overrides: Partial<Projection> = {}): Projection {
-  return { name: 'Parks', version: 1, description: 'Holiday parks and their seasons', ...overrides };
+export const SERVERS: Server[] = [
+  { id: 'production', name: 'Production' },
+  { id: 'staging', name: 'Staging' },
+];
+
+export function projection(overrides: Partial<ProjectionSummary> = {}): ProjectionSummary {
+  return { name: 'Parks', version: 1, description: 'Holiday parks and their seasons', root: { name: 'Park', version: 1 }, ...overrides };
+}
+
+export function field(name: string, type = 'TEXT', overrides: Partial<EntityField> = {}): EntityField {
+  return { name, type, key: false, nullable: false, since: null, ...overrides };
+}
+
+export function entity(overrides: Partial<EntityDeclaration> = {}): EntityDeclaration {
+  return { name: 'Park', version: 1, description: null, fields: [field('code', 'TEXT', { key: true }), field('name')], checks: [], projections: [{ name: 'Parks', version: 1 }], ...overrides };
+}
+
+export function enumeration(name = 'customer_type', values = ['Guest', 'Owner']): EnumDeclaration {
+  return { name, values: values.map((value) => ({ value, since: null })) };
+}
+
+export function hook(overrides: Partial<HookDeclaration> = {}): HookDeclaration {
+  return { name: 'sns/add-change-set/*', description: null, event: 'ADD_CHANGE_SET', projection: null, ...overrides };
+}
+
+export function pending(overrides: Partial<PendingNotification> = {}): PendingNotification {
+  return { status: 'PENDING', scheduledFor: '2026-07-01T01:00:00.000Z', attempts: 0, lastAttempted: null, exhausted: false, ...overrides };
+}
+
+export function delivery(overrides: Partial<HookDelivery> = {}): HookDelivery {
+  return { projection: { name: 'Parks', version: 1 }, lastDelivered: '2026-06-01T09:00:00.000Z', pending: [], ...overrides };
+}
+
+export function hookStatus(declaration: HookDeclaration = hook(), deliveries: HookDelivery[] = [], subscribers = 1): HookStatus {
+  return { name: declaration.name, event: declaration.event, projection: declaration.projection, subscribers, deliveries };
+}
+
+export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]> };
+
+// The routes of one server behind the UI's handler: the four lists, each entity's declaration, the delivery status and each projection's change log, keyed by '<name> v<n>'.
+export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
+  const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {} } = model;
+  const admin = `${base}/servers/${id}/admin`;
+  return {
+    [`${admin}/projections`]: { body: projections },
+    [`${admin}/entities`]: { body: entities.map(({ name, version, description }) => ({ name, version, description })) },
+    ...Object.fromEntries(entities.map((declaration) => [`${admin}/entities/${encodeURIComponent(declaration.name)}/v${declaration.version}`, { body: declaration }])),
+    [`${admin}/enums`]: { body: enums },
+    [`${admin}/hooks`]: { body: hooks },
+    [`${admin}/status`]: { body: { hooks: status } },
+    [`${base}/servers/${id}/api/changelog`]: (url) => ({ body: changeLogs[`${url.searchParams.get('projection')} v${url.searchParams.get('version')}`] ?? [] }),
+  };
 }
 
 export function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
@@ -15,11 +65,6 @@ export function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
 
 export function parameter(name: string, schema: Schema = { type: 'string' }, extra: Partial<Parameter> = {}): Parameter {
   return { name, in: 'query', schema, ...extra };
-}
-
-// A projection's declared parameter as Filby 1.0.0 describes it: its match, the field it filters when the document has one, and form style for a repeated parameter.
-export function declared(name: string, match: Match, field?: string[], schema: Schema = { type: 'string' }): Parameter {
-  return parameter(name, schema, { ...(schema.type === 'array' && { style: 'form', explode: true }), 'x-filby-match': match, ...(field && { 'x-filby-field': field }) });
 }
 
 export const CHANGE_SET_ID = parameter('fby_change_set_id', { type: 'integer' });
@@ -50,7 +95,7 @@ export function operation(overrides: Partial<Operation> = {}): Operation {
     operationId: 'get_parks_v1',
     summary: 'Parks v1',
     description: 'Holiday parks and their seasons',
-    parameters: [CHANGE_SET_ID, declared('code', 'equals', ['code']), PAGE, PAGE_SIZE],
+    parameters: [CHANGE_SET_ID, parameter('code'), PAGE, PAGE_SIZE],
     responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: PARK_SCHEMA } } } } },
     ...overrides,
   };
@@ -64,12 +109,21 @@ export function park(overrides: Partial<Document> = {}): Document {
   return { code: 'DC', name: 'Devon Cliffs', seasons: [{ type: 'Guests', start: '2020-03-01T00:00:00.000Z', end: '2020-11-01T00:00:00.000Z' }], ...overrides };
 }
 
+// The base element the UI's server puts in the page to name the path the UI is mounted under; test/setup.ts removes it after each test.
+export function mountUnder(href: string) {
+  const base = document.createElement('base');
+  base.setAttribute('href', href);
+  document.head.prepend(base);
+}
+
+// Every stub serves the two servers at /config.json unless the routes say otherwise.
 export function stubApi(routes: Routes) {
   const requests: URL[] = [];
+  const served: Routes = { '/config.json': { body: { servers: SERVERS } }, ...routes };
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = new URL(String(input), 'http://localhost');
     requests.push(url);
-    const route = routes[url.pathname];
+    const route = served[url.pathname];
     if (!route) return new Response(JSON.stringify({ error: `No route for ${url.pathname}` }), { status: 404, headers: { 'Content-Type': 'application/json' } });
     const { status = 200, body, headers = {} } = typeof route === 'function' ? route(url) : route;
     return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
@@ -88,13 +142,11 @@ export const DETAILED_SCHEMA: Schema = {
     name: { type: 'string' },
     amenities: {
       type: 'array',
-      items: { type: 'object', properties: { amenity_code: { type: 'string' }, amenity: { anyOf: [AMENITY, { type: 'null' }], 'x-filby-on': { code: 'amenity_code' } } }, required: ['amenity_code', 'amenity'], additionalProperties: false },
-      'x-filby-on': { park_code: 'code' },
+      items: { type: 'object', properties: { amenity_code: { type: 'string' }, amenity: { anyOf: [AMENITY, { type: 'null' }] } }, required: ['amenity_code', 'amenity'], additionalProperties: false },
     },
     beach_routes: {
       type: 'array',
-      items: { type: 'object', properties: { name: { type: 'string' }, distance_metres: { type: 'integer' }, beach: { anyOf: [BEACH, { type: 'null' }], 'x-filby-on': { code: 'beach_code' } } }, required: ['name', 'distance_metres', 'beach'], additionalProperties: false },
-      'x-filby-on': { park_code: 'code' },
+      items: { type: 'object', properties: { name: { type: 'string' }, distance_metres: { type: 'integer' }, beach: { anyOf: [BEACH, { type: 'null' }] } }, required: ['name', 'distance_metres', 'beach'], additionalProperties: false },
     },
   },
   required: ['code', 'name', 'amenities', 'beach_routes'],
@@ -131,7 +183,7 @@ export function deep(): Operation {
 }
 
 // Parks with the models they sell, as the holiday park example's Parks (Detailed) serves them from Filby 1.0.0. Each model is a link row that carries no fields of its own (fields: []),
-// only the model lookup and a nest of offers, which joins on fields of the link row that the row does not carry.
+// only the model lookup and a nest of offers.
 export const LINK_ROW_SCHEMA: Schema = {
   type: 'object',
   properties: {
@@ -144,14 +196,12 @@ export const LINK_ROW_SCHEMA: Schema = {
           offers: {
             type: 'array',
             items: { type: 'object', properties: { year: { type: 'integer' }, offer_price: { type: ['string', 'null'] } }, required: ['year'], additionalProperties: false },
-            'x-filby-on': { park_code: 'park_code', model_code: 'model_code' },
           },
-          model: { anyOf: [{ type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' } }, required: ['code', 'name'], additionalProperties: false }, { type: 'null' }], 'x-filby-on': { code: 'model_code' } },
+          model: { anyOf: [{ type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' } }, required: ['code', 'name'], additionalProperties: false }, { type: 'null' }] },
         },
         required: ['offers', 'model'],
         additionalProperties: false,
       },
-      'x-filby-on': { park_code: 'code' },
     },
   },
   required: ['code', 'models'],
@@ -169,7 +219,7 @@ export function linkRowPark(overrides: Partial<Document> = {}): Document {
 const REGIONS: Schema = { type: 'string', enum: ['South West', 'Yorkshire', 'Wales'] };
 
 // Parks as Filby 1.0.0 serves a projection that renames fields with { field, as }, whose amenities are link rows carrying no fields of their own (fields: []), only a lookup.
-// Filby writes each alias into the property name, x-filby-on and x-filby-field, so park_code is Code, area is Region and amenity_ref and amenity_name are the amenity's Code and Name.
+// Filby writes each alias into the property name, so park_code is Code, area is Region and amenity_ref and amenity_name are the amenity's Code and Name.
 export const RENAMED_SCHEMA: Schema = {
   type: 'object',
   properties: {
@@ -181,15 +231,11 @@ export const RENAMED_SCHEMA: Schema = {
       items: {
         type: 'object',
         properties: {
-          amenity: {
-            anyOf: [{ type: 'object', properties: { amenity_ref: { type: 'string' }, amenity_name: { type: 'string' }, category: { type: 'string', enum: ['Pool', 'Entertainment'] } }, required: ['amenity_ref', 'amenity_name', 'category'], additionalProperties: false }, { type: 'null' }],
-            'x-filby-on': { amenity_ref: 'amenity_code' },
-          },
+          amenity: { anyOf: [{ type: 'object', properties: { amenity_ref: { type: 'string' }, amenity_name: { type: 'string' }, category: { type: 'string', enum: ['Pool', 'Entertainment'] } }, required: ['amenity_ref', 'amenity_name', 'category'], additionalProperties: false }, { type: 'null' }] },
         },
         required: ['amenity'],
         additionalProperties: false,
       },
-      'x-filby-on': { park_code: 'park_code' },
     },
   },
   required: ['park_code', 'name', 'area', 'amenities'],
@@ -200,7 +246,7 @@ export function renamed(): Operation {
   return operation({
     operationId: 'get_parks_renamed_v1',
     summary: 'Parks (Renamed) v1',
-    parameters: [CHANGE_SET_ID, declared('park_code', 'equals', ['park_code']), declared('area', 'in', ['area'], { type: 'array', items: REGIONS }), declared('amenity_name', 'prefix', ['amenities', 'amenity', 'amenity_name'])],
+    parameters: [CHANGE_SET_ID, parameter('park_code'), parameter('area', { type: 'array', items: REGIONS }), parameter('amenity_name')],
     responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: RENAMED_SCHEMA } } } } },
   });
 }
@@ -213,33 +259,6 @@ export function renamedPark(overrides: Partial<Document> = {}): Document {
     amenities: [{ amenity: { amenity_ref: 'INDOOR_POOL', amenity_name: 'Indoor Pool', category: 'Pool' } }, { amenity: null }],
     ...overrides,
   };
-}
-
-// Park seasons as Filby 1.0.0 serves them with the park code renamed, joined to a park lookup on the renamed field, and a range parameter on a renamed date.
-export const RENAMED_SEASON_SCHEMA: Schema = {
-  type: 'object',
-  properties: {
-    park_ref: { type: 'string' },
-    customer_type: { type: 'string', enum: ['Guest', 'Owner'] },
-    opens: { type: 'string', format: 'date-time' },
-    park: { anyOf: [{ type: 'object', properties: { code: { type: 'string' }, name: { type: 'string' } }, required: ['code', 'name'], additionalProperties: false }, { type: 'null' }], 'x-filby-on': { code: 'park_ref' } },
-  },
-  required: ['park_ref', 'customer_type', 'opens', 'park'],
-  additionalProperties: false,
-};
-
-export function renamedSeasons(): Operation {
-  const opens: Schema = { type: 'string', format: 'date-time' };
-  return operation({
-    operationId: 'get_seasons_renamed_v1',
-    summary: 'Seasons (Renamed) v1',
-    parameters: [CHANGE_SET_ID, declared('park_ref', 'equals', ['park_ref']), declared('opens_from', 'range', ['opens'], opens), declared('opens_to', 'range', ['opens'], opens)],
-    responses: { 200: { description: 'The documents', content: { 'application/json': { schema: { type: 'array', items: RENAMED_SEASON_SCHEMA } } } } },
-  });
-}
-
-export function renamedSeason(overrides: Partial<Document> = {}): Document {
-  return { park_ref: 'DC', customer_type: 'Guest', opens: '2026-03-16T00:00:00.000Z', park: { code: 'DC', name: 'Devon Cliffs' }, ...overrides };
 }
 
 // Storage that throws on every access, as a browser's does when storage is disabled or full.

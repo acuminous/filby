@@ -1,0 +1,47 @@
+import { basePath } from '../base';
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function adminUrl(server: string, path: string) {
+  return `${basePath()}/servers/${encodeURIComponent(server)}/admin${path}`;
+}
+
+export function apiUrl(server: string, path: string) {
+  return `${basePath()}/servers/${encodeURIComponent(server)}/api${path}`;
+}
+
+export async function get(url: string) {
+  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (response.ok) return response;
+  throw new ApiError(response.status, await errorMessage(response));
+}
+
+export async function getJson<T>(url: string): Promise<T> {
+  const response = await get(url);
+  return response.json();
+}
+
+export function parseLink(header: string | null): Record<string, string> {
+  if (!header) return {};
+  return Object.fromEntries(
+    header.split(',').flatMap((entry) => {
+      const match = entry.match(/<([^>]*)>\s*;\s*rel="([^"]*)"/);
+      return match ? [[match[2] as string, match[1] as string]] : [];
+    }),
+  );
+}
+
+async function errorMessage(response: Response) {
+  try {
+    const body = await response.json();
+    if (typeof body?.error === 'string') return body.error;
+  } catch {}
+  return response.statusText || `Request failed with status ${response.status}`;
+}
