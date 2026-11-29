@@ -1440,7 +1440,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one, so a tool can link a change set to its file in source control. They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1478,7 +1478,38 @@ app.all('/admin/*', (c) =>
 }
 ```
 
-The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. It also shows your hook names and their delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
+The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. It serves every record of every entity, whether or not a projection publishes it. It also shows your hook names and their delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
+
+#### Reading an entity's data
+
+Checking data through a projection is indirect. A projection can leave out some of an entity's fields and rename others. It also does not say which change set gave a record its value. Three routes therefore serve an entity's records as the migrations loaded them. Each is beneath the entity's own path, such as `/admin/entities/Park/v1`.
+
+- `/change-sets` lists the change sets that changed the entity, oldest first. Each entry counts the records that the change set set and deleted.
+- `/aggregate?fby_change_set_id=<id>` returns every record of the entity as it stands at that change set.
+- `/delta?fby_change_set_id=<id>` returns what that change set changed. Each entry is a record it set or deleted, beside the record as it stood before.
+
+Suppose the correction in [Correcting and re-issuing data](#correcting-and-re-issuing-data) became change set 9. `GET /admin/entities/Park/v1/delta?fby_change_set_id=9` then shows that it renamed one park:
+
+```json
+[
+  {
+    "action": "SET",
+    "record": { "code": "PV", "name": "Primrose Valley Holiday Park", "region": "Yorkshire" },
+    "previous": { "code": "PV", "name": "Primrose Valley", "region": "Yorkshire" }
+  }
+]
+```
+
+Each key field of the entity is a query parameter that narrows all three routes to the records with that value. `GET /admin/entities/Park/v1/change-sets?code=PV` lists only the change sets that set or deleted Primrose Valley, which is the history of that one park. The aggregate and the delta are paged, and `fby_format=csv` returns either as CSV.
+
+These routes are for checking data. Clients read projections, and the routes cannot stand in for one:
+
+- They do not redirect to the current change set, so every request for records needs a change set id.
+- They filter on key fields only.
+- Their responses must be revalidated on every request.
+- Nothing tells a client when an entity changes, because an entity has no change log and no hooks.
+
+To give clients an entity's records, declare a projection with the entity as its `root`. See [Entity data](#entity-data) for the parameters and the full response shapes.
 
 ### Deploying
 
@@ -2030,7 +2061,7 @@ Use `filby.fetchProjections(request, options)` to serve projection discovery, ch
 
 See [Serving over HTTP](#serving-over-http) for routes, options and framework integration, and [HTTP](#http) for status codes and response headers.
 
-Use `filby.fetchAdmin(request, options)` to serve the model your migrations declared and the delivery status of each hook. See [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) for how to mount it, and [Administrative routes](#administrative-routes) for its routes and responses.
+Use `filby.fetchAdmin(request, options)` to serve the model your migrations declared, each entity's records and the delivery status of each hook. See [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) for how to mount it, and [Administrative routes](#administrative-routes) for its routes and responses.
 
 #### Running SQL in a transaction
 
@@ -2197,6 +2228,9 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/projections/<name>/v<n>/change-sets` | `200` with the projection's change sets, each with the migration file that added it. |
 | `/entities` | `200` with the entities, ordered by name then version. Each is `{ name, version, description }`. |
 | `/entities/<name>/v<n>` | `200` with the entity's declaration. |
+| `/entities/<name>/v<n>/change-sets` | `200` with the change sets that hold a frame for the entity, each with the number of records it set and deleted. |
+| `/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` | `200` with the entity's records as they stand at the change set. |
+| `/entities/<name>/v<n>/delta?fby_change_set_id=<id>` | `200` with what the change set changed in the entity. |
 | `/enums` | `200` with every enum, ordered by name. |
 | `/enums/<name>` | `200` with the enum's declaration. `<name>` is the enum's canonical name, such as `customer_type`. |
 | `/hooks` | `200` with every hook declaration, ordered by name. |
@@ -2205,7 +2239,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/status` | `200` with the delivery status of every hook, as `{ hooks }`. |
 | `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-A migration can change the model or add a change set at any time, so every successful response from a declaration route or the change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
+A migration can change the model or add a change set at any time, so every successful response from a declaration route or a change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The aggregate and delta routes send it too, because they are for checking data and their responses are not meant to be kept. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
 
 An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
@@ -2298,6 +2332,78 @@ An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY
 | `projections` | The projections that read the entity and have not been dropped, as `{ name, version }`, ordered by name then version. A projection listed here prevents [`DROP_ENTITY`](#drop_entity). |
 
 An unknown entity produces a `404`. A dropped entity also produces a `404`, because `DROP_ENTITY` removes its declaration and its name and version can be declared again.
+
+#### Entity data
+
+Three routes beneath an entity's declaration serve its records. They are for checking data, as described in [Reading an entity's data](#reading-an-entitys-data). `fetchProjections` does not serve them, and its OpenAPI document does not list them.
+
+| Route | Query parameters |
+| ----- | ---------------- |
+| `/entities/<name>/v<n>/change-sets` | The entity's key fields. |
+| `/entities/<name>/v<n>/aggregate` | `fby_change_set_id`, which is required, the entity's key fields, `fby_page`, `fby_page_size` and `fby_format`. |
+| `/entities/<name>/v<n>/delta` | The same as `aggregate`. |
+
+Each key field of the entity is a query parameter under its canonical name, such as `park_code`. A route keeps only the records whose key field equals the value. The value is compared as the field's PostgreSQL type, so `2025-03-01T01:00:00+01:00` matches a `TIMESTAMP WITH TIME ZONE` of midnight UTC on that day. An entity with several key fields accepts any of them, and a record must match every one that is given.
+
+The following produce a `400` response:
+
+- A parameter that is neither a key field of the entity nor one the route accepts. Fields outside the key cannot be filtered on, and `change-sets` accepts none of the `fby_` parameters.
+- A key field that is repeated.
+- A value that cannot be converted to the key field's PostgreSQL type.
+- On `aggregate` and `delta`, a `fby_change_set_id` that is missing, is not an integer or does not identify an existing change set.
+- On `aggregate` and `delta`, a `fby_page` or `fby_page_size` that is not a positive integer, or a `fby_format` that is neither `json` nor `csv`.
+
+An unknown or dropped entity produces a `404`.
+
+##### Entity change sets
+
+`/entities/<name>/v<n>/change-sets` lists the change sets that hold a frame for the entity, oldest first. Superseded change sets are left out, as they are from a change log. Each entry has the properties of a [projection change set](#projection-change-sets), including `migration`, and two counts. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry for the `Park` entity is:
+
+```json
+{
+  "id": 1,
+  "effective": "2024-09-30T23:00:00.000Z",
+  "description": "Parks",
+  "lastModified": "2024-09-02T09:14:51.120Z",
+  "entityTag": "6a8f467b146c4695a674",
+  "migration": "0002.parks.yaml",
+  "set": 2,
+  "deleted": 1
+}
+```
+
+| Property | Value |
+| -------- | ----- |
+| `set` | The number of the entity's records that the change set set. |
+| `deleted` | The number of the entity's records that the change set deleted. |
+
+With a key filter, the route lists only the change sets that hold a frame for a matching record, and counts only those frames. `/entities/Park/v1/change-sets?code=HF` returns the entry above with a `set` of 0 and a `deleted` of 1. The route is not paged, so it returns every entry in one response.
+
+##### Entity aggregates
+
+`/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` returns the entity's records as they stand at the change set, as a JSON array ordered by key. They are the records that [`getAggregates`](#reading-data) returns for the entity and change set. Each record has its fields under their canonical names, in declared order. A field that `ALTER_ENTITY` added is left out at change set ids below its `since`. A superseded change set is accepted, as `getAggregates` accepts it.
+
+##### Entity deltas
+
+`/entities/<name>/v<n>/delta?fby_change_set_id=<id>` returns one entry for each frame the change set holds for the entity, ordered by key. A change set that holds no frame for the entity returns an empty array.
+
+| Property | Value |
+| -------- | ----- |
+| `action` | `SET` or `DELETE`. |
+| `record` | What the frame holds, which is every field for a `SET` and the key fields alone for a `DELETE`. |
+| `previous` | The record as it stood before the change set, or `null` when it did not exist. |
+
+`previous` comes from the aggregate at the live change set with the next lower id, whether or not that change set holds a frame for the entity. It is `null` for a record that the aggregate does not hold, including one that an earlier change set deleted. When no live change set has a lower id, every `previous` is `null`. A record set again with the values it already had is still listed, with `previous` equal to `record`, so that a redundant change is visible.
+
+The delta of a superseded change set is served, but its `previous` values can change. They are taken from the change sets that are live now, which may not be the ones the change set followed when it was added. The change set that re-issued it has the same frames, so read that delta instead.
+
+`record` has the fields the entity has at the requested change set, and `previous` has the fields it had at the earlier one. At the first change set to carry a field that `ALTER_ENTITY` added, `record` therefore has the field and `previous` does not.
+
+##### Paging and CSV
+
+`aggregate` and `delta` are paged with `fby_page` and `fby_page_size`. Page numbers start at 1. The page size defaults to 100, and a value above 1000 is reduced to 1000. Both routes send `X-Total-Count`, which counts the records or entries that match the key filters, and `Link`, in the form described under [Response headers](#response-headers).
+
+`fby_format=csv` returns either route as CSV, with `Content-Type: text/csv; charset=utf-8` and the same headers and paging as JSON. Values are written as they are for a projection, as described in [CSV feeds](#csv-feeds). The first row names the entity's fields at the change set, and a page with no rows still has it. The delta as CSV has an `action` column first and leaves out the previous values, which is the form of a CSV file that a change set [loads](#loading-data). A `DELETE` row has empty cells for the fields outside the key.
 
 #### Enum declarations
 

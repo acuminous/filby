@@ -451,7 +451,7 @@ describe('Declarations', () => {
       const document = await response.json();
       deq(document.info, { title: 'Model', version: '2.0.0' });
       deq(document.servers, [{ url: '/admin' }]);
-      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/projections/{name}/v{version}/change-sets', '/entities', '/entities/{name}/v{version}', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status']);
+      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/projections/{name}/v{version}/change-sets', '/entities', '/entities/{name}/v{version}', '/entities/{name}/v{version}/change-sets', '/entities/{name}/v{version}/aggregate', '/entities/{name}/v{version}/delta', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);

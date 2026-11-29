@@ -117,4 +117,4 @@ function getPositiveInteger(url, name) {
   return Number(value);
 }
 
-export { routes };
+export { routes, findChangeSet, getPaging, getFormat, links };
