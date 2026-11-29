@@ -35,7 +35,7 @@ export function HookStatusTable({ server, columns, rows }: Props) {
 }
 
 function Delivery({ state, notification, subscribers }: HookReport) {
-  if (!notification) return <>Nothing waiting</>;
+  if (!notification) return <>OK</>;
   const { status, scheduledFor, attempts, lastAttempted } = notification;
   if (state === 'scheduled' && status === 'CLAIMED') return <>Delivering</>;
   if (state === 'scheduled') {

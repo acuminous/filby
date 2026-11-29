@@ -61,8 +61,6 @@ function Declaration({ server, declaration, status, projections }: Props) {
       <dl class="facts">
         <dt>Event</dt>
         <dd class="mono">{declaration.event}</dd>
-        <dt>Covers</dt>
-        <dd>{declaration.projection ? <Projection server={server.id} projection={declaration.projection} listed={projections.some(same(declaration.projection))} /> : 'Every projection'}</dd>
       </dl>
       <section aria-labelledby="deliveries">
         <h2 id="deliveries">Deliveries</h2>

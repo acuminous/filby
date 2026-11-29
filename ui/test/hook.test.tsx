@@ -26,7 +26,7 @@ const IDLE = { lastDelivered: '2026-11-28T08:23:00.000Z', pending: [] };
 const GAVE_UP_CELLS = ['Gave up', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.'];
 const FAILING_CELLS = ['Failing', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'];
 const SCHEDULED_CELLS = [undefined, 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'];
-const IDLE_CELLS = [undefined, 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'];
+const IDLE_CELLS = [undefined, 'Nov 28, 2026, 8:23 AM', 'OK'];
 
 const EVERY_STATUS = hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...FAILING }), delivery({ projection: VAT_RATES, ...GAVE_UP })]);
 const ONE_STATUS = hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...SCHEDULED })]);
@@ -84,26 +84,11 @@ describe('Hook', () => {
     expect(main().queryByRole('tablist')).toBeNull();
   });
 
-  it('shows its event, and says that it covers every projection', async () => {
+  it('shows its event, and leaves what it covers to the deliveries', async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
     await deliveries();
-    expect(facts()).toEqual([
-      ['Event', 'ADD_CHANGE_SET'],
-      ['Covers', 'Every projection'],
-    ]);
-  });
-
-  it('shows its event and the one projection it covers, as a link to that version of the projection', async () => {
-    stubApi(production());
-    renderAt(ONE_PATH);
-    await deliveries();
-    expect(facts()).toEqual([
-      ['Event', 'COMMENCE_CHANGE_SET'],
-      ['Covers', 'Parks (Detailed) v3'],
-    ]);
-    const covers = main().getByText('Covers').nextElementSibling as HTMLElement;
-    expect(within(covers).getByRole('link', { name: 'Parks (Detailed)' }).getAttribute('href')).toBe('/production/projections/Parks%20(Detailed)/v3');
+    expect(facts()).toEqual([['Event', 'ADD_CHANGE_SET']]);
   });
 
   it('has one delivery row for the projection a restricted hook covers', async () => {
@@ -123,8 +108,8 @@ describe('Hook', () => {
       rows: [
         ['Gave up', '', 'VAT Rates v1', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.'],
         ['Failing', '', 'Parks (Detailed) v3', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
-        [undefined, '', 'Amenities v1', 'Never', 'Nothing waiting'],
-        [undefined, '', 'Parks v1', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
+        [undefined, '', 'Amenities v1', 'Never', 'OK'],
+        [undefined, '', 'Parks v1', 'Nov 28, 2026, 8:23 AM', 'OK'],
         [undefined, '', 'Parks v2', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
       ],
     });
@@ -258,7 +243,7 @@ describe('Hook', () => {
   it('reads the hook from the server in the address', async () => {
     const requests = stubApi({ ...production(), ...serverRoutes('staging', { projections: [projection(VAT_RATES)], hooks: [EVERY] }) });
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
-    expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', 'Never', 'Nothing waiting']]);
+    expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', 'Never', 'OK']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
     expect(main().queryByText(/error logs/)).toBeNull();
     expect(hookRequests(requests).sort()).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*', '/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
@@ -273,7 +258,7 @@ describe('Hook', () => {
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed'));
     await deliveries();
-    expect(main().getAllByRole('link', { name: 'Parks (Detailed)' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3', '/filby/production/projections/Parks%20(Detailed)/v3']);
+    expect(main().getAllByRole('link', { name: 'Parks (Detailed)' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3']);
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Hooks' }).getAttribute('href')).toBe('/filby/production/hooks');
     expect(hookRequests(requests).sort()).toEqual(['/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed', '/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed/status']);
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);

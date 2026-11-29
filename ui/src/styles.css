@@ -586,12 +586,6 @@ a.ref:hover {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.facts .version {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-}
-
 .muted {
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }

@@ -53,9 +53,9 @@ describe('Hooks', () => {
       rows: [
         ['Gave up', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.No handler is subscribed on the instance that answered.'],
         ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
-        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
+        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'OK'],
         [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
-        [undefined, '', 'zeta/drop-projection', 'DROP_PROJECTION', 'Every projection', 'Never', 'Nothing waiting'],
+        [undefined, '', 'zeta/drop-projection', 'DROP_PROJECTION', 'Every projection', 'Never', 'OK'],
       ],
     });
     expect(screen.getByRole('heading').textContent).toBe('Hooks');

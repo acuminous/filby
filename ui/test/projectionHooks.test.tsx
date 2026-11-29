@@ -61,7 +61,7 @@ describe('Projection hooks', () => {
       rows: [
         ['Gave up', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'This projection', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.No handler is subscribed on the instance that answered.'],
         ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
-        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 27, 2026, 10:00 AM', 'Nothing waiting'],
+        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 27, 2026, 10:00 AM', 'OK'],
         [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'This projection', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
       ],
     });
@@ -93,8 +93,8 @@ describe('Projection hooks', () => {
     stubApi(production());
     renderAt('/production/projections/Parks/v1/hooks');
     expect((await table()).rows).toEqual([
-      [undefined, '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
-      [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
+      [undefined, '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'OK'],
+      [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'OK'],
     ]);
     expect(main().queryByText(/error logs/)).toBeNull();
     expect(hooksTab()).toEqual({ count: '2', warning: undefined });
@@ -103,7 +103,7 @@ describe('Projection hooks', () => {
   it('says so when a hook has never delivered to the projection', async () => {
     stubApi(production([hookStatus(IDLE, [delivery({ projection: PARKS })])], [IDLE]));
     renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
-    expect((await table()).rows).toEqual([[undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Never', 'Nothing waiting']]);
+    expect((await table()).rows).toEqual([[undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Never', 'OK']]);
   });
 
   it('links the name of each hook to its page, with the name encoded as one path segment', async () => {
