@@ -61,7 +61,10 @@ const PRICE_LIST = declaration({
 
 const CHANGE_SETS = [applied({ id: 1, effective: '2020-01-01T00:00:00.000Z' }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z' }), applied({ id: 3, effective: '2022-01-01T00:00:00.000Z' })];
 
-const LIVE_URL = `${location.origin}/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`;
+const LIVE_PATH = '/projections/Parks%20(Detailed)/v3?fby_change_set_id=2';
+const LIVE_URL = `https://filby.example.com/reference${LIVE_PATH}`;
+
+const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' }] } };
 
 // The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
 function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE_SETS, base = ''): Routes {
@@ -149,35 +152,54 @@ describe('Projection design', () => {
   });
 
   describe('Request', () => {
-    it('shows the URL that returns the documents at the live change set', async () => {
-      stubApi(production());
+    it("shows the request for the documents at the live change set, at the server's own address", async () => {
+      const requests = stubApi({ ...production(), '/config.json': ADDRESSED });
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       const found = await request();
       expect(texts(found, '.verb, .url')).toEqual(['GET', LIVE_URL]);
+      await boxes();
+      expect(requests.map(String).filter((url) => !url.startsWith('http://localhost/servers/production/'))).toEqual(['http://localhost/config.json']);
     });
 
-    it('shows the URL under the path the UI is mounted under', async () => {
+    it('shows the path alone for a server that has no address', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await request();
+      expect(texts(found, '.verb, .url')).toEqual(['GET', LIVE_PATH]);
+    });
+
+    it("shows neither the path the UI is mounted under nor the address of the UI's handler", async () => {
       mountUnder('/filby/');
-      stubApi({ '/filby/config.json': { body: { servers: [{ id: 'production', name: 'Production' }] } }, ...production(DETAILED, CHANGE_SETS, '/filby') });
+      const requests = stubApi({ '/filby/config.json': { body: { servers: [{ id: 'production', name: 'Production' }] } }, ...production(DETAILED, CHANGE_SETS, '/filby') });
       renderAt('/filby/production/projections/Parks%20(Detailed)/v3/design');
       const found = await request();
-      expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/filby/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`);
+      expect(found.querySelector('.url')?.textContent).toBe(LIVE_PATH);
       expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1/design');
+      expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
     });
 
-    it('shows the URL without a change set while none is live', async () => {
-      stubApi(production(DETAILED, [applied({ id: 1, effective: '2022-01-01T00:00:00.000Z' })]));
+    it('shows the request without a change set while none is live', async () => {
+      stubApi({ ...production(DETAILED, [applied({ id: 1, effective: '2022-01-01T00:00:00.000Z' })]), '/config.json': ADDRESSED });
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      expect((await request()).querySelector('.url')?.textContent).toBe(`${location.origin}/servers/production/api/projections/Parks%20(Detailed)/v3`);
+      expect((await request()).querySelector('.url')?.textContent).toBe('https://filby.example.com/reference/projections/Parks%20(Detailed)/v3');
     });
 
-    it('copies the URL', async () => {
+    it('copies the request that is shown', async () => {
+      const writeText = stubClipboard();
+      stubApi({ ...production(), '/config.json': ADDRESSED });
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(LIVE_URL);
+    });
+
+    it('copies the path alone for a server that has no address', async () => {
       const writeText = stubClipboard();
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(writeText).toHaveBeenCalledWith(LIVE_URL);
+      expect(writeText).toHaveBeenCalledWith(LIVE_PATH);
     });
 
     it('copies through a hidden text box when there is no clipboard, as outside a secure context', async () => {
@@ -189,7 +211,7 @@ describe('Projection design', () => {
       button.focus();
       fireEvent.click(button);
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(calls).toEqual([{ command: 'copy', text: LIVE_URL }]);
+      expect(calls).toEqual([{ command: 'copy', text: LIVE_PATH }]);
       expect(document.querySelector('textarea')).toBeNull();
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copied' }));
     });
@@ -201,7 +223,7 @@ describe('Projection design', () => {
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(calls).toEqual([{ command: 'copy', text: LIVE_URL }]);
+      expect(calls).toEqual([{ command: 'copy', text: LIVE_PATH }]);
     });
 
     it('says the copy failed when neither the clipboard nor the text box copies', async () => {
@@ -419,7 +441,7 @@ describe('Projection design', () => {
       const requests = stubApi(production(PRICE_LIST));
       renderAt('/production/projections/Price%20List/v1/design');
       const found = await request();
-      expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/servers/production/api/projections/Price%20List/v1?fby_change_set_id=2`);
+      expect(found.querySelector('.url')?.textContent).toBe('/projections/Price%20List/v1?fby_change_set_id=2');
       expect(headings()).toEqual(['Request', 'Dependencies']);
       expect(
         within(main().getByRole('list'))

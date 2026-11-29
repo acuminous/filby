@@ -1008,6 +1008,8 @@ app.get('/health', async (c) => {
 });
 ```
 
+The `/health` route above belongs to your application, which chooses its path, its response and its rule for what counts as healthy. A tool that works with any Filby application cannot depend on a route like that. It can read the same figures from the `/status` route that `filby.fetchAdmin` serves, as described under [Delivery status](#delivery-status). `/status` reports the figures without deciding whether the application is healthy, so it does not replace a health route. Load balancers and orchestrators also usually call a health route without credentials, whereas the administrative routes are typically protected.
+
 #### Delivery status
 
 The counts from `getNotificationStatus()` cover every hook together. `filby.fetchAdmin(request, options)` serves the delivery status of each hook over HTTP, so you can see which hook is failing, for which projection, and when it last succeeded. [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) explains how to mount the handler and why to protect it. The examples below assume it is mounted under `/admin`.
@@ -1040,9 +1042,24 @@ The counts from `getNotificationStatus()` cover every hook together. `filby.fetc
 
 Each entry in `deliveries` covers one projection the hook has notified. `lastDelivered` is when the last successful delivery started, and `pending` lists the notifications that have not yet been delivered, in the order they are due. A `COMMENCE_CHANGE_SET` hook has a pending notification for each future change set. `exhausted` becomes `true` when a notification has used all `notifications.maxAttempts` attempts and will not be retried. The error from the last attempt is not served, because handler errors may contain secrets. Subscribe to `Filby.NOTIFICATION_ERROR` to see it, as described under [Monitoring failures](#monitoring-failures).
 
-`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value is read from the database, so it is the same whichever instance answers.
+`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value in a hook's status is read from the database, so it is the same whichever instance answers.
 
-`GET /admin/status` returns `{ "hooks": [...] }`, with an entry like this one for every hook, ordered by name. See [Status](#status) for the full response shape.
+`GET /admin/status` returns `{ "hooks": [...], "notifications": {...} }`. `hooks` has an entry like the one above for every hook, ordered by name. `notifications` holds the figures that `getNotificationStatus()` returns, in two parts. Suppose the notification above is the only one outstanding, and its retry is not yet due. `notifications` is then:
+
+```json
+{
+  "counts": { "pending": 1, "claimed": 0, "overdue": 0, "exhausted": 0 },
+  "instance": {
+    "started": true,
+    "poller": "idle",
+    "lastSuccessfulPollAt": "2026-11-23T10:02:00.412Z",
+    "failuresSinceLastSuccess": 0,
+    "lastError": null
+  }
+}
+```
+
+`counts` is read from the database and covers every hook together, so every instance reports the same counts. `instance` describes polling on the instance that answered the request, so it can differ between instances, as `subscribers` can. Its `failuresSinceLastSuccess` and `lastError` describe failed polls rather than failed deliveries, so they are `0` and `null` here although the hook is failing. See [Status](#status) for the full response shape.
 
 #### Migrations
 
@@ -2247,7 +2264,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/hooks` | `200` with every hook declaration, ordered by name. |
 | `/hooks/<name>` | `200` with the hook's declaration. |
 | `/hooks/<name>/status` | `200` with the delivery status of the hook. |
-| `/status` | `200` with the delivery status of every hook, as `{ hooks }`. |
+| `/status` | `200` with the delivery status of every hook and the notification figures for all hooks together, as `{ hooks, notifications }`. |
 | `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
 A migration can change the model or add a change set at any time, so every successful response from a declaration route or a change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The aggregate and delta routes send it too, because they are for checking data and their responses are not meant to be kept. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
@@ -2476,7 +2493,7 @@ An unknown hook produces a `404`. `DROP_HOOK` deletes the hook, and `DROP_PROJEC
 
 #### Status
 
-`/status` returns `{ hooks }`, where `hooks` lists the delivery status of every hook, ordered by name. `/hooks/<name>/status` returns the delivery status of one hook, which is the same as its entry in `hooks`. URL-encode the hook name in the path, as you would for its declaration. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`.
+`/status` returns `{ hooks, notifications }`. `hooks` lists the delivery status of every hook, ordered by name. `notifications` holds the notification figures for all hooks together, and is described after the hook properties below. `/hooks/<name>/status` returns the delivery status of one hook, which is the same as its entry in `hooks`. URL-encode the hook name in the path, as you would for its declaration. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`.
 
 Each hook has these properties. Times are ISO 8601 strings in UTC.
 
@@ -2506,6 +2523,18 @@ Each entry in `pending` has:
 | `lastAttempted` | When the last attempt started, or `null` before the first. |
 | `exhausted` | `true` when a `PENDING` notification has reached `notifications.maxAttempts` and will not be retried. This is the rule `getNotificationStatus()` uses for its `exhausted` count, so a `CLAIMED` notification is never exhausted. |
 
+`notifications` holds the figures that `filby.getNotificationStatus()` returns, with the meanings given under [Notification status](#notification-status). They are split by where they come from:
+
+| Property | Value |
+| -------- | ----- |
+| `counts` | `{ pending, claimed, overdue, exhausted }`. The counts are read from the database and cover every hook together, so they are the same whichever instance answers. |
+| `instance` | `{ started, poller, lastSuccessfulPollAt, failuresSinceLastSuccess, lastError }`. These describe polling on the instance that answered the request, which holds them in memory. |
+
+`poller`, `lastSuccessfulPollAt` and `lastError` are `null` where `getNotificationStatus()` leaves them undefined. `lastSuccessfulPollAt` and the `at` of `lastError` are ISO 8601 strings in UTC, like the other times. `lastError` is the error from the instance's most recent failed poll. A poll fails when Filby cannot read or record notifications in the database, so `lastError` is never an error that a handler threw.
+
+`counts.pending` counts the notifications whose `status` is `PENDING`, including the overdue and exhausted ones. A hook's `pending` list also holds its `CLAIMED` notifications, which `counts.claimed` counts.
+
+`/status` does not decide whether the application is healthy. It responds with `200` whatever the figures are, and leaves the judgement to the caller. [Health checks](#health-checks) describes a route that makes that judgement.
 
 ### Command line
 

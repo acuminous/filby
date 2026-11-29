@@ -17,18 +17,42 @@ describe('createUi', () => {
       { name: 'localhost:3000', url: 'http://localhost:3000' },
     ];
 
-    it('lists the id and name of each server in the configured order, and nothing else', async () => {
+    it('lists the id and name of each server in the configured order, with the API and admin addresses of a server given as a url, and nothing else', async () => {
       const response = await get(createUi({ servers, dist: DIST }), '/config.json');
       expect(response.status).toBe(200);
       expect(response.headers.get('Content-Type')).toBe('application/json');
       expect(response.headers.get('Cache-Control')).toBe('no-cache');
       expect(await response.json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production' },
+          { id: 'production', name: 'Production', apiUrl: 'http://production.internal:3000/api', adminUrl: 'http://production.internal:3000/admin' },
           { id: 'staging-eu', name: 'Staging (EU)' },
-          { id: 'localhost-3000', name: 'localhost:3000' },
+          { id: 'localhost-3000', name: 'localhost:3000', apiUrl: 'http://localhost:3000/api', adminUrl: 'http://localhost:3000/admin' },
         ],
       });
+    });
+
+    it('builds the addresses from the url, the api path and the admin path, without a closing slash', async () => {
+      const mounted = [
+        { name: 'Production', url: 'https://filby.example.com/', apiPath: '/reference/', adminPath: 'manage' },
+        { name: 'Staging', url: 'https://example.com/staging//', apiPath: '/reference', adminPath: '/manage//' },
+        { name: 'Local', url: 'http://localhost:3000', apiPath: '/', adminPath: '' },
+      ];
+      const response = await get(createUi({ servers: mounted, dist: DIST }), '/config.json');
+      expect(await response.json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' },
+          { id: 'staging', name: 'Staging', apiUrl: 'https://example.com/staging/reference', adminUrl: 'https://example.com/staging/manage' },
+          { id: 'local', name: 'Local', apiUrl: 'http://localhost:3000', adminUrl: 'http://localhost:3000' },
+        ],
+      });
+    });
+
+    it("never tells the browser a server's headers, or a user name and password in its url", async () => {
+      const guarded = [{ name: 'Production', url: 'https://reader:hunter2@filby.example.com', headers: { Authorization: 'Bearer secret', 'X-Api-Key': 'abc123' } }];
+      const response = await get(createUi({ servers: guarded, dist: DIST }), '/config.json');
+      const body = await response.text();
+      expect(JSON.parse(body)).toEqual({ servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api', adminUrl: 'https://filby.example.com/admin' }] });
+      for (const kept of ['headers', 'Authorization', 'Bearer', 'secret', 'X-Api-Key', 'abc123', 'reader', 'hunter2']) expect(body, kept).not.toContain(kept);
     });
 
     it('adds where the migrations of a server live when the server says, without a closing slash', async () => {
@@ -40,7 +64,7 @@ describe('createUi', () => {
       const response = await get(createUi({ servers: told, dist: DIST }), '/config.json');
       expect(await response.json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' },
+          { id: 'production', name: 'Production', apiUrl: 'http://production.internal:3000/api', adminUrl: 'http://production.internal:3000/admin', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' },
           { id: 'staging', name: 'Staging', migrationsUrl: 'https://git.example.com/refdata/tree/staging/migrations' },
           { id: 'local', name: 'Local' },
         ],
@@ -390,16 +414,18 @@ describe('createUi', () => {
   describe('mounted under a base path', () => {
     const seen: Seen[] = [];
     let upstream: Server;
+    let origin: string;
     let ui: Ui;
 
     beforeAll(async () => {
       const { server, port } = await listen(application({ '/api': 'projections', '/admin': 'admin' }, seen));
       upstream = server;
+      origin = `http://localhost:${port}`;
       ui = createUi({
         basePath: '/filby/',
         dist: DIST,
         servers: [
-          { name: 'Production', url: `http://localhost:${port}` },
+          { name: 'Production', url: origin },
           { name: 'Staging', filby: instance() },
         ],
       });
@@ -430,7 +456,7 @@ describe('createUi', () => {
       const config = await get(ui, '/filby/config.json');
       expect(await config.json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production' },
+          { id: 'production', name: 'Production', apiUrl: `${origin}/api`, adminUrl: `${origin}/admin` },
           { id: 'staging', name: 'Staging' },
         ],
       });

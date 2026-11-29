@@ -10,3 +10,7 @@ export function useServer() {
   if (!server) throw new Error('A screen was rendered outside a server');
   return server;
 }
+
+export function apiRequest({ apiUrl = '' }: Server, route: string) {
+  return `${apiUrl}${route}`;
+}

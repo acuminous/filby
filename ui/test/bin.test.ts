@@ -87,7 +87,7 @@ describe('bin', () => {
       const base = `http://localhost:${match?.[1]}`;
       const id = `localhost-${ports[0]}`;
 
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id, name: `localhost:${ports[0]}` }] });
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id, name: `localhost:${ports[0]}`, apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` }] });
       expect(await (await fetch(`${base}/servers/${id}/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
       expect(await (await fetch(`${base}/servers/${id}/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
 
@@ -121,7 +121,7 @@ describe('bin', () => {
     const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]), FILBY_SERVER_NAME: 'Production', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations' };
     await launch(env, os.tmpdir(), async (line) => {
       const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id: 'production', name: 'Production', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
     });
   });
 
@@ -136,8 +136,8 @@ describe('bin', () => {
 
       expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production' },
-          { id: 'staging', name: 'Staging' },
+          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` },
+          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference`, adminUrl: `http://localhost:${ports[1]}/manage` },
         ],
       });
       expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections' });
@@ -156,8 +156,8 @@ describe('bin', () => {
       expect(match, line).not.toBeNull();
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production' },
-          { id: 'staging', name: 'Staging' },
+          { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api', adminUrl: 'https://filby.example.com/admin' },
+          { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference', adminUrl: 'https://staging.example.com/admin' },
         ],
       });
       expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);

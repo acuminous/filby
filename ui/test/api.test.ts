@@ -16,6 +16,14 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/config.json']);
   });
 
+  it('keeps the API and admin addresses of a server when it is told them', async () => {
+    const addresses = { apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' };
+    stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], ...addresses, headers: { Authorization: 'Bearer secret' } }, SERVERS[1]] } } });
+    const servers = await getServers();
+    expect(servers).toEqual([{ ...SERVERS[0], ...addresses }, SERVERS[1]]);
+    expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name']);
+  });
+
   it('keeps where the migrations of a server live when it is told', async () => {
     const migrationsUrl = 'https://github.com/acme/refdata/blob/main/migrations';
     stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl, url: 'https://example.com' }, SERVERS[1]] } } });
