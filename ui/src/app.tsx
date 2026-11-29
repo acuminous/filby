@@ -10,9 +10,9 @@ import { Entity } from './screens/entities/Entity';
 import { EntitiesIndex } from './screens/entities/Index';
 import { EnumsIndex } from './screens/enums/Index';
 import { HooksIndex } from './screens/hooks/Index';
-import { ChangeSets } from './screens/projections/ChangeSets';
 import { Documents } from './screens/projections/Documents';
 import { ProjectionsIndex } from './screens/projections/Index';
+import { Projection } from './screens/projections/Projection';
 import { ServerContext } from './server';
 
 export function App() {
@@ -57,7 +57,7 @@ function Pages() {
     <Router>
       <Route path={pattern('/')} component={ProjectionsIndex} />
       <Route path={pattern('/:server/projections')} component={ProjectionsIndex} />
-      <Route path={pattern('/:server/projections/:name/:version')} component={ChangeSets} />
+      <Route path={pattern('/:server/projections/:name/:version/:tab?')} component={Projection} />
       <Route path={pattern('/:server/projections/:name/:version/change-sets/:id')} component={Documents} />
       <Route path={pattern('/:server/entities')} component={EntitiesIndex} />
       <Route path={pattern('/:server/entities/:name/:version')} component={Entity} />

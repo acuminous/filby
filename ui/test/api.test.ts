@@ -5,14 +5,23 @@ import { getEntity, listEntities } from '../src/api/entities';
 import { listEnums } from '../src/api/enums';
 import { getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
-import { getChangeLog, getDocuments, getOpenApi, listProjections } from '../src/api/projections';
+import { getChangeLog, getChangeSets, getDocuments, getOpenApi, getProjection, listProjections } from '../src/api/projections';
 import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, openapi, park, projection, stubApi } from './fixtures';
+import { applied, declaration } from './projectionFixtures';
 
 describe('api', () => {
   it('lists the servers, keeping only their ids and names', async () => {
     const requests = stubApi({ '/config.json': { body: { servers: SERVERS.map((server) => ({ ...server, url: 'https://example.com' })) } } });
     expect(await getServers()).toEqual(SERVERS);
     expect(requests.map(String)).toEqual(['http://localhost/config.json']);
+  });
+
+  it('keeps where the migrations of a server live when it is told', async () => {
+    const migrationsUrl = 'https://github.com/acme/refdata/blob/main/migrations';
+    stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl, url: 'https://example.com' }, SERVERS[1]] } } });
+    const servers = await getServers();
+    expect(servers).toEqual([{ ...SERVERS[0], migrationsUrl }, SERVERS[1]]);
+    expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name']);
   });
 
   it('lists the projections of a server from its admin handler', async () => {
@@ -51,6 +60,13 @@ describe('api', () => {
     const requests = stubApi({ '/servers/production/api/changelog': { body: [changeSet()] } });
     expect(await getChangeLog('production', 'VAT Rates', 2)).toEqual([changeSet()]);
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/api/changelog?projection=VAT+Rates&version=2']);
+  });
+
+  it('fetches the declaration of a projection and its change sets from the admin handler', async () => {
+    const requests = stubApi({ '/servers/production/admin/projections/VAT%20Rates/v2': { body: declaration({ name: 'VAT Rates', version: 2 }) }, '/servers/production/admin/projections/VAT%20Rates/v2/change-sets': { body: [applied()] } });
+    expect(await getProjection('production', 'VAT Rates', 2)).toEqual(declaration({ name: 'VAT Rates', version: 2 }));
+    expect(await getChangeSets('production', 'VAT Rates', 2)).toEqual([applied()]);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/projections/VAT%20Rates/v2', 'http://localhost/servers/production/admin/projections/VAT%20Rates/v2/change-sets']);
   });
 
   it('fetches a page of documents with its total and links', async () => {

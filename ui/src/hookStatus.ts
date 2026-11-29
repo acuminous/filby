@@ -1,4 +1,4 @@
-import type { HookStatus, PendingNotification } from './types';
+import type { HookStatus, PendingNotification, Reference } from './types';
 
 export type HookState = 'gave-up' | 'failing' | 'scheduled' | 'idle';
 
@@ -11,6 +11,10 @@ export function report(status: HookStatus | undefined): HookReport {
   const successes = deliveries.flatMap(({ lastDelivered }) => (lastDelivered ? [lastDelivered] : [])).sort((a, b) => Date.parse(a) - Date.parse(b));
   const notification = deliveries.flatMap(({ pending }) => pending).reduce<PendingNotification | undefined>((worst, candidate) => (worst && severity(worst) <= severity(candidate) ? worst : candidate), undefined);
   return { state: notification ? stateOf(notification) : 'idle', lastSuccess: successes.at(-1) ?? null, notification, subscribers: status?.subscribers };
+}
+
+export function forProjection(status: HookStatus | undefined, { name, version }: Reference): HookStatus | undefined {
+  return status && { ...status, deliveries: status.deliveries.filter(({ projection }) => projection.name === name && projection.version === version) };
 }
 
 export function troubled(state: HookState) {

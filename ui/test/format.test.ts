@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, plural, timeZone, toDateTimeLocal } from '../src/format';
+import { formatDateTime, plural, timeZone } from '../src/format';
 
 describe('formatDateTime', () => {
   it('formats an instant in the given locale and the local time zone', () => {
@@ -24,12 +24,6 @@ describe('formatDateTime', () => {
 describe('timeZone', () => {
   it('names the local time zone', () => {
     expect(timeZone()).toBe('UTC');
-  });
-});
-
-describe('toDateTimeLocal', () => {
-  it('formats a date for a datetime-local input', () => {
-    expect(toDateTimeLocal(new Date('2020-03-01T09:05:07.000Z'))).toBe('2020-03-01T09:05');
   });
 });
 

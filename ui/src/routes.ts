@@ -6,6 +6,10 @@ export type Kind = (typeof KINDS)[number];
 
 export const LABELS: Record<Kind, string> = { projections: 'Projections', entities: 'Entities', enums: 'Enums', hooks: 'Hooks' };
 
+export const PROJECTION_TABS = ['timeline', 'design', 'hooks'] as const;
+
+export type ProjectionTab = (typeof PROJECTION_TABS)[number];
+
 export function pattern(path: string) {
   return `${basePath()}${path}`;
 }
@@ -24,6 +28,10 @@ export function entityPath(server: string, name: string, version: number) {
 
 export function changeSetsPath(server: string, name: string, version: number) {
   return `${indexPath(server, 'projections')}/${encodeURIComponent(name)}/v${version}`;
+}
+
+export function projectionPath(server: string, name: string, version: number, tab: ProjectionTab) {
+  return `${changeSetsPath(server, name, version)}${tab === 'timeline' ? '' : `/${tab}`}`;
 }
 
 export function documentsPath(server: string, name: string, version: number, changeSetId: number, query?: URLSearchParams) {

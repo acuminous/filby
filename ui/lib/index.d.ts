@@ -9,12 +9,14 @@ export interface UrlServer {
   apiPath?: string;
   adminPath?: string;
   headers?: Record<string, string>;
+  migrationsUrl?: string;
   filby?: never;
 }
 
 export interface FilbyServer {
   name: string;
   filby: FilbyHandlers;
+  migrationsUrl?: string;
   url?: never;
 }
 

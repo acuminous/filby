@@ -1,9 +1,7 @@
-import { useSignal } from '@preact/signals';
-import { Check, Copy } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
 
 import type { View } from '../views';
+import { CopyButton } from './CopyButton';
 
 type ToggleProps = { views: [View, string][]; value: View; onChange: (view: View) => void };
 
@@ -17,33 +15,13 @@ export function ViewToggle({ views, value, onChange }: ToggleProps) {
   );
 }
 
-type Copied = 'idle' | 'copied' | 'failed';
-
 // The response body as JSON.stringify(body, null, 2) prints it, so what is shown is what is copied, with each token in a span for colouring.
 export function JsonBody({ url, body }: { url: string; body: unknown }) {
-  const text = JSON.stringify(body, null, 2);
-  const copied = useSignal<Copied>('idle');
-  useEffect(() => {
-    if (copied.value === 'idle') return;
-    const timer = setTimeout(() => (copied.value = 'idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [copied.value]);
-  const copy = () =>
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
-      .catch(() => copyThroughTextBox(text))
-      .then(
-        () => (copied.value = 'copied'),
-        () => (copied.value = 'failed'),
-      );
   return (
     <>
       <div class="head json-head">
         <code class="url">{new URL(url, location.origin).href}</code>
-        <button type="button" class="btn btn-xs btn-ghost" onClick={copy}>
-          {copied.value === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied.value === 'copied' ? 'Copied' : copied.value === 'failed' ? 'Copy failed' : 'Copy'}
-        </button>
+        <CopyButton text={JSON.stringify(body, null, 2)} />
       </div>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the body scrolls, so it takes focus for the keyboard to scroll it */}
       <section class="json" aria-label="Response body" tabIndex={0}>
@@ -53,29 +31,6 @@ export function JsonBody({ url, body }: { url: string; body: unknown }) {
       </section>
     </>
   );
-}
-
-// The clipboard is missing outside a secure context, such as plain HTTP on a host other than localhost, and may refuse the copy.
-// The deprecated copy command still works there, from a text box selected for the moment of the copy.
-function copyThroughTextBox(text: string) {
-  const focused = document.activeElement;
-  const box = document.createElement('textarea');
-  box.value = text;
-  box.readOnly = true;
-  box.setAttribute('aria-hidden', 'true');
-  box.style.position = 'fixed';
-  box.style.top = '0';
-  box.style.left = '0';
-  box.style.opacity = '0';
-  document.body.append(box);
-  try {
-    box.focus();
-    box.select();
-    if (!document.execCommand('copy')) throw new Error('The copy command did not copy');
-  } finally {
-    box.remove();
-    if (focused instanceof HTMLElement) focused.focus();
-  }
 }
 
 function tokens(value: unknown, indent: string): ComponentChildren {

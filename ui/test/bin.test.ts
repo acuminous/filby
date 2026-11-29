@@ -17,12 +17,14 @@ describe('config', () => {
 
   it('defaults the name, paths, protocol and port', async () => {
     const server = { name: 'localhost:3000', url: 'http://localhost:3000', apiPath: '/api', adminPath: '/admin' };
-    expect(await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000' })).toEqual({ options: { servers: [server] }, port: 4000 });
+    const config = await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000' });
+    expect(config).toEqual({ options: { servers: [server] }, port: 4000 });
+    expect(config.options.servers[0]).not.toHaveProperty('migrationsUrl');
   });
 
   it('honours the name, paths, protocol and port', async () => {
-    const env = { FILBY_API_HOST: 'example.com', FILBY_API_PORT: '443', FILBY_API_PATH: '/reference', FILBY_ADMIN_PATH: '/manage', FILBY_API_PROTOCOL: 'https', FILBY_SERVER_NAME: 'Production', PORT: '8080' };
-    const server = { name: 'Production', url: 'https://example.com:443', apiPath: '/reference', adminPath: '/manage' };
+    const env = { FILBY_API_HOST: 'example.com', FILBY_API_PORT: '443', FILBY_API_PATH: '/reference', FILBY_ADMIN_PATH: '/manage', FILBY_API_PROTOCOL: 'https', FILBY_SERVER_NAME: 'Production', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations', PORT: '8080' };
+    const server = { name: 'Production', url: 'https://example.com:443', apiPath: '/reference', adminPath: '/manage', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' };
     expect(await configure(env)).toEqual({ options: { servers: [server] }, port: 8080 });
   });
 
@@ -46,7 +48,7 @@ describe('config', () => {
   it('describes the launcher as it is published', () => {
     expect(usage()).toMatch(/npx @filby\/ui$/);
     expect(usage()).not.toMatch(/filby\.fetch\b|github:/);
-    for (const name of ['FILBY_UI_CONFIG', 'FILBY_API_HOST', 'FILBY_API_PORT', 'FILBY_API_PROTOCOL', 'FILBY_API_PATH', 'FILBY_ADMIN_PATH', 'FILBY_SERVER_NAME', 'PORT']) expect(usage()).toContain(name);
+    for (const name of ['FILBY_UI_CONFIG', 'FILBY_API_HOST', 'FILBY_API_PORT', 'FILBY_API_PROTOCOL', 'FILBY_API_PATH', 'FILBY_ADMIN_PATH', 'FILBY_SERVER_NAME', 'FILBY_MIGRATIONS_URL', 'PORT']) expect(usage()).toContain(name);
   });
 });
 
@@ -112,6 +114,14 @@ describe('bin', () => {
         expect(bundle.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
         expect((await bundle.arrayBuffer()).byteLength).toBeGreaterThan(1000);
       }
+    });
+  });
+
+  it('tells the browser where the migrations live when FILBY_MIGRATIONS_URL says', async () => {
+    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]), FILBY_SERVER_NAME: 'Production', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations' };
+    await launch(env, os.tmpdir(), async (line) => {
+      const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id: 'production', name: 'Production', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
     });
   });
 

@@ -1,0 +1,130 @@
+import { screen, within } from '@testing-library/preact';
+import { describe, expect, it } from 'vitest';
+
+import type { HookStatus } from '../src/types';
+import { type Routes, delivery, hook, hookStatus, pending, projection, serverRoutes, stubApi } from './fixtures';
+import { renderAt } from './render';
+
+const PARKS = { name: 'Parks', version: 1 };
+const PARKS_DETAILED = { name: 'Parks (Detailed)', version: 3 };
+
+const FAILING = hook({ name: 'httpbin/add-change-set/*' });
+const IDLE = hook({ name: 'httpbin/add-projection', event: 'ADD_PROJECTION' });
+const SCHEDULED = hook({ name: 'slack/commence-change-set/parks-detailed', event: 'COMMENCE_CHANGE_SET', projection: PARKS_DETAILED });
+const EARLIER_VERSION = hook({ name: 'sns/add-change-set/parks-detailed-v2', projection: { name: 'Parks (Detailed)', version: 2 } });
+const ANOTHER_PROJECTION = hook({ name: 'sns/add-change-set/vat-rates', projection: { name: 'VAT Rates', version: 1 } });
+const GAVE_UP = hook({ name: 'sns/commence-change-set/parks-detailed', event: 'COMMENCE_CHANGE_SET', projection: PARKS_DETAILED });
+
+const HOOKS = [FAILING, IDLE, SCHEDULED, EARLIER_VERSION, ANOTHER_PROJECTION, GAVE_UP];
+
+const STATUS: HookStatus[] = [
+  hookStatus(FAILING, [
+    delivery({ projection: PARKS, lastDelivered: '2026-11-28T08:23:00.000Z' }),
+    delivery({ projection: PARKS_DETAILED, lastDelivered: '2026-11-20T08:00:00.000Z', pending: [pending({ attempts: 3, scheduledFor: '2026-11-28T23:15:00.000Z', lastAttempted: '2026-11-28T23:14:00.000Z' })] }),
+  ]),
+  hookStatus(IDLE, [delivery({ projection: PARKS, lastDelivered: '2026-11-28T08:23:00.000Z' }), delivery({ projection: PARKS_DETAILED, lastDelivered: '2026-11-27T10:00:00.000Z' })]),
+  hookStatus(SCHEDULED, [delivery({ projection: PARKS_DETAILED, lastDelivered: '2026-07-01T01:00:00.000Z', pending: [pending({ scheduledFor: '2027-01-01T00:00:00.000Z' })] })]),
+  hookStatus(EARLIER_VERSION, [delivery({ projection: { name: 'Parks (Detailed)', version: 2 }, pending: [pending({ attempts: 10, exhausted: true })] })]),
+  hookStatus(ANOTHER_PROJECTION, [delivery({ projection: { name: 'VAT Rates', version: 1 }, pending: [pending({ attempts: 10, exhausted: true })] })]),
+  hookStatus(GAVE_UP, [delivery({ projection: PARKS_DETAILED, lastDelivered: null, pending: [pending({ attempts: 10, exhausted: true, lastAttempted: '2026-07-01T01:17:00.000Z' })] })], 0),
+];
+
+function production(status = STATUS, hooks = HOOKS): Routes {
+  return serverRoutes('production', { projections: [projection(PARKS), projection(PARKS_DETAILED)], hooks, status });
+}
+
+function main() {
+  return within(screen.getByRole('main'));
+}
+
+async function table() {
+  const found = await main().findByRole('table');
+  return {
+    headers: within(found)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => td.textContent)]),
+  };
+}
+
+function hooksTab() {
+  const tab = within(screen.getByRole('navigation', { name: 'Projection' })).getByRole('link', { name: /^Hooks/ });
+  return { count: tab.querySelector('.count')?.textContent, warning: tab.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined };
+}
+
+describe('Projection hooks', () => {
+  it('lists the hooks restricted to the projection and the hooks that cover every projection, the worst first, and no others', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    expect(await table()).toEqual({
+      headers: ['', 'Hook', 'Event', 'Covers', 'Last success', 'Status'],
+      rows: [
+        ['Gave up', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'This projection', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.No handler is subscribed on the instance that answered.'],
+        ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
+        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 27, 2026, 10:00 AM', 'Nothing waiting'],
+        [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'This projection', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
+      ],
+    });
+  });
+
+  it('shows a red triangle for a hook that has given up, an orange one for a hook that is failing and no mark for the others', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    const found = await main().findByRole('table');
+    expect(
+      within(found)
+        .getAllByRole('row')
+        .map((row) => row.className),
+    ).toEqual(['', 'gave-up', 'failing', '', '']);
+    expect(within(found).getByRole('img', { name: 'Gave up' }).className).toBe('warning gave-up');
+    expect(within(found).getByRole('img', { name: 'Failing' }).className).toBe('warning failing');
+    expect(within(found).getAllByRole('img')).toHaveLength(2);
+  });
+
+  it('points to the error logs of the server and replaces the number on the tab with a warning triangle while a hook is failing', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    await table();
+    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(hooksTab()).toEqual({ count: undefined, warning: 'A hook is failing' });
+  });
+
+  it('reports the deliveries to the projection on screen, not those to other projections', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks/v1/hooks');
+    expect((await table()).rows).toEqual([
+      [undefined, '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
+      [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Nothing waiting'],
+    ]);
+    expect(main().queryByText(/error logs/)).toBeNull();
+    expect(hooksTab()).toEqual({ count: '2', warning: undefined });
+  });
+
+  it('says so when a hook has never delivered to the projection', async () => {
+    stubApi(production([hookStatus(IDLE, [delivery({ projection: PARKS })])], [IDLE]));
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    expect((await table()).rows).toEqual([[undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Never', 'Nothing waiting']]);
+  });
+
+  it('shows hook names as text until their pages exist', async () => {
+    stubApi(production());
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    expect(within(await main().findByRole('table')).queryAllByRole('link')).toEqual([]);
+  });
+
+  it('says when no hook covers the projection', async () => {
+    stubApi(production(undefined, [EARLIER_VERSION, ANOTHER_PROJECTION]));
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    expect(await main().findByText('No hooks')).toBeTruthy();
+    expect(main().queryByRole('table')).toBeNull();
+    expect(main().queryByText(/error logs/)).toBeNull();
+    expect(hooksTab()).toEqual({ count: '0', warning: undefined });
+  });
+
+  it('shows the API error', async () => {
+    stubApi({ ...production(), '/servers/production/admin/status': { status: 500, body: { error: 'Database unavailable' } } });
+    renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
+    expect((await screen.findByRole('alert')).textContent).toBe('Error 500 Database unavailable');
+    expect(hooksTab()).toEqual({ count: undefined, warning: undefined });
+  });
+});
