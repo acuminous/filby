@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
 import type { HookStatus } from '../src/types';
@@ -136,6 +136,18 @@ describe('Hooks', () => {
       ['slack/commence-change-set/parks-detailed', '/production/hooks/slack%2Fcommence-change-set%2Fparks-detailed'],
       ['zeta/drop-projection', '/production/hooks/zeta%2Fdrop-projection'],
     ]);
+  });
+
+  it('pages 25 hooks at a time, with the failing hook on the first page', async () => {
+    const quiet = Array.from({ length: 25 }, (_, index) => hook({ name: `aaa/${String(index + 1).padStart(2, '0')}` }));
+    stubApi(production(STATUS, [...quiet, FAILING]));
+    renderAt('/production/hooks');
+    const first = (await table()).rows;
+    expect(first).toHaveLength(25);
+    expect(first[0]?.slice(0, 3)).toEqual(['Failing', '', 'httpbin/add-change-set/*']);
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(location.search).toBe('?fby_page=2'));
+    expect((await table()).rows.map((row) => row[2])).toEqual(['aaa/25']);
   });
 
   it('shows the API error', async () => {

@@ -123,6 +123,61 @@ describe('Projections', () => {
     await waitFor(() => expect(location.pathname).toBe('/production/entities/VAT%20Rate/v1'));
   });
 
+  it('offers no choice of versions when no projection has an older one', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await table();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('lists every version, newest first, when Latest versions only is cleared, and opens each at its own version', async () => {
+    const requests = stubApi(
+      serverRoutes('production', {
+        projections: [projection({ description: 'The first' }), projection({ version: 2, description: 'The second', root: { name: 'Park', version: 2 } }), VAT_RATES],
+        changeLogs: { 'Parks v1': [changeSet({ id: 1 })], 'Parks v2': [changeSet({ id: 2 }), changeSet({ id: 3 })] },
+      }),
+    );
+    renderAt('/production/projections');
+    await table();
+    const latestOnly = screen.getByRole('checkbox', { name: 'Latest versions only' }) as HTMLInputElement;
+    expect(latestOnly.checked).toBe(true);
+    fireEvent.click(latestOnly);
+    await waitFor(() => expect(location.search).toBe('?fby_versions=all'));
+    await waitFor(async () =>
+      expect((await table()).rows).toEqual([
+        ['Parks v2', 'The second', 'Park v2', '2'],
+        ['Parks v1', 'The first', 'Park v1', '1'],
+        ['VAT Rates v1', '', 'VAT Rate v1', '0'],
+      ]),
+    );
+    expect(main().getByRole('link', { name: 'Parks v1' }).getAttribute('href')).toBe('/production/projections/Parks/v1');
+    expect(requests.filter(({ pathname }) => pathname.endsWith('/changelog')).map(({ search }) => search)).toContain('?projection=Parks&version=1');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Latest versions only' }));
+    await waitFor(() => expect(location.search).toBe(''));
+    await waitFor(async () => expect((await table()).rows.map(([name]) => name)).toEqual(['Parks v2 · 2 versions', 'VAT Rates v1']));
+  });
+
+  it('shows 25 projections to a page, and keeps the page and the page size in the address', async () => {
+    const names = Array.from({ length: 30 }, (_, index) => `P${String(index + 1).padStart(2, '0')}`);
+    stubApi(serverRoutes('production', { projections: names.map((name) => projection({ name })) }));
+    renderAt('/production/projections');
+    expect((await table()).rows.map(([name]) => name)).toEqual(names.slice(0, 25).map((name) => `${name} v1`));
+    expect(document.querySelector('.pager')?.textContent).toBe('Page size1–25 of 30');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(location.search).toBe('?fby_page=2'));
+    expect((await table()).rows.map(([name]) => name)).toEqual(names.slice(25).map((name) => `${name} v1`));
+    fireEvent.change(screen.getByLabelText(/Page size/), { target: { value: '10' } });
+    await waitFor(() => expect(location.search).toBe('?fby_page_size=10'));
+    expect((await table()).rows).toHaveLength(10);
+  });
+
+  it('shows no pager when the projections fit on one page', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    await table();
+    expect(document.querySelector('.pager')).toBeNull();
+  });
+
   it('encodes the name of a projection in its address', async () => {
     stubApi(production());
     renderAt('/production/projections');

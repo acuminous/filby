@@ -78,6 +78,16 @@ describe('Enums', () => {
     ]);
   });
 
+  it('pages 25 enums at a time', async () => {
+    const names = Array.from({ length: 26 }, (_, index) => `kind_${String(index + 1).padStart(2, '0')}`);
+    stubApi(serverRoutes('production', { enums: names.map((name) => enumeration(name, ['A'], name)), entities: [] }));
+    renderAt('/production/enums');
+    expect((await table()).rows).toHaveLength(25);
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(location.search).toBe('?fby_page=2'));
+    expect((await table()).rows.map(([name]) => name)).toEqual(['kind_26']);
+  });
+
   it('opens an enum from any cell of its own row', async () => {
     stubApi(production());
     renderAt('/production/enums');

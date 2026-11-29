@@ -114,16 +114,18 @@ The menu, the index pages, search and the Hooks tab of a projection read a serve
 
 | Index | Columns |
 |-------|---------|
-| Projections | Name with its latest version, description, root entity and number of change sets |
-| Entities | Name with its latest version, key fields, number of fields and the projections that read it |
+| Projections | Name and version, description, root entity and number of change sets |
+| Entities | Name and version, key fields, number of fields and the projections that read it |
 | Enums | Declared name, type name, the first four values and the number of entity fields that use it |
 | Hooks | Name, event, the projection it covers or "Every projection", last success and status |
 
-A projection or entity with several versions has one row, which shows the latest version and how many versions there are. The other columns describe that latest version. A projection served by custom SQL has no root entity, so its row says "Custom SQL". An entity that no projection reads shows "None" in its last column.
+The projections and entities tables list the latest version of each. A row whose projection or entity has older versions also says how many versions there are, and its other columns describe the latest. When anything in the table has an older version, a Latest versions only checkbox appears above it. Clearing the checkbox gives every version a row of its own, newest first under each name, and each row describes and opens that version. A projection served by custom SQL has no root entity, so its row says "Custom SQL". An entity that no projection reads shows "None" in its last column.
 
 An enum has two names. Its declared name is the name written in `ADD_ENUM`, such as `Customer Type`. Its type name is the canonical name that entity fields use as their type, such as `customer_type`. Filby 0.14.0 did not record declared names, so an enum that was in a database before it was upgraded shows its type name in both columns. The last column counts the fields whose type is the enum or an array of it, in the latest version of each entity.
 
-A projection's row opens its page, an entity's row opens the page of its latest version and an enum's row opens the enum's page. In the projections table, a root entity's name opens the page of that entity at the version the projection reads. In the hooks table, the hook's name opens the hook's page.
+A projection's or entity's row opens the page of the version it shows, and an enum's row opens the enum's page. In the projections table, a root entity's name opens the page of that entity at the version the projection reads. In the hooks table, the hook's name opens the hook's page.
+
+Each table shows 25 rows to a page. A table with more has the page size, the range on screen and arrows to the previous and next pages beneath it, on the right. The checkbox, the page and the page size are kept in the address, as in `/production/entities?fby_versions=all&fby_page=2`, so a link or the Back button returns to the same rows.
 
 In the hooks table, a hook that has given up shows a red warning triangle and a hook that is failing shows an orange one. A hook has given up when one of its notifications has used all of its attempts. It is failing when a notification has failed at least once and will be tried again. These rows come first, given up before failing, and the other hooks follow in name order. Last success is the most recent successful delivery to any projection the hook covers. Status describes the hook's worst waiting notification: how many attempts it has had, when it was last tried and when it is next due. It reads "OK" when no notification is waiting. While any hook is failing or has given up, a line under the table points to that server's error logs.
 

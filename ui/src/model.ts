@@ -27,11 +27,19 @@ const entities = shared('entities', async (server) => {
   return Promise.all(summaries.map(({ name, version }) => getEntity(server, name, version)));
 });
 
-const changeSetCounts = shared('change-set-counts', async (server): Promise<Record<string, number>> => {
-  const projections = latest((await lists.get(server)).projections);
-  const changeLogs = await Promise.all(projections.map(({ name, version }) => getChangeLog(server, name, version)));
-  return Object.fromEntries(projections.map(({ name }, index) => [name, changeLogs[index]?.length ?? 0]));
+const everyEntity = shared('every-entity', async (server) => {
+  const [{ entities: summaries }, newest] = await Promise.all([lists.get(server), entities.get(server)]);
+  return Promise.all(summaries.map(({ name, version }) => newest.find((entity) => entity.name === name && entity.version === version) ?? getEntity(server, name, version)));
 });
+
+const changeSetCounts = shared('change-set-counts', async (server) => countChangeSets(server, latest((await lists.get(server)).projections)));
+
+const everyChangeSetCount = shared('every-change-set-count', async (server) => countChangeSets(server, (await lists.get(server)).projections));
+
+async function countChangeSets(server: string, projections: ProjectionSummary[]): Promise<Record<string, number>> {
+  const changeLogs = await Promise.all(projections.map(({ name, version }) => getChangeLog(server, name, version)));
+  return Object.fromEntries(projections.map((projection, index) => [versioned(projection), changeLogs[index]?.length ?? 0]));
+}
 
 export function useServers() {
   return useShared(servers, '');
@@ -45,12 +53,16 @@ export function useStatus(server: string) {
   return useShared(status, server);
 }
 
-export function useEntities(server: string) {
-  return useShared(entities, server);
+export function useEntities(server: string, everyVersion = false) {
+  return useShared(everyVersion ? everyEntity : entities, server);
 }
 
-export function useChangeSetCounts(server: string) {
-  return useShared(changeSetCounts, server);
+export function useChangeSetCounts(server: string, everyVersion = false) {
+  return useShared(everyVersion ? everyChangeSetCount : changeSetCounts, server);
+}
+
+export function versioned({ name, version }: { name: string; version: number }) {
+  return `${name} v${version}`;
 }
 
 export function useEntity(server: string, name: string, version: number) {
@@ -70,6 +82,11 @@ export function latest<T extends { name: string; version: number }>(items: T[]):
     found.set(item.name, { ...(known && known.version > item.version ? known : item), versions: (known?.versions ?? 0) + 1 });
   }
   return [...found.values()];
+}
+
+export function everyVersion<T extends { name: string; version: number }>(items: T[]): Latest<T>[] {
+  const position = new Map(items.map(({ name }, index) => [name, index]).reverse() as [string, number][]);
+  return [...items].sort((a, b) => (position.get(a.name) ?? 0) - (position.get(b.name) ?? 0) || b.version - a.version).map((item) => ({ ...item, versions: 1 }));
 }
 
 export function usedBy(entity: EntityDeclaration) {
