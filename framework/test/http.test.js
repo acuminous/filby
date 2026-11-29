@@ -75,6 +75,7 @@ describe('HTTP', () => {
       const response = await filby.fetchProjections(new Request('http://localhost/changelog?projection=VAT%20Rates&version=1', { method: 'POST' }));
       eq(response.status, 405);
       eq(response.headers.get('Allow'), 'GET, HEAD');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
       deq(await response.json(), { error: 'Method POST is not allowed' });
     });
 
@@ -119,6 +120,29 @@ describe('HTTP', () => {
       const response = await get('/changelog?projection=VAT%20Rates&version=1');
       eq(response.headers.get('Content-Type'), 'application/json');
     });
+
+    it('should respond with errors that caches must revalidate', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, DROP_PROJECTION);
+
+      const errors = [
+        [400, '/changelog?version=1'],
+        [404, '/wombats'],
+        [404, '/changelog?projection=VAT%20Rates&version=2'],
+        [410, '/changelog?projection=VAT%20Rates&version=1'],
+      ];
+      for (const [status, route] of errors) {
+        const response = await get(route);
+        eq(response.status, status, route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+      }
+    });
+
+    it('should respond with an error the database raised that caches must revalidate', async () => {
+      const response = await get('/changelog?projection=VAT%20Rates&version=99999999999');
+      eq(response.status, 400);
+      deq(await response.json(), { error: 'value "99999999999" is out of range for type integer' });
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+    });
   });
 
   describe('Projection List', () => {
@@ -149,11 +173,11 @@ describe('HTTP', () => {
       deq(await response.json(), [{ name: 'VAT Rates', version: 2, description: null }]);
     });
 
-    it('should not set caching headers', async (t) => {
+    it('should respond with a list that caches must revalidate', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION);
 
       const response = await get('/projections');
-      eq(response.headers.get('Cache-Control'), null);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
       eq(response.headers.get('ETag'), null);
       eq(response.headers.get('Last-Modified'), null);
     });
@@ -287,6 +311,14 @@ describe('HTTP', () => {
       const response = await get('/projections/VAT%20Rates/v1?type=standard&page=2');
       eq(response.status, 307);
       eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?type=standard&page=2&changeSetId=${changeSetId}`);
+    });
+
+    it('should respond with a redirect that caches must revalidate', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      const response = await get('/projections/VAT%20Rates/v1');
+      eq(response.status, 307);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
     });
 
     it('should respond with 404 when there is no current change set', async (t) => {
@@ -914,6 +946,7 @@ describe('HTTP', () => {
       const response = await head(path, { 'If-None-Match': expected.headers.get('ETag') });
       eq(response.status, 304);
       eq(response.headers.get('ETag'), expected.headers.get('ETag'));
+      eq(response.headers.get('Cache-Control'), expected.headers.get('Cache-Control'));
       eq(await response.text(), '');
     });
 
@@ -939,6 +972,19 @@ describe('HTTP', () => {
       eq(await response.text(), '');
     });
 
+    it('should respond with the Cache-Control of GET', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const route of ['/projections', '/projections/VAT%20Rates/v1', '/openapi.json', '/wombats']) {
+        const expected = await get(route);
+
+        const response = await head(route);
+        eq(response.status, expected.status, route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+        deq([...response.headers], [...expected.headers], route);
+      }
+    });
+
     async function head(path, headers) {
       return filby.fetchProjections(new Request(`http://localhost${path}`, { method: 'HEAD', headers }));
     }
@@ -955,7 +1001,7 @@ describe('HTTP', () => {
       const response = await get('/openapi.json');
       eq(response.status, 200);
       eq(response.headers.get('Content-Type'), 'application/json');
-      eq(response.headers.get('Cache-Control'), null);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
       eq(response.headers.get('ETag'), null);
       const document = await response.json();
       eq(document.openapi, '3.1.0');
@@ -980,7 +1026,7 @@ describe('HTTP', () => {
       eq(operation.operationId, 'getProjections');
       eq(operation.parameters, undefined);
       deq(Object.keys(operation.responses), ['200']);
-      eq(operation.responses['200'].headers, undefined);
+      deq(Object.keys(operation.responses['200'].headers), ['Cache-Control']);
       deq(operation.responses['200'].content['application/json'].schema, { type: 'array', items: { $ref: '#/components/schemas/Projection' } });
       deq(components.schemas.Projection, {
         type: 'object',
@@ -1018,6 +1064,9 @@ describe('HTTP', () => {
       deq(operation.responses['400'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
       deq(operation.responses['404'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
       deq(operation.responses['410'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
+      deq(Object.keys(operation.responses['400'].headers), ['Cache-Control']);
+      deq(Object.keys(operation.responses['404'].headers), ['Cache-Control']);
+      deq(Object.keys(operation.responses['410'].headers), ['Cache-Control']);
       deq(components.schemas.ChangeSet, {
         type: 'object',
         properties: {
@@ -1065,10 +1114,13 @@ describe('HTTP', () => {
       deq(Object.keys(operation.responses['200'].headers), ['ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count', 'Link']);
       deq(Object.keys(operation.responses['304'].headers), ['ETag', 'Last-Modified', 'Cache-Control']);
       eq(operation.responses['304'].content, undefined);
-      deq(Object.keys(operation.responses['307'].headers), ['Location']);
+      deq(Object.keys(operation.responses['307'].headers), ['Location', 'Cache-Control']);
       deq(operation.responses['400'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
       deq(operation.responses['404'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
       deq(operation.responses['410'].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
+      deq(Object.keys(operation.responses['400'].headers), ['Cache-Control']);
+      deq(Object.keys(operation.responses['404'].headers), ['Cache-Control']);
+      deq(Object.keys(operation.responses['410'].headers), ['Cache-Control']);
     });
 
     it('should omit the projection description when there is none', async (t) => {

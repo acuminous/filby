@@ -1,6 +1,6 @@
 import { projectionFunction, projectionArguments } from '../../naming.js';
 import { loadProjections, documentPath } from '../../documents/projection-tree.js';
-import { STRING, INTEGER, CACHE_CONTROL, ERROR, object, response, errorResponse, document } from '../openapi.js';
+import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, object, response, errorResponse, document } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 
 const NUMBER = { type: 'number' };
@@ -90,7 +90,7 @@ function projectionsPath() {
       summary: 'Projections',
       description: 'The projections, ordered by name then version',
       responses: {
-        200: response('The projections', { type: 'array', items: { $ref: '#/components/schemas/Projection' } }),
+        200: response('The projections', { type: 'array', items: { $ref: '#/components/schemas/Projection' } }, CACHE_CONTROL_HEADERS),
       },
     },
   };
@@ -137,7 +137,7 @@ function projectionPath(projection, enums) {
           Link: { description: 'The next and previous pages, where they exist', schema: STRING },
         }),
         304: NOT_MODIFIED,
-        307: { description: 'Redirects to the same URL with changeSetId set to the current change set', headers: { Location: { schema: STRING } } },
+        307: { description: 'Redirects to the same URL with changeSetId set to the current change set', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
         400: errorResponse('A missing or malformed query parameter, or a change set that does not exist'),
         404: errorResponse('The projection does not exist or has no current change set'),
         410: errorResponse('The projection was dropped'),
