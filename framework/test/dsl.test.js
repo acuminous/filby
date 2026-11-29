@@ -4906,6 +4906,13 @@ describe('DSL', () => {
       });
     });
 
+    it("should escape the migration file's name", async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT migration FROM fby_change_set'));
+      deq(rows, [{ migration: "001.should-escape-the-migration-file's-name.yaml" }]);
+    });
+
     it('should require an effective date', async (t) => {
       await rejects(() => filby.applyYaml(t.name, transform(ADD_CHANGE_SET_1).del('0.effective')), (err) => {
         eq(err.message, "001.should-require-an-effective-date.yaml: /0 must have required property 'effective'");

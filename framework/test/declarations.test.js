@@ -6,6 +6,7 @@ import YAML from 'yaml';
 import op from 'object-path-immutable';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 
 import TestFilby from './TestFilby.js';
 
@@ -37,6 +38,9 @@ const ADD_PROJECTION = loadYaml('ADD_PROJECTION');
 const ADD_ROOT_PROJECTION = loadYaml('ADD_ROOT_PROJECTION');
 const ADD_PARK_ENTITIES = loadYaml('ADD_PARK_ENTITIES');
 const ADD_NESTED_PROJECTION = loadYaml('ADD_NESTED_PROJECTION');
+const ADD_PARK_CHANGE_SET = loadYaml('ADD_PARK_CHANGE_SET');
+const ADD_CHANGE_SET_1 = loadYaml('ADD_CHANGE_SET_1');
+const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
 const DROP_PROJECTION = loadYaml('DROP_PROJECTION');
 const DROP_ENTITY = loadYaml('DROP_ENTITY');
 
@@ -355,6 +359,88 @@ describe('Declarations', () => {
       eq(response.status, 400);
       deq(await response.json(), { error: 'value "99999999999" is out of range for type integer' });
     });
+
+    it('should list the change sets of a projection with their migration files', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+      const [first, second] = await filby.getChangeLog(await filby.getProjection('VAT Rates', 1));
+
+      const response = await get('/projections/VAT%20Rates/v1/change-sets');
+      eq(response.status, 200);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      deq(await response.json(), [
+        { id: first.id, effective: '2020-04-05T00:00:00.000Z', description: '2020 VAT Rates', lastModified: first.lastModified.toISOString(), entityTag: first.entityTag, migration: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml' },
+        { id: second.id, effective: '2021-04-05T00:00:00.000Z', description: '2021 VAT Rates', lastModified: second.lastModified.toISOString(), entityTag: second.entityTag, migration: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml' },
+      ]);
+    });
+
+    it('should report the migration file of a change set added by a JSON migration', async (t) => {
+      await filby.applyJson(t.name, JSON.stringify(YAML.parse([ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1].join('\n'))));
+
+      const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      deq(changeSets.map(({ description, migration }) => ({ description, migration })), [
+        { description: '2020 VAT Rates', migration: '001.should-report-the-migration-file-of-a-change-set-added-by-a-json-migration.json' },
+      ]);
+    });
+
+    it('should report the original migration file of a re-issued change set under its new id', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_2);
+      const [original] = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      deq(changeSets.map(({ id, description, reissuedFrom, migration }) => ({ id, description, reissuedFrom, migration })), [
+        { id: original.id + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: '002.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml' },
+        { id: original.id + 2, description: '2021 VAT Rates', reissuedFrom: original.id, migration: '001.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml' },
+      ]);
+    });
+
+    it('should report a null migration file for a change set inserted by a SQL migration', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION);
+      await applyLater(t.name, `
+        INSERT INTO fby_change_set (id, effective, description) VALUES
+          (fby_next_change_set_id(), '2020-04-05T00:00:00.000Z', '2020 VAT Rates');
+        INSERT INTO fby_data_frame (change_set_id, entity_id, action)
+          SELECT c.id, e.id, 'SET' FROM fby_change_set c, fby_entity e WHERE c.description = '2020 VAT Rates' AND e.name = 'VAT Rate';
+        `, 'sql');
+
+      const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      deq(changeSets.map(({ description, migration }) => ({ description, migration })), [
+        { description: '2020 VAT Rates', migration: null },
+      ]);
+    });
+
+    it('should list the same change sets in the same order as the change log', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ADD_CHANGE_SET_2);
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const changeLog = await (await filby.fetchProjections(new Request('http://localhost/changelog?projection=VAT%20Rates&version=1'))).json();
+      const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      deq(changeLog.map(({ description }) => description), ['2020 VAT Rates', '2021 VAT Rates']);
+      deq(changeSets.map(({ migration: _migration, ...changeSet }) => changeSet), changeLog);
+    });
+
+    it('should leave the migration file out of the change log', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      const [served] = await (await filby.fetchProjections(new Request('http://localhost/changelog?projection=VAT%20Rates&version=1'))).json();
+      eq('migration' in served, false);
+      const [changeSet] = await filby.getChangeLog(await filby.getProjection('VAT Rates', 1));
+      eq('migration' in changeSet, false);
+    });
+
+    it('should respond with 404 for the change sets of a projection that does not exist', async () => {
+      const response = await get('/projections/VAT%20Rates/v1/change-sets');
+      eq(response.status, 404);
+      deq(await response.json(), { error: "Projection 'VAT Rates v1' does not exist" });
+    });
+
+    it('should respond with 410 for the change sets of a dropped projection', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, DROP_PROJECTION);
+
+      const response = await get('/projections/VAT%20Rates/v1/change-sets');
+      eq(response.status, 410);
+      deq(await response.json(), { error: "Projection 'VAT Rates v1' was dropped" });
+    });
   });
 
   describe('OpenAPI', () => {
@@ -365,7 +451,7 @@ describe('Declarations', () => {
       const document = await response.json();
       deq(document.info, { title: 'Model', version: '2.0.0' });
       deq(document.servers, [{ url: '/admin' }]);
-      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/entities', '/entities/{name}/v{version}', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status']);
+      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/projections/{name}/v{version}/change-sets', '/entities', '/entities/{name}/v{version}', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);
@@ -400,6 +486,24 @@ describe('Declarations', () => {
         eq(declaration(body), true, JSON.stringify(declaration.errors));
       }
       eq(declaration({ ...(await (await get('/projections/Parks/v1')).json()), extra: true }), false);
+    });
+
+    it('should describe the responses of the projection change sets route', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_2);
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const document = await (await get('/openapi.json')).json();
+      deq(Object.keys(document.paths['/projections/{name}/v{version}/change-sets'].get.responses), ['200', '400', '404', '410']);
+      const ajv = new Ajv({ strict: false });
+      addFormats(ajv);
+      ajv.addSchema({ $id: 'declarations', ...document });
+      const list = ajv.compile({ type: 'array', items: { $ref: 'declarations#/components/schemas/ProjectionChangeSet' } });
+
+      const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
+      deq(changeSets.map(({ reissuedFrom }) => reissuedFrom !== undefined), [false, true]);
+      eq(list(changeSets), true, JSON.stringify(list.errors));
+      eq(list([{ ...changeSets[0], migration: null }]), true, JSON.stringify(list.errors));
+      eq(list([{ ...changeSets[0], extra: true }]), false);
     });
   });
 
@@ -826,6 +930,13 @@ describe('Declarations', () => {
 
   async function get(route, options) {
     return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
+  }
+
+  async function applyLater(name, script, extension = 'yaml') {
+    const slug = name.replace(/ /g, '-').toLowerCase();
+    await fs.promises.rm(path.join(import.meta.dirname, 'migrations', `001.${slug}.yaml`), { force: true });
+    await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', `002.${slug}.${extension}`), script, { encoding: 'utf-8' });
+    return filby.init();
   }
 
   function transform(source) {
