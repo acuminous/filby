@@ -1,6 +1,6 @@
 # Filby UI
 
-A read-only web UI for any application that mounts the `filby.fetchProjections` and `filby.fetchAdmin` HTTP handlers of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows the projections, the change sets of each projection and the documents at any change set, so that people can see the timeline of their reference data rather than be told about it. It reads nothing but the routes those two handlers serve, and it never writes anything.
+A read-only web UI for any application that mounts the `filby.fetchProjections` and `filby.fetchAdmin` HTTP handlers of [Filby](../framework/README.md), `@filby/framework` 1.0.0 or later. It shows each application's projections, entities, enums and hooks, and how the migrations declared them. A projection has a timeline of its change sets, and each change set opens the documents at it. An entity has a timeline too, and each change set opens the records it changed and the records as they then stood. People can see the timeline of their reference data rather than be told about it. The UI also shows whether each hook's notifications are being delivered. It reads nothing but the routes those two handlers serve, and it never writes anything.
 
 ## Usage
 

@@ -112,7 +112,7 @@ The [example application](#example-application) uses Filby to manage data for a 
 
 ## User interfaces
 
-[Filby UI](https://github.com/acuminous/filby/tree/main/ui), in the `ui` folder of the Filby repository, provides a read-only web interface to any application that serves Filby's API. You can list projections, inspect their change logs, see which change set is in force at a given date, and browse documents with their nests and lookups displayed as tables. It is published as `@filby/ui`, and one command starts it against a running application:
+[Filby UI](https://github.com/acuminous/filby/tree/main/ui), in the `ui` folder of the Filby repository, provides a read-only web interface to any application that serves Filby's API and its [administrative routes](#serving-administrative-routes-over-http). You can browse projections, entities, enums and hooks, and see how each one is declared. A projection's timeline lists its change sets and marks the one in force, and each change set opens its documents with their nests and lookups displayed as tables. An entity's timeline opens the records that each change set changed. The UI also shows whether each hook's notifications are being delivered. It is published as `@filby/ui`, and one command starts it against a running application:
 
 ```bash
 FILBY_API_HOST=localhost FILBY_API_PORT=3000 npx @filby/ui
