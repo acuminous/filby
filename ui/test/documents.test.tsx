@@ -122,7 +122,7 @@ function type(box: HTMLElement, value: string) {
 }
 
 function total() {
-  return document.querySelector('.documents-total')?.textContent;
+  return document.querySelector('.pager')?.textContent;
 }
 
 function headings(table: HTMLElement) {
@@ -168,7 +168,7 @@ describe('Documents', () => {
   it('shows the projection, the change set on screen and the total', async () => {
     const requests = stub();
     renderAt(`${AT}/2`);
-    await waitFor(() => expect(total()).toBe('5 documents'));
+    expect(await screen.findByText('1–2 of 5')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Parks');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionProjectionsParks v1Change set 2');
     expect((await picker()).getByRole('button').textContent).toBe('#22021 ParksJan 1, 2021, 12:00 AMlive');
@@ -575,8 +575,7 @@ describe('Documents', () => {
       stub({ [API]: { body: [], headers: { 'X-Total-Count': '0' } } });
       renderAt(`${AT}/2?code=XX`);
       expect(await screen.findByText('No documents')).toBeTruthy();
-      expect(total()).toBe('0 documents');
-      expect(screen.getByText('0–0 of 0')).toBeTruthy();
+      expect(total()).toBeUndefined();
       expect(await pills()).toEqual(['code is XX']);
     });
   });
@@ -632,7 +631,6 @@ describe('Documents', () => {
       expect(screen.getByText(`${location.origin}${API}?fby_change_set_id=2&name=Dev`)).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
       expect(sent(requests)).toEqual([request('fby_change_set_id=2&name=Dev')]);
-      expect(total()).toBe('5 documents');
       expect(screen.getByText('1–2 of 5')).toBeTruthy();
 
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
@@ -678,7 +676,7 @@ describe('Documents', () => {
     it('keeps the view across pages and change sets', async () => {
       const requests = stub();
       renderAt(`${AT}/2?fby_view=json`);
-      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
       await waitFor(() => expect(location.search).toBe('?fby_page=2&fby_view=json'));
       await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page=2')));
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
@@ -781,14 +779,14 @@ describe('Documents', () => {
       });
       renderAt(`${AT}/2?fby_open=0`);
       expect(await screen.findByText('1–2 of 5')).toBeTruthy();
-      expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
-      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(() => expect(location.search).toBe('?fby_page=2'));
       expect(await screen.findByText('3–4 of 5')).toBeTruthy();
-      expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(false);
       expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page=2'));
-      fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
       await waitFor(() => expect(location.search).toBe(''));
     });
 
@@ -798,23 +796,28 @@ describe('Documents', () => {
       const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
       expect(input.value).toBe('2');
       expect(input.getAttribute('max')).toBe('3');
-      expect(screen.getByText('max 3')).toBeTruthy();
       fireEvent.change(input, { target: { value: '9' } });
       await waitFor(() => expect(location.search).toBe('?fby_page_size=3'));
       await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_page_size=3')));
       expect(await screen.findByText('1–3 of 5')).toBeTruthy();
     });
 
-    it('has no default and no maximum page size when the projection declares no paging', async () => {
+    it('shows only the number of documents when they all fit on one page', async () => {
       stub({ [API]: { body: DOCUMENTS, headers: { 'X-Total-Count': '2' } } }, [declaration({ ...PARKS, paging: null })]);
       renderAt(`${AT}/2`);
+      await waitFor(() => expect(total()).toBe('2 documents'));
+      expect(screen.queryByLabelText(/Page size/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+    });
+
+    it('has no maximum page size when the projection declares no paging, and shows every document once the page size is cleared', async () => {
+      stub({ [API]: { body: DOCUMENTS, headers: NEXT } }, [declaration({ ...PARKS, paging: null })]);
+      renderAt(`${AT}/2?fby_page_size=2`);
       const input = (await screen.findByLabelText(/Page size/)) as HTMLInputElement;
-      expect(input.value).toBe('');
+      expect(input.value).toBe('2');
       expect(input.hasAttribute('max')).toBe(false);
-      expect(screen.queryByText(/^max/)).toBeNull();
-      expect(screen.getByText('1–2 of 2')).toBeTruthy();
-      fireEvent.change(input, { target: { value: '1' } });
-      await waitFor(() => expect(location.search).toBe('?fby_page_size=1'));
+      fireEvent.change(input, { target: { value: '' } });
+      await waitFor(() => expect(location.search).toBe(''));
     });
   });
 

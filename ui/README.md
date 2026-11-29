@@ -175,7 +175,7 @@ The table has a column for each field of the root, then a column for each nest t
 
 A switch offers the views the projection has, which are Table and JSON, and CSV when the projection has no nests. JSON and CSV show the response under its request URL, with buttons to copy the response and to download it as a file. JSON is indented for reading, and CSV is shown exactly as Filby returns it. The table offers no download. Share copies the address of the view on screen.
 
-The number of matching documents is shown beside the filters. Beneath the documents are the range on screen, the page size, and Previous and Next. The page size starts at the projection's default and is limited to its maximum. A projection that declares no paging shows every document until a page size is entered.
+Beneath the documents, on the right, are the page size, the range on screen out of the number of matching documents, and arrows to the previous and next pages. When every matching document fits on one page, only their number is shown. The page size starts at the projection's default and is limited to its maximum. A projection that declares no paging shows every document.
 
 The address is the page's path followed by a query string, such as `/production/projections/Parks/v1/change-sets/8?region=Wales&fby_view=json`.
 
@@ -213,7 +213,7 @@ A switch chooses one of two tables, Delta and Aggregate, and the page opens on D
 
 A field has no old value at the first change set to carry it, so the delta takes its old value as null. When every field of an entity is part of the key, a record set again repeats every field on its second row.
 
-The key filters work as they do on the timeline, and narrow both tables to the matching records. With a filter, the picker still steps through every change set that touched the entity, and the delta is empty at one that did not touch a matching record. Beside the filters, the delta shows how many records the change set set and how many it deleted, and the aggregate shows how many records there are. Beneath the table are the range on screen, the page size, and Previous and Next. The page size starts at 100 and is limited to 1000.
+The key filters work as they do on the timeline, and narrow both tables to the matching records. With a filter, the picker still steps through every change set that touched the entity, and the delta is empty at one that did not touch a matching record. Beside the filters, the delta shows how many records the change set set and how many it deleted. Beneath the table, on the right, are the page size, the range on screen and arrows to the previous and next pages, as on the documents page. When everything fits on one page, the aggregate shows only how many records there are and the delta shows nothing there. The page size starts at 100 and is limited to 1000.
 
 Download saves the page of records on screen as a file, with the filters applied. The delta is saved as CSV, in the form of a CSV file that a change set loads, so it has an `action` column and no old values. The aggregate is saved as CSV or JSON.
 

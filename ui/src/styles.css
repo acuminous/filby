@@ -1691,14 +1691,11 @@ table.documents .nest .panel {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.875rem;
+  justify-content: flex-end;
+  gap: 1rem;
   margin-top: 0.75rem;
   font-size: 0.8125rem;
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
-}
-
-.pager .spacer {
-  flex: 1;
 }
 
 .pager label {

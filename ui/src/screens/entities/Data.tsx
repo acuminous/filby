@@ -133,11 +133,6 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
       )}
       <div class="documents-filters">
         <Filters parameters={parameters} filters={readFilters(parameters, query)} options={() => undefined} onChange={filter} />
-        {page.status === 'ready' && part === 'aggregate' && (
-          <span class="documents-total">
-            <b>{page.data.total}</b> {page.data.total === 1 ? 'record' : 'records'}
-          </span>
-        )}
         {part === 'delta' && counted && (
           <span class="documents-total">
             <b>{counted.set}</b> set · <b>{counted.deleted}</b> deleted
@@ -154,7 +149,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
       {page.status === 'ready' && (
         <>
           {part === 'delta' ? <Delta fields={fields} entries={rows} /> : <Aggregate fields={fields} records={rows} />}
-          <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
+          <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} noun={part === 'aggregate' ? 'record' : undefined} onPage={turn} onSize={resize} />
         </>
       )}
     </>

@@ -114,6 +114,10 @@ async function filterBy(name: RegExp, value: string) {
 }
 
 function total() {
+  return document.querySelector('.pager')?.textContent;
+}
+
+function summary() {
   return document.querySelector('.documents-total')?.textContent;
 }
 
@@ -157,7 +161,7 @@ describe('Entity data', () => {
     it('shows the entity under a trail that leads back to its timeline, with the change set on screen in the picker', async () => {
       const requests = stub();
       renderAt(`${AT}/5`);
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAT Rate');
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(trail.textContent).toBe('ProductionEntitiesVAT Rate v1Change set 5');
@@ -181,7 +185,7 @@ describe('Entity data', () => {
     it('says when the change set took effect, when it was applied and its file, on one line under the picker', async () => {
       stub({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } });
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       expect(details()).toEqual([
         ['Effective from', 'Jan 1, 2022, 12:00 AM'],
         ['Applied', 'May 1, 2021, 4:45 PM'],
@@ -196,11 +200,11 @@ describe('Entity data', () => {
     it('shows the file as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {
       stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       expect(details().at(-1)).toEqual(['File', '0008.temporary-rates.yaml']);
       expect(screen.queryByRole('link', { name: '0008.temporary-rates.yaml' })).toBeNull();
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
       expect(details()).toEqual([
         ['Effective from', 'Jan 1, 2021, 12:00 AM'],
         ['Applied', 'Dec 1, 2020, 9:00 AM'],
@@ -229,7 +233,7 @@ describe('Entity data', () => {
       mountUnder('/filby/');
       const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [VAT_RATE] }, '/filby'), ...dataRoutes({ entity: VAT_RATE, changeSets: CHANGE_SETS, deltas: DELTAS, aggregates: AGGREGATES }, '/filby/servers/production/admin') });
       renderAt('/filby/production/entities/VAT%20Rate/v1/change-sets/5');
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
       expect((await picker()).getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1/change-sets/7');
       expect((await views()).getByRole('link', { name: 'Aggregate' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1/change-sets/5?fby_view=aggregate');
       expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'VAT Rate v1' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1');
@@ -278,7 +282,7 @@ describe('Entity data', () => {
       expect(items.map((item) => item.textContent)).toEqual(['#7Temporary ratesJan 1, 2022, 12:00 AM', '#5Reduced rate riseliveJan 1, 2021, 12:00 AM', '#2VAT ratesJan 1, 2020, 12:00 AM']);
       fireEvent.click(items[2] as HTMLElement);
       await waitFor(() => expect(location.pathname).toBe(`${AT}/2`));
-      await waitFor(() => expect(total()).toBe('3 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 0 deleted'));
     });
   });
 
@@ -342,15 +346,15 @@ describe('Entity data', () => {
       stub({}, { deltas: { ...DELTAS, 5: [{ action: 'DELETE', record: { code: 'Luxury' }, previous: null }] } });
       renderAt(`${AT}/5`);
       await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Luxury', '', ''] }]));
-      expect(total()).toBe('0 set · 1 deleted');
+      expect(summary()).toBe('0 set · 1 deleted');
     });
 
     it('counts the records the change set set and deleted beside the filters', async () => {
       stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
     });
 
     it('shows old values the same way as new ones, with dates in local time and nulls muted', async () => {
@@ -400,7 +404,7 @@ describe('Entity data', () => {
       renderAt(`${AT}/5`);
       expect(await screen.findByText('No changes')).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
-      expect(total()).toBe('0 set · 0 deleted');
+      expect(summary()).toBe('0 set · 0 deleted');
     });
 
     it("shows Filby's error, keeping the picker and the filters", async () => {
@@ -446,14 +450,14 @@ describe('Entity data', () => {
       const delta = (await views()).getByRole('link', { name: 'Delta' });
       expect(delta.getAttribute('href')).toBe(`${AT}/5`);
       fireEvent.click(delta);
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
     });
 
     it('says when there are no records', async () => {
       stub({}, { aggregates: {} });
       renderAt(`${AT}/7?fby_view=aggregate`);
       expect(await screen.findByText('No records')).toBeTruthy();
-      expect(total()).toBe('0 records');
+      expect(total()).toBeUndefined();
     });
   });
 
@@ -475,10 +479,10 @@ describe('Entity data', () => {
     it('narrows the delta and its count to the matching record, back on the first page', async () => {
       const requests = stub();
       renderAt(`${AT}/7?fby_page=2&fby_page_size=2`);
-      await waitFor(() => expect(total()).toBe('3 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       await filterBy(/^code/, 'Reduced');
       await waitFor(() => expect(location.search).toBe('?code=Reduced&fby_page_size=2'));
-      await waitFor(() => expect(total()).toBe('1 set · 0 deleted'));
+      await waitFor(() => expect(summary()).toBe('1 set · 0 deleted'));
       expect(await pills()).toEqual(['code is Reduced']);
       expect(grid()).toEqual([
         { row: 'updated', cells: ['Reduced', 'Reduced rate', '5.00'] },
@@ -491,11 +495,11 @@ describe('Entity data', () => {
     it('stays as the view and the change set change, and on the way back to the timeline', async () => {
       const requests = stub();
       renderAt(`${AT}/7?code=Zero`);
-      await waitFor(() => expect(total()).toBe('0 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('0 set · 1 deleted'));
       expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'VAT Rate v1' }).getAttribute('href')).toBe('/production/entities/VAT%20Rate/v1?code=Zero');
       fireEvent.click((await views()).getByRole('link', { name: 'Aggregate' }));
       await waitFor(() => expect(location.search).toBe('?code=Zero&fby_view=aggregate'));
-      await waitFor(() => expect(total()).toBe('0 records'));
+      expect(await screen.findByText('No records')).toBeTruthy();
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
       await waitFor(() => expect(location.pathname).toBe(`${AT}/5`));
       expect(location.search).toBe('?code=Zero&fby_view=aggregate');
@@ -522,7 +526,7 @@ describe('Entity data', () => {
       stub();
       renderAt(`${AT}/5?code=Zero`);
       expect(await screen.findByText('No changes')).toBeTruthy();
-      expect(total()).toBe('0 set · 0 deleted');
+      expect(summary()).toBe('0 set · 0 deleted');
       const group = await picker();
       expect(group.getByRole('button').textContent).toBe('#5Reduced rate riseJan 1, 2021, 12:00 AMlive');
       expect(group.getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe(`${AT}/7?code=Zero`);
@@ -533,7 +537,7 @@ describe('Entity data', () => {
     it('removes a filter with its cross', async () => {
       stub();
       renderAt(`${AT}/7?code=Zero&fby_view=aggregate`);
-      await waitFor(() => expect(total()).toBe('0 records'));
+      expect(await screen.findByText('No records')).toBeTruthy();
       fireEvent.click((await filters()).getByRole('button', { name: 'Remove code' }));
       await waitFor(() => expect(location.search).toBe('?fby_view=aggregate'));
       await waitFor(() => expect(total()).toBe('3 records'));
@@ -593,25 +597,34 @@ describe('Entity data', () => {
       renderAt(`${AT}/7?fby_page_size=3`);
       await waitFor(() => expect(grid()).toHaveLength(5));
       expect(document.querySelector('.pager')?.textContent).toContain('1–3 of 4');
-      expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(() => expect(location.search).toBe('?fby_page=2&fby_page_size=3'));
       await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Zero', 'Zero rate', '0.00'] }]));
       expect(document.querySelector('.pager')?.textContent).toContain('4–4 of 4');
-      expect(total()).toBe('3 set · 1 deleted');
-      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(summary()).toBe('3 set · 1 deleted');
+      expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
       expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=7&fby_page_size=3', '?fby_change_set_id=7&fby_page=2&fby_page_size=3']);
     });
 
     it('starts at a page size of 100 and takes at most 1000', async () => {
       stub();
-      renderAt(`${AT}/7?fby_view=aggregate`);
-      await waitFor(() => expect(total()).toBe('3 records'));
-      const size = screen.getByRole('spinbutton') as HTMLInputElement;
+      renderAt(`${AT}/7?fby_page=2&fby_view=aggregate`);
+      const size = (await screen.findByRole('spinbutton')) as HTMLInputElement;
       expect(size.value).toBe('100');
-      expect(document.querySelector('.pager')?.textContent).toContain('max 1000');
+      expect(size.getAttribute('max')).toBe('1000');
       fireEvent.change(size, { target: { value: '5000' } });
       await waitFor(() => expect(location.search).toBe('?fby_page_size=1000&fby_view=aggregate'));
+    });
+
+    it('shows only the number of records when they all fit on one page, and nothing beneath a delta that does', async () => {
+      stub();
+      renderAt(`${AT}/7?fby_view=aggregate`);
+      await waitFor(() => expect(total()).toBe('3 records'));
+      expect(screen.queryByRole('spinbutton')).toBeNull();
+      fireEvent.click((await views()).getByRole('link', { name: 'Delta' }));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
+      expect(total()).toBeUndefined();
     });
 
     it('goes back to the first page when the view changes', async () => {
@@ -632,9 +645,9 @@ describe('Entity data', () => {
       expect((await picker()).getByRole('button').textContent).toBe('#7');
       expect(details()).toEqual([]);
       await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Zero', 'Zero rate', '0.00'] }]));
-      await waitFor(() => expect(total()).toBe('0 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('0 set · 1 deleted'));
       fireEvent.click((await filters()).getByRole('button', { name: 'Remove code' }));
-      await waitFor(() => expect(total()).toBe('3 set · 1 deleted'));
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
     });
 
     it('leaves the count out for a change set with entries that neither the list nor a re-issue names', async () => {
@@ -649,7 +662,7 @@ describe('Entity data', () => {
       stub({}, { aggregates: { ...AGGREGATES, 6: AGGREGATES[5] as Document[] } });
       renderAt(`${AT}/6`);
       expect(await screen.findByText('No changes')).toBeTruthy();
-      expect(total()).toBe('0 set · 0 deleted');
+      expect(summary()).toBe('0 set · 0 deleted');
       expect((await picker()).getByRole('button').textContent).toBe('#6');
       expect(details()).toEqual([]);
       expect(screen.queryByText(/Re-issued/)).toBeNull();
@@ -663,7 +676,7 @@ describe('Entity data', () => {
       const requests = stub();
       renderAt(`${AT}/2?fby_format=csv&fby_view=aggregate&fby_change_set_id=7&fby_page_size=2&fby_page=2`);
       await waitFor(() => expect(grid()).toEqual([{ row: '', cells: ['Zero', 'Zero rate', '0.00'] }]));
-      expect(total()).toBe('3 records');
+      expect(total()).toBe('Page size3–3 of 3');
       expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('2');
       expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=2&fby_page=2&fby_page_size=2']);
       expect(sent(requests, 'change-sets')).toEqual(['']);
