@@ -11,10 +11,12 @@ export function createFetch({ resources, schemas }) {
   return async (filby, request, { basePath = '', info = INFO } = {}, instance) => handle(request, basePath, (pathname, base) => {
     if (pathname === '/openapi.json') return async () => respond(document(base, info, paths, components), 'no-cache');
     const route = routes.find(({ pattern }) => pattern.test(pathname));
-    return route && (async () => respond(await route.load(filby, pathname.match(route.pattern), instance), route.cacheControl));
+    return route && (async (url) => respond(await route.load(filby, pathname.match(route.pattern), instance, url), route.cacheControl));
   });
 }
 
-function respond(body, cacheControl) {
-  return json(200, body, { 'Cache-Control': cacheControl });
+function respond(result, cacheControl) {
+  if (!(result instanceof Response)) return json(200, result, { 'Cache-Control': cacheControl });
+  result.headers.set('Cache-Control', cacheControl);
+  return result;
 }

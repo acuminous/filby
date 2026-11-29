@@ -1,0 +1,817 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { strictEqual as eq, deepEqual as deq, match } from 'node:assert';
+import { describe, it, before, beforeEach, after } from 'node:test';
+import YAML from 'yaml';
+import { Validator } from '@seriousme/openapi-schema-validator';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+import TestFilby from './TestFilby.js';
+
+const config = {
+  nukeCustomObjects: async (tx) => {
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
+    await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS park_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_park_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS season_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_season_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS rate_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_rate_v1_aggregate');
+  },
+};
+
+const ADD_ENTITY = loadYaml('ADD_ENTITY');
+const ADD_ROOT_PROJECTION = loadYaml('ADD_ROOT_PROJECTION');
+const ADD_PARK_ENTITIES = loadYaml('ADD_PARK_ENTITIES');
+const ADD_PARK_CHANGE_SET = loadYaml('ADD_PARK_CHANGE_SET');
+const ADD_CHANGE_SET_1 = loadYaml('ADD_CHANGE_SET_1');
+const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
+
+const ADD_CHANGE_SET_2022 = addChangeSet('2022 VAT Rates', '2022-04-05T00:00:00.000Z', [
+  { entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.125 }, { type: 'reduced', rate: 0.08 }, { type: 'exempt', rate: 0 }] },
+  { entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'zero' }] },
+]);
+
+const ADD_RATES = addChangeSet('2020 Rates', '2020-01-01T00:00:00.000Z', [
+  { entity: 'rate', version: 1, action: 'SET', data: [
+    { park_code: 'PV', season_type: 'Guests', band: 'A', amount: 100 },
+    { park_code: 'DC', season_type: 'Owners', band: 'A', amount: 90 },
+    { park_code: 'DC', season_type: 'Guests', band: 'B', amount: 80 },
+    { park_code: 'DC', season_type: 'Guests', band: 'A', amount: 120 },
+  ] },
+]);
+
+const VAT_RATE = '/entities/VAT%20Rate/v1';
+const VIEWS = ['aggregate', 'delta'];
+
+describe('Entity data', () => {
+
+  let filby;
+
+  before(async () => {
+    filby = new TestFilby(config);
+    await filby.reset();
+  });
+
+  beforeEach(async () => {
+    await filby.wipe();
+  });
+
+  after(async () => {
+    await filby.stop();
+  });
+
+  describe('Change sets', () => {
+
+    it('should list the change sets that hold a frame for the entity, oldest first, with their counts and migration files', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+      const [first, second, third] = await getChangeSets('2020 VAT Rates', '2021 VAT Rates', '2022 VAT Rates');
+      const migration = '001.should-list-the-change-sets-that-hold-a-frame-for-the-entity,-oldest-first,-with-their-counts-and-migration-files.yaml';
+
+      const response = await get(`${VAT_RATE}/change-sets`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'application/json');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      deq(await response.json(), [
+        { id: first.id, effective: '2020-04-05T00:00:00.000Z', description: '2020 VAT Rates', lastModified: first.lastModified.toISOString(), entityTag: first.entityTag, migration, set: 3, deleted: 0 },
+        { id: second.id, effective: '2021-04-05T00:00:00.000Z', description: '2021 VAT Rates', lastModified: second.lastModified.toISOString(), entityTag: second.entityTag, migration, set: 2, deleted: 0 },
+        { id: third.id, effective: '2022-04-05T00:00:00.000Z', description: '2022 VAT Rates', lastModified: third.lastModified.toISOString(), entityTag: third.entityTag, migration, set: 3, deleted: 1 },
+      ]);
+    });
+
+    it('should leave out superseded change sets and list the change sets that re-issue them', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
+      const superseded = await getChangeSetId('2021 VAT Rates');
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const changeSets = await (await get(`${VAT_RATE}/change-sets`)).json();
+      deq(changeSets.map(({ id, description, reissuedFrom, migration, set, deleted }) => ({ id, description, reissuedFrom, migration, set, deleted })), [
+        { id: superseded + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: '002.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', set: 3, deleted: 0 },
+        { id: superseded + 2, description: '2021 VAT Rates', reissuedFrom: superseded, migration: '001.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', set: 2, deleted: 0 },
+      ]);
+    });
+
+    it('should keep only the change sets with a frame for the record a key filter names, and count only those frames', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const changeSets = await (await get(`${VAT_RATE}/change-sets?type=zero`)).json();
+      deq(changeSets.map(({ description, set, deleted }) => ({ description, set, deleted })), [
+        { description: '2020 VAT Rates', set: 1, deleted: 0 },
+        { description: '2022 VAT Rates', set: 0, deleted: 1 },
+      ]);
+    });
+
+    it('should list no change sets for an entity without frames', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+
+      const response = await get(`${VAT_RATE}/change-sets`);
+      eq(response.status, 200);
+      deq(await response.json(), []);
+    });
+
+    it('should reject a parameter that is not a key field of the entity', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      for (const parameter of ['rate=0.10', 'colour=red', 'fby_page=1', 'fby_change_set_id=1']) {
+        const response = await get(`${VAT_RATE}/change-sets?${parameter}`);
+        eq(response.status, 400, parameter);
+        eq(response.headers.get('Cache-Control'), 'no-cache', parameter);
+        deq(await response.json(), { error: `Entity 'VAT Rate v1' has no key field '${parameter.split('=')[0]}'; its key fields are 'type'` }, parameter);
+      }
+    });
+  });
+
+  describe('Aggregate', () => {
+
+    it('should return the records getAggregates returns, ordered by key', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      for (const description of ['2020 VAT Rates', '2021 VAT Rates', '2022 VAT Rates']) {
+        const changeSetId = await getChangeSetId(description);
+        const expected = await filby.getAggregates(changeSetId, 'VAT Rate', 1);
+
+        const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}`);
+        eq(response.status, 200, description);
+        eq(response.headers.get('Content-Type'), 'application/json', description);
+        eq(response.headers.get('Cache-Control'), 'no-cache', description);
+        eq(response.headers.get('X-Total-Count'), String(expected.length), description);
+        eq(response.headers.get('Link'), null, description);
+        deq(await response.json(), expected.sort((a, b) => a.type.localeCompare(b.type)), description);
+      }
+
+      const latest = await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}`)).json();
+      deq(latest, [{ type: 'exempt', rate: '0' }, { type: 'reduced', rate: '0.08' }, { type: 'standard', rate: '0.125' }]);
+    });
+
+    it('should order the records by each field of the key in turn', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+      const changeSetId = await getChangeSetId('2020 Rates');
+
+      const records = await (await get(`/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}`)).json();
+      deq(records, [
+        { park_code: 'DC', season_type: 'Guests', band: 'A', amount: '120.00' },
+        { park_code: 'DC', season_type: 'Guests', band: 'B', amount: '80.00' },
+        { park_code: 'DC', season_type: 'Owners', band: 'A', amount: '90.00' },
+        { park_code: 'PV', season_type: 'Guests', band: 'A', amount: '100.00' },
+      ]);
+    });
+
+    it('should write values as getAggregates returns them', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+      const expected = await filby.getAggregates(changeSetId, 'season', 1);
+
+      const records = await (await get(`/entities/season/v1/aggregate?fby_change_set_id=${changeSetId}`)).json();
+      eq(records.length, 4);
+      deq(records[0], { park_code: 'DC', type: 'Guests', start: '2019-02-01T00:00:00.000Z', end: '2019-02-28T00:00:00.000Z' });
+      deq(records, JSON.parse(JSON.stringify(expected.sort((a, b) => `${a.park_code} ${a.type} ${a.start.toISOString()}`.localeCompare(`${b.park_code} ${b.type} ${b.start.toISOString()}`)))));
+    });
+
+    it('should return no records for an entity without frames', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+
+      const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2019 Parks')}`);
+      eq(response.status, 200);
+      eq(response.headers.get('X-Total-Count'), '0');
+      deq(await response.json(), []);
+    });
+
+    it('should serve the aggregate at a superseded change set', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
+      const superseded = await getChangeSetId('2021 VAT Rates');
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${superseded}`);
+      eq(response.status, 200);
+      deq(await response.json(), [{ type: 'reduced', rate: '0.07' }, { type: 'standard', rate: '0.125' }]);
+    });
+  });
+
+  describe('Delta', () => {
+
+    it('should return an entry for each frame of the change set, ordered by key, with the record as it stood before', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'application/json');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      eq(response.headers.get('X-Total-Count'), '4');
+      eq(response.headers.get('Link'), null);
+      deq(await response.json(), [
+        { action: 'SET', record: { type: 'exempt', rate: '0' }, previous: null },
+        { action: 'SET', record: { type: 'reduced', rate: '0.08' }, previous: { type: 'reduced', rate: '0.07' } },
+        { action: 'SET', record: { type: 'standard', rate: '0.125' }, previous: { type: 'standard', rate: '0.125' } },
+        { action: 'DELETE', record: { type: 'zero' }, previous: { type: 'zero', rate: '0' } },
+      ]);
+    });
+
+    it('should include a record set again with the values it already had, with previous equal to record', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const entries = await (await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}&type=standard`)).json();
+      eq(entries.length, 1);
+      eq(entries[0].action, 'SET');
+      deq(entries[0].previous, entries[0].record);
+    });
+
+    it('should give every entry of the first change set no previous record', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      const entries = await (await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`)).json();
+      deq(entries, [
+        { action: 'SET', record: { type: 'reduced', rate: '0.05' }, previous: null },
+        { action: 'SET', record: { type: 'standard', rate: '0.10' }, previous: null },
+        { action: 'SET', record: { type: 'zero', rate: '0' }, previous: null },
+      ]);
+    });
+
+    it('should take previous from the change set before, whether or not it holds a frame for the entity', async (t) => {
+      const parks = addChangeSet('2020 Parks', '2020-06-01T00:00:00.000Z', [{ entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs' }] }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_CHANGE_SET_1, parks, ADD_CHANGE_SET_2);
+
+      const entries = await (await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2021 VAT Rates')}`)).json();
+      deq(entries, [
+        { action: 'SET', record: { type: 'reduced', rate: '0.07' }, previous: { type: 'reduced', rate: '0.05' } },
+        { action: 'SET', record: { type: 'standard', rate: '0.125' }, previous: { type: 'standard', rate: '0.10' } },
+      ]);
+    });
+
+    it('should give a record that an earlier change set deleted no previous record', async (t) => {
+      const remove = addChangeSet('2021 VAT Rates', '2021-04-05T00:00:00.000Z', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'zero' }, { type: 'exempt' }] }]);
+      const restore = addChangeSet('2022 VAT Rates', '2022-04-05T00:00:00.000Z', [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'zero', rate: 0 }] }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, remove, restore);
+
+      deq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2021 VAT Rates')}`)).json(), [
+        { action: 'DELETE', record: { type: 'exempt' }, previous: null },
+        { action: 'DELETE', record: { type: 'zero' }, previous: { type: 'zero', rate: '0' } },
+      ]);
+      deq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}`)).json(), [
+        { action: 'SET', record: { type: 'zero', rate: '0' }, previous: null },
+      ]);
+    });
+
+    it('should take previous from the live change set before, passing over superseded change sets', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
+      const superseded = await getChangeSetId('2021 VAT Rates');
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      deq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${superseded + 1}`)).json(), [
+        { action: 'SET', record: { type: 'reduced', rate: '0.05' }, previous: null },
+        { action: 'SET', record: { type: 'standard', rate: '0.10' }, previous: null },
+        { action: 'SET', record: { type: 'zero', rate: '0' }, previous: null },
+      ]);
+      deq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${superseded + 2}`)).json(), [
+        { action: 'SET', record: { type: 'reduced', rate: '0.07' }, previous: { type: 'reduced', rate: '0.05' } },
+        { action: 'SET', record: { type: 'standard', rate: '0.125' }, previous: { type: 'standard', rate: '0.10' } },
+      ]);
+    });
+
+    it('should serve the delta of a superseded change set', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
+      const superseded = await getChangeSetId('2021 VAT Rates');
+      await applyLater(t.name, ADD_CHANGE_SET_1);
+
+      const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${superseded}`);
+      eq(response.status, 200);
+      deq(await response.json(), [
+        { action: 'SET', record: { type: 'reduced', rate: '0.07' }, previous: null },
+        { action: 'SET', record: { type: 'standard', rate: '0.125' }, previous: null },
+      ]);
+    });
+
+    it('should return no entries for a change set without frames for the entity', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+
+      const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2019 Parks')}`);
+      eq(response.status, 200);
+      eq(response.headers.get('X-Total-Count'), '0');
+      deq(await response.json(), []);
+    });
+  });
+
+  describe('Key filters', () => {
+
+    it('should keep the records of the aggregate whose key field equals the value', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+
+      const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2021 VAT Rates')}&type=reduced`);
+      eq(response.status, 200);
+      eq(response.headers.get('X-Total-Count'), '1');
+      deq(await response.json(), [{ type: 'reduced', rate: '0.07' }]);
+    });
+
+    it('should keep the entries of the delta whose key field equals the value', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const response = await get(`${VAT_RATE}/delta?type=zero&fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}`);
+      eq(response.status, 200);
+      eq(response.headers.get('X-Total-Count'), '1');
+      deq(await response.json(), [{ action: 'DELETE', record: { type: 'zero' }, previous: { type: 'zero', rate: '0' } }]);
+    });
+
+    it('should match the whole value of a key field', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      deq(await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&type=stand`)).json(), []);
+      deq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${changeSetId}&type=STANDARD`)).json(), []);
+      deq(await (await get(`${VAT_RATE}/change-sets?type=stand`)).json(), []);
+    });
+
+    it('should combine filters on several key fields', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+      const changeSetId = await getChangeSetId('2020 Rates');
+
+      const records = await (await get(`/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&park_code=DC&season_type=Guests`)).json();
+      deq(records.map(({ band }) => band), ['A', 'B']);
+      const entries = await (await get(`/entities/rate/v1/delta?fby_change_set_id=${changeSetId}&park_code=DC&band=A`)).json();
+      deq(entries.map(({ record }) => record.season_type), ['Guests', 'Owners']);
+      const changeSets = await (await get('/entities/rate/v1/change-sets?park_code=DC&season_type=Guests&band=B')).json();
+      deq(changeSets.map(({ description, set }) => ({ description, set })), [{ description: '2020 Rates', set: 1 }]);
+    });
+
+    it('should compare a key field that is not text as its own type', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const records = await (await get(`/entities/season/v1/aggregate?fby_change_set_id=${changeSetId}&start=2019-03-15T01:00:00%2B01:00`)).json();
+      deq(records.map(({ park_code, type, start }) => ({ park_code, type, start })), [
+        { park_code: 'DC', type: 'Guests', start: '2019-03-15T00:00:00.000Z' },
+        { park_code: 'PV', type: 'Guests', start: '2019-03-15T00:00:00.000Z' },
+      ]);
+    });
+
+    it('should respond with 400 for a value that cannot be converted to the type of the key field', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      for (const route of [`aggregate?fby_change_set_id=${changeSetId}&start=wombat`, `delta?fby_change_set_id=${changeSetId}&start=wombat`, 'change-sets?start=wombat']) {
+        const response = await get(`/entities/season/v1/${route}`);
+        eq(response.status, 400, route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+        match((await response.json()).error, /invalid input syntax for type timestamp with time zone: "wombat"/, route);
+      }
+    });
+
+    it('should respond with 400 for a filter on a field that is not part of the key', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const route of [`aggregate?fby_change_set_id=${changeSetId}&rate=0.10`, `delta?fby_change_set_id=${changeSetId}&rate=0.10`, 'change-sets?rate=0.10']) {
+        const response = await get(`${VAT_RATE}/${route}`);
+        eq(response.status, 400, route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+        deq(await response.json(), { error: "Entity 'VAT Rate v1' has no key field 'rate'; its key fields are 'type'" }, route);
+      }
+    });
+
+    it('should respond with 400 for a parameter that is neither a key field nor one of its own', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+      const changeSetId = await getChangeSetId('2020 Rates');
+
+      for (const view of VIEWS) {
+        for (const parameter of ['colour', 'fby_colour']) {
+          const response = await get(`/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&${parameter}=red`);
+          eq(response.status, 400, view);
+          deq(await response.json(), { error: `Entity 'rate v1' has no key field '${parameter}'; its key fields are 'park_code', 'season_type', 'band'` }, view);
+        }
+      }
+    });
+
+    it('should respond with 400 for a key field that is repeated', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const route of [`aggregate?fby_change_set_id=${changeSetId}&type=zero&type=reduced`, `delta?fby_change_set_id=${changeSetId}&type=zero&type=reduced`, 'change-sets?type=zero&type=reduced']) {
+        const response = await get(`${VAT_RATE}/${route}`);
+        eq(response.status, 400, route);
+        deq(await response.json(), { error: "Query parameter 'type' must not be repeated" }, route);
+      }
+    });
+  });
+
+  describe('Paging', () => {
+
+    for (const view of VIEWS) {
+
+      it(`should page the ${view} with X-Total-Count and Link headers`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=2`;
+
+        const page1 = await get(base);
+        deq(await getTypes(page1), ['a', 'b']);
+        eq(page1.headers.get('X-Total-Count'), '5');
+        eq(page1.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+
+        const page2 = await get(`${base}&fby_page=2`);
+        deq(await getTypes(page2), ['c', 'd']);
+        eq(page2.headers.get('X-Total-Count'), '5');
+        eq(page2.headers.get('Link'), `<${base}&fby_page=1>; rel="prev", <${base}&fby_page=3>; rel="next"`);
+
+        const page3 = await get(`${base}&fby_page=3`);
+        deq(await getTypes(page3), ['e']);
+        eq(page3.headers.get('X-Total-Count'), '5');
+        eq(page3.headers.get('Link'), `<${base}&fby_page=2>; rel="prev"`);
+      });
+
+      it(`should report the total and the previous page of the ${view} beyond the last page`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=2`;
+
+        const response = await get(`${base}&fby_page=4`);
+        eq(response.status, 200);
+        deq(await response.json(), []);
+        eq(response.headers.get('X-Total-Count'), '5');
+        eq(response.headers.get('Link'), `<${base}&fby_page=3>; rel="prev"`);
+      });
+
+      it(`should count and page the ${view} after applying a key filter`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+        const base = `/entities/rate/v1/${view}?fby_change_set_id=${await getChangeSetId('2020 Rates')}&park_code=DC&fby_page_size=2`;
+
+        const response = await get(`${base}&fby_page=2`);
+        eq((await response.json()).length, 1);
+        eq(response.headers.get('X-Total-Count'), '3');
+        eq(response.headers.get('Link'), `<${base}&fby_page=1>; rel="prev"`);
+      });
+
+      it(`should return 100 entries of the ${view} by default and 1000 at most`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(Array.from({ length: 1001 }, (_, index) => `r${String(index).padStart(4, '0')}`)));
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        const byDefault = await get(base);
+        const first = await getTypes(byDefault);
+        eq(first.length, 100);
+        eq(first[0], 'r0000');
+        eq(first[99], 'r0099');
+        eq(byDefault.headers.get('X-Total-Count'), '1001');
+        eq(byDefault.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+
+        const reduced = await get(`${base}&fby_page_size=1001`);
+        eq((await getTypes(reduced)).length, 1000);
+        eq(reduced.headers.get('X-Total-Count'), '1001');
+        eq(reduced.headers.get('Link'), `<${base}&fby_page_size=1001&fby_page=2>; rel="next"`);
+
+        const last = await get(`${base}&fby_page_size=1001&fby_page=2`);
+        deq(await getTypes(last), ['r1000']);
+      });
+
+      it(`should respond with 400 for a page or page size of the ${view} that is not a positive integer`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        for (const parameter of ['fby_page', 'fby_page_size']) {
+          for (const value of ['0', '-1', '1.5', 'two', '']) {
+            const response = await get(`${base}&${parameter}=${value}`);
+            eq(response.status, 400, `${parameter}=${value}`);
+            deq(await response.json(), { error: `Query parameter '${parameter}' must be a positive integer` }, `${parameter}=${value}`);
+          }
+        }
+      });
+    }
+
+    it('should include the base path in the Link header', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const base = `/admin${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=1`;
+
+      const response = await get(base, { basePath: '/admin' });
+      eq(response.status, 200);
+      eq(response.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+    });
+  });
+
+  describe('CSV', () => {
+
+    it('should write the aggregate with a header of field names and a row for each record', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      eq(response.headers.get('X-Total-Count'), '3');
+      eq(await response.text(), 'type,rate\r\nexempt,0\r\nreduced,0.08\r\nstandard,0.125\r\n');
+    });
+
+    it('should write the delta with the action first, the key alone for a delete, and no previous values', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+      eq(response.headers.get('X-Total-Count'), '4');
+      eq(await response.text(), 'action,type,rate\r\nSET,exempt,0\r\nSET,reduced,0.08\r\nSET,standard,0.125\r\nDELETE,zero,\r\n');
+    });
+
+    it('should write every column when a page of the delta starts with a delete', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
+
+      const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}&fby_format=csv&type=zero`);
+      eq(await response.text(), 'action,type,rate\r\nDELETE,zero,\r\n');
+    });
+
+    it('should write the header when the page has no rows', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      eq(await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`)).text(), 'type,rate\r\n');
+      eq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`)).text(), 'action,type,rate\r\n');
+    });
+
+    it('should filter and page as it does for JSON', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+      const changeSetId = await getChangeSetId('2020 Rates');
+
+      const aggregate = `/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&park_code=DC&fby_page_size=2`;
+      const records = await get(aggregate);
+      eq(await records.text(), 'park_code,season_type,band,amount\r\nDC,Guests,A,120.00\r\nDC,Guests,B,80.00\r\n');
+      eq(records.headers.get('X-Total-Count'), '3');
+      eq(records.headers.get('Link'), `<${aggregate}&fby_page=2>; rel="next"`);
+
+      const delta = `/entities/rate/v1/delta?fby_change_set_id=${changeSetId}&fby_format=csv&park_code=DC&fby_page_size=2`;
+      const entries = await get(`${delta}&fby_page=2`);
+      eq(await entries.text(), 'action,park_code,season_type,band,amount\r\nSET,DC,Owners,A,90.00\r\n');
+      eq(entries.headers.get('X-Total-Count'), '3');
+      eq(entries.headers.get('Link'), `<${delta}&fby_page=1>; rel="prev"`);
+    });
+
+    it('should write values as a projection served as CSV writes them', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+
+      const response = await get(`/entities/season/v1/aggregate?fby_change_set_id=${await getChangeSetId('2019 Parks')}&fby_format=csv&fby_page_size=1`);
+      eq(await response.text(), 'park_code,type,start,end\r\nDC,Guests,2019-02-01T00:00:00.000Z,2019-02-28T00:00:00.000Z\r\n');
+    });
+
+    it('should respond with 400 for a format other than json or csv', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const view of VIEWS) {
+        const response = await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_format=xml`);
+        eq(response.status, 400, view);
+        deq(await response.json(), { error: "Query parameter 'fby_format' must be 'json' or 'csv'" }, view);
+        eq((await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_format=json`)).headers.get('Content-Type'), 'application/json', view);
+      }
+    });
+  });
+
+  describe('Fields added later', () => {
+
+    const ALTER_PARK = YAML.stringify([{ operation: 'ALTER_ENTITY', name: 'park', version: 1, add: { opened: 'DATE' } }]);
+    const ADD_2020_PARKS = addChangeSet('2020 Parks', '2020-01-01T00:00:00.000Z', [{ entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }] }]);
+    const ADD_2021_PARKS = addChangeSet('2021 Parks', '2021-01-01T00:00:00.000Z', [{ entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }] }]);
+
+    it('should leave a field that ALTER_ENTITY added out of the aggregate below its since', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ALTER_PARK, ADD_2020_PARKS);
+      const before = `/entities/park/v1/aggregate?fby_change_set_id=${await getChangeSetId('2019 Parks')}`;
+      const from = `/entities/park/v1/aggregate?fby_change_set_id=${await getChangeSetId('2020 Parks')}`;
+
+      deq(await (await get(before)).json(), [{ code: 'DC', name: 'Devon Cliffs' }, { code: 'GA', name: 'Greenacres' }, { code: 'PV', name: 'Primrose Valley' }]);
+      deq(await (await get(from)).json(), [{ code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, { code: 'GA', name: 'Greenacres', opened: null }, { code: 'PV', name: 'Primrose Valley', opened: null }]);
+      eq(await getHeader(before), 'code,name');
+      eq(await getHeader(from), 'code,name,opened');
+    });
+
+    it('should leave a field that ALTER_ENTITY added out of the delta below its since, and out of previous at the change set that first carries it', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ALTER_PARK, ADD_2020_PARKS, ADD_2021_PARKS);
+      const before = `/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2019 Parks')}`;
+      const from = `/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2020 Parks')}`;
+      const after = `/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2021 Parks')}`;
+
+      deq((await (await get(before)).json())[0], { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs' }, previous: null });
+      deq(await (await get(from)).json(), [{ action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, previous: { code: 'DC', name: 'Devon Cliffs' } }]);
+      deq(await (await get(after)).json(), [{ action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, previous: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' } }]);
+      eq(await getHeader(before), 'action,code,name');
+      eq(await getHeader(from), 'action,code,name,opened');
+    });
+  });
+
+  describe('Errors', () => {
+
+    it('should respond with 400 when fby_change_set_id is missing', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      for (const view of VIEWS) {
+        const response = await get(`${VAT_RATE}/${view}`);
+        eq(response.status, 400, view);
+        eq(response.headers.get('Cache-Control'), 'no-cache', view);
+        deq(await response.json(), { error: "Missing query parameter 'fby_change_set_id'" }, view);
+      }
+    });
+
+    it('should respond with 400 for a change set that does not exist', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      for (const view of VIEWS) {
+        const response = await get(`${VAT_RATE}/${view}?fby_change_set_id=2000000000`);
+        eq(response.status, 400, view);
+        eq(response.headers.get('Cache-Control'), 'no-cache', view);
+        deq(await response.json(), { error: 'Change set 2000000000 does not exist' }, view);
+      }
+    });
+
+    it('should respond with 400 for a change set id that is not an integer', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      for (const view of VIEWS) {
+        const response = await get(`${VAT_RATE}/${view}?fby_change_set_id=latest`);
+        eq(response.status, 400, view);
+        deq(await response.json(), { error: "Query parameter 'fby_change_set_id' must be an integer" }, view);
+      }
+    });
+
+    it('should respond with 404 for an entity that does not exist', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const route of ['change-sets', `aggregate?fby_change_set_id=${changeSetId}`, `delta?fby_change_set_id=${changeSetId}`, 'aggregate', 'delta']) {
+        const response = await get(`/entities/VAT%20Rate/v2/${route}`);
+        eq(response.status, 404, route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+        deq(await response.json(), { error: "Entity 'VAT Rate v2' does not exist" }, route);
+      }
+    });
+
+    it('should respond with 400 for an entity name that cannot be decoded', async () => {
+      for (const route of ['change-sets', 'aggregate?fby_change_set_id=1', 'delta?fby_change_set_id=1']) {
+        const response = await get(`/entities/VAT%E0%A4%A/v1/${route}`);
+        eq(response.status, 400, route);
+        deq(await response.json(), { error: "Malformed entity name 'VAT%E0%A4%A'" }, route);
+      }
+    });
+
+    it('should respond with 404 for a path beneath an entity that is not one of the routes', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+
+      for (const route of ['records', 'aggregate/1', 'delta/', 'change-sets/1']) {
+        eq((await get(`${VAT_RATE}/${route}`)).status, 404, route);
+      }
+    });
+  });
+
+  describe('Routing', () => {
+
+    it('should respond to HEAD requests with the status and headers of GET and no body', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const route of ['change-sets', `aggregate?fby_change_set_id=${changeSetId}&fby_page_size=2`, `delta?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_format=csv`]) {
+        const expected = await get(`${VAT_RATE}/${route}`);
+        const response = await filby.fetchAdmin(new Request(`http://localhost${VAT_RATE}/${route}`, { method: 'HEAD' }));
+        eq(response.status, 200, route);
+        deq([...response.headers], [...expected.headers], route);
+        eq(await response.text(), '', route);
+      }
+    });
+
+    it('should leave the entity declaration and the other administrative routes as they were', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const route of ['/entities', VAT_RATE, '/projections/VAT%20Rates/v1/change-sets', `${VAT_RATE}?fby_change_set_id=1&colour=red`]) {
+        const response = await get(route);
+        eq(response.status, 200, route);
+        eq(response.headers.get('Content-Type'), 'application/json', route);
+        eq(response.headers.get('Cache-Control'), 'no-cache', route);
+        eq(response.headers.get('X-Total-Count'), null, route);
+      }
+      eq((await get('/status')).headers.get('Cache-Control'), 'no-store');
+    });
+
+    it('should not serve entity data from fetchProjections', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const route of ['change-sets', `aggregate?fby_change_set_id=${changeSetId}`, `delta?fby_change_set_id=${changeSetId}`]) {
+        const response = await filby.fetchProjections(new Request(`http://localhost${VAT_RATE}/${route}`));
+        eq(response.status, 404, route);
+      }
+    });
+  });
+
+  describe('OpenAPI', () => {
+
+    it('should describe the three routes in the administrative document', async () => {
+      const document = await (await get('/openapi.json')).json();
+
+      const { valid, errors } = await new Validator().validate(document);
+      deq(errors, undefined);
+      eq(valid, true);
+
+      const changeSets = document.paths['/entities/{name}/v{version}/change-sets'].get;
+      deq(changeSets.parameters.map(({ name, required }) => ({ name, required })), [{ name: 'name', required: true }, { name: 'version', required: true }, { name: 'key', required: undefined }]);
+      deq(Object.keys(changeSets.responses), ['200', '400', '404']);
+      deq(Object.keys(changeSets.responses['200'].content), ['application/json']);
+
+      for (const view of VIEWS) {
+        const operation = document.paths[`/entities/{name}/v{version}/${view}`].get;
+        deq(operation.parameters.map(({ name, required }) => ({ name, required })), [
+          { name: 'name', required: true },
+          { name: 'version', required: true },
+          { name: 'fby_change_set_id', required: true },
+          { name: 'key', required: undefined },
+          { name: 'fby_page', required: undefined },
+          { name: 'fby_page_size', required: undefined },
+          { name: 'fby_format', required: undefined },
+        ], view);
+        deq(operation.parameters.find(({ name }) => name === 'fby_page_size').schema, { type: 'integer', minimum: 1, default: 100, maximum: 1000 }, view);
+        deq(operation.parameters.find(({ name }) => name === 'fby_format').schema, { type: 'string', enum: ['json', 'csv'], default: 'json' }, view);
+        deq(Object.keys(operation.responses), ['200', '400', '404'], view);
+        deq(Object.keys(operation.responses['200'].content), ['application/json', 'text/csv'], view);
+        deq(Object.keys(operation.responses['200'].headers), ['Cache-Control', 'X-Total-Count', 'Link'], view);
+      }
+    });
+
+    it('should describe the responses of the three routes', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
+      await applyLater(t.name, [ADD_CHANGE_SET_1, ADD_CHANGE_SET_2022].join('\n'));
+      const changeSetId = await getChangeSetId('2022 VAT Rates');
+
+      const document = await (await get('/openapi.json')).json();
+      const ajv = new Ajv({ strict: false });
+      addFormats(ajv);
+      ajv.addSchema({ $id: 'admin', ...document });
+      const schemaOf = (route) => ajv.compile(JSON.parse(JSON.stringify(document.paths[`/entities/{name}/v{version}/${route}`].get.responses['200'].content['application/json'].schema).replaceAll('#/components', 'admin#/components')));
+
+      const changeSets = await (await get(`${VAT_RATE}/change-sets`)).json();
+      deq(changeSets.map(({ reissuedFrom }) => reissuedFrom !== undefined), [false, true, true]);
+      const listed = schemaOf('change-sets');
+      eq(listed(changeSets), true, JSON.stringify(listed.errors));
+      eq(listed([{ ...changeSets[0], migration: null }]), true, JSON.stringify(listed.errors));
+      eq(listed([{ ...changeSets[0], extra: true }]), false);
+      eq(listed([{ ...changeSets[0], set: undefined }]), false);
+
+      const records = await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}`)).json();
+      const aggregate = schemaOf('aggregate');
+      eq(records.length, 3);
+      eq(aggregate(records), true, JSON.stringify(aggregate.errors));
+
+      const entries = await (await get(`${VAT_RATE}/delta?fby_change_set_id=${changeSetId}`)).json();
+      const delta = schemaOf('delta');
+      deq(entries.map(({ action, previous }) => `${action} ${previous === null ? 'new' : 'existing'}`), ['SET new', 'SET existing', 'SET existing', 'DELETE existing']);
+      eq(delta(entries), true, JSON.stringify(delta.errors));
+      eq(delta([{ ...entries[0], action: 'POST' }]), false);
+      eq(delta([{ ...entries[0], extra: true }]), false);
+    });
+
+    it('should leave the three routes out of the document that fetchProjections serves', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      const admin = await (await get('/openapi.json')).json();
+      deq(Object.keys(admin.paths).filter((route) => /\/(change-sets|aggregate|delta)$/.test(route)), ['/projections/{name}/v{version}/change-sets', '/entities/{name}/v{version}/change-sets', '/entities/{name}/v{version}/aggregate', '/entities/{name}/v{version}/delta']);
+
+      const response = await filby.fetchProjections(new Request('http://localhost/openapi.json'));
+      eq(response.status, 200);
+      const text = await response.text();
+      deq(Object.keys(JSON.parse(text).paths), ['/projections', '/changelog', '/projections/VAT%20Rates/v1']);
+      for (const term of ['/entities', 'change-sets', 'aggregate', 'delta', 'EntityChangeSet', 'EntityDelta']) eq(text.includes(term), false, term);
+    });
+  });
+
+  async function get(route, options) {
+    return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
+  }
+
+  async function getTypes(response) {
+    return (await response.json()).map((entry) => (entry.record ?? entry).type);
+  }
+
+  async function getHeader(route) {
+    const text = await (await get(`${route}&fby_format=csv`)).text();
+    return text.split('\r\n')[0];
+  }
+
+  async function getChangeSetId(description) {
+    const { rows } = await filby.withTransaction((tx) => tx.query('SELECT id FROM fby_change_set WHERE description = $1 AND superseded_by IS NULL', [description]));
+    return rows[0].id;
+  }
+
+  async function getChangeSets(...descriptions) {
+    const changeSets = [];
+    for (const description of descriptions) changeSets.push(await filby.getChangeSet(await getChangeSetId(description)));
+    return changeSets;
+  }
+
+  async function applyLater(name, script) {
+    const slug = name.replace(/ /g, '-').toLowerCase();
+    await fs.promises.rm(path.join(import.meta.dirname, 'migrations', `001.${slug}.yaml`), { force: true });
+    await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', `002.${slug}.yaml`), script, { encoding: 'utf-8' });
+    return filby.init();
+  }
+});
+
+function setRates(types) {
+  return addChangeSet('2020 VAT Rates', '2020-04-05T00:00:00.000Z', [{ entity: 'VAT Rate', version: 1, action: 'SET', data: types.map((type, index) => ({ type, rate: index })) }]);
+}
+
+function addChangeSet(description, effective, changes) {
+  return YAML.stringify([{ operation: 'ADD_CHANGE_SET', description, effective, changes }]);
+}
+
+function loadYaml(filename) {
+  return fs.readFileSync(path.join(import.meta.dirname, 'dsl', 'snippets', `${filename}.yaml`), { encoding: 'utf-8' });
+}

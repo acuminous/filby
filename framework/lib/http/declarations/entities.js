@@ -77,4 +77,4 @@ async function findEntity(tx, name, version) {
   return rows[0];
 }
 
-export { routes, paths, schemas };
+export { routes, paths, schemas, findEntity };
