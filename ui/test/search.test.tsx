@@ -50,7 +50,7 @@ function results() {
 describe('Search', () => {
   it('sits above every page', async () => {
     stubApi(production());
-    for (const url of ['/', '/production/entities', '/production/enums', '/production/hooks', '/production/projections/VAT%20Rates/v1', '/production/projections/VAT%20Rates/v1/change-sets/1']) {
+    for (const url of ['/', '/production/entities', '/production/enums', '/production/hooks', '/production/entities/VAT%20Rate/v2', '/production/projections/VAT%20Rates/v1', '/production/projections/VAT%20Rates/v1/change-sets/1']) {
       const { unmount } = renderAt(url);
       expect(box().getAttribute('placeholder')).toBe('Search projections, entities, enums, hooks and fields');
       expect(screen.getByRole('main').contains(box())).toBe(false);
@@ -61,14 +61,14 @@ describe('Search', () => {
   it('finds a field by part of its name, naming its entity and the projections that serve it', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect((await search('capt', 'Fields')).Fields).toEqual([['caption', 'Park Photo · served by no projection', '/production/entities']]);
-    expect((await search('AT_CO', 'Fields')).Fields).toEqual([['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities']]);
+    expect((await search('capt', 'Fields')).Fields).toEqual([['caption', 'Park Photo · served by no projection', '/production/entities/Park%20Photo/v1']]);
+    expect((await search('AT_CO', 'Fields')).Fields).toEqual([['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1']]);
   });
 
   it('finds the fields of the latest version of an entity', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    expect((await search('percentage', 'Fields')).Fields).toEqual([['percentage', 'VAT Rate · served by VAT Rates', '/production/entities']]);
+    expect((await search('percentage', 'Fields')).Fields).toEqual([['percentage', 'VAT Rate · served by VAT Rates', '/production/entities/VAT%20Rate/v2']]);
     fireEvent.input(box(), { target: { value: 'rate' } });
     await waitFor(() => expect(results().Fields).toBeUndefined());
   });
@@ -84,10 +84,10 @@ describe('Search', () => {
     renderAt('/production/hooks');
     expect(await search('vat', 'Fields')).toEqual({
       Projections: [['VAT Rates', 'v1', '/production/projections/VAT%20Rates/v1']],
-      Entities: [['VAT Rate', 'v2', '/production/entities']],
+      Entities: [['VAT Rate', 'v2', '/production/entities/VAT%20Rate/v2']],
       Enums: [['vat_code', undefined, '/production/enums']],
       Hooks: [['sns/add-change-set/vat-rates', 'ADD_CHANGE_SET', '/production/hooks']],
-      Fields: [['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities']],
+      Fields: [['vat_code', 'Amenity · served by Amenities, Parks (Detailed)', '/production/entities/Amenity/v1']],
     });
   });
 
@@ -100,7 +100,7 @@ describe('Search', () => {
   it('searches the server on screen', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/staging/entities');
-    expect(await search('vat', 'Fields')).toEqual({ Fields: [['vat_code', 'Beach · served by no projection', '/staging/entities']] });
+    expect(await search('vat', 'Fields')).toEqual({ Fields: [['vat_code', 'Beach · served by no projection', '/staging/entities/Beach/v1']] });
   });
 
   it('opens a projection from its result and clears the search', async () => {
@@ -112,6 +112,27 @@ describe('Search', () => {
     expect(await screen.findByText('2020 VAT rates')).toBeTruthy();
     expect(box().value).toBe('');
     expect(results()).toEqual({});
+  });
+
+  it('opens an entity at its latest version from its result', async () => {
+    stubApi(production());
+    renderAt('/production/hooks');
+    await search('vat ra', 'Entities');
+    fireEvent.click(within(within(screen.getByRole('search')).getByRole('list', { name: 'Entities' })).getByText('VAT Rate'));
+    await waitFor(() => expect(location.pathname).toBe('/production/entities/VAT%20Rate/v2'));
+    expect(await screen.findByRole('heading', { name: 'VAT Rate' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByText('percentage')).toBeTruthy();
+    expect(box().value).toBe('');
+  });
+
+  it('opens the entity of a field from its result', async () => {
+    stubApi(production());
+    renderAt('/production/hooks');
+    await search('capt', 'Fields');
+    fireEvent.click(within(screen.getByRole('search')).getByText('caption'));
+    await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Photo/v1'));
+    expect(await screen.findByRole('heading', { name: 'Park Photo' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByText('caption')).toBeTruthy();
   });
 
   it('opens the index of a kind whose things have no page yet', async () => {

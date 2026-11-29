@@ -18,6 +18,10 @@ export function indexPath(server: string, kind: Kind) {
   return `${basePath()}/${encodeURIComponent(server)}/${kind}`;
 }
 
+export function entityPath(server: string, name: string, version: number) {
+  return `${indexPath(server, 'entities')}/${encodeURIComponent(name)}/v${version}`;
+}
+
 export function changeSetsPath(server: string, name: string, version: number) {
   return `${indexPath(server, 'projections')}/${encodeURIComponent(name)}/v${version}`;
 }

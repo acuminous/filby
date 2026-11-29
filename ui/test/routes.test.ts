@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeSetsPath, documentsPath, homePath, indexPath, parseVersion, serverIn } from '../src/routes';
+import { changeSetsPath, documentsPath, entityPath, homePath, indexPath, parseVersion, serverIn } from '../src/routes';
 
 describe('routes', () => {
   it('builds the index paths under the server', () => {
@@ -9,6 +9,10 @@ describe('routes', () => {
     expect(indexPath('production', 'entities')).toBe('/production/entities');
     expect(indexPath('staging', 'enums')).toBe('/staging/enums');
     expect(indexPath('staging', 'hooks')).toBe('/staging/hooks');
+  });
+
+  it('builds the entity path with the entity name encoded', () => {
+    expect(entityPath('production', 'Park Season', 2)).toBe('/production/entities/Park%20Season/v2');
   });
 
   it('builds the projection paths with the projection name encoded', () => {

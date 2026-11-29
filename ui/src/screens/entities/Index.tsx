@@ -4,6 +4,7 @@ import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
 import { both } from '../../hooks';
 import { latest, useEntities, useLists, usedBy } from '../../model';
+import { entityPath } from '../../routes';
 import { useServer } from '../../server';
 
 export function EntitiesIndex() {
@@ -22,9 +23,9 @@ export function EntitiesIndex() {
             const projections = usedBy(entity);
             const versions = latest(resource.data[0].entities).find(({ name }) => name === entity.name)?.versions ?? 1;
             return (
-              <tr key={entity.name}>
+              <tr key={entity.name} class="row">
                 <td>
-                  <Name name={entity.name} version={entity.version} versions={versions} />
+                  <Name name={entity.name} version={entity.version} versions={versions} href={entityPath(server.id, entity.name, entity.version)} />
                 </td>
                 <td class="mono">
                   {entity.fields

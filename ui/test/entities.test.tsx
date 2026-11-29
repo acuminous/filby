@@ -63,11 +63,15 @@ describe('Entities', () => {
     expect((await table()).rows).toEqual([['Beach v1', 'code', '2', 'None']]);
   });
 
-  it('does not link its rows', async () => {
+  it('links each row to the page of the latest version of its entity', async () => {
     stubApi(production());
     renderAt('/production/entities');
     await table();
-    expect(main().queryAllByRole('link')).toEqual([]);
+    expect(main().getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href'), link.closest('tr')?.className])).toEqual([
+      ['Park', '/production/entities/Park/v1', 'row'],
+      ['Park Photo', '/production/entities/Park%20Photo/v1', 'row'],
+      ['Park Season', '/production/entities/Park%20Season/v2', 'row'],
+    ]);
   });
 
   it('shows the API error', async () => {
