@@ -24,9 +24,10 @@ export function structure(declaration: ProjectionDeclaration, entities: EntityDe
   return level(entities, declaration, declaration.root, { kind: 'root', name: undefined, on: [], since: null, paging: declaration.paging });
 }
 
+const POSTGRES_NULLS = { ASC: 'LAST', DESC: 'FIRST' } as const;
+
 export function ordered(order: ProjectionOrder[]) {
-  if (order.length === 0) return undefined;
-  return `ordered by ${order.map(({ field, direction, nulls }) => [field, direction === 'DESC' && 'desc', nulls && `nulls ${nulls.toLowerCase()}`].filter(Boolean).join(' ')).join(', ')}`;
+  return order.map(({ field, direction, nulls }) => `${field} (${direction.toLowerCase()}, nulls ${(nulls ?? POSTGRES_NULLS[direction]).toLowerCase()})`);
 }
 
 function level(entities: EntityDeclaration[], declared: Declared, reference: Reference, own: Pick<Level, 'kind' | 'name' | 'on' | 'since' | 'paging'>): Level {

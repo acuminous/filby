@@ -1109,6 +1109,16 @@ table.index .detail {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
+.structure .box .foot {
+  width: 0;
+  min-width: 100%;
+}
+
+.structure .box .foot .sort,
+.structure .box .foot .checks {
+  white-space: nowrap;
+}
+
 .panel {
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box);

@@ -1,3 +1,5 @@
+import { Fragment } from 'preact';
+
 import { FieldType } from '../../components/FieldType';
 import { plural } from '../../format';
 import { entityPath } from '../../routes';
@@ -31,7 +33,7 @@ function Node({ server, level }: Props) {
 function Box({ server, level: { kind, name, entity, on, since, fields, order, paging, checks } }: Props) {
   const reads = `${entity.name} v${entity.version}`;
   const href = entityPath(server, entity.name, entity.version, 'design');
-  const lines = [ordered(order), paging && `${paging.pageSize} per page, up to ${paging.pageMax}`].filter(Boolean);
+  const sorts = ordered(order);
   return (
     <article class={`box ${kind}`} aria-label={name ?? reads}>
       <div class="head">
@@ -60,20 +62,24 @@ function Box({ server, level: { kind, name, entity, on, since, fields, order, pa
       ) : (
         <div class="none">no fields of its own</div>
       )}
-      {(lines.length > 0 || checks > 0) && (
+      {(sorts.length > 0 || paging || checks > 0) && (
         <div class="foot">
           <div>
-            {lines.map((line) => (
-              <div key={line} class="line">
-                {line}
+            {sorts.length > 0 && (
+              <div class="line">
+                Ordered by:{' '}
+                {sorts.map((sort, index) => (
+                  <Fragment key={sort}>
+                    {index > 0 && ', '}
+                    <span class="sort">{sort}</span>
+                  </Fragment>
+                ))}
               </div>
-            ))}
+            )}
+            {paging && <div class="line">Default page size: {paging.pageSize}</div>}
+            {paging && <div class="line">Max page size: {paging.pageMax}</div>}
           </div>
-          {checks > 0 && (
-            <a class="checks" href={href}>
-              {plural(checks, 'check')}
-            </a>
-          )}
+          {checks > 0 && <span class="checks">{plural(checks, 'check')}</span>}
         </div>
       )}
     </article>

@@ -92,13 +92,13 @@ describe('structure', () => {
 });
 
 describe('ordered', () => {
-  it('names each field, with its direction when descending and where its nulls sort when declared', () => {
-    expect(ordered([by('name')])).toBe('ordered by name');
-    expect(ordered([by('beach_code'), by('name', { direction: 'DESC' })])).toBe('ordered by beach_code, name desc');
-    expect(ordered([by('start', { direction: 'DESC', nulls: 'LAST' }), by('end', { nulls: 'FIRST' })])).toBe('ordered by start desc nulls last, end nulls first');
+  it('names each field with its direction and where its nulls sort, which is where PostgreSQL puts them when the order does not say', () => {
+    expect(ordered([by('name')])).toEqual(['name (asc, nulls last)']);
+    expect(ordered([by('beach_code'), by('name', { direction: 'DESC' })])).toEqual(['beach_code (asc, nulls last)', 'name (desc, nulls first)']);
+    expect(ordered([by('start', { direction: 'DESC', nulls: 'LAST' }), by('end', { nulls: 'FIRST' })])).toEqual(['start (desc, nulls last)', 'end (asc, nulls first)']);
   });
 
-  it('says nothing when no order is declared', () => {
-    expect(ordered([])).toBeUndefined();
+  it('names nothing when no order is declared', () => {
+    expect(ordered([])).toEqual([]);
   });
 });

@@ -274,7 +274,7 @@ describe('Projection design', () => {
           ['region', 'park_region'],
           ['opened', 'nullable', 'since #10', 'DATE'],
         ],
-        foot: ['ordered by name', '10 per page, up to 50'],
+        foot: ['Ordered by: name (asc, nulls last)', 'Default page size: 10', 'Max page size: 50'],
         checks: '1 check',
       });
       expect(main().getByRole('article', { name: 'Park v1' }).className).toBe('box root');
@@ -338,12 +338,12 @@ describe('Projection design', () => {
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       const found = await boxes();
       expect(Object.fromEntries(Object.entries(found).map(([label, { foot, checks }]) => [label, [foot, checks]]))).toEqual({
-        'Park v1': [['ordered by name', '10 per page, up to 50'], '1 check'],
-        amenities: [['ordered by amenity_code'], undefined],
+        'Park v1': [['Ordered by: name (asc, nulls last)', 'Default page size: 10', 'Max page size: 50'], '1 check'],
+        amenities: [['Ordered by: amenity_code (asc, nulls last)'], undefined],
         amenity: [[], undefined],
-        beach_routes: [['ordered by beach_code, name desc nulls last'], undefined],
-        models: [['ordered by model_code'], undefined],
-        offers: [['ordered by year'], '2 checks'],
+        beach_routes: [['Ordered by: beach_code (asc, nulls last), name (desc, nulls last)'], undefined],
+        models: [['Ordered by: model_code (asc, nulls last)'], undefined],
+        offers: [['Ordered by: year (asc, nulls last)'], '2 checks'],
         model: [[], undefined],
       });
       expect(main().getByRole('article', { name: 'amenity' }).querySelector('.foot')).toBeNull();
@@ -365,23 +365,17 @@ describe('Projection design', () => {
       expect(screen.getByRole('main').textContent).not.toMatch(/every field|\d+ entities/i);
     });
 
-    it('links the entity of each level, and the number of its checks, to the design of the entity at the version the level reads', async () => {
+    it('links the entity of each level, but not the number of its checks, to the design of the entity at the version the level reads', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
       expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box).filter(([, href]) => href?.includes('/entities/'))]))).toEqual({
-        'Park v1': [
-          ['Park v1', '/production/entities/Park/v1/design'],
-          ['1 check', '/production/entities/Park/v1/design'],
-        ],
+        'Park v1': [['Park v1', '/production/entities/Park/v1/design']],
         amenities: [['Park Amenity v1', '/production/entities/Park%20Amenity/v1/design']],
         amenity: [['Amenity v1', '/production/entities/Amenity/v1/design']],
         beach_routes: [['Beach Route v1', '/production/entities/Beach%20Route/v1/design']],
         models: [['Park Model v1', '/production/entities/Park%20Model/v1/design']],
-        offers: [
-          ['Park Offer v1', '/production/entities/Park%20Offer/v1/design'],
-          ['2 checks', '/production/entities/Park%20Offer/v1/design'],
-        ],
+        offers: [['Park Offer v1', '/production/entities/Park%20Offer/v1/design']],
         model: [['Model v2', '/production/entities/Model/v2/design']],
       });
     });
