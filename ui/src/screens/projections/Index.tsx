@@ -4,7 +4,7 @@ import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
 import { both } from '../../hooks';
 import { latest, useChangeSetCounts, useLists } from '../../model';
-import { changeSetsPath } from '../../routes';
+import { changeSetsPath, entityPath } from '../../routes';
 import { useServer } from '../../server';
 
 export function ProjectionsIndex() {
@@ -25,7 +25,15 @@ export function ProjectionsIndex() {
                 <Name name={name} version={version} versions={versions} href={changeSetsPath(server.id, name, version)} />
               </td>
               <td class="muted">{description}</td>
-              <td>{root ? root.name : <span class="muted">Custom SQL</span>}</td>
+              <td>
+                {root ? (
+                  <a class="ref" href={entityPath(server.id, root.name, root.version)}>
+                    {root.name}
+                  </a>
+                ) : (
+                  <span class="muted">Custom SQL</span>
+                )}
+              </td>
               <td>{resource.data[1][name]}</td>
             </tr>
           ))}

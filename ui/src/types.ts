@@ -24,6 +24,8 @@ export type ChangeSet = { id: number; effective: string; description: string; la
 
 export type ProjectionChangeSet = ChangeSet & { migration: string | null };
 
+export type EntityChangeSet = ProjectionChangeSet & { set: number; deleted: number };
+
 export type ProjectionField = { field: string; as: string; since: number | null };
 
 export type ProjectionOrder = { field: string; direction: 'ASC' | 'DESC'; nulls: 'FIRST' | 'LAST' | null };
@@ -39,5 +41,7 @@ export type ProjectionNest = { name: string; lookup: boolean; entity: Reference;
 export type ProjectionDeclaration = ProjectionSummary & { dependencies: Reference[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; parameters: ProjectionParameter[]; paging: ProjectionPaging | null; nests: ProjectionNest[] };
 
 export type Document = Record<string, unknown>;
+
+export type DeltaEntry = { action: 'SET' | 'DELETE'; record: Document; previous: Document | null };
 
 export type Page = { body: string; total: number; prev: boolean; next: boolean };

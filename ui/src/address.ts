@@ -5,6 +5,10 @@ export const VIEWS = ['table', 'json', 'csv'] as const;
 
 export type View = (typeof VIEWS)[number];
 
+export const PARTS = ['delta', 'aggregate'] as const;
+
+export type Part = (typeof PARTS)[number];
+
 const PAGING = ['fby_page', 'fby_page_size'];
 // Filby rejects a declared parameter whose name begins with fby_, so the page's own parameters cannot be mistaken for a filter.
 const OWN = ['fby_view', 'fby_open'];
@@ -13,9 +17,13 @@ export function viewIn(query: URLSearchParams): View {
   return VIEWS.find((view) => view === query.get('fby_view')) ?? 'table';
 }
 
-export function withView(query: URLSearchParams, view: View) {
+export function partIn(query: URLSearchParams): Part {
+  return PARTS.find((part) => part === query.get('fby_view')) ?? 'delta';
+}
+
+export function withView(query: URLSearchParams, view: View | Part) {
   const next = new URLSearchParams(query);
-  if (view === 'table') next.delete('fby_view');
+  if (view === 'table' || view === 'delta') next.delete('fby_view');
   else next.set('fby_view', view);
   return next;
 }
@@ -49,4 +57,13 @@ export function apiQuery(query: URLSearchParams, parameters: ProjectionParameter
   for (const key of [...OWN, 'fby_change_set_id', 'fby_format']) next.delete(key);
   if (viewIn(query) === 'csv') next.set('fby_format', 'csv');
   return next;
+}
+
+// An entity's change sets take its key fields and nothing else, so Filby's parameters and the page's own are left out.
+export function keyQuery(query: URLSearchParams, parameters: ProjectionParameter[]) {
+  return new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_')));
+}
+
+export function recordsQuery(query: URLSearchParams, parameters: ProjectionParameter[]) {
+  return new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || PAGING.includes(key)));
 }

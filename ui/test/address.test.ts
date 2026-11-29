@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiQuery, arrange, openIn, toggle, viewIn, withView } from '../src/address';
+import { apiQuery, arrange, keyQuery, openIn, partIn, recordsQuery, toggle, viewIn, withView } from '../src/address';
 import { filter } from './projectionFixtures';
 
 const PARAMETERS = [filter('code', 'equals'), filter('region', 'in'), filter('berths', 'range')];
@@ -21,6 +21,27 @@ describe('address', () => {
     expect(String(withView(query('code=DC'), 'json'))).toBe('code=DC&fby_view=json');
     expect(String(withView(query('code=DC&fby_view=json'), 'csv'))).toBe('code=DC&fby_view=csv');
     expect(String(withView(query('code=DC&fby_view=json'), 'table'))).toBe('code=DC');
+  });
+
+  it("reads which of an entity's two tables is on screen, which is the delta unless the address names the aggregate", () => {
+    expect(partIn(query(''))).toBe('delta');
+    expect(partIn(query('fby_view=aggregate'))).toBe('aggregate');
+    expect(partIn(query('fby_view=json'))).toBe('delta');
+  });
+
+  it('names the aggregate in the address, and leaves the delta out', () => {
+    expect(String(withView(query('code=DC'), 'aggregate'))).toBe('code=DC&fby_view=aggregate');
+    expect(String(withView(query('code=DC&fby_view=aggregate'), 'delta'))).toBe('code=DC');
+  });
+
+  it("builds the query an entity's change sets take, which is its key filters alone", () => {
+    expect(String(keyQuery(query('fby_view=aggregate&region=Wales&fby_page=2&code=DC&fby_page_size=50&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&region=Wales');
+    expect(String(keyQuery(query('fby_view=aggregate'), PARAMETERS))).toBe('');
+    expect(String(keyQuery(query('colour=red&code=DC'), PARAMETERS))).toBe('code=DC&colour=red');
+  });
+
+  it("builds the query an entity's records take, which is its key filters and the paging", () => {
+    expect(String(recordsQuery(query('fby_view=aggregate&fby_page_size=50&code=DC&fby_page=2&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_page_size=50');
   });
 
   it('reads the open rows', () => {

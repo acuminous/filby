@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeSetsPath, documentsPath, entityPath, enumPath, homePath, hookPath, indexPath, kindIn, parseVersion, projectionPath, serverIn } from '../src/routes';
+import { changeSetsPath, documentsPath, entityDataPath, entityPath, enumPath, homePath, hookPath, indexPath, kindIn, parseVersion, projectionPath, serverIn } from '../src/routes';
 
 describe('routes', () => {
   it('builds the index paths under the server', () => {
@@ -13,6 +13,19 @@ describe('routes', () => {
 
   it('builds the entity path with the entity name encoded', () => {
     expect(entityPath('production', 'Park Season', 2)).toBe('/production/entities/Park%20Season/v2');
+  });
+
+  it('builds the path of each tab of an entity, with the timeline at the path of the entity and the key filters after it', () => {
+    expect(entityPath('production', 'Park Season', 2, 'timeline')).toBe('/production/entities/Park%20Season/v2');
+    expect(entityPath('production', 'Park Season', 2, 'design')).toBe('/production/entities/Park%20Season/v2/design');
+    expect(entityPath('staging', 'Park', 1, 'timeline', new URLSearchParams({ code: 'DC' }))).toBe('/staging/entities/Park/v1?code=DC');
+    expect(entityPath('staging', 'Park', 1, 'design', new URLSearchParams())).toBe('/staging/entities/Park/v1/design');
+  });
+
+  it("builds the path of an entity's data at a change set", () => {
+    expect(entityDataPath('production', 'Park Season', 2, 7)).toBe('/production/entities/Park%20Season/v2/change-sets/7');
+    expect(entityDataPath('staging', 'Park', 1, 7, new URLSearchParams([['code', 'DC'], ['fby_view', 'aggregate']]))).toBe('/staging/entities/Park/v1/change-sets/7?code=DC&fby_view=aggregate');
+    expect(entityDataPath('staging', 'Park', 1, 7, new URLSearchParams())).toBe('/staging/entities/Park/v1/change-sets/7');
   });
 
   it('builds the enum path from the type name', () => {

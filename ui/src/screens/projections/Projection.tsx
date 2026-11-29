@@ -4,19 +4,19 @@ import { getEntity } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { getChangeSets, getProjection } from '../../api/projections';
 import { ErrorMessage, Loading } from '../../components/Status';
+import { TabStrip } from '../../components/TabStrip';
+import { Timeline } from '../../components/Timeline';
 import { Trail } from '../../components/Trail';
 import { VersionSwitcher } from '../../components/VersionSwitcher';
-import { Warning } from '../../components/Warning';
 import { troubled } from '../../hookStatus';
 import { both, useEscape, useResource } from '../../hooks';
 import { useLists, useStatus, versionsOf } from '../../model';
 import { resolveChangeSet } from '../../resolveChangeSet';
-import { PROJECTION_TABS, type ProjectionTab, indexPath, parseVersion, projectionPath } from '../../routes';
+import { PROJECTION_TABS, type ProjectionTab, documentsPath, indexPath, parseVersion, projectionPath } from '../../routes';
 import { useServer } from '../../server';
 import type { Server } from '../../types';
 import { Design } from './Design';
 import { Hooks, covering } from './Hooks';
-import { Timeline } from './Timeline';
 
 const LABELS: Record<ProjectionTab, string> = { timeline: 'Timeline', design: 'Design', hooks: 'Hooks' };
 
@@ -57,19 +57,21 @@ function Page({ server, name, version, tab }: PageProps) {
           {description && <p class="description">{description}</p>}
         </div>
       </header>
-      <nav class="tabstrip" aria-label="Projection">
-        {PROJECTION_TABS.map((candidate) => (
-          <a key={candidate} href={projectionPath(server.id, name, version, candidate)} aria-current={candidate === tab ? 'page' : undefined}>
-            {LABELS[candidate]}
-            {candidate === 'hooks' && hooks?.some(({ report }) => troubled(report.state)) ? <Warning kind="gave-up" label="A hook is failing" /> : counts[candidate] !== undefined && <span class="count">{counts[candidate]}</span>}
-          </a>
-        ))}
-      </nav>
+      <TabStrip
+        label="Projection"
+        tabs={PROJECTION_TABS.map((candidate) => ({
+          label: LABELS[candidate],
+          href: projectionPath(server.id, name, version, candidate),
+          current: candidate === tab,
+          count: counts[candidate],
+          warning: candidate === 'hooks' && hooks?.some(({ report }) => troubled(report.state)) ? 'A hook is failing' : undefined,
+        }))}
+      />
       {tab === 'timeline' && (
         <>
           {changeSets.status === 'loading' && <Loading />}
           {changeSets.status === 'error' && <ErrorMessage error={changeSets.error} />}
-          {changeSets.status === 'ready' && <Timeline server={server} name={name} version={version} changeSets={changeSets.data} />}
+          {changeSets.status === 'ready' && <Timeline changeSets={changeSets.data} live={resolveChangeSet(changeSets.data, new Date())?.id} migrationsUrl={server.migrationsUrl} href={(id) => documentsPath(server.id, name, version, id)} />}
         </>
       )}
       {tab === 'design' && (

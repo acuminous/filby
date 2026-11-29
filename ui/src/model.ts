@@ -1,12 +1,13 @@
 import { useMemo } from 'preact/hooks';
 
 import { getServers } from './api/config';
-import { getEntity, listEntities } from './api/entities';
+import { getEntity, getEntityChangeSets, listEntities } from './api/entities';
 import { listEnums } from './api/enums';
 import { getStatus, listHooks } from './api/hooks';
 import { getChangeLog, listProjections } from './api/projections';
+import { type Resource, useResource } from './hooks';
 import { shared, useShared } from './store';
-import type { EntityDeclaration, EntitySummary, EnumDeclaration, HookDeclaration, ProjectionSummary } from './types';
+import type { EntityChangeSet, EntityDeclaration, EntitySummary, EnumDeclaration, HookDeclaration, ProjectionSummary } from './types';
 
 export type Lists = { projections: ProjectionSummary[]; entities: EntitySummary[]; enums: EnumDeclaration[]; hooks: HookDeclaration[] };
 
@@ -55,6 +56,11 @@ export function useChangeSetCounts(server: string) {
 export function useEntity(server: string, name: string, version: number) {
   const source = useMemo(() => shared(`entities/${name}/v${version}`, async (scope) => (await entities.get(scope)).find((entity) => entity.name === name && entity.version === version) ?? getEntity(scope, name, version)), [name, version]);
   return useShared(source, server);
+}
+
+export function useMatchingChangeSets(server: string, { name, version }: EntityDeclaration, changeSets: EntityChangeSet[], filters: URLSearchParams): Resource<EntityChangeSet[]> {
+  const narrowed = useResource(async () => (filters.size > 0 ? getEntityChangeSets(server, name, version, filters) : changeSets), `${server}/${name}/${version}?${filters}`);
+  return filters.size > 0 ? narrowed : { status: 'ready', data: changeSets };
 }
 
 export function latest<T extends { name: string; version: number }>(items: T[]): Latest<T>[] {

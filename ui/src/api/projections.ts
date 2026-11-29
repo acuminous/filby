@@ -1,5 +1,5 @@
-import type { ChangeSet, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionSummary } from '../types';
-import { adminUrl, apiUrl, get, getJson, parseLink } from './http';
+import type { ChangeSet, ProjectionChangeSet, ProjectionDeclaration, ProjectionSummary } from '../types';
+import { adminUrl, apiUrl, getJson, getPage } from './http';
 
 export function listProjections(server: string) {
   return getJson<ProjectionSummary[]>(adminUrl(server, '/projections'));
@@ -21,10 +21,8 @@ export function getChangeLog(server: string, name: string, version: number) {
   return getJson<ChangeSet[]>(apiUrl(server, `/changelog?${new URLSearchParams({ projection: name, version: String(version) })}`));
 }
 
-export async function getDocuments(url: string): Promise<Page> {
-  const response = await get(url);
-  const links = parseLink(response.headers.get('Link'));
-  return { body: await response.text(), total: Number(response.headers.get('X-Total-Count')), prev: 'prev' in links, next: 'next' in links };
+export function getDocuments(url: string) {
+  return getPage(url);
 }
 
 export function documentsUrl(server: string, name: string, version: number, changeSetId: number, query: URLSearchParams) {

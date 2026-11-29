@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Filter, optionsFor, phrase, readFilters, withFilter, words } from '../src/filters';
+import { type Filter, keyFilters, optionsFor, phrase, readFilters, withFilter, words } from '../src/filters';
 import { entity, enumeration, field } from './fixtures';
 import { declaration, filter, lookup, nest } from './projectionFixtures';
 
@@ -23,6 +23,10 @@ function applied(name: string, match: string, values: string[]): Filter {
 describe('filters', () => {
   it('puts each match in words', () => {
     expect(['equals', 'prefix', 'in', 'contains', 'range', 'gt', 'gte', 'lt', 'lte'].map(words)).toEqual(['is', 'starts with', 'is any of', 'contains', 'between', 'is more than', 'is at least', 'is less than', 'is at most']);
+  });
+
+  it("makes a filter that matches exactly of each field of an entity's key, and of no other field", () => {
+    expect(keyFilters(entity({ fields: [field('park_code', 'TEXT', { key: true }), field('opens', 'DATE'), field('customer_type', 'customer_type', { key: true })] }))).toEqual([filter('park_code', 'equals'), filter('customer_type', 'equals')]);
   });
 
   it('reads the filters of the declared parameters from a query, in declared order', () => {

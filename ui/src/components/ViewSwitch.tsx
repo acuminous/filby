@@ -1,10 +1,10 @@
-import type { View } from '../address';
+import type { Part, View } from '../address';
 
-const LABELS: Record<View, string> = { table: 'Table', json: 'JSON', csv: 'CSV' };
+const LABELS: Record<View | Part, string> = { table: 'Table', json: 'JSON', csv: 'CSV', delta: 'Delta', aggregate: 'Aggregate' };
 
-type Props = { views: View[]; view: View; href: (view: View) => string };
+type Props<T> = { views: readonly T[]; view: T; href: (view: T) => string };
 
-export function ViewSwitch({ views, view, href }: Props) {
+export function ViewSwitch<T extends View | Part>({ views, view, href }: Props<T>) {
   return (
     <nav class="views" aria-label="View">
       {views.map((candidate) => (

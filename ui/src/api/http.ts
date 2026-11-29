@@ -1,4 +1,5 @@
 import { basePath } from '../base';
+import type { Page } from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -26,6 +27,12 @@ export async function get(url: string) {
 export async function getJson<T>(url: string): Promise<T> {
   const response = await get(url);
   return response.json();
+}
+
+export async function getPage(url: string): Promise<Page> {
+  const response = await get(url);
+  const links = parseLink(response.headers.get('Link'));
+  return { body: await response.text(), total: Number(response.headers.get('X-Total-Count')), prev: 'prev' in links, next: 'next' in links };
 }
 
 export function parseLink(header: string | null): Record<string, string> {

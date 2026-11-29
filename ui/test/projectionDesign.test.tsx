@@ -163,7 +163,7 @@ describe('Projection design', () => {
       const found = await request();
       expect(found.querySelector('.url')?.textContent).toBe(`${location.origin}/filby/servers/production/api/projections/Parks%20(Detailed)/v3?fby_change_set_id=2`);
       expect(within(found).getByRole('link', { name: 'OpenAPI' }).getAttribute('href')).toBe('/filby/servers/production/api/openapi.json');
-      expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1');
+      expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1/design');
     });
 
     it('shows the URL without a change set while none is live', async () => {
@@ -365,33 +365,33 @@ describe('Projection design', () => {
       expect(screen.getByRole('main').textContent).not.toMatch(/every field|\d+ entities/i);
     });
 
-    it('links the entity of each level, and the number of its checks, to the page of the entity at the version the level reads', async () => {
+    it('links the entity of each level, and the number of its checks, to the design of the entity at the version the level reads', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
       expect(Object.fromEntries(main().getAllByRole('article').map((box) => [box.getAttribute('aria-label'), links(box).filter(([, href]) => href?.includes('/entities/'))]))).toEqual({
         'Park v1': [
-          ['Park v1', '/production/entities/Park/v1'],
-          ['1 check', '/production/entities/Park/v1'],
+          ['Park v1', '/production/entities/Park/v1/design'],
+          ['1 check', '/production/entities/Park/v1/design'],
         ],
-        amenities: [['Park Amenity v1', '/production/entities/Park%20Amenity/v1']],
-        amenity: [['Amenity v1', '/production/entities/Amenity/v1']],
-        beach_routes: [['Beach Route v1', '/production/entities/Beach%20Route/v1']],
-        models: [['Park Model v1', '/production/entities/Park%20Model/v1']],
+        amenities: [['Park Amenity v1', '/production/entities/Park%20Amenity/v1/design']],
+        amenity: [['Amenity v1', '/production/entities/Amenity/v1/design']],
+        beach_routes: [['Beach Route v1', '/production/entities/Beach%20Route/v1/design']],
+        models: [['Park Model v1', '/production/entities/Park%20Model/v1/design']],
         offers: [
-          ['Park Offer v1', '/production/entities/Park%20Offer/v1'],
-          ['2 checks', '/production/entities/Park%20Offer/v1'],
+          ['Park Offer v1', '/production/entities/Park%20Offer/v1/design'],
+          ['2 checks', '/production/entities/Park%20Offer/v1/design'],
         ],
-        model: [['Model v2', '/production/entities/Model/v2']],
+        model: [['Model v2', '/production/entities/Model/v2/design']],
       });
     });
 
-    it('opens the page of an entity from its name', async () => {
+    it('opens the design of an entity from its name', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
       fireEvent.click(main().getByRole('link', { name: 'Model v2' }));
-      await waitFor(() => expect(location.pathname).toBe('/production/entities/Model/v2'));
+      await waitFor(() => expect(location.pathname).toBe('/production/entities/Model/v2/design'));
       expect(await screen.findByRole('heading', { level: 1, name: 'Model' })).toBeTruthy();
     });
 
@@ -436,9 +436,9 @@ describe('Projection design', () => {
           .map((item) => item.textContent),
       ).toEqual(['Model v2', 'Price v1', 'VAT Rate v1']);
       expect(links(main().getByRole('list'))).toEqual([
-        ['Model v2', '/production/entities/Model/v2'],
-        ['Price v1', '/production/entities/Price/v1'],
-        ['VAT Rate v1', '/production/entities/VAT%20Rate/v1'],
+        ['Model v2', '/production/entities/Model/v2/design'],
+        ['Price v1', '/production/entities/Price/v1/design'],
+        ['VAT Rate v1', '/production/entities/VAT%20Rate/v1/design'],
       ]);
       expect(main().queryAllByRole('article')).toEqual([]);
       expect(main().queryByRole('table')).toBeNull();

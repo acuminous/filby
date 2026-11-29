@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { ChangeSet, Document, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, PendingNotification, ProjectionSummary, Server } from '../src/types';
+import type { ChangeSet, Document, EntityChangeSet, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, PendingNotification, ProjectionSummary, Server } from '../src/types';
 
 export type Stub = { status?: number; body?: unknown; text?: string; headers?: Record<string, string> };
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
@@ -42,12 +42,13 @@ export function hookStatus(declaration: HookDeclaration = hook(), deliveries: Ho
   return { name: declaration.name, event: declaration.event, projection: declaration.projection, subscribers, deliveries };
 }
 
-export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]> };
+export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]>; touched?: Record<string, EntityChangeSet[]> };
 
 // The routes of one server behind the UI's handler: the four lists, each entity's, enum's and hook's declaration, the delivery status of every hook and of each, and each projection's change log, keyed by '<name> v<n>'.
 // The admin handler serves the same change log with the migration file of each change set, which is null unless the change set names one.
+// It also serves the change sets that touched each entity, keyed in the same way, which are none unless the model names some.
 export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
-  const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {} } = model;
+  const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {}, touched = {} } = model;
   const admin = `${base}/servers/${id}/admin`;
   const logged = [...new Set([...projections.map(({ name, version }) => `${name} v${version}`), ...Object.keys(changeLogs)])];
   return {
@@ -55,6 +56,7 @@ export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
     ...Object.fromEntries(logged.map((key) => [`${admin}/projections/${encodeURIComponent(key.replace(/ v\d+$/, ''))}/${key.replace(/^.* /, '')}/change-sets`, { body: (changeLogs[key] ?? []).map((entry) => ({ migration: null, ...entry })) }])),
     [`${admin}/entities`]: { body: entities.map(({ name, version, description }) => ({ name, version, description })) },
     ...Object.fromEntries(entities.map((declaration) => [`${admin}/entities/${encodeURIComponent(declaration.name)}/v${declaration.version}`, { body: declaration }])),
+    ...Object.fromEntries(entities.map(({ name, version }) => [`${admin}/entities/${encodeURIComponent(name)}/v${version}/change-sets`, { body: touched[`${name} v${version}`] ?? [] }])),
     [`${admin}/enums`]: { body: enums },
     ...Object.fromEntries(enums.map((declaration) => [`${admin}/enums/${encodeURIComponent(declaration.name)}`, { body: declaration }])),
     [`${admin}/hooks`]: { body: hooks },
@@ -67,6 +69,10 @@ export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
 
 export function changeSet(overrides: Partial<ChangeSet> = {}): ChangeSet {
   return { id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks', lastModified: '2019-12-01T10:30:00.000Z', entityTag: 'a1b2c3d4', ...overrides };
+}
+
+export function touching(overrides: Partial<EntityChangeSet> = {}): EntityChangeSet {
+  return { ...changeSet(), migration: '0002.parks.yaml', set: 1, deleted: 0, ...overrides };
 }
 
 export function park(overrides: Partial<Document> = {}): Document {
