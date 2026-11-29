@@ -1010,15 +1010,9 @@ app.get('/health', async (c) => {
 
 #### Delivery status
 
-The counts from `getNotificationStatus()` cover every hook together. `filby.fetchStatus(request, options)` serves the delivery status of each hook over HTTP, so you can see which hook is failing, for which projection, and when it last succeeded. It accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
+The counts from `getNotificationStatus()` cover every hook together. `filby.fetchAdmin(request, options)` serves the delivery status of each hook over HTTP, so you can see which hook is failing, for which projection, and when it last succeeded. [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) explains how to mount the handler and why to protect it. The examples below assume it is mounted under `/admin`.
 
-```js
-app.all('/status/*', (c) =>
-  filby.fetchStatus(c.req.raw, { basePath: '/status' })
-);
-```
-
-`GET /status/hooks` returns every hook, and `GET /status/hooks/<name>` returns one. Hook names often contain `/`, so URL-encode the name. Suppose the `data-lake/add-change-set/*` hook from [Defining hooks](#defining-hooks) last delivered `Parks` v1 on 20 November, and has failed four times since because the data lake rejects the request. `GET /status/hooks/data-lake%2Fadd-change-set%2F*` returns:
+`GET /admin/status` returns the delivery status of every hook, and `GET /admin/hooks/<name>/status` returns one. Hook names often contain `/`, so URL-encode the name. Suppose the `data-lake/add-change-set/*` hook from [Defining hooks](#defining-hooks) last delivered `Parks` v1 on 20 November, and has failed four times since because the data lake rejects the request. `GET /admin/hooks/data-lake%2Fadd-change-set%2F*/status` returns:
 
 ```json
 {
@@ -1048,7 +1042,7 @@ Each entry in `deliveries` covers one projection the hook has notified. `lastDel
 
 `subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value is read from the database, so it is the same whichever instance answers.
 
-The handler exposes your hook names and delivery history to anyone who can reach it. Mount it behind whatever protects your other administrative routes. See [Status](#status) for the full response shape.
+`GET /admin/status` returns `{ "hooks": [...] }`, with an entry like this one for every hook, ordered by name. See [Status](#status) for the full response shape.
 
 #### Migrations
 
@@ -1388,19 +1382,19 @@ Set `options.info` to customise the document's title, version and description. T
 
 See [OpenAPI document](#openapi-document) for details of the generated contents.
 
-### Serving declarations over HTTP
+### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data. `filby.fetchDeclarations(request, options)` serves the model your migrations declared: how each projection is built and what each entity holds. A tool can use it to show the model without reading the migration files.
+`filby.fetchProjections` serves the data. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
-It accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
+The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
 ```js
-app.all('/declarations/*', (c) =>
-  filby.fetchDeclarations(c.req.raw, { basePath: '/declarations' })
+app.all('/admin/*', (c) =>
+  filby.fetchAdmin(c.req.raw, { basePath: '/admin' })
 );
 ```
 
-`GET /declarations/projections/Parks%20(Detailed)/v1` then returns the declaration of the `Parks (Detailed)` projection from [Nests](#nests):
+`GET /admin/projections/Parks%20(Detailed)/v1` then returns the declaration of the `Parks (Detailed)` projection from [Nests](#nests):
 
 ```json
 {
@@ -1428,7 +1422,7 @@ app.all('/declarations/*', (c) =>
 }
 ```
 
-The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Declarations](#declarations) for the routes and the full response shape.
+The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. It also shows your hook names and their delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
 
 ### Deploying
 
@@ -1978,9 +1972,7 @@ Use `filby.fetchProjections(request, options)` to serve projection discovery, ch
 
 See [Serving over HTTP](#serving-over-http) for routes, options and framework integration, and [HTTP](#http) for status codes and response headers.
 
-Use `filby.fetchDeclarations(request, options)` to serve the projections your migrations declared. See [Serving declarations over HTTP](#serving-declarations-over-http) and [Declarations](#declarations).
-
-Use `filby.fetchStatus(request, options)` to serve the delivery status of each hook. See [Delivery status](#delivery-status) and [Status](#status).
+Use `filby.fetchAdmin(request, options)` to serve the model your migrations declared and the delivery status of each hook. See [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) for how to mount it, and [Administrative routes](#administrative-routes) for its routes and responses.
 
 #### Running SQL in a transaction
 
@@ -2099,7 +2091,7 @@ Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all
 
 ### OpenAPI document
 
-`GET /openapi.json` returns an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document generated from your projection definitions. It describes the API routes, filters, paging controls, response schemas and headers. It does not say how a projection is built, such as which field a parameter filters, how it matches, or which fields join a nest to its parent. A tool that needs those details can read the projection's declaration from [`filby.fetchDeclarations`](#serving-declarations-over-http), as described in [Declarations](#declarations).
+`GET /openapi.json` returns an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document generated from your projection definitions. It describes the API routes, filters, paging controls, response schemas and headers. It does not say how a projection is built, such as which field a parameter filters, how it matches, or which fields join a nest to its parent. A tool that needs those details can read the projection's declaration from [`filby.fetchAdmin`](#serving-administrative-routes-over-http), as described in [Projection declarations](#projection-declarations).
 
 Every projection's path lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
 
@@ -2132,9 +2124,9 @@ Array fields use the corresponding element schema. Nullable fields also allow `n
 
 The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby returns by default, even when `localDateTypes` is `'pg'`. A value such as `infinity` is served as written, so it does not match the `date` format.
 
-### Declarations
+### Administrative routes
 
-`filby.fetchDeclarations(request, { basePath, info })` handles `GET` and `HEAD` requests on the routes below. Paths are relative to `basePath`. `info` sets the title, version and description of the OpenAPI document, with the same default as the [OpenAPI document](#openapi-document) that `fetchProjections` serves.
+`filby.fetchAdmin(request, { basePath, info })` handles `GET` and `HEAD` requests on the routes below. Paths are relative to `basePath`. `info` sets the title, version and description of the OpenAPI document, with the same default as the [OpenAPI document](#openapi-document) that `fetchProjections` serves.
 
 | Route | Successful response |
 | ----- | ------------------- |
@@ -2146,9 +2138,13 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/enums/<name>` | `200` with the enum's declaration. `<name>` is the enum's canonical name, such as `customer_type`. |
 | `/hooks` | `200` with every hook declaration, ordered by name. |
 | `/hooks/<name>` | `200` with the hook's declaration. |
+| `/hooks/<name>/status` | `200` with the delivery status of the hook. |
+| `/status` | `200` with the delivery status of every hook, as `{ hooks }`. |
 | `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-A migration can change the model at any time, so every successful response carries `Cache-Control: no-cache`. An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and error bodies behave as they do for [`fetchProjections`](#error-responses).
+A migration can change the model at any time, so every successful response from a declaration route carries `Cache-Control: no-cache`, as does the OpenAPI document. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
+
+An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
 #### Projection declarations
 
@@ -2258,17 +2254,9 @@ A hook declaration describes its `ADD_HOOK` operation. The name appears exactly 
 
 An unknown hook produces a `404`. `DROP_HOOK` deletes the hook, and `DROP_PROJECTION` deletes the hooks restricted to the projection, so `/hooks` leaves them out afterwards and `/hooks/<name>` responds with `404`. Applications subscribe to hooks in their own code, so a declaration cannot say whether any instance handles the hook.
 
-### Status
+#### Status
 
-`filby.fetchStatus(request, { basePath, info })` handles `GET` and `HEAD` requests on the routes below. Paths are relative to `basePath`. `info` sets the title, version and description of the OpenAPI document, with the same default as the [OpenAPI document](#openapi-document) that `fetchProjections` serves.
-
-| Route | Successful response |
-| ----- | ------------------- |
-| `/hooks` | `200` with the delivery status of every hook, ordered by name. |
-| `/hooks/<name>` | `200` with the delivery status of one hook. |
-| `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
-
-The status changes with every delivery attempt, so every successful response carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`. `HEAD` requests, `405` responses, names that cannot be URL-decoded and error bodies behave as they do for [`fetchProjections`](#error-responses).
+`/status` returns `{ hooks }`, where `hooks` lists the delivery status of every hook, ordered by name. `/hooks/<name>/status` returns the delivery status of one hook, which is the same as its entry in `hooks`. URL-encode the hook name in the path, as you would for its declaration. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`.
 
 Each hook has these properties. Times are ISO 8601 strings in UTC.
 
@@ -2443,7 +2431,7 @@ npm install
 npm run example
 ```
 
-The API is served under `/api`. Open [Swagger UI](http://localhost:3000/documentation) to try requests, or access the generated OpenAPI document at `/api/openapi.json`. The declarations are served under `/declarations`, and the delivery status of each hook under `/status`, both without the protection a real application would put in front of them. The `/health` endpoint reports notification status.
+The API is served under `/api`. Open [Swagger UI](http://localhost:3000/documentation) to try requests, or access the generated OpenAPI document at `/api/openapi.json`. The declarations and the delivery status of each hook are served under `/admin`, without the protection a real application would put in front of them. The `/health` endpoint reports notification status.
 
 ### Exploring the data
 
