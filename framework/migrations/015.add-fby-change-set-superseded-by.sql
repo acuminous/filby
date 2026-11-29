@@ -2,7 +2,8 @@ START TRANSACTION;
 
 ALTER TABLE fby_change_set
   ADD COLUMN superseded_by INTEGER REFERENCES fby_change_set (id),
-  ADD COLUMN reissued_from INTEGER REFERENCES fby_change_set (id);
+  ADD COLUMN reissued_from INTEGER REFERENCES fby_change_set (id),
+  ADD COLUMN migration TEXT;
 
 CREATE OR REPLACE VIEW fby_projection_change_log_vw AS (
   SELECT

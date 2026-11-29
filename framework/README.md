@@ -1384,7 +1384,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+`filby.fetchProjections` serves the data. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one, so a tool can link a change set to its file in source control. They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1529,6 +1529,8 @@ VALUES (fby_next_change_set_id(), '2025-04-01T00:00:00Z', '2025 Prices');
 ```
 
 None of this works on 0.14.0, because the `SET` value, the new columns and `fby_next_change_set_id` do not exist until the upgrade. Instead, recreate the affected functions and views in a new SQL migration that you deploy with 1.0.0. Filby applies its own migrations before yours, so your migration runs after the upgrade, during the same `init()`. SQL migrations that have already been applied do not need changing for the upgrade, but they may stop a new database from being created. See [Creating new databases from your migrations](#creating-new-databases-from-your-migrations).
+
+Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL therefore has a `migration` of `null` in its projection's [change sets](#projection-change-sets).
 
 ### Application code
 
@@ -2132,6 +2134,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | ----- | ------------------- |
 | `/projections` | `200` with the projections that have not been dropped, ordered by name then version. Each is `{ name, version, description, root }`, where `root` is the root entity as `{ name, version }`, or `null` for a custom SQL projection. |
 | `/projections/<name>/v<n>` | `200` with the projection's declaration. |
+| `/projections/<name>/v<n>/change-sets` | `200` with the projection's change sets, each with the migration file that added it. |
 | `/entities` | `200` with the entities, ordered by name then version. Each is `{ name, version, description }`. |
 | `/entities/<name>/v<n>` | `200` with the entity's declaration. |
 | `/enums` | `200` with every enum, ordered by name. |
@@ -2142,7 +2145,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/status` | `200` with the delivery status of every hook, as `{ hooks }`. |
 | `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-A migration can change the model at any time, so every successful response from a declaration route carries `Cache-Control: no-cache`, as does the OpenAPI document. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
+A migration can change the model or add a change set at any time, so every successful response from a declaration route or the change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
 
 An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
@@ -2178,6 +2181,31 @@ Each entry in `nests` describes a nest or lookup:
 | `order` | As for the projection. Always empty for a lookup. |
 | `nests` | The nests and lookups beneath it. Always empty for a lookup. |
 | `since` | The first change set id whose documents carry a nest or lookup that `ALTER_PROJECTION` added, and `null` for one declared by `ADD_PROJECTION`. The fields, nests and lookups inside an added nest or lookup arrive with it, so their own `since` is `null`. |
+
+#### Projection change sets
+
+`/projections/<name>/v<n>/change-sets` returns the projection's change log for an administrative tool. It lists the change sets that [`/changelog`](#change-logs) returns for the projection, in the same order, and adds `migration` to each. The route takes no query parameters, so it always returns the whole change log. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry is:
+
+```json
+{
+  "id": 1,
+  "effective": "2024-09-30T23:00:00.000Z",
+  "description": "Parks",
+  "lastModified": "2024-09-02T09:14:51.120Z",
+  "entityTag": "6a8f467b146c4695a674",
+  "migration": "0002.parks.yaml"
+}
+```
+
+| Property | Value |
+| -------- | ----- |
+| `id`, `effective`, `description`, `lastModified`, `entityTag` | As described under [Reading the change log](#reading-the-change-log). Times are ISO 8601 strings in UTC. |
+| `reissuedFrom` | The original change set id. Only a re-issued change set has this property. |
+| `migration` | The name of the migration file that added the change set, or `null` when Filby does not know it. |
+
+`migration` names the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set. A tool can use it to link a change set to the file in source control, which records who wrote the change and who approved it. The name does not include the directory, so it does not say which directory holds the file when an application has several. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
+
+`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route returns `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
 
 #### Entity declarations
 

@@ -1,4 +1,5 @@
 import { canonicalise } from '../../naming.js';
+import { toChangeSet } from '../../mappers.js';
 import { PROJECTION_PATH, decode, findProjection } from '../handler.js';
 import { loadProjections, documentPath } from '../../documents/projection-tree.js';
 import { STRING, INTEGER, CACHE_CONTROL_HEADERS, object, response, errorResponse } from '../openapi.js';
@@ -6,10 +7,23 @@ import { sql } from '../../database/sql.js';
 
 const ENTITY_REFERENCE = { $ref: '#/components/schemas/EntityReference' };
 const SINCE = { type: ['integer', 'null'] };
+const DATE_TIME = { type: 'string', format: 'date-time' };
+
+const PROJECTION_PARAMETERS = [
+  { name: 'name', in: 'path', required: true, description: 'The projection name, URL-encoded', schema: STRING },
+  { name: 'version', in: 'path', required: true, schema: INTEGER },
+];
+
+const PROJECTION_ERRORS = {
+  400: errorResponse('A projection name that cannot be URL-decoded, or a version that is too large'),
+  404: errorResponse('The projection does not exist'),
+  410: errorResponse('The projection was dropped'),
+};
 
 const routes = [
   [/^\/projections$/, listProjections],
   [PROJECTION_PATH, getProjection],
+  [/^\/projections\/([^/]+)\/v(\d+)\/change-sets$/, listChangeSets],
 ];
 
 const paths = {
@@ -28,15 +42,22 @@ const paths = {
       operationId: 'getProjectionDeclaration',
       summary: 'Projection declaration',
       description: 'How the migrations declared the projection',
-      parameters: [
-        { name: 'name', in: 'path', required: true, description: 'The projection name, URL-encoded', schema: STRING },
-        { name: 'version', in: 'path', required: true, schema: INTEGER },
-      ],
+      parameters: PROJECTION_PARAMETERS,
       responses: {
         200: response('The projection declaration', { $ref: '#/components/schemas/ProjectionDeclaration' }, CACHE_CONTROL_HEADERS),
-        400: errorResponse('A projection name that cannot be URL-decoded, or a version that is too large'),
-        404: errorResponse('The projection does not exist'),
-        410: errorResponse('The projection was dropped'),
+        ...PROJECTION_ERRORS,
+      },
+    },
+  },
+  '/projections/{name}/v{version}/change-sets': {
+    get: {
+      operationId: 'listProjectionChangeSets',
+      summary: 'Projection change sets',
+      description: 'The change sets of the projection, oldest first, each with the migration file that added it',
+      parameters: PROJECTION_PARAMETERS,
+      responses: {
+        200: response('The change sets of the projection', { type: 'array', items: { $ref: '#/components/schemas/ProjectionChangeSet' } }, CACHE_CONTROL_HEADERS),
+        ...PROJECTION_ERRORS,
       },
     },
   },
@@ -87,6 +108,20 @@ const schemas = {
     nests: { type: 'array', items: { $ref: '#/components/schemas/ProjectionNest' } },
     since: SINCE,
   }),
+  ProjectionChangeSet: {
+    type: 'object',
+    properties: {
+      id: INTEGER,
+      effective: DATE_TIME,
+      description: STRING,
+      lastModified: DATE_TIME,
+      entityTag: STRING,
+      reissuedFrom: INTEGER,
+      migration: { type: ['string', 'null'] },
+    },
+    required: ['id', 'effective', 'description', 'lastModified', 'entityTag', 'migration'],
+    additionalProperties: false,
+  },
 };
 
 async function listProjections(filby) {
@@ -99,6 +134,14 @@ async function getProjection(filby, [, name, version]) {
     const { id } = await findProjection(tx, decode(name, 'projection'), Number(version));
     const [projection] = await loadProjections(tx, id);
     return toDeclaration(projection);
+  });
+}
+
+async function listChangeSets(filby, [, name, version]) {
+  return filby.withTransaction(async (tx) => {
+    const { id } = await findProjection(tx, decode(name, 'projection'), Number(version));
+    const { rows } = await tx.query(sql.changeSets.listForProjection, [id]);
+    return rows.map((row) => ({ ...toChangeSet(row), migration: row.migration }));
   });
 }
 

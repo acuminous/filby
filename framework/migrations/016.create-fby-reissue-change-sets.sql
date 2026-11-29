@@ -43,15 +43,15 @@ BEGIN
   SELECT last_id INTO v_last_id FROM fby_change_set_counter;
 
   FOR v_superseded IN
-    SELECT cs.id, cs.description, cs.effective
+    SELECT cs.id, cs.description, cs.effective, cs.migration
     FROM fby_change_set cs
     WHERE cs.superseded_by IS NULL
       AND (cs.effective, cs.id) >= (v_first.effective, v_first.id)
       AND cs.id <= v_last_id
     ORDER BY cs.effective, cs.id
   LOOP
-    INSERT INTO fby_change_set (id, effective, description, reissued_from) VALUES
-    (fby_next_change_set_id(), v_superseded.effective, v_superseded.description, v_superseded.id)
+    INSERT INTO fby_change_set (id, effective, description, reissued_from, migration) VALUES
+    (fby_next_change_set_id(), v_superseded.effective, v_superseded.description, v_superseded.id, v_superseded.migration)
     RETURNING id INTO v_reissued_id;
 
     FOR v_entity IN
