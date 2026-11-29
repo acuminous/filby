@@ -1321,7 +1321,9 @@ A change log gains an entry whenever a change set is added, so change log respon
 
 Clients and caches can revalidate a response that has an `ETag` by sending its value in an `If-None-Match` request header. If the tag still matches, Filby replies `304 Not Modified` with no body, so the client keeps using its stored copy. Otherwise Filby sends the full response with its new `ETag`.
 
-The projection list and OpenAPI document can change when projections are added or dropped. Filby serves them without caching headers.
+Every other response also includes `Cache-Control: no-cache`: the redirect to the current change set, the projection list, the OpenAPI document and every error. Each of them can change. The redirect points to a change set as soon as it takes effect. A cache that reused an earlier redirect would keep sending clients to the previous change set. An error stops being true when its cause goes away. For example, `Change set 12 does not exist` is wrong once change set 12 has been added. The projection list and OpenAPI document change when projections are added or dropped.
+
+Without the header, a browser or CDN would apply its own default, which can be as long as a day. These responses have no `ETag`, so Filby sends them in full on every request.
 
 #### Error handling
 
@@ -2069,6 +2071,8 @@ Unmatched paths return `404`. A method other than `GET` or `HEAD` on a recognise
 
 PostgreSQL data errors, identified by SQLSTATE class 22, return `400` with PostgreSQL's error message. Other unexpected errors are thrown to the host application rather than converted into an HTTP response.
 
+Every error response includes `Cache-Control: no-cache`, so a cache does not keep serving an error after its cause has gone. A projection or change set that did not exist may be added later.
+
 #### Response headers
 
 | Header | Sent on | Value |
@@ -2076,7 +2080,7 @@ PostgreSQL data errors, identified by SQLSTATE class 22, return `400` with Postg
 | `Content-Type` | Every response with a body, and `HEAD` responses to the same requests | `application/json` |
 | `ETag` | Projection responses, non-empty change logs and their `304` responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example `"6a8f467b146c4695a674"`. |
 | `Last-Modified` | Projection responses, non-empty change logs and their `304` responses | The corresponding change set's `lastModified`, formatted as an RFC 1123 date. |
-| `Cache-Control` | Projection responses, change logs and their `304` responses | `max-age=31536000, immutable` on projection responses and `no-cache` on change logs. |
+| `Cache-Control` | Every response | `max-age=31536000, immutable` on projection responses and their `304` responses. `no-cache` on every other response: redirects, change logs and their `304` responses, the projection list, the OpenAPI document and errors. |
 | `X-Total-Count` | Projection responses | The total number of matching records, regardless of the requested page. |
 | `Link` | Paged projection responses | Links to the next and previous pages, where available. |
 | `Location` | Redirect responses | The path and query with `changeSetId` set to the current change set. |

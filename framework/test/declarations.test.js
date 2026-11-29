@@ -100,6 +100,12 @@ describe('Declarations', () => {
         eq(response.headers.get('Cache-Control'), 'no-cache', route);
       }
     });
+
+    it('should respond with errors that caches must revalidate', async () => {
+      const response = await get('/projections/VAT%20Rates/v1');
+      eq(response.status, 404);
+      eq(response.headers.get('Cache-Control'), 'no-cache');
+    });
   });
 
   describe('Projections', () => {

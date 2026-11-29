@@ -16,7 +16,7 @@ function response(description, schema, headers) {
 }
 
 function errorResponse(description) {
-  return { description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+  return { description, headers: CACHE_CONTROL_HEADERS, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 }
 
 function document(basePath, info, paths, schemas) {
