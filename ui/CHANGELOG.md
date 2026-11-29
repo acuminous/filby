@@ -2,10 +2,14 @@
 
 ## 1.0.0
 
-The first release of Filby UI as `@filby/ui`. It works with any application that mounts the `fetchProjections` handler of `@filby/framework` 1.0.0 or later.
+The first release of Filby UI as `@filby/ui`. It works with any application that mounts the `fetchProjections` and `fetchAdmin` handlers of `@filby/framework` 1.0.0 or later.
 
+- `createUi(options)` returns a handler that accepts a standard Request and returns a standard Response, so the UI can be mounted in any web framework and served beside a Filby application. `options.basePath` names the path it is mounted under.
+- The UI reads a list of named servers in place of one target. A server is given as a `url`, with optional `apiPath`, `adminPath` and `headers`, or as a `filby` instance whose handlers are called directly. The browser is told each server's name and id, and never its address or headers.
+- The handler serves each server's `fetchProjections` under `/servers/<id>/api` and its `fetchAdmin` under `/servers/<id>/admin`, in place of the single `/api` proxy. It passes `HEAD` and `If-None-Match` on, and returns a `304` as it is.
+- `npx @filby/ui` gains `FILBY_ADMIN_PATH`, `FILBY_SERVER_NAME` and `FILBY_UI_CONFIG`. `FILBY_UI_CONFIG` names a JavaScript or JSON module that holds the options for several servers.
 - The menu lists the named servers the UI was given. Each opens to show its Projections, Entities, Enums and Hooks with a count beside each. A red warning triangle takes the place of the Hooks count while a hook on that server is failing or has given up.
 - Each of the four kinds has an index page, which is a table. A projection or entity with several versions has one row, showing its latest version. The hooks table lists the hooks that have given up or are failing first, and points to the server's error logs.
 - A search box above every page finds projections, entities, enums, hooks, entity fields and enum values by name, on the server on screen.
-- Every address now starts with the server, such as `/production/projections/Parks/v1`. The UI reads `/config.json` for the servers, and each server's `fetchProjections` and `fetchAdmin` handlers under `/servers/<id>/api` and `/servers/<id>/admin`.
+- Every address in the browser now starts with the server, such as `/production/projections/Parks/v1`.
 - The documents screen no longer offers filters or underlines the column a lookup joins on. Both came from extensions in the OpenAPI document that Filby no longer emits.

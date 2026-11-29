@@ -1,0 +1,7 @@
+{
+  "basePath": "/filby",
+  "servers": [
+    { "name": "Production", "url": "https://filby.example.com" },
+    { "name": "Staging", "url": "https://staging.example.com", "apiPath": "/reference" }
+  ]
+}
