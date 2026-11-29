@@ -24,7 +24,7 @@ npm test --workspace ui
 npm run lint
 ```
 
-`npm run example` starts the example application on port 3000.
+`npm run example` starts the example application on port 3000. With it running, `npm run example:ui` in another terminal builds Filby UI and serves it for the example on port 4000.
 
 ## Licence
 

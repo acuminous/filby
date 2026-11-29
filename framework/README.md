@@ -2635,10 +2635,10 @@ The API is served under `/api`. Open [Swagger UI](http://localhost:3000/document
 [Filby UI](https://github.com/acuminous/filby/tree/main/ui) is the best way to explore the example application's data. With the application running, start it in another terminal:
 
 ```bash
-FILBY_API_HOST=localhost FILBY_API_PORT=3000 npx @filby/ui
+npm run example:ui
 ```
 
-Use it to browse projections, inspect their change logs and view the data at different change sets.
+This builds the UI from the repository and serves it at http://localhost:4000, where the menu lists the application as Example. The settings it starts with are in [`examples/holiday-park/ui.env`](https://github.com/acuminous/filby/blob/main/examples/holiday-park/ui.env). Use it to browse projections, inspect their change logs and view the data at different change sets.
 
 See the [example migrations](https://github.com/acuminous/filby/tree/main/examples/migrations) for the schema and scheduled changes, and the [CSV files](https://github.com/acuminous/filby/tree/main/examples/migrations/csv) for the data they load.
 

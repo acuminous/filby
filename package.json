@@ -11,6 +11,7 @@
   "scripts": {
     "docker": "docker compose up --detach",
     "example": "docker compose up --detach --wait fby_example && npm start --workspace examples/holiday-park",
+    "example:ui": "npm run build --workspace ui && node --env-file=examples/holiday-park/ui.env ui/bin/filby-ui.js",
     "lint": "biome ci .",
     "types": "npm run types --workspace framework",
     "test": "npm test --workspace framework",
