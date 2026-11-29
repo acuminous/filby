@@ -1282,7 +1282,7 @@ All routes are relative to `options.basePath`, which defaults to an empty string
 | ------ | ----- | ------- |
 | `GET` | `/projections` | A list of projections as `{ name, version, description }`, sorted by name and version. |
 | `GET` | `/changelog?projection=<name>&version=<n>` | A projection's change log, as returned by `getChangeLog`. Accepts an optional `since=<id>`. |
-| `GET` | `/projections/<name>/v<n>?fby_change_set_id=<id>` | The projection's documents at the specified change set, as a JSON array. |
+| `GET` | `/projections/<name>/v<n>?fby_change_set_id=<id>` | The projection's documents at the specified change set, as a JSON array or as [CSV](#csv-feeds). |
 | `GET` | `/openapi.json` | The generated OpenAPI document. |
 
 Every route also answers `HEAD` requests, which some caches, link checkers and health checks use to read headers such as `ETag` without downloading the body. Filby responds with the status and headers a `GET` would receive, but no body. A `HEAD` request runs the same queries as a `GET`, so it costs as much. Any other method receives a `405`.
@@ -1300,6 +1300,62 @@ Pass a projection's declared parameters in the query string:
 - For a `range` match, append `_from` and `_to` to the parameter name: `?berths_from=4&berths_to=6`. Either bound can be omitted.
 
 Use `fby_page` and `fby_page_size` to page any projection. Page numbers start at 1. Where the projection declares `paging`, `fby_page_size` defaults to its `page_size`, and values above `page_max` are reduced to that maximum. Without `paging`, there is no default and no maximum. [Paging](#paging) lists the result of each combination.
+
+#### CSV feeds
+
+Some systems cannot call a JSON API, but can fetch a CSV file from a fixed address on a schedule. An advertising platform that reads a product feed is one example. Add `fby_format=csv` to a projection's URL to receive its documents as CSV. `fby_format=json` returns JSON, as does a request without `fby_format`.
+
+Only a projection without nests can be served as CSV. A nest is a list of records under each document, which a single row cannot hold. A lookup is a single record, so its fields become columns. Declare a projection for each feed, rooted at the entity that one row represents. Leave out `paging` too. A request without paging parameters then returns every row, where a projection with `paging` would return only its first page.
+
+```yaml
+# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
+# migrations/0017.define-model-feed.yaml
+- operation: ADD_PROJECTION
+  name: Model Feed
+  description: One row for each model, for an advertising platform
+  root: Model@1
+  fields:
+    - Code
+    - Name
+    - Berths
+  lookup:
+    Manufacturer:
+      entity: Manufacturer@1
+      on:
+        Code: Manufacturer Code
+      fields:
+        - Name
+  order:
+    - field: Code
+```
+
+Give the other system the URL without `fby_change_set_id`. Filby answers with a `307` redirect to the current change set, and the redirect keeps `fby_format`. A system that follows redirects therefore receives the data in force each time it fetches the feed.
+
+```
+GET /projections/Model%20Feed/v1?fby_format=csv
+```
+
+```csv
+code,name,berths,manufacturer.name
+RIO,Willerby Rio,6,Willerby
+VER,Victory Vermont,6,Victory
+```
+
+The first row names the columns. They are the properties of a document, in the same order, and each field of a lookup is named `<lookup>.<field>`. Each following row is one document, in the projection's order. A page with no documents still has the first row.
+
+Values are written as follows:
+
+| Value | Written as |
+| ----- | ---------- |
+| `null` | An empty cell. A lookup that finds no record leaves all of its cells empty. |
+| An array or an object, such as an enum array or a `JSONB` object | JSON text, such as `["Sandy","Shingle"]`. |
+| Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. |
+
+A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Every line ends with a carriage return and a line feed. The response has `Content-Type: text/csv; charset=utf-8`, and otherwise the same headers as the JSON response. Filters, `fby_page` and `fby_page_size` work as they do for JSON.
+
+A request for CSV from a projection with nests receives a `400`, and so does a `fby_format` other than `json` or `csv`. Errors are JSON whichever format was requested.
+
+A [custom SQL](#custom-sql) projection can also be served as CSV, which suits a feed that needs a query the DSL cannot express. Filby does not know the function's columns in advance, so it takes them from the first row. A response with no rows therefore has an empty body, with no header row.
 
 #### Caching and response headers
 
@@ -2030,7 +2086,7 @@ Without `fby_change_set_id`, Filby redirects to the projection's current change 
 
 An unknown projection, or one with no current change set, produces a `404`. A dropped projection produces a `410`.
 
-With `fby_change_set_id`, Filby returns the documents at that change set. Requests can include the projection's declared filters, `fby_page` and `fby_page_size`. [Paging](#paging) describes how `fby_page` and `fby_page_size` combine with the projection's `paging`.
+With `fby_change_set_id`, Filby returns the documents at that change set. Requests can include the projection's declared filters, `fby_page`, `fby_page_size` and `fby_format`. [Paging](#paging) describes how `fby_page` and `fby_page_size` combine with the projection's `paging`. `fby_format` is `json`, which is the default, or `csv`, as described in [CSV feeds](#csv-feeds).
 
 The following produce a `400` response:
 
@@ -2039,6 +2095,8 @@ The following produce a `400` response:
 - A parameter is repeated without being configured as an `in` match.
 - A supplied value cannot be converted to the expected PostgreSQL type.
 - `fby_page` or `fby_page_size` is not a positive integer.
+- `fby_format` is neither `json` nor `csv`.
+- `fby_format` is `csv` and the projection has nests, including a nest that `ALTER_PROJECTION` added after the requested change set.
 
 An unknown projection produces a `404`, and a dropped projection produces a `410`.
 
@@ -2048,7 +2106,7 @@ On this route, the HTTP handler's own query parameters begin with `fby_`, so `AD
 
 For a projection declared with `dependencies`, Filby calls `get_<name>_v<n>(changeSetId)` and returns its rows without reshaping them.
 
-These projections accept only `fby_change_set_id`, `fby_page` and `fby_page_size`. Their pages count rows and follow the rules in [Paging](#paging).
+These projections accept only `fby_change_set_id`, `fby_page`, `fby_page_size` and `fby_format`. Their pages count rows and follow the rules in [Paging](#paging).
 
 If the projection's SQL function does not exist, Filby returns a `500`.
 
@@ -2072,7 +2130,7 @@ Every error response includes `Cache-Control: no-cache`, so a cache does not kee
 
 | Header | Sent on | Value |
 | ------ | ------- | ----- |
-| `Content-Type` | Every response with a body, and `HEAD` responses to the same requests | `application/json` |
+| `Content-Type` | Every response with a body, and `HEAD` responses to the same requests | `text/csv; charset=utf-8` on a projection served as CSV. `application/json` on every other response, including errors. |
 | `ETag` | Projection responses, non-empty change logs and their `304` responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example `"6a8f467b146c4695a674"`. |
 | `Last-Modified` | Projection responses, non-empty change logs and their `304` responses | The corresponding change set's `lastModified`, formatted as an RFC 1123 date. |
 | `Cache-Control` | Every response | `max-age=31536000, immutable` on projection responses and their `304` responses. `no-cache` on every other response: redirects, change logs and their `304` responses, the projection list, the OpenAPI document and errors. |
@@ -2081,7 +2139,7 @@ Every error response includes `Cache-Control: no-cache`, so a cache does not kee
 | `Location` | Redirect responses | The path and query with `fby_change_set_id` set to the current change set. |
 | `Allow` | `405` responses | `GET, HEAD` |
 
-A projection's `ETag` identifies the change set rather than being calculated from the response body. It is shared across pages and filter combinations at that change set; the request URL distinguishes those responses.
+A projection's `ETag` identifies the change set rather than being calculated from the response body. It is shared across pages, filter combinations and formats at that change set; the request URL distinguishes those responses.
 
 HTTP requires an entity tag to be a quoted string, so the `ETag` header wraps the tag in double quotes. The `entityTag` field returned by `getChangeLog()`, `getChangeSet()` and the change log route is the same tag without the quotes, so remove the quotes from the header before comparing the two.
 
@@ -2094,6 +2152,8 @@ Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all
 `GET /openapi.json` returns an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document generated from your projection definitions. It describes the API routes, filters, paging controls, response schemas and headers. It does not say how a projection is built, such as which field a parameter filters, how it matches, or which fields join a nest to its parent. A tool that needs those details can read the projection's declaration from [`filby.fetchAdmin`](#serving-administrative-routes-over-http), as described in [Projection declarations](#projection-declarations).
 
 Every projection's path lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
+
+Every projection's path also lists `fby_format`. Its `enum` holds the formats the projection can be served in, which are `json` and `csv`, or `json` alone for a projection with nests. The `200` response has a `text/csv` entry beside `application/json` only where `csv` is in the `enum`.
 
 #### Configuration
 
@@ -2458,6 +2518,7 @@ Omit `fby_change_set_id` to receive a `307` redirect to the current change set, 
 | Catalogue change history | `/changelog?projection=Catalogue&version=1` |
 | Catalogue on 1 June 2025 | `/projections/Catalogue/v1?fby_change_set_id=2&code=VIC` |
 | VAT rates in August 2026 | `/projections/VAT%20Rates/v1?fby_change_set_id=7` |
+| The same VAT rates as CSV | `/projections/VAT%20Rates/v1?fby_change_set_id=7&fby_format=csv` |
 | Preview the 2027 catalogue and prices | `/projections/Catalogue/v1?fby_change_set_id=10&code=VIC` |
 | A park after its rename | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=RI` |
 | A park after its deletion | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=GA` |

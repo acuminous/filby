@@ -2665,6 +2665,7 @@ describe('DSL', () => {
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });
@@ -3894,6 +3895,7 @@ describe('DSL', () => {
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });

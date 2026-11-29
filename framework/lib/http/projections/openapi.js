@@ -2,6 +2,8 @@ import { projectionFunction, projectionArguments } from '../../naming.js';
 import { loadProjections, documentPath } from '../../documents/projection-tree.js';
 import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, object, response, errorResponse, document } from '../openapi.js';
 import { sql } from '../../database/sql.js';
+import { carriedFields } from './carried-fields.js';
+import { hasNests } from './csv.js';
 
 const NUMBER = { type: 'number' };
 const BOOLEAN = { type: 'boolean' };
@@ -122,20 +124,23 @@ function changeLogPath() {
 function projectionPath(projection, enums) {
   const key = `${projection.name} v${projection.version}`;
   const schema = projection.root_entity_id ? documentSchema(projection, enums) : { type: 'object' };
+  const formats = hasNests(projection) ? ['json'] : ['json', 'csv'];
+  const documents = response(`The documents of ${key} at the change set`, { type: 'array', items: schema }, {
+    ETag: ETAG,
+    'Last-Modified': LAST_MODIFIED,
+    'Cache-Control': CACHE_CONTROL,
+    'X-Total-Count': { description: 'The number of documents that matched the parameters, whatever the page', schema: INTEGER },
+    Link: { description: 'The next and previous pages, where they exist', schema: STRING },
+  });
+  if (formats.includes('csv')) documents.content['text/csv'] = { schema: STRING };
   return {
     get: {
       operationId: projectionFunction(projection.name, projection.version),
       summary: key,
       ...(projection.description ? { description: projection.description } : {}),
-      parameters: [queryParameter('fby_change_set_id', INTEGER), ...declaredParameters(projection, enums), ...pagingParameters(projection), IF_NONE_MATCH],
+      parameters: [queryParameter('fby_change_set_id', INTEGER), ...declaredParameters(projection, enums), ...pagingParameters(projection), queryParameter('fby_format', { type: 'string', enum: formats, default: 'json' }), IF_NONE_MATCH],
       responses: {
-        200: response(`The documents of ${key} at the change set`, { type: 'array', items: schema }, {
-          ETag: ETAG,
-          'Last-Modified': LAST_MODIFIED,
-          'Cache-Control': CACHE_CONTROL,
-          'X-Total-Count': { description: 'The number of documents that matched the parameters, whatever the page', schema: INTEGER },
-          Link: { description: 'The next and previous pages, where they exist', schema: STRING },
-        }),
+        200: documents,
         304: NOT_MODIFIED,
         307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
         400: errorResponse('A missing or malformed query parameter, or a change set that does not exist'),
@@ -163,10 +168,9 @@ function pagingParameters({ page_size, page_max }) {
   return [queryParameter('fby_page', { type: 'integer', minimum: 1 }), queryParameter('fby_page_size', pageSize)];
 }
 
-function documentSchema({ fields, selection, aliases, fields_since, on = [], nests }, enums) {
-  const carried = selection ? selection.map((field, index) => ({ ...fields.find(({ name }) => name === field), name: aliases[index], since: fields_since?.[index] ?? null })) : fields.filter(({ name }) => !on.some((join) => join.field === name));
-  const schema = objectSchema(carried, enums);
-  for (const nest of nests) {
+function documentSchema(level, enums) {
+  const schema = objectSchema(carriedFields(level), enums);
+  for (const nest of level.nests) {
     const child = documentSchema(nest, enums);
     const property = nest.lookup ? { anyOf: [child, { type: 'null' }] } : { type: 'array', items: child };
     schema.properties[nest.name] = nest.since === null ? property : { ...property, 'x-filby-since': nest.since };
