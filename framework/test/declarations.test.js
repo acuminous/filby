@@ -705,6 +705,8 @@ describe('Declarations', () => {
     - Staff
     - Contractor`;
 
+    const CREATE_CUSTOMER_TYPE = "CREATE TYPE customer_type AS ENUM ('Guest', 'Owner'); ALTER TYPE customer_type ADD VALUE 'Visitor' BEFORE 'Owner';";
+
     const CUSTOMER_TYPE = { name: 'customer_type', declaredName: 'Customer Type', values: [{ value: 'Guest', since: null }, { value: 'Owner', since: null }] };
     const AMENITY_CATEGORY = { name: 'amenity_category', declaredName: 'amenity_category', values: [{ value: 'Outdoor', since: null }, { value: 'Indoor', since: null }] };
 
@@ -777,6 +779,23 @@ describe('Declarations', () => {
       const expected = { ...CUSTOMER_TYPE, values: [...CUSTOMER_TYPE.values, { value: 'Staff', since }, { value: 'Contractor', since }] };
       deq(await (await get('/enums/customer_type')).json(), expected);
       deq((await (await get('/enums')).json())[1], expected);
+    });
+
+    it('should serve every value of an enum that Filby did not declare, in the order PostgreSQL gives them, after ALTER_ENUM', async (t) => {
+      await filby.withTransaction((tx) => tx.query(CREATE_CUSTOMER_TYPE));
+      await filby.applyYaml(t.name, ALTER_CUSTOMER_TYPE, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const { rows: [{ id: since }] } = await filby.withTransaction((tx) => tx.query("SELECT id FROM fby_change_set WHERE description = '2020 VAT Rates'"));
+
+      const expected = { name: 'customer_type', declaredName: 'customer_type', values: [{ value: 'Guest', since: null }, { value: 'Visitor', since: null }, { value: 'Owner', since: null }, { value: 'Staff', since }, { value: 'Contractor', since }] };
+      deq(await (await get('/enums/customer_type')).json(), expected);
+      deq(await (await get('/enums')).json(), [expected]);
+    });
+
+    it('should serve the values of an enum that Filby did not declare once, after ALTER_ENUM alters it twice', async (t) => {
+      await filby.withTransaction((tx) => tx.query(CREATE_CUSTOMER_TYPE));
+      await filby.applyYaml(t.name, transform(ALTER_CUSTOMER_TYPE).set('0.add', ['Staff']), transform(ALTER_CUSTOMER_TYPE).set('0.add', ['Contractor']));
+
+      deq((await (await get('/enums/customer_type')).json()).values.map(({ value }) => value), ['Guest', 'Visitor', 'Owner', 'Staff', 'Contractor']);
     });
 
     it('should respond with 404 for an enum named as declared rather than canonically', async (t) => {

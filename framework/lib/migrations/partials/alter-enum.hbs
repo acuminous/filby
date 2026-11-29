@@ -12,6 +12,13 @@ BEGIN
     RAISE EXCEPTION 'Enum ''%'' does not exist', {{literal name}};
   END IF;
 
+  IF NOT EXISTS (SELECT 1 FROM fby_enum WHERE name = {{literal (canonical name)}}) THEN
+    INSERT INTO fby_enum (name, position, value)
+    SELECT {{literal (canonical name)}}, ROW_NUMBER() OVER (ORDER BY enumsortorder), enumlabel
+    FROM pg_enum
+      WHERE enumtypid = v_enum;
+  END IF;
+
   {{#add}}
   SELECT EXISTS (
     SELECT 1
