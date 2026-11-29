@@ -1459,7 +1459,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one. When the [configuration](#configuration) says where a migrations directory can be read on the web, each file comes with its address, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built, what each entity holds, which values each enum has and which event each hook fires on. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one. When the [configuration](#configuration) says where a migrations directory can be read on the web, each file comes with its address, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1497,7 +1497,7 @@ app.all('/admin/*', (c) =>
 }
 ```
 
-The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. It serves every record of every entity, whether or not a projection publishes it. It also shows your hook names and their delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
+The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents, the SQL of each entity check and every value of each enum. It serves every record of every entity, whether or not a projection publishes it. It also shows the name, description and event of each hook, and its delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
 
 #### Reading an entity's data
 
