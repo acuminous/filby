@@ -128,6 +128,17 @@ describe('createUi', () => {
       expect(seen[0]).toMatchObject({ method: 'GET', path: '/admin/echo?name=Parks', headers: { authorization: 'Bearer secret' } });
     });
 
+    it('passes on a hook name that has / and * in it as the one encoded path segment it arrived as', async () => {
+      for (const route of ['/hooks/httpbin%2Fadd-change-set%2F*', '/hooks/httpbin%2Fadd-change-set%2F*/status']) {
+        const response = await get(ui, `/servers/production/admin${route}`);
+        expect(await response.json(), route).toEqual({ error: `No route for /admin${route}` });
+      }
+      expect(seen.map(({ method, path }) => [method, path])).toEqual([
+        ['GET', '/admin/hooks/httpbin%2Fadd-change-set%2F*'],
+        ['GET', '/admin/hooks/httpbin%2Fadd-change-set%2F*/status'],
+      ]);
+    });
+
     it('honours a path in the url, the api path and the admin path', async () => {
       expect(await (await get(ui, '/servers/staging/api/echo')).json()).toEqual({ handler: 'projections', path: '/echo', query: '' });
       expect(await (await get(ui, '/servers/staging/admin/echo')).json()).toEqual({ handler: 'admin', path: '/echo', query: '' });
@@ -253,6 +264,15 @@ describe('createUi', () => {
       expect(calls).toEqual([{ handler: 'admin', method: 'GET', path: '/servers/production/admin/echo?name=Parks', basePath: '/servers/production/admin' }]);
     });
 
+    it('passes on a hook name that has / and * in it as the one encoded path segment it arrived as', async () => {
+      await get(ui, '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*');
+      await get(ui, '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status');
+      expect(calls).toEqual([
+        { handler: 'admin', method: 'GET', path: '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*', basePath: '/servers/production/admin' },
+        { handler: 'admin', method: 'GET', path: '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status', basePath: '/servers/production/admin' },
+      ]);
+    });
+
     it('passes back the listed headers only', async () => {
       const echo = await get(ui, '/servers/production/api/echo');
       expect(echo.headers.get('Content-Type')).toBe('application/json');
@@ -342,6 +362,13 @@ describe('createUi', () => {
         expect(response.headers.get('Cache-Control')).toBe('no-cache');
         expect(await response.text()).toContain('<div id="app">');
       }
+    });
+
+    it('serves the page for the address of a hook whose name has / and * in it, as a reload asks for it', async () => {
+      const response = await get(ui, '/production/hooks/httpbin%2Fadd-change-set%2F*');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toMatch(/text\/html/);
+      expect(await response.text()).toContain('<div id="app">');
     });
 
     it('answers HEAD without a body', async () => {

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { getServers } from '../src/api/config';
 import { getEntity, listEntities } from '../src/api/entities';
-import { listEnums } from '../src/api/enums';
-import { getStatus, listHooks } from '../src/api/hooks';
+import { getEnum, listEnums } from '../src/api/enums';
+import { getHook, getHookStatus, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
 import { getChangeLog, getChangeSets, getDocuments, getOpenApi, getProjection, listProjections } from '../src/api/projections';
 import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, openapi, park, projection, stubApi } from './fixtures';
@@ -41,6 +41,21 @@ describe('api', () => {
     const requests = stubApi({ '/servers/production/admin/enums': { body: [enumeration()] } });
     expect(await listEnums('production')).toEqual([enumeration()]);
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/enums']);
+  });
+
+  it('fetches the declaration of an enum by its type name', async () => {
+    const declared = enumeration('customer_type', ['Guest', { value: 'Staff', since: 15 }], 'Customer Type');
+    const requests = stubApi({ '/servers/production/admin/enums/customer_type': { body: declared } });
+    expect(await getEnum('production', 'customer_type')).toEqual({ name: 'customer_type', declaredName: 'Customer Type', values: [{ value: 'Guest', since: null }, { value: 'Staff', since: 15 }] });
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/enums/customer_type']);
+  });
+
+  it('fetches the declaration and the delivery status of a hook, with its name encoded as one path segment', async () => {
+    const declared = hook({ name: 'httpbin/add-change-set/*' });
+    const requests = stubApi({ '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*': { body: declared }, '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status': { body: hookStatus(declared) } });
+    expect(await getHook('production', 'httpbin/add-change-set/*')).toEqual(declared);
+    expect(await getHookStatus('production', 'httpbin/add-change-set/*')).toEqual(hookStatus(declared));
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*', 'http://localhost/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
   });
 
   it('lists the hooks and the delivery status of each', async () => {

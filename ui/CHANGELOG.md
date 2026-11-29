@@ -19,3 +19,6 @@ The first release of Filby UI as `@filby/ui`. It works with any application that
 - The Hooks tab lists the hooks that cover the projection, with the status of their deliveries to it. A red warning triangle takes the place of the tab's count while one of them is failing or has given up.
 - A server may have a `migrationsUrl`, which `npx @filby/ui` reads from `FILBY_MIGRATIONS_URL`. The timeline then links each migration file to that address, a slash and the file name. The browser is told this address.
 - The documents screen no longer offers filters or underlines the column a lookup joins on. Both came from extensions in the OpenAPI document that Filby no longer emits.
+- An enum has a page of its own, which lists its values in declared order, the change set id at which `ALTER_ENUM` added a value, and the entity fields that use the enum. A hook has a page of its own, which shows its event, what it covers and the status of its deliveries to each projection it covers. Rows on the Enums and Hooks indexes and search results for enums, enum values and hooks open the pages.
+- The Enums index shows each enum's declared name beside its type name, and search finds an enum by either name.
+- The type of an enum field opens the enum's page, on an entity's page and on the Design tab of a projection. A hook's name opens the hook's page on the Hooks tab of a projection.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeSetsPath, documentsPath, entityPath, homePath, indexPath, parseVersion, projectionPath, serverIn } from '../src/routes';
+import { changeSetsPath, documentsPath, entityPath, enumPath, homePath, hookPath, indexPath, kindIn, parseVersion, projectionPath, serverIn } from '../src/routes';
 
 describe('routes', () => {
   it('builds the index paths under the server', () => {
@@ -13,6 +13,20 @@ describe('routes', () => {
 
   it('builds the entity path with the entity name encoded', () => {
     expect(entityPath('production', 'Park Season', 2)).toBe('/production/entities/Park%20Season/v2');
+  });
+
+  it('builds the enum path from the type name', () => {
+    expect(enumPath('production', 'customer_type')).toBe('/production/enums/customer_type');
+  });
+
+  it('builds the hook path with the hook name encoded as one segment', () => {
+    expect(hookPath('staging', 'httpbin/add-change-set/*')).toBe('/staging/hooks/httpbin%2Fadd-change-set%2F*');
+    expect(hookPath('staging', 'sns/parks v1?')).toBe('/staging/hooks/sns%2Fparks%20v1%3F');
+  });
+
+  it('reads the server and the kind from the path of a hook whose name has / in it', () => {
+    expect(serverIn('/staging/hooks/httpbin%2Fadd-change-set%2F*')).toBe('staging');
+    expect(kindIn('/staging/hooks/httpbin%2Fadd-change-set%2F*')).toBe('hooks');
   });
 
   it('builds the projection paths with the projection name encoded', () => {

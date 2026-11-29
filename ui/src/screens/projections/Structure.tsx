@@ -1,3 +1,4 @@
+import { FieldType } from '../../components/FieldType';
 import { plural } from '../../format';
 import { entityPath } from '../../routes';
 import { type Level, type LevelField, ordered } from '../../structure';
@@ -53,7 +54,7 @@ function Box({ server, level: { kind, name, entity, on, since, fields, order, pa
       {fields.length > 0 ? (
         <ul class="fields">
           {fields.map((field) => (
-            <Field key={field.name} field={field} />
+            <Field key={field.name} server={server} field={field} />
           ))}
         </ul>
       ) : (
@@ -79,7 +80,7 @@ function Box({ server, level: { kind, name, entity, on, since, fields, order, pa
   );
 }
 
-function Field({ field: { name, type, key, nullable, from, since } }: { field: LevelField }) {
+function Field({ server, field: { name, type, key, nullable, from, since } }: { server: string; field: LevelField }) {
   return (
     <li>
       <span class="name">{name}</span>
@@ -87,7 +88,9 @@ function Field({ field: { name, type, key, nullable, from, since } }: { field: L
       {key && <span class="key">KEY</span>}
       {nullable && <span class="nullable">nullable</span>}
       {since !== null && <span class="since">since #{since}</span>}
-      <span class="type">{type}</span>
+      <span class="type">
+        <FieldType server={server} type={type} />
+      </span>
     </li>
   );
 }

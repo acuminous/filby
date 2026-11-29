@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
-import { type Routes, SERVERS, entity, field, mountUnder, projection, serverRoutes, stubApi } from './fixtures';
+import { type Routes, SERVERS, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
 
 const CURRENT_ORDER = { name: 'park_season_current_order', expression: '(current_season_start < current_season_end)' };
@@ -31,7 +31,7 @@ const SEASON_V2 = entity({
 });
 
 function production(): Routes {
-  return serverRoutes('production', { projections: [projection(), projection({ version: 2 }), projection({ name: 'Parks (Detailed)' })], entities: [PARK_PHOTO, SEASON_V1, SEASON_V2] });
+  return serverRoutes('production', { projections: [projection(), projection({ version: 2 }), projection({ name: 'Parks (Detailed)' })], entities: [PARK_PHOTO, SEASON_V1, SEASON_V2], enums: [enumeration('beach_surface', ['Sandy', 'Rocky'], 'Beach Surface'), enumeration('customer_type', ['Guest', 'Owner'], 'Customer Type')] });
 }
 
 function main() {
@@ -123,13 +123,33 @@ describe('Entity', () => {
     });
   });
 
-  it('shows the type of an enum, and of an array of an enum, as text until enums have a page', async () => {
+  it('links the type of an enum, and of an array of an enum, to the page of the enum, and no other type', async () => {
     stubApi(production());
+    renderAt('/production/entities/Park%20Season/v2');
+    const fields = await section('Fields');
+    await fields.findByRole('link', { name: 'customer_type' });
+    expect(fields.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['customer_type', '/production/enums/customer_type'],
+      ['beach_surface[]', '/production/enums/beach_surface'],
+    ]);
+  });
+
+  it('shows a type that is not an enum on the server as text', async () => {
+    stubApi(serverRoutes('production', { entities: [SEASON_V2] }));
     renderAt('/production/entities/Park%20Season/v2');
     const fields = await section('Fields');
     expect(fields.getByText('customer_type', { selector: 'td:nth-child(2)' })).toBeTruthy();
     expect(fields.getByText('beach_surface[]')).toBeTruthy();
     expect(fields.queryAllByRole('link')).toEqual([]);
+  });
+
+  it('opens the page of an enum from the type of a field', async () => {
+    stubApi(production());
+    renderAt('/production/entities/Park%20Season/v2');
+    const fields = await section('Fields');
+    fireEvent.click(await fields.findByRole('link', { name: 'beach_surface[]' }));
+    await waitFor(() => expect(location.pathname).toBe('/production/enums/beach_surface'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Beach Surface' })).toBeTruthy();
   });
 
   it('shows each check with its SQL in full', async () => {

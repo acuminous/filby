@@ -26,6 +26,14 @@ export function entityPath(server: string, name: string, version: number) {
   return `${indexPath(server, 'entities')}/${encodeURIComponent(name)}/v${version}`;
 }
 
+export function enumPath(server: string, name: string) {
+  return `${indexPath(server, 'enums')}/${encodeURIComponent(name)}`;
+}
+
+export function hookPath(server: string, name: string) {
+  return `${indexPath(server, 'hooks')}/${encodeURIComponent(name)}`;
+}
+
 export function changeSetsPath(server: string, name: string, version: number) {
   return `${indexPath(server, 'projections')}/${encodeURIComponent(name)}/v${version}`;
 }

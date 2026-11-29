@@ -50,7 +50,7 @@ describe('the development server', () => {
   });
 
   it('leaves every other path to Vite, and gives the page the base element the launcher gives it', async () => {
-    for (const route of ['/', `/${id}/projections`, `/servers/${id}/projections`]) {
+    for (const route of ['/', `/${id}/projections`, `/servers/${id}/projections`, `/${id}/hooks/httpbin%2Fadd-change-set%2F*`]) {
       const response = await fetch(`${base}${route}`, { headers: { Accept: 'text/html' } });
       expect(response.status, route).toBe(200);
       const html = await response.text();
