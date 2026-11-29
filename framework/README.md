@@ -2301,11 +2301,12 @@ An unknown entity produces a `404`. A dropped entity also produces a `404`, beca
 
 #### Enum declarations
 
-An enum declaration is `{ name, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [ADD_ENUM](#add_enum) when the next change set id was 15. The declaration is then:
+An enum declaration is `{ name, declaredName, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [ADD_ENUM](#add_enum) when the next change set id was 15. The declaration is then:
 
 ```json
 {
   "name": "customer_type",
+  "declaredName": "Customer Type",
   "values": [
     { "value": "Guest", "since": null },
     { "value": "Owner", "since": null },
@@ -2314,7 +2315,9 @@ An enum declaration is `{ name, values }`. Suppose the `ALTER_ENUM` in [Adding e
 }
 ```
 
-`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `values` lists the values in declared order, followed by any values that `ALTER_ENUM` added, with each entry as `{ value, since }`. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
+`name` is the enum's canonical name. An entity field that uses the enum has this name as its type, followed by `[]` for an array. `declaredName` is the name as written in `ADD_ENUM`. A tool can show it to people in place of the canonical name. An enum that was in the database before it was upgraded from 0.14.0 has its canonical name in both properties, because 0.14.0 did not record how enums were written.
+
+`values` lists the values in declared order, followed by any values that `ALTER_ENUM` added, with each entry as `{ value, since }`. PostgreSQL sorts enum values in this order, so a projection ordered by `customer_type` lists `Guest` before `Owner`.
 
 `value` is the value as written. `since` is the next change set id at the time `ALTER_ENUM` added the value, and `null` for a value declared by `ADD_ENUM`. It records when the value became available. Unlike the `since` of a field, it changes nothing about documents.
 

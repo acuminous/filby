@@ -38,7 +38,7 @@ const paths = {
 };
 
 const schemas = {
-  EnumDeclaration: object({ name: STRING, values: { type: 'array', items: { $ref: '#/components/schemas/EnumValue' } } }),
+  EnumDeclaration: object({ name: STRING, declaredName: STRING, values: { type: 'array', items: { $ref: '#/components/schemas/EnumValue' } } }),
   EnumValue: object({ value: STRING, since: { type: ['integer', 'null'] } }),
 };
 
@@ -55,7 +55,11 @@ async function getEnum(filby, [, encoded]) {
 
 async function loadEnums(tx, name = null) {
   const { rows } = await tx.query(sql.enums.list, [name]);
-  return rows;
+  return rows.map(toDeclaration);
+}
+
+function toDeclaration({ name, declared_name, values }) {
+  return { name, declaredName: declared_name, values };
 }
 
 export { routes, paths, schemas };

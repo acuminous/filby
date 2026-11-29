@@ -705,8 +705,8 @@ describe('Declarations', () => {
     - Staff
     - Contractor`;
 
-    const CUSTOMER_TYPE = { name: 'customer_type', values: [{ value: 'Guest', since: null }, { value: 'Owner', since: null }] };
-    const AMENITY_CATEGORY = { name: 'amenity_category', values: [{ value: 'Outdoor', since: null }, { value: 'Indoor', since: null }] };
+    const CUSTOMER_TYPE = { name: 'customer_type', declaredName: 'Customer Type', values: [{ value: 'Guest', since: null }, { value: 'Owner', since: null }] };
+    const AMENITY_CATEGORY = { name: 'amenity_category', declaredName: 'amenity_category', values: [{ value: 'Outdoor', since: null }, { value: 'Indoor', since: null }] };
 
     it('should list every enum by name with its values in declared order', async (t) => {
       await filby.applyYaml(t.name, ADD_ENUMS);
@@ -728,6 +728,23 @@ describe('Declarations', () => {
       eq(response.status, 200);
       eq(response.headers.get('Cache-Control'), 'no-cache');
       deq(await response.json(), CUSTOMER_TYPE);
+    });
+
+    it('should give the name an enum was declared with beside its canonical name', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENUMS);
+
+      const { name, declaredName } = await (await get('/enums/customer_type')).json();
+      deq({ name, declaredName }, { name: 'customer_type', declaredName: 'Customer Type' });
+      deq((await (await get('/enums')).json()).map((declaration) => declaration.declaredName), ['amenity_category', 'Customer Type']);
+    });
+
+    it('should give the canonical name as the declared name of an enum that has none recorded', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENUMS);
+      await filby.withTransaction((tx) => tx.query("UPDATE fby_enum SET given_name = NULL WHERE name = 'customer_type'"));
+
+      const expected = { ...CUSTOMER_TYPE, declaredName: 'customer_type' };
+      deq(await (await get('/enums/customer_type')).json(), expected);
+      deq((await (await get('/enums')).json())[1], expected);
     });
 
     it('should use the canonical name that an entity field of the enum type has', async (t) => {
@@ -757,7 +774,7 @@ describe('Declarations', () => {
       await filby.applyYaml(t.name, ADD_ENUMS, ADD_ENTITY, ADD_CHANGE_SET_1, ALTER_CUSTOMER_TYPE, ADD_CHANGE_SET_2);
       const { rows: [{ id: since }] } = await filby.withTransaction((tx) => tx.query("SELECT id FROM fby_change_set WHERE description = '2021 VAT Rates'"));
 
-      const expected = { name: 'customer_type', values: [...CUSTOMER_TYPE.values, { value: 'Staff', since }, { value: 'Contractor', since }] };
+      const expected = { ...CUSTOMER_TYPE, values: [...CUSTOMER_TYPE.values, { value: 'Staff', since }, { value: 'Contractor', since }] };
       deq(await (await get('/enums/customer_type')).json(), expected);
       deq((await (await get('/enums')).json())[1], expected);
     });
@@ -806,7 +823,7 @@ describe('Declarations', () => {
       eq(list(enums), true, JSON.stringify(list.errors));
       eq(declaration(await (await get('/enums/customer_type')).json()), true, JSON.stringify(declaration.errors));
       eq(declaration({ ...CUSTOMER_TYPE, extra: true }), false);
-      eq(declaration({ name: 'customer_type', values: [{ value: 'Guest', since: null, extra: true }] }), false);
+      eq(declaration({ ...CUSTOMER_TYPE, values: [{ value: 'Guest', since: null, extra: true }] }), false);
     });
   });
 
