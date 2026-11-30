@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { ChangeSet, Document, EntityChangeSet, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, Migration, PendingNotification, ProjectionSummary, Server } from '../src/types';
+import type { ChangeSet, Document, EntityChangeSet, EntityDeclaration, EntityField, EnumDeclaration, HookDeclaration, HookDelivery, HookStatus, Migration, PendingNotification, Polling, ProjectionSummary, Server } from '../src/types';
 
 export type Stub = { status?: number; body?: unknown; text?: string; headers?: Record<string, string> };
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
@@ -39,16 +39,20 @@ export function delivery(overrides: Partial<HookDelivery> = {}): HookDelivery {
 }
 
 export function hookStatus(declaration: HookDeclaration = hook(), deliveries: HookDelivery[] = [], subscribers = 1): HookStatus {
-  return { name: declaration.name, event: declaration.event, projection: declaration.projection, subscribers, deliveries };
+  return { name: declaration.name, event: declaration.event, projection: declaration.projection, subscribers, maxAttempts: 10, deliveries };
 }
 
-export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; changeLogs?: Record<string, ChangeSet[]>; touched?: Record<string, EntityChangeSet[]> };
+export function polling(overrides: Partial<Polling> = {}): Polling {
+  return { started: true, lastSuccessfulPollAt: '2026-07-01T00:59:30.000Z', failuresSinceLastSuccess: 0, lastError: null, ...overrides };
+}
 
-// The routes of one server behind the UI's handler: the four lists, each entity's, enum's and hook's declaration, the delivery status of every hook and of each, and each projection's change log, keyed by '<name> v<n>'.
+export type Model = { projections?: ProjectionSummary[]; entities?: EntityDeclaration[]; enums?: EnumDeclaration[]; hooks?: HookDeclaration[]; status?: HookStatus[]; polling?: Polling; changeLogs?: Record<string, ChangeSet[]>; touched?: Record<string, EntityChangeSet[]> };
+
+// The routes of one server behind the UI's handler: the four lists, each entity's, enum's and hook's declaration, the delivery status of every hook with the polling of the instance that answered, and each projection's change log, keyed by '<name> v<n>'.
 // The admin handler serves the same change log with the migration file of each change set, which is null unless the change set names one.
 // It also serves the change sets that touched each entity, keyed in the same way, which are none unless the model names some.
 export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
-  const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), changeLogs = {}, touched = {} } = model;
+  const { projections = [], entities = [], enums = [], hooks = [], status = hooks.map((declaration) => hookStatus(declaration)), polling: instance = polling(), changeLogs = {}, touched = {} } = model;
   const admin = `${base}/servers/${id}/admin`;
   const logged = [...new Set([...projections.map(({ name, version }) => `${name} v${version}`), ...Object.keys(changeLogs)])];
   return {
@@ -61,8 +65,7 @@ export function serverRoutes(id: string, model: Model = {}, base = ''): Routes {
     ...Object.fromEntries(enums.map((declaration) => [`${admin}/enums/${encodeURIComponent(declaration.name)}`, { body: declaration }])),
     [`${admin}/hooks`]: { body: hooks },
     ...Object.fromEntries(hooks.map((declaration) => [`${admin}/hooks/${encodeURIComponent(declaration.name)}`, { body: declaration }])),
-    ...Object.fromEntries(status.map((entry) => [`${admin}/hooks/${encodeURIComponent(entry.name)}/status`, { body: entry }])),
-    [`${admin}/status`]: { body: { hooks: status } },
+    [`${admin}/status`]: { body: { hooks: status, notifications: { counts: { pending: 0, claimed: 0, overdue: 0, exhausted: 0 }, instance } } },
     [`${base}/servers/${id}/api/changelog`]: (url) => ({ body: changeLogs[`${url.searchParams.get('projection')} v${url.searchParams.get('version')}`] ?? [] }),
   };
 }

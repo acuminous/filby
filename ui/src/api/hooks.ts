@@ -1,4 +1,4 @@
-import type { HookDeclaration, HookStatus } from '../types';
+import type { HookDeclaration, HookStatus, Polling, Status } from '../types';
 import { adminUrl, getJson } from './http';
 
 export function listHooks(server: string) {
@@ -9,11 +9,7 @@ export function getHook(server: string, name: string) {
   return getJson<HookDeclaration>(adminUrl(server, `/hooks/${encodeURIComponent(name)}`));
 }
 
-export function getHookStatus(server: string, name: string) {
-  return getJson<HookStatus>(adminUrl(server, `/hooks/${encodeURIComponent(name)}/status`));
-}
-
-export async function getStatus(server: string) {
-  const { hooks } = await getJson<{ hooks: HookStatus[] }>(adminUrl(server, '/status'));
-  return hooks;
+export async function getStatus(server: string): Promise<Status> {
+  const { hooks, notifications } = await getJson<{ hooks: HookStatus[]; notifications: { instance: Polling } }>(adminUrl(server, '/status'));
+  return { hooks, polling: notifications.instance, readAt: Date.now() };
 }

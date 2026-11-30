@@ -224,11 +224,13 @@ code,
   vertical-align: -0.1875rem;
 }
 
-.warning.gave-up {
+.warning.gave-up,
+.warning.error {
   color: var(--color-error);
 }
 
-.warning.failing {
+.warning.failing,
+.warning.overdue {
   color: var(--color-failing);
 }
 
@@ -692,20 +694,24 @@ table.index td.mark {
   padding-right: 0;
 }
 
-table.index tr.gave-up td {
+table.index tr.gave-up td,
+table.index tr.error td {
   background: color-mix(in oklab, var(--color-error) 6%, transparent);
 }
 
-table.index tr.failing td {
+table.index tr.failing td,
+table.index tr.overdue td {
   background: color-mix(in oklab, var(--color-failing) 8%, transparent);
 }
 
-table.index div.gave-up {
+table.index div.gave-up,
+table.index div.error {
   font-weight: 600;
   color: var(--color-error);
 }
 
 table.index div.failing,
+table.index div.overdue,
 table.index .unused {
   font-weight: 600;
   color: var(--color-warning);

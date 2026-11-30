@@ -1,6 +1,6 @@
 import { useRoute } from 'preact-iso';
 
-import { getHook, getHookStatus } from '../../api/hooks';
+import { getHook, getStatus } from '../../api/hooks';
 import { HookStatusTable } from '../../components/HookStatus';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
@@ -9,7 +9,7 @@ import { both, useEscape, useResource } from '../../hooks';
 import { useLists } from '../../model';
 import { changeSetsPath, indexPath } from '../../routes';
 import { useServer } from '../../server';
-import type { HookDeclaration, HookStatus, Reference, Server } from '../../types';
+import type { HookDeclaration, Reference, Server, Status } from '../../types';
 
 export function Hook() {
   const { params } = useRoute();
@@ -38,18 +38,19 @@ export function Hook() {
 }
 
 async function load(server: string, name: string) {
-  const [declaration, status] = await Promise.all([getHook(server, name), getHookStatus(server, name)]);
+  const [declaration, status] = await Promise.all([getHook(server, name), getStatus(server)]);
   return { declaration, status };
 }
 
-type Props = { server: Server; declaration: HookDeclaration; status: HookStatus; projections: Reference[] };
+type Props = { server: Server; declaration: HookDeclaration; status: Status; projections: Reference[] };
 
 function Declaration({ server, declaration, status, projections }: Props) {
+  const hook = status.hooks.find(({ name }) => name === declaration.name);
   const covered = declaration.projection ? [declaration.projection] : projections;
-  const delivered = status.deliveries.map(({ projection }) => projection).filter((projection) => !covered.some(same(projection)));
+  const delivered = (hook?.deliveries ?? []).map(({ projection }) => projection).filter((projection) => !covered.some(same(projection)));
   const rows = [...covered, ...delivered].map((projection) => ({
     key: `${projection.name} v${projection.version}`,
-    report: report(forProjection(status, projection)),
+    report: report(forProjection(hook, projection), status),
     cells: (
       <td class="xl:whitespace-nowrap">
         <Projection server={server.id} projection={projection} listed={projections.some(same(projection))} />
@@ -64,7 +65,7 @@ function Declaration({ server, declaration, status, projections }: Props) {
       </dl>
       <section aria-labelledby="deliveries">
         <h2 id="deliveries">Deliveries</h2>
-        <HookStatusTable server={server.name} columns={['Projection']} rows={rows} />
+        <HookStatusTable server={server.name} columns={['Projection']} rows={rows} polling={status.polling} />
       </section>
     </div>
   );

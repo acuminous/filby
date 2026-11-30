@@ -1,4 +1,4 @@
-import { HookStatusTable } from '../../components/HookStatus';
+import { Covered, HookStatusTable } from '../../components/HookStatus';
 import { PageHeader } from '../../components/PageHeader';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
@@ -8,7 +8,7 @@ import { useListing } from '../../listing';
 import { useLists, useStatus } from '../../model';
 import { hookPath } from '../../routes';
 import { useServer } from '../../server';
-import type { HookDeclaration, HookStatus, Server } from '../../types';
+import type { HookDeclaration, Server, Status } from '../../types';
 
 export function HooksIndex() {
   const server = useServer();
@@ -25,11 +25,14 @@ export function HooksIndex() {
   );
 }
 
-function Hooks({ server, hooks, status }: { server: Server; hooks: HookDeclaration[]; status: HookStatus[] }) {
+function Hooks({ server, hooks, status }: { server: Server; hooks: HookDeclaration[]; status: Status }) {
   const listing = useListing();
   const rows = hooks.map((hook) => ({
     key: hook.name,
-    report: report(status.find(({ name }) => name === hook.name)),
+    report: report(
+      status.hooks.find(({ name }) => name === hook.name),
+      status,
+    ),
     cells: (
       <>
         <td>
@@ -38,14 +41,14 @@ function Hooks({ server, hooks, status }: { server: Server; hooks: HookDeclarati
           </a>
         </td>
         <td class="mono">{hook.event}</td>
-        <td class="xl:whitespace-nowrap">{hook.projection ? hook.projection.name : 'Every projection'}</td>
+        <Covered>{hook.projection?.name}</Covered>
       </>
     ),
   }));
   const ordered = worstFirst(rows.map((row) => ({ ...row, state: row.report.state })));
   return (
     <>
-      <HookStatusTable server={server.name} columns={['Hook', 'Event', 'Covers']} rows={listing.paged(ordered)} />
+      <HookStatusTable server={server.name} columns={['Hook', 'Event', 'Projections']} rows={listing.paged(ordered)} polling={status.polling} />
       {listing.pager(rows.length)}
     </>
   );

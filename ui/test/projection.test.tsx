@@ -303,7 +303,7 @@ describe('Projection', () => {
       stubApi(production({ hooks: [hook(), FAILING], status: [hookStatus(hook()), hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 2 })] })])] }));
       renderAt('/production/projections/Parks/v1');
       await history();
-      await waitFor(() => expect(tabs()[2]).toEqual({ label: 'Hooks', count: undefined, warning: 'A hook is failing', href: '/production/projections/Parks/v1/hooks', current: null }));
+      await waitFor(() => expect(tabs()[2]).toEqual({ label: 'Hooks', count: undefined, warning: 'A hook needs attention', href: '/production/projections/Parks/v1/hooks', current: null }));
       expect(within(screen.getByRole('navigation', { name: 'Projection' })).getByRole('img').className).toBe('warning gave-up');
     });
 

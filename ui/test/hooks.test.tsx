@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { HookStatus } from '../src/types';
-import { type Routes, delivery, hook, hookStatus, pending, serverRoutes, stubApi } from './fixtures';
+import { type Routes, delivery, hook, hookStatus, pending, polling, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
 
 const PARKS_DETAILED = { name: 'Parks (Detailed)', version: 3 };
@@ -26,8 +26,12 @@ const STATUS: HookStatus[] = [
   hookStatus(UNUSED),
 ];
 
-function production(status = STATUS, hooks = HOOKS): Routes {
-  return serverRoutes('production', { hooks, status });
+function production(status = STATUS, hooks = HOOKS, instance = polling()): Routes {
+  return serverRoutes('production', { hooks, status, polling: instance });
+}
+
+function line() {
+  return screen.getByRole('main').querySelector('p.logs')?.textContent;
 }
 
 function main() {
@@ -45,54 +49,120 @@ async function table() {
 }
 
 describe('Hooks', () => {
-  it('lists the hooks with their event, what they cover, last success and status, the worst first', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-07-01T01:00:30.000Z'), toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lists the hooks with their event, their projections, when the next notification is scheduled, the last attempt and the status, the worst first', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     expect(await table()).toEqual({
-      headers: ['', 'Hook', 'Event', 'Covers', 'Last success', 'Status'],
+      headers: ['', 'Hook', 'Event', 'Projections', 'Scheduled', 'Last attempt', 'Status'],
       rows: [
-        ['Gave up', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.No handler is subscribed on the instance that answered.'],
-        ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
-        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', 'Every projection', 'Nov 28, 2026, 8:23 AM', 'OK'],
-        [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
-        [undefined, '', 'zeta/drop-projection', 'DROP_PROJECTION', 'Every projection', 'Never', 'OK'],
+        ['Failed', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Jul 1, 2026, 1:00 AM', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.'],
+        ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', '*', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'],
+        [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', '*', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
+        [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'],
+        [undefined, '', 'zeta/drop-projection', 'DROP_PROJECTION', '*', '', '', 'OK'],
       ],
     });
     expect(screen.getByRole('heading').textContent).toBe('Hooks');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
   });
 
-  it('shows a red triangle for a hook that has given up and an orange one for a hook that is failing', async () => {
+  it('shows a red triangle for a hook that has failed and an orange one for a hook that is failing', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await table();
     expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'gave-up', 'failing', '', '', '']);
-    expect(main().getByRole('img', { name: 'Gave up' }).className).toBe('warning gave-up');
+    expect(main().getByRole('img', { name: 'Failed' }).className).toBe('warning gave-up');
     expect(main().getByRole('img', { name: 'Failing' }).className).toBe('warning failing');
   });
 
-  it('points to the error logs of the server while a hook is failing', async () => {
+  it('shows the attempts a notification has had out of the maximum the server allows', async () => {
+    const status = [{ ...hookStatus(GAVE_UP, [delivery({ pending: [pending({ attempts: 3, exhausted: true })] })]), maxAttempts: 3 }, { ...hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 2 })] })]), maxAttempts: 3 }];
+    stubApi(production(status, [GAVE_UP, FAILING]));
+    renderAt('/production/hooks');
+    expect((await table()).rows.map((row) => row.at(-1))).toEqual(['Failed (3/3)', 'Failing (2/3)']);
+  });
+
+  it('marks a hook as overdue in orange once its notification is more than a minute late', async () => {
+    const late = hook({ name: 'a/late' });
+    const due = hook({ name: 'b/due' });
+    stubApi(production([hookStatus(late, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:59:29.000Z' })] })]), hookStatus(due, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:59:31.000Z' })] })])], [late, due]));
+    renderAt('/production/hooks');
+    expect((await table()).rows.map(([warning, , name, , , scheduled, , status]) => [warning, name, scheduled, status])).toEqual([
+      ['Overdue', 'a/late', 'Jul 1, 2026, 12:59:29 AM', 'Overdue'],
+      [undefined, 'b/due', 'Jul 1, 2026, 12:59:31 AM', 'Pending'],
+    ]);
+    expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'overdue', '']);
+    expect(main().getByRole('img', { name: 'Overdue' }).className).toBe('warning overdue');
+    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM');
+  });
+
+  it('marks a hook as an error in red when its notification was due at the last failed poll', async () => {
+    const missed = hook({ name: 'a/missed' });
+    const future = hook({ name: 'b/future' });
+    const instance = polling({ lastSuccessfulPollAt: '2026-07-01T00:50:00.000Z', failuresSinceLastSuccess: 4, lastError: { at: '2026-07-01T01:00:10.000Z', message: 'canceling statement due to statement timeout' } });
+    stubApi(production([hookStatus(missed, [delivery({ pending: [pending()] })]), hookStatus(future, [delivery({ pending: [pending({ scheduledFor: '2027-01-01T00:00:00.000Z' })] })])], [missed, future], instance));
+    renderAt('/production/hooks');
+    expect((await table()).rows.map(([warning, , name, , , , , status]) => [warning, name, status])).toEqual([
+      ['Error', 'a/missed', 'Error'],
+      [undefined, 'b/future', 'Pending'],
+    ]);
+    expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'error', '']);
+    expect(main().getByRole('img', { name: 'Error' }).className).toBe('warning error');
+    expect(line()).toBe('Last polled Jul 1, 2026, 12:50 AM. See Filby Production server error logs for more details.');
+    expect(main().queryByText(/timeout/)).toBeNull();
+  });
+
+  it('says when the server last polled, and points to its error logs while a hook is failing', async () => {
     stubApi(production([hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 1, lastAttempted: '2026-11-28T23:14:00.000Z' })] })])], [FAILING]));
     renderAt('/production/hooks');
     await table();
-    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM. See Filby Production server error logs for more details.');
   });
 
-  it('points to the error logs of the server while a hook has given up', async () => {
+  it('points to the error logs of the server while a hook has failed', async () => {
     stubApi(production([hookStatus(GAVE_UP, [delivery({ pending: [pending({ attempts: 10, exhausted: true })] })])], [GAVE_UP]));
     renderAt('/production/hooks');
     await table();
-    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM. See Filby Production server error logs for more details.');
   });
 
   it('does not mention the error logs while every hook is working', async () => {
     stubApi(production([hookStatus(IDLE, [delivery()]), hookStatus(SCHEDULED, [delivery({ pending: [pending()] })])], [IDLE, SCHEDULED]));
     renderAt('/production/hooks');
     expect((await table()).rows.map(([warning]) => warning)).toEqual([undefined, undefined]);
-    expect(main().queryByText(/error logs/)).toBeNull();
+    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM');
   });
 
-  it('counts a first attempt in progress as working and a later one as failing', async () => {
+  it('says nothing about polling for an instance that is not polling', async () => {
+    stubApi(production([hookStatus(IDLE, [delivery()])], [IDLE], polling({ started: false, lastSuccessfulPollAt: null })));
+    renderAt('/production/hooks');
+    await table();
+    expect(line()).toBeUndefined();
+  });
+
+  it('says nothing about polling before the first poll', async () => {
+    stubApi(production([hookStatus(IDLE, [delivery()])], [IDLE], polling({ lastSuccessfulPollAt: null })));
+    renderAt('/production/hooks');
+    await table();
+    expect(line()).toBeUndefined();
+  });
+
+  it('points to the error logs alone when a hook is failing on an instance that has not polled', async () => {
+    stubApi(production([hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 1 })] })])], [FAILING], polling({ started: false, lastSuccessfulPollAt: null })));
+    renderAt('/production/hooks');
+    await table();
+    expect(line()).toBe('See Filby Production server error logs for more details.');
+  });
+
+  it('counts a first attempt in progress as running and a later one as failing', async () => {
     const first = hook({ name: 'a/first' });
     const retry = hook({ name: 'b/retry' });
     stubApi(
@@ -105,9 +175,9 @@ describe('Hooks', () => {
       ),
     );
     renderAt('/production/hooks');
-    expect((await table()).rows.map(([warning, , name, , , , status]) => [warning, name, status])).toEqual([
-      ['Failing', 'b/retry', 'Failing, 2 attempts so farLast tried Nov 28, 2026, 11:14 PM.'],
-      [undefined, 'a/first', 'Delivering'],
+    expect((await table()).rows.map(([warning, , name, , , , attempted, status]) => [warning, name, attempted, status])).toEqual([
+      ['Failing', 'b/retry', 'Nov 28, 2026, 11:14 PM', 'Failing (2/10)'],
+      [undefined, 'a/first', 'Nov 28, 2026, 11:14 PM', 'Running'],
     ]);
   });
 

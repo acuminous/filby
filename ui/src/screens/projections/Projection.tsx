@@ -64,7 +64,7 @@ function Page({ server, name, version, tab }: PageProps) {
           href: projectionPath(server.id, name, version, candidate),
           current: candidate === tab,
           count: counts[candidate],
-          warning: candidate === 'hooks' && hooks?.some(({ report }) => troubled(report.state)) ? 'A hook is failing' : undefined,
+          warning: candidate === 'hooks' && hooks?.some(({ report }) => troubled(report.state)) ? 'A hook needs attention' : undefined,
         }))}
       />
       {tab === 'timeline' && (
@@ -85,7 +85,7 @@ function Page({ server, name, version, tab }: PageProps) {
         <>
           {delivery.status === 'loading' && <Loading />}
           {delivery.status === 'error' && <ErrorMessage error={delivery.error} />}
-          {hooks && <Hooks server={server.name} hooks={hooks} />}
+          {hooks && delivery.status === 'ready' && <Hooks server={server.name} hooks={hooks} polling={delivery.data[1].polling} />}
         </>
       )}
     </>

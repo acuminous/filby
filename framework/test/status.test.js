@@ -108,9 +108,9 @@ describe('Status', () => {
       const response = await get('/status');
       eq(response.status, 200);
       deq((await response.json()).hooks, [
-        { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, deliveries: [] },
-        { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, deliveries: [] },
-        { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, deliveries: [] },
+        { name: 'audit/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 0, maxAttempts: 3, deliveries: [] },
+        { name: 'data-lake/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 0, maxAttempts: 3, deliveries: [] },
+        { name: 'sns/commence-change-set/parks-v1', event: 'COMMENCE_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 0, maxAttempts: 3, deliveries: [] },
       ]);
     });
 
@@ -144,6 +144,7 @@ describe('Status', () => {
         event: 'ADD_CHANGE_SET',
         projection: null,
         subscribers: 0,
+        maxAttempts: 3,
         deliveries: [
           {
             projection: { name: 'Parks', version: 1 },
@@ -202,7 +203,7 @@ describe('Status', () => {
         );
 
         const response = await unconfigured.fetchAdmin(new Request('http://localhost/status'));
-        deq((await response.json()).hooks.map(({ deliveries }) => deliveries[0].pending[0].exhausted), [false, true]);
+        deq((await response.json()).hooks.map(({ maxAttempts, deliveries }) => [maxAttempts, deliveries[0].pending[0].exhausted]), [[10, false], [10, true]]);
       } finally {
         await unconfigured.stop();
       }
@@ -270,6 +271,7 @@ describe('Status', () => {
         event: 'ADD_CHANGE_SET',
         projection: null,
         subscribers: 0,
+        maxAttempts: 3,
         deliveries: [{ projection: { name: 'Parks', version: 1 }, lastDelivered: '2026-11-20T09:14:03.000Z', pending: [] }],
       });
       deq(await (await get('/hooks/status')).json(), { name: 'status', description: null, event: 'ADD_CHANGE_SET', projection: null });
@@ -437,7 +439,7 @@ describe('Status', () => {
     it('should leave the figures out of the status of one hook', async () => {
       await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
 
-      deq(Object.keys(await getHook('data-lake')), ['name', 'event', 'projection', 'subscribers', 'deliveries']);
+      deq(Object.keys(await getHook('data-lake')), ['name', 'event', 'projection', 'subscribers', 'maxAttempts', 'deliveries']);
     });
   });
 

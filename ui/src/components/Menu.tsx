@@ -56,7 +56,7 @@ function Kinds({ server, current }: { server: Server; current: Kind | undefined 
             <a href={indexPath(server.id, kind)} aria-current={kind === current ? 'page' : undefined}>
               <Icon size={18} aria-hidden="true" />
               <span>{LABELS[kind]}</span>
-              {kind === 'hooks' && trouble ? <Warning kind="gave-up" label="A hook is failing" /> : counts && <span class="count">{counts[kind]}</span>}
+              {kind === 'hooks' && trouble ? <Warning kind="gave-up" label="A hook needs attention" /> : counts && <span class="count">{counts[kind]}</span>}
             </a>
           </li>
         );

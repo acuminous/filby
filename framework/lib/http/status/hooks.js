@@ -60,6 +60,7 @@ const schemas = {
     event: { enum: ['ADD_PROJECTION', 'DROP_PROJECTION', 'ADD_CHANGE_SET', 'COMMENCE_CHANGE_SET'] },
     projection: { anyOf: [PROJECTION_REFERENCE, { type: 'null' }] },
     subscribers: INTEGER,
+    maxAttempts: INTEGER,
     deliveries: { type: 'array', items: { $ref: '#/components/schemas/HookDelivery' } },
   }),
   HookDelivery: object({
@@ -104,6 +105,7 @@ async function loadHooks(tx, { maxAttempts, subscribers }, name) {
     event: hook.event,
     projection: hook.projection_name === null ? null : { name: hook.projection_name, version: hook.projection_version },
     subscribers: subscribers(hook.name),
+    maxAttempts,
     deliveries: toDeliveries(notifications.filter(({ hook_id }) => hook_id === hook.id), maxAttempts),
   }));
 }
