@@ -27,11 +27,11 @@ export function ProjectionsIndex() {
           <IndexTable columns={['Projection', 'Description', 'Root', 'Change sets']}>
             {listing.paged(rows).map(({ name, version, versions, description, root }) => (
               <tr key={versioned({ name, version })} class="row">
-                <td>
+                <td class="whitespace-nowrap">
                   <Name name={name} version={version} versions={versions} href={changeSetsPath(server.id, name, version)} />
                 </td>
                 <td class="muted">{description}</td>
-                <td>
+                <td class="whitespace-nowrap">
                   {root ? (
                     <a class="ref" href={entityPath(server.id, root.name, root.version)}>
                       {root.name} <span class="version">v{root.version}</span>

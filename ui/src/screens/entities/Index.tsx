@@ -29,7 +29,7 @@ export function EntitiesIndex() {
               const projections = usedBy(entity);
               return (
                 <tr key={versioned(entity)} class="row">
-                  <td>
+                  <td class="whitespace-nowrap">
                     <Name name={entity.name} version={entity.version} versions={entity.versions} href={entityPath(server.id, entity.name, entity.version)} />
                   </td>
                   <td class="mono">
