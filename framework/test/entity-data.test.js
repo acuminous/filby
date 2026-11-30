@@ -593,7 +593,7 @@ describe('Entity data', () => {
 
       const delta = await get(`/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2021 Parks')}&fby_format=csv`);
       eq(await delta.text(), [
-        'action,code,rating,visitors,scores,ledger,counts,ids',
+        'fby_action,code,rating,visitors,scores,ledger,counts,ids',
         'SET,DC,5,9007199254740995,[2],"[""1.00""]",[2],"[""3""]"',
         'DELETE,PV,,,,,,',
         '',
@@ -659,7 +659,7 @@ describe('Entity data', () => {
       deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}`)).json(), [
         { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' } },
       ]);
-      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
+      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'fby_action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
     });
   });
 
