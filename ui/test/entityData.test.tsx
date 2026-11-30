@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DeltaEntry, Document, EntityChangeSet, EntityDeclaration } from '../src/types';
-import { type Routes, SERVERS, type Stub, entity, field, mountUnder, serverRoutes, stubApi, touching } from './fixtures';
+import { type Routes, SERVERS, type Stub, entity, field, migration, mountUnder, serverRoutes, stubApi, stubClipboard, touching } from './fixtures';
 import { renderAt } from './render';
 
 const ADMIN = '/servers/production/admin/entities/VAT%20Rate/v1';
@@ -18,9 +18,9 @@ const STANDARD = { code: 'Standard', name: 'Standard rate', rate: '20.00' };
 const ZERO = { code: 'Zero', name: 'Zero rate', rate: '0.00' };
 
 const CHANGE_SETS = [
-  touching({ id: 2, effective: '2020-01-01T00:00:00.000Z', description: 'VAT rates', lastModified: '2019-12-01T10:30:00.000Z', migration: '0003.vat-rates.yaml' }),
+  touching({ id: 2, effective: '2020-01-01T00:00:00.000Z', description: 'VAT rates', lastModified: '2019-12-01T10:30:00.000Z', migration: migration('0003.vat-rates.yaml') }),
   touching({ id: 5, effective: '2021-01-01T00:00:00.000Z', description: 'Reduced rate rise', lastModified: '2020-12-01T09:00:00.000Z', migration: null }),
-  touching({ id: 7, effective: '2022-01-01T00:00:00.000Z', description: 'Temporary rates', lastModified: '2021-05-01T16:45:00.000Z', migration: '0008.temporary-rates.yaml' }),
+  touching({ id: 7, effective: '2022-01-01T00:00:00.000Z', description: 'Temporary rates', lastModified: '2021-05-01T16:45:00.000Z', migration: migration('0008.temporary-rates.yaml') }),
 ];
 
 // Change set 7 sets a new record, updates one, sets one again with the values it had and deletes one.
@@ -148,6 +148,14 @@ async function downloads() {
     .map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('download')]);
 }
 
+function shown() {
+  return Array.from(document.querySelectorAll('.request .verb, .request .url')).map((part) => part.textContent);
+}
+
+function asked(requests: URL[]) {
+  return requests.filter(({ pathname }) => /\/(delta|aggregate)$/.test(pathname)).map(({ pathname, search }) => `${pathname}${search}`);
+}
+
 describe('Entity data', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2021-06-15T12:00:00.000Z'), toFake: ['Date'] });
@@ -195,6 +203,16 @@ describe('Entity data', () => {
       expect(file.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0008.temporary-rates.yaml`);
       expect(file.getAttribute('target')).toBe('_blank');
       expect(screen.getByRole('main').textContent).not.toMatch(/authored|applied by/i);
+    });
+
+    it('links the file to the address Filby gives for it', async () => {
+      const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0008.temporary-rates.yaml';
+      stub({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } }, { changeSets: CHANGE_SETS.map((changeSet) => (changeSet.id === 7 ? { ...changeSet, migration: migration('0008.temporary-rates.yaml', url) } : changeSet)) });
+      renderAt(`${AT}/7`);
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
+      const file = screen.getByRole('link', { name: '0008.temporary-rates.yaml' });
+      expect(file.getAttribute('href')).toBe(url);
+      expect(file.getAttribute('target')).toBe('_blank');
     });
 
     it('shows the file as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {
@@ -588,6 +606,135 @@ describe('Entity data', () => {
       await downloads();
       fireEvent.pointerDown(document.body);
       expect(screen.queryByRole('list', { name: 'Formats' })).toBeNull();
+    });
+  });
+
+  describe('request', () => {
+    const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' }] } };
+    const MANAGE = 'https://filby.example.com/manage';
+    const HANDLER = '/servers/production/admin';
+    const VAT_RATES = '/entities/VAT%20Rate/v1';
+    const SEASONS = '/entities/Park%20Season/v2';
+
+    const DC_GUESTS = { park_code: 'DC', type: 'Guests', opens: 'March' };
+    const DC_OWNERS = { park_code: 'DC', type: 'Owners', opens: 'February' };
+    const PV_GUESTS = { park_code: 'PV', type: 'Guests', opens: 'April' };
+
+    const SEASON_DATA: Data = {
+      entity: entity({ name: 'Park Season', version: 2, fields: [field('park_code', 'TEXT', { key: true }), field('type', 'TEXT', { key: true }), field('opens')], projections: [] }),
+      changeSets: [touching({ id: 6 })],
+      deltas: { 6: [DC_GUESTS, DC_OWNERS, PV_GUESTS].map((record) => ({ action: 'SET', record, previous: null })) },
+      aggregates: { 6: [DC_GUESTS, DC_OWNERS, PV_GUESTS] },
+    };
+
+    it("shows the request for the delta on screen at the server's admin address, with the key filter, the page and the page size", async () => {
+      const requests = stub({ '/config.json': ADDRESSED }, SEASON_DATA);
+      renderAt(`/production${SEASONS}/change-sets/6?park_code=DC&fby_page=2&fby_page_size=1`);
+      await waitFor(() => expect(grid()).toEqual([{ row: 'new', cells: ['DC', 'Owners', 'February'] }]));
+      expect(shown()).toEqual(['GET', `${MANAGE}${SEASONS}/delta?fby_change_set_id=6&park_code=DC&fby_page=2&fby_page_size=1`]);
+      expect(asked(requests)).toEqual([`${HANDLER}${SEASONS}/delta?fby_change_set_id=6&park_code=DC&fby_page=2&fby_page_size=1`]);
+      expect(requests.map(({ origin }) => origin).filter((origin) => origin !== 'http://localhost')).toEqual([]);
+    });
+
+    it('shows the request for the aggregate when the switch changes, and for each page of it', async () => {
+      const requests = stub({ '/config.json': ADDRESSED }, SEASON_DATA);
+      renderAt(`/production${SEASONS}/change-sets/6?park_code=DC&fby_page_size=1`);
+      await waitFor(() => expect(grid()).toEqual([{ row: 'new', cells: ['DC', 'Guests', 'March'] }]));
+      expect(shown()).toEqual(['GET', `${MANAGE}${SEASONS}/delta?fby_change_set_id=6&park_code=DC&fby_page_size=1`]);
+
+      fireEvent.click((await views()).getByRole('link', { name: 'Aggregate' }));
+      await waitFor(() => expect(location.search).toBe('?park_code=DC&fby_page_size=1&fby_view=aggregate'));
+      await waitFor(() => expect(grid()).toEqual([{ row: '', cells: ['DC', 'Guests', 'March'] }]));
+      expect(shown()).toEqual(['GET', `${MANAGE}${SEASONS}/aggregate?fby_change_set_id=6&park_code=DC&fby_page_size=1`]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(() => expect(grid()).toEqual([{ row: '', cells: ['DC', 'Owners', 'February'] }]));
+      expect(shown()).toEqual(['GET', `${MANAGE}${SEASONS}/aggregate?fby_change_set_id=6&park_code=DC&fby_page=2&fby_page_size=1`]);
+
+      expect(asked(requests)).toEqual([
+        `${HANDLER}${SEASONS}/delta?fby_change_set_id=6&park_code=DC&fby_page_size=1`,
+        `${HANDLER}${SEASONS}/aggregate?fby_change_set_id=6&park_code=DC&fby_page_size=1`,
+        `${HANDLER}${SEASONS}/aggregate?fby_change_set_id=6&park_code=DC&fby_page=2&fby_page_size=1`,
+      ]);
+      expect(requests.map(({ origin }) => origin).filter((origin) => origin !== 'http://localhost')).toEqual([]);
+    });
+
+    it('copies the address of the delta as it is shown', async () => {
+      const writeText = stubClipboard();
+      stub({ '/config.json': ADDRESSED });
+      renderAt(`${AT}/7?code=Zero`);
+      await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Zero', 'Zero rate', '0.00'] }]));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText.mock.calls).toEqual([[`${MANAGE}${VAT_RATES}/delta?fby_change_set_id=7&code=Zero`]]);
+    });
+
+    it('copies the address of the aggregate as it is shown', async () => {
+      const writeText = stubClipboard();
+      stub({ '/config.json': ADDRESSED });
+      renderAt(`${AT}/2?fby_page=2&fby_page_size=2&fby_view=aggregate`);
+      await waitFor(() => expect(grid()).toEqual([{ row: '', cells: ['Zero', 'Zero rate', '0.00'] }]));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText.mock.calls).toEqual([[`${MANAGE}${VAT_RATES}/aggregate?fby_change_set_id=2&fby_page=2&fby_page_size=2`]]);
+    });
+
+    it('shows the path alone for a server that has no address, and copies it', async () => {
+      const writeText = stubClipboard();
+      const requests = stub();
+      renderAt(`${AT}/7?fby_page=2&fby_page_size=3`);
+      await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Zero', 'Zero rate', '0.00'] }]));
+      expect(shown()).toEqual(['GET', `${VAT_RATES}/delta?fby_change_set_id=7&fby_page=2&fby_page_size=3`]);
+      expect(asked(requests)).toEqual([`${HANDLER}${VAT_RATES}/delta?fby_change_set_id=7&fby_page=2&fby_page_size=3`]);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText.mock.calls).toEqual([[`${VAT_RATES}/delta?fby_change_set_id=7&fby_page=2&fby_page_size=3`]]);
+    });
+
+    it("holds neither the view, the path the UI is mounted under nor the address of the UI's handler", async () => {
+      mountUnder('/filby/');
+      const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [VAT_RATE] }, '/filby'), ...dataRoutes({ entity: VAT_RATE, changeSets: CHANGE_SETS, deltas: DELTAS, aggregates: AGGREGATES }, `/filby${HANDLER}`) });
+      renderAt(`/filby${AT}/5?code=Reduced&fby_view=aggregate`);
+      await waitFor(() => expect(total()).toBe('1 record'));
+      expect(shown()).toEqual(['GET', `${VAT_RATES}/aggregate?fby_change_set_id=5&code=Reduced`]);
+      expect(asked(requests)).toEqual([`/filby${HANDLER}${VAT_RATES}/aggregate?fby_change_set_id=5&code=Reduced`]);
+    });
+
+    it('shows what was sent, not what the address of the page asks for', async () => {
+      const requests = stub({ '/config.json': ADDRESSED });
+      renderAt(`${AT}/2?fby_format=csv&fby_view=aggregate&fby_change_set_id=7&fby_page_size=2&fby_page=2&fby_open=0`);
+      await waitFor(() => expect(grid()).toEqual([{ row: '', cells: ['Zero', 'Zero rate', '0.00'] }]));
+      expect(shown()).toEqual(['GET', `${MANAGE}${VAT_RATES}/aggregate?fby_change_set_id=2&fby_page=2&fby_page_size=2`]);
+      expect(asked(requests)).toEqual([`${HANDLER}${VAT_RATES}/aggregate?fby_change_set_id=2&fby_page=2&fby_page_size=2`]);
+    });
+
+    it('shows the request that Filby refused, above its error', async () => {
+      stub();
+      renderAt(`${AT}/7?rate=20.00`);
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe("Error 400 Unknown parameter 'rate'");
+      expect(shown()).toEqual(['GET', `${VAT_RATES}/delta?fby_change_set_id=7&rate=20.00`]);
+      expect(document.querySelector('.request')?.nextElementSibling).toBe(alert);
+    });
+
+    it('sits beneath the filters, directly above the records', async () => {
+      stub();
+      renderAt(`${AT}/7`);
+      await waitFor(() => expect(grid()).toHaveLength(6));
+      expect(document.querySelectorAll('.request')).toHaveLength(1);
+      const request = document.querySelector('.request');
+      expect(request?.previousElementSibling?.contains(screen.getByRole('group', { name: 'Filters' }))).toBe(true);
+      expect(request?.nextElementSibling?.contains(screen.getByRole('table'))).toBe(true);
+    });
+
+    it('stays directly above the records of a change set that was re-issued', async () => {
+      stub({}, { changeSets: [CHANGE_SETS[0] as EntityChangeSet, { ...(CHANGE_SETS[2] as EntityChangeSet), id: 9, reissuedFrom: 7 }], deltas: { ...DELTAS, 9: DELTAS[7] as DeltaEntry[] } });
+      renderAt(`${AT}/7`);
+      await waitFor(() => expect(grid()).toHaveLength(6));
+      const request = document.querySelector('.request');
+      expect(request?.previousElementSibling?.textContent).toBe('Re-issued as change set 9');
+      expect(request?.nextElementSibling?.contains(screen.getByRole('table'))).toBe(true);
+      expect(shown()).toEqual(['GET', `${VAT_RATES}/delta?fby_change_set_id=7`]);
     });
   });
 

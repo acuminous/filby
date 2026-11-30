@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { type ViteDevServer, createServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,26 +16,32 @@ describe('the development server', () => {
   let vite: ViteDevServer;
   let http: Server;
   let base: string;
-  let id: string;
+  let address: string;
+  let directory: string;
+  const id = 'example';
 
   beforeAll(async () => {
     const listening = await listen(application({ '/reference': 'projections', '/admin': 'admin' }, seen));
     upstream = listening.server;
-    id = `localhost-${listening.port}`;
-    vite = await start({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(listening.port), FILBY_API_PATH: '/reference', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations' });
+    address = `http://localhost:${listening.port}`;
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-ui-'));
+    const file = path.join(directory, 'filby-ui.json');
+    const server = { name: 'Example', url: address, apiPath: '/reference', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' };
+    fs.writeFileSync(file, JSON.stringify({ basePath: '/filby', servers: [server] }));
+    vite = await start({ FILBY_UI_CONFIG: file });
     http = createHttpServer(vite.middlewares).listen(0);
     base = `http://localhost:${await port(http)}`;
   });
 
   afterAll(async () => {
     await Promise.all([close(http), close(upstream), vite.close()]);
+    fs.rmSync(directory, { recursive: true });
   });
 
-  it('serves the server list named by the same variables as the launcher', async () => {
+  it('serves the servers listed in the file that FILBY_UI_CONFIG names, at the root whatever its base path', async () => {
     const response = await fetch(`${base}/config.json`);
     expect(response.headers.get('Content-Type')).toBe('application/json');
-    const address = id.replace('-', ':');
-    expect(await response.json()).toEqual({ servers: [{ id, name: address, apiUrl: `http://${address}/reference`, adminUrl: `http://${address}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+    expect(await response.json()).toEqual({ servers: [{ id, name: 'Example', apiUrl: `${address}/reference`, adminUrl: `${address}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
   });
 
   it('serves each server under the same routes as the launcher', async () => {
@@ -60,8 +68,8 @@ describe('the development server', () => {
     }
   });
 
-  it('serves an empty server list when none is configured', async () => {
-    const unconfigured = await start({});
+  it('serves an empty server list without FILBY_UI_CONFIG', async () => {
+    const unconfigured = await start({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', FILBY_SERVER_NAME: 'Removed' });
     const server = createHttpServer(unconfigured.middlewares).listen(0);
     try {
       const response = await fetch(`http://localhost:${await port(server)}/config.json`);

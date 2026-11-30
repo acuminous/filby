@@ -2,9 +2,10 @@ import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
 import { PARTS, arrange, keyQuery, partIn, recordsQuery, withView } from '../../address';
-import { getEntityChangeSets, getRecords, recordsUrl } from '../../api/entities';
+import { getEntityChangeSets, getRecords, recordsRoute, recordsUrl } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
+import { CopyButton } from '../../components/CopyButton';
 import { Download } from '../../components/Download';
 import { Filters } from '../../components/Filters';
 import { MigrationFile } from '../../components/MigrationFile';
@@ -20,7 +21,7 @@ import { both, useEscape, useQuery, useResource } from '../../hooks';
 import { useEntity, useLists, useMatchingChangeSets, versionsOf } from '../../model';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { entityDataPath, entityPath, parseVersion } from '../../routes';
-import { useServer } from '../../server';
+import { adminRequest, useServer } from '../../server';
 import type { EntityChangeSet, EntityDeclaration, ProjectionParameter, Server } from '../../types';
 import { Aggregate, Delta } from './Records';
 
@@ -72,6 +73,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   const part = partIn(query);
   const records = recordsQuery(query, parameters);
   const url = recordsUrl(server.id, name, version, part, changeSetId, records);
+  const request = adminRequest(server, recordsRoute(name, version, part, changeSetId, records));
   const page = useResource(() => getRecords(url), url);
   const matching = useMatchingChangeSets(server.id, entity, changeSets, keyQuery(query, parameters));
   const rows = useMemo(() => (page.status === 'ready' ? JSON.parse(page.data.body) : []), [page]);
@@ -125,7 +127,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
             <div>
               <dt>File</dt>
               <dd>
-                <MigrationFile migrationsUrl={server.migrationsUrl} name={shown.migration} />
+                <MigrationFile migrationsUrl={server.migrationsUrl} migration={shown.migration} />
               </dd>
             </div>
           )}
@@ -144,6 +146,11 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
           Re-issued as <a href={at(without('fby_page'), reissue.id)}>change set {reissue.id}</a>
         </p>
       )}
+      <div class="request">
+        <span class="verb">GET</span>
+        <code class="url">{request}</code>
+        <CopyButton text={request} />
+      </div>
       {page.status === 'loading' && <Loading />}
       {page.status === 'error' && <ErrorMessage error={page.error} />}
       {page.status === 'ready' && (

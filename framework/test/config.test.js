@@ -25,8 +25,34 @@ describe('Config', () => {
     throws(() => new Filby({ notification: {} }), { message: "Invalid config: / must NOT have additional property 'notification'" });
   });
 
-  it('should reject migrations that are not paths', () => {
-    throws(() => new Filby({ migrations: [{ path: 'migrations', permissions: ['ALL'] }] }), { message: 'Invalid config: /migrations/0 must be string' });
+  it('should accept a migrations directory with the address its files can be read at', () => {
+    doesNotThrow(() => new Filby({ migrations: ['test/migrations', { path: 'test/data', url: 'https://github.com/acme/refdata/blob/4f2a9c1/data' }, { path: 'test/local', url: 'http://localhost:8080/migrations/' }] }));
+  });
+
+  it('should reject migrations that are neither a path nor a path with an address', () => {
+    throws(() => new Filby({ migrations: [42] }), { message: 'Invalid config: /migrations/0 must be string or object' });
+    throws(() => new Filby({ migrations: [{ url: 'https://github.com/acme/refdata/blob/main/migrations' }] }), { message: "Invalid config: /migrations/0 must have required property 'path'" });
+    throws(() => new Filby({ migrations: ['migrations', { path: 'data' }] }), { message: "Invalid config: /migrations/1 must have required property 'url'" });
+    throws(() => new Filby({ migrations: [{ path: 42, url: 'https://github.com/acme/refdata/blob/main/migrations' }] }), { message: 'Invalid config: /migrations/0/path must be string' });
+    throws(() => new Filby({ migrations: [{ path: 'migrations', url: 'https://github.com/acme/refdata/blob/main/migrations', permissions: ['ALL'] }] }), { message: "Invalid config: /migrations/0 must NOT have additional property 'permissions'" });
+  });
+
+  it('should reject a migrations directory given with permissions', () => {
+    throws(() => new Filby({ migrations: [{ path: 'migrations', permissions: ['ALL'] }] }), { message: "Invalid config: /migrations/0 must have required property 'url'\nInvalid config: /migrations/0 must NOT have additional property 'permissions'" });
+  });
+
+  for (const url of ['ftp://example.com/migrations', 'file:///srv/refdata/migrations', 'javascript:alert(1)', 'github.com/acme/refdata/blob/main/migrations', '/migrations', 'http://', '']) {
+    it(`should reject a migrations address of '${url}'`, () => {
+      throws(() => new Filby({ migrations: [{ path: 'migrations', url }] }), { message: 'Invalid config: /migrations/0/url must be an http:// or https:// address' });
+    });
+  }
+
+  it('should reject a migrations address that is not a string', () => {
+    throws(() => new Filby({ migrations: [{ path: 'migrations', url: 42 }] }), { message: 'Invalid config: /migrations/0/url must be string' });
+  });
+
+  it('should report a bad migrations address with the other schema problems', () => {
+    throws(() => new Filby({ migrations: ['migrations', { path: 'data', url: 'data' }], notification: {} }), { message: "Invalid config: / must NOT have additional property 'notification'\nInvalid config: /migrations/1/url must be an http:// or https:// address" });
   });
 
   it('should allow any database keys', () => {

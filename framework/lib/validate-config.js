@@ -12,7 +12,15 @@ const schema = {
     },
     migrations: {
       type: 'array',
-      items: { type: 'string' },
+      items: {
+        type: ['string', 'object'],
+        properties: {
+          path: { type: 'string' },
+          url: { type: 'string', format: 'web-address' },
+        },
+        required: ['path', 'url'],
+        additionalProperties: false,
+      },
     },
     notifications: {
       type: 'object',
@@ -34,7 +42,9 @@ const durationKeys = ['interval', 'initialDelay', 'maxRescheduleDelay', 'handler
 
 const positiveDurationKeys = ['interval', 'handlerTimeout'];
 
-const ajv = new Ajv({ allErrors: true });
+const ajv = new Ajv({ allErrors: true, allowUnionTypes: true });
+
+ajv.addFormat('web-address', (value) => URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol));
 
 const validate = ajv.compile(schema);
 
@@ -62,6 +72,8 @@ function getErrorMessage({ keyword, instancePath, params, message }) {
   switch (keyword) {
     case 'additionalProperties': return `Invalid config: ${location} must NOT have additional property '${params.additionalProperty}'`;
     case 'enum': return `Invalid config: ${location} must be one of ${params.allowedValues.map((value) => `'${value}'`).join(', ')}`;
+    case 'format': return `Invalid config: ${location} must be an http:// or https:// address`;
+    case 'type': return `Invalid config: ${location} must be ${[].concat(params.type).join(' or ')}`;
     default: return `Invalid config: ${location} ${message}`;
   }
 }

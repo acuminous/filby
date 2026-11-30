@@ -69,7 +69,7 @@ describe('Entity data', () => {
     it('should list the change sets that hold a frame for the entity, oldest first, with their counts and migration files', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
       const [first, second, third] = await getChangeSets('2020 VAT Rates', '2021 VAT Rates', '2022 VAT Rates');
-      const migration = '001.should-list-the-change-sets-that-hold-a-frame-for-the-entity,-oldest-first,-with-their-counts-and-migration-files.yaml';
+      const migration = { name: '001.should-list-the-change-sets-that-hold-a-frame-for-the-entity,-oldest-first,-with-their-counts-and-migration-files.yaml', url: null };
 
       const response = await get(`${VAT_RATE}/change-sets`);
       eq(response.status, 200);
@@ -89,8 +89,8 @@ describe('Entity data', () => {
 
       const changeSets = await (await get(`${VAT_RATE}/change-sets`)).json();
       deq(changeSets.map(({ id, description, reissuedFrom, migration, set, deleted }) => ({ id, description, reissuedFrom, migration, set, deleted })), [
-        { id: superseded + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: '002.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', set: 3, deleted: 0 },
-        { id: superseded + 2, description: '2021 VAT Rates', reissuedFrom: superseded, migration: '001.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', set: 2, deleted: 0 },
+        { id: superseded + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: { name: '002.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', url: null }, set: 3, deleted: 0 },
+        { id: superseded + 2, description: '2021 VAT Rates', reissuedFrom: superseded, migration: { name: '001.should-leave-out-superseded-change-sets-and-list-the-change-sets-that-re-issue-them.yaml', url: null }, set: 2, deleted: 0 },
       ]);
     });
 
@@ -742,6 +742,8 @@ describe('Entity data', () => {
       const listed = schemaOf('change-sets');
       eq(listed(changeSets), true, JSON.stringify(listed.errors));
       eq(listed([{ ...changeSets[0], migration: null }]), true, JSON.stringify(listed.errors));
+      eq(listed([{ ...changeSets[0], migration: { name: '0002.parks.yaml', url: 'https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml' } }]), true, JSON.stringify(listed.errors));
+      eq(listed([{ ...changeSets[0], migration: '0002.parks.yaml' }]), false);
       eq(listed([{ ...changeSets[0], extra: true }]), false);
       eq(listed([{ ...changeSets[0], set: undefined }]), false);
 

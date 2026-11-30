@@ -30,7 +30,7 @@ export function Timeline<T extends ProjectionChangeSet>({ changeSets, live, migr
             {changeSet.migration && (
               <>
                 {' · '}
-                <MigrationFile migrationsUrl={migrationsUrl} name={changeSet.migration} />
+                <MigrationFile migrationsUrl={migrationsUrl} migration={changeSet.migration} />
               </>
             )}
           </p>

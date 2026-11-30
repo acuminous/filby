@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Model, type Routes, SERVERS, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi, touching } from './fixtures';
+import { type Model, type Routes, SERVERS, entity, enumeration, field, migration, mountUnder, projection, serverRoutes, stubApi, touching } from './fixtures';
 import { renderAt } from './render';
 
 const CURRENT_ORDER = { name: 'park_season_current_order', expression: '(current_season_start < current_season_end)' };
@@ -33,9 +33,9 @@ const SEASON_V2 = entity({
 const SEASON = '/servers/production/admin/entities/Park%20Season/v2';
 const MIGRATIONS_URL = 'https://github.com/acme/refdata/blob/main/migrations';
 
-const PARKS = touching({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: 'Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: '0002.parks.yaml', set: 20 });
-const SEASON_2021 = touching({ id: 3, effective: '2021-01-01T00:00:00.000Z', description: '2021 season', lastModified: '2020-12-01T09:00:00.000Z', migration: '0004.season-2021.yaml', set: 1 });
-const SOLD = touching({ id: 6, effective: '2022-01-01T00:00:00.000Z', description: 'Greenacres sold', lastModified: '2021-05-01T16:45:00.000Z', migration: '0009.greenacres-sold.yaml', set: 0, deleted: 2 });
+const PARKS = touching({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: 'Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: migration('0002.parks.yaml'), set: 20 });
+const SEASON_2021 = touching({ id: 3, effective: '2021-01-01T00:00:00.000Z', description: '2021 season', lastModified: '2020-12-01T09:00:00.000Z', migration: migration('0004.season-2021.yaml'), set: 1 });
+const SOLD = touching({ id: 6, effective: '2022-01-01T00:00:00.000Z', description: 'Greenacres sold', lastModified: '2021-05-01T16:45:00.000Z', migration: migration('0009.greenacres-sold.yaml'), set: 0, deleted: 2 });
 const TOUCHED = [PARKS, SEASON_2021, SOLD];
 
 // Greenacres was set by the first change set and deleted by the last, and no other touched it.
@@ -316,6 +316,18 @@ describe('Entity', () => {
       expect(link.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0009.greenacres-sold.yaml`);
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.parentElement?.closest('a')).toBeNull();
+    });
+
+    it('links a file to the address Filby gives for it, outside the link to the change set', async () => {
+      const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0004.season-2021.yaml';
+      stubApi(production({ touched: { 'Park Season v2': [PARKS, { ...SEASON_2021, migration: migration('0004.season-2021.yaml', url) }] } }));
+      renderAt('/production/entities/Park%20Season/v2');
+      await history();
+      const link = main().getByRole('link', { name: '0004.season-2021.yaml' });
+      expect(link.getAttribute('href')).toBe(url);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.parentElement?.closest('a')).toBeNull();
+      expect(main().queryByRole('link', { name: '0002.parks.yaml' })).toBeNull();
     });
 
     it('shows a file name as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,47 +9,68 @@ import { configure, usage } from '../lib/config.js';
 import { type Seen, type Server, application, close, listen } from './upstream.js';
 
 const BIN = path.resolve('bin/filby-ui.js');
+const REPOSITORY = path.resolve('..');
+const OPTIONS = {
+  basePath: '/filby',
+  servers: [
+    { name: 'Production', url: 'https://filby.example.com' },
+    { name: 'Staging', url: 'https://staging.example.com', apiPath: '/reference' },
+  ],
+};
+const SERVERS = [
+  { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api', adminUrl: 'https://filby.example.com/admin' },
+  { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference', adminUrl: 'https://staging.example.com/admin' },
+];
+const REMOVED = {
+  FILBY_UI_CONFIG: 'test/fixtures/servers.js',
+  FILBY_API_HOST: 'localhost',
+  FILBY_API_PORT: '3000',
+  FILBY_API_PROTOCOL: 'https',
+  FILBY_API_PATH: '/reference',
+  FILBY_ADMIN_PATH: '/manage',
+  FILBY_SERVER_NAME: 'Removed',
+  FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations',
+};
 
 describe('config', () => {
-  it('requires the host and port', async () => {
-    expect(await configure({})).toEqual({ missing: ['FILBY_API_HOST', 'FILBY_API_PORT'] });
-    expect(await configure({ FILBY_API_HOST: 'localhost' })).toEqual({ missing: ['FILBY_API_PORT'] });
+  it('requires --config', async () => {
+    await expect(configure([], {})).rejects.toThrow("Missing option '--config'");
+    await expect(configure([], REMOVED)).rejects.toThrow("Missing option '--config'");
   });
 
-  it('defaults the name, paths, protocol and port', async () => {
-    const server = { name: 'localhost:3000', url: 'http://localhost:3000', apiPath: '/api', adminPath: '/admin' };
-    const config = await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000' });
-    expect(config).toEqual({ options: { servers: [server] }, port: 4000 });
-    expect(config.options.servers[0]).not.toHaveProperty('migrationsUrl');
+  it('takes nothing else on the command line', async () => {
+    await expect(configure(['http://localhost:3000'], {})).rejects.toThrow(/Unexpected argument 'http:\/\/localhost:3000'/);
+    await expect(configure(['--config', 'test/fixtures/servers.json', '--port', '8080'], {})).rejects.toThrow(/Unknown option '--port'/);
   });
 
-  it('honours the name, paths, protocol and port', async () => {
-    const env = { FILBY_API_HOST: 'example.com', FILBY_API_PORT: '443', FILBY_API_PATH: '/reference', FILBY_ADMIN_PATH: '/manage', FILBY_API_PROTOCOL: 'https', FILBY_SERVER_NAME: 'Production', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations', PORT: '8080' };
-    const server = { name: 'Production', url: 'https://example.com:443', apiPath: '/reference', adminPath: '/manage', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' };
-    expect(await configure(env)).toEqual({ options: { servers: [server] }, port: 8080 });
+  it('takes the options from a JSON file', async () => {
+    expect((await configure(['--config', 'test/fixtures/servers.json'], {})).options).toEqual(OPTIONS);
+    expect((await configure(['--config', path.resolve('test/fixtures/servers.json')], {})).options).toEqual(OPTIONS);
   });
 
-  it('treats an empty path as the root', async () => {
-    const { options } = await configure({ FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', FILBY_API_PATH: '', FILBY_ADMIN_PATH: '' });
-    expect(options.servers[0]).toMatchObject({ apiPath: '', adminPath: '' });
+  it('takes the options from the default export of a JavaScript module', async () => {
+    const { options } = await configure(['--config', 'test/fixtures/servers.js'], {});
+    expect(options.servers).toMatchObject([{ name: 'Production' }, { name: 'Staging', apiPath: '/reference', adminPath: '/manage' }]);
   });
 
-  it('takes the options from the default export of the file named by FILBY_UI_CONFIG', async () => {
-    const options = {
-      basePath: '/filby',
-      servers: [
-        { name: 'Production', url: 'https://filby.example.com' },
-        { name: 'Staging', url: 'https://staging.example.com', apiPath: '/reference' },
-      ],
-    };
-    expect(await configure({ FILBY_UI_CONFIG: 'test/fixtures/servers.json' })).toEqual({ options, port: 4000 });
-    expect(await configure({ FILBY_UI_CONFIG: path.resolve('test/fixtures/servers.json'), FILBY_API_HOST: 'localhost', FILBY_API_PORT: '3000', PORT: '8080' })).toEqual({ options, port: 8080 });
+  it('listens on port 4000 unless PORT names another', async () => {
+    expect((await configure(['--config', 'test/fixtures/servers.json'], {})).port).toBe(4000);
+    expect((await configure(['--config', 'test/fixtures/servers.json'], { PORT: '8080' })).port).toBe(8080);
+  });
+
+  it('ignores the variables that used to configure the launcher', async () => {
+    expect(await configure(['--config', 'test/fixtures/servers.json'], REMOVED)).toEqual({ options: OPTIONS, port: 4000 });
+  });
+
+  it('reports a file that does not exist', async () => {
+    await expect(configure(['--config', 'test/fixtures/missing.json'], {})).rejects.toThrow(/^Cannot read config 'test\/fixtures\/missing\.json': ENOENT/);
   });
 
   it('describes the launcher as it is published', () => {
-    expect(usage()).toMatch(/npx @filby\/ui$/);
-    expect(usage()).not.toMatch(/filby\.fetch\b|github:/);
-    for (const name of ['FILBY_UI_CONFIG', 'FILBY_API_HOST', 'FILBY_API_PORT', 'FILBY_API_PROTOCOL', 'FILBY_API_PATH', 'FILBY_ADMIN_PATH', 'FILBY_SERVER_NAME', 'FILBY_MIGRATIONS_URL', 'PORT']) expect(usage()).toContain(name);
+    expect(usage()).toMatch(/^Usage: filby-ui --config <file>\n/);
+    expect(usage()).toMatch(/npx @filby\/ui --config filby-ui\.json$/);
+    expect(usage()).toContain('PORT');
+    expect(usage()).not.toMatch(/FILBY_|filby\.fetch\b|github:/);
   });
 });
 
@@ -57,49 +79,93 @@ describe('bin', () => {
   const staging: Seen[] = [];
   const upstreams: Server[] = [];
   let ports: number[];
+  let applications: Record<string, string>;
 
   beforeAll(async () => {
-    const applications = [application({ '/api': 'projections', '/admin': 'admin' }, production), application({ '/reference': 'projections', '/manage': 'admin' }, staging)];
-    const listening = await Promise.all(applications.map(listen));
+    const handlers = [application({ '/api': 'projections', '/admin': 'admin' }, production), application({ '/reference': 'projections', '/manage': 'admin' }, staging)];
+    const listening = await Promise.all(handlers.map(listen));
     upstreams.push(...listening.map(({ server }) => server));
     ports = listening.map(({ port }) => port);
+    applications = { PRODUCTION_URL: `http://localhost:${ports[0]}`, PRODUCTION_TOKEN: 'secret', STAGING_URL: `http://localhost:${ports[1]}` };
   });
 
   afterAll(async () => {
     await Promise.all(upstreams.map(close));
   });
 
-  it('prints usage and exits when no server is configured', async () => {
-    const child = spawn(process.execPath, [BIN], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const stderr = collect(child.stderr);
-    const [code] = await once(child, 'exit');
-    expect(code).toBe(1);
-    expect(await stderr).toMatch(/FILBY_UI_CONFIG/);
-    expect(await stderr).toMatch(/Missing: FILBY_API_HOST, FILBY_API_PORT/);
+  it('prints the problem and its usage, and does not listen, without --config', async () => {
+    expect(await run([], REMOVED)).toEqual({ code: 1, stdout: '', stderr: `Missing option '--config'\n${usage()}\n` });
   });
 
-  it('starts with the two required variables alone', async () => {
-    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]) };
-    await launch(env, os.tmpdir(), async (line) => {
-      const match = line.match(/^filby-ui listening on http:\/\/localhost:(\d+), serving localhost:(\d+)$/);
+  it('prints the problem and its usage, and does not listen, when the file does not exist', async () => {
+    const { code, stdout, stderr } = await run(['--config', 'test/fixtures/missing.json']);
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toMatch(/^Cannot read config 'test\/fixtures\/missing\.json': ENOENT.*\n/);
+    expect(stderr.endsWith(`\n${usage()}\n`), stderr).toBe(true);
+  });
+
+  it('prints the problem and its usage, and does not listen, when the file cannot be loaded', async () => {
+    const { code, stdout, stderr } = await run(['--config', 'test/fixtures']);
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toMatch(/^Cannot read config 'test\/fixtures': .+\n/);
+    expect(stderr.endsWith(`\n${usage()}\n`), stderr).toBe(true);
+  });
+
+  it('prints the problem and its usage, and does not listen, when createUi rejects the options', async () => {
+    const env = { PRODUCTION_URL: 'http://localhost:1', STAGING_URL: 'nonsense' };
+    expect(await run(['--config', 'test/fixtures/servers.js'], env)).toEqual({ code: 1, stdout: '', stderr: `Server 'Staging' has an invalid url 'nonsense'; it must start with http:// or https://\n${usage()}\n` });
+  });
+
+  it('serves the servers a JSON file lists, under the base path it sets', async () => {
+    await launch(['--config', 'test/fixtures/servers.json'], {}, process.cwd(), async (line) => {
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
       expect(match, line).not.toBeNull();
-      expect(match?.[2]).toBe(String(ports[0]));
-      const base = `http://localhost:${match?.[1]}`;
-      const id = `localhost-${ports[0]}`;
-
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id, name: `localhost:${ports[0]}`, apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` }] });
-      expect(await (await fetch(`${base}/servers/${id}/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
-      expect(await (await fetch(`${base}/servers/${id}/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
-
-      const redirect = await fetch(`${base}/servers/${id}/api/projections/Parks/v1`, { redirect: 'manual' });
-      expect(redirect.status).toBe(307);
-      expect(redirect.headers.get('Location')).toBe(`/servers/${id}/api/projections/Parks/v1?fby_change_set_id=3`);
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: SERVERS });
+      expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);
     });
   });
 
+  it('serves the servers the default export of a JavaScript module lists', async () => {
+    await launch(['--config', 'test/fixtures/servers.js'], applications, process.cwd(), async (line) => {
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Production, Staging$/);
+      expect(match, line).not.toBeNull();
+      const base = match?.[1];
+      production.length = 0;
+      staging.length = 0;
+
+      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
+        servers: [
+          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` },
+          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference`, adminUrl: `http://localhost:${ports[1]}/manage` },
+        ],
+      });
+      expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/production/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/staging/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/staging/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+
+      expect(production.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/api/echo', 'Bearer secret'], ['/admin/echo', 'Bearer secret']]);
+      expect(staging.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/reference/echo', undefined], ['/manage/echo', undefined]]);
+
+      const redirect = await fetch(`${base}/servers/production/api/projections/Parks/v1`, { redirect: 'manual' });
+      expect(redirect.status).toBe(307);
+      expect(redirect.headers.get('Location')).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+    });
+  });
+
+  it('takes the path of the file relative to the working directory', async () => {
+    await launch(['--config', 'servers.json'], {}, path.resolve('test/fixtures'), async (line) => {
+      expect(line).toMatch(/^filby-ui listening on http:\/\/localhost:\d+\/filby, serving Production, Staging$/);
+    });
+    const { code, stderr } = await run(['--config', 'servers.json']);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/^Cannot read config 'servers\.json': ENOENT/);
+  });
+
   it('serves the build with assets that resolve from any of its routes', async () => {
-    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]) };
-    await launch(env, os.tmpdir(), async (line) => {
+    await launch(['--config', path.resolve('test/fixtures/servers.js')], applications, os.tmpdir(), async (line) => {
       const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
       const response = await fetch(`${base}/production/projections/Parks/v1`);
       expect(response.status).toBe(200);
@@ -117,65 +183,36 @@ describe('bin', () => {
     });
   });
 
-  it('tells the browser where the migrations live when FILBY_MIGRATIONS_URL says', async () => {
-    const env = { FILBY_API_HOST: 'localhost', FILBY_API_PORT: String(ports[0]), FILBY_SERVER_NAME: 'Production', FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations' };
-    await launch(env, os.tmpdir(), async (line) => {
-      const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({ servers: [{ id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+  it('listens on the port that PORT names', async () => {
+    const port = await unused();
+    await launch(['--config', 'test/fixtures/servers.json'], { PORT: String(port) }, process.cwd(), async (line) => {
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+      expect((await fetch(`http://localhost:${port}/filby/config.json`)).status).toBe(200);
     });
   });
 
-  it('starts with FILBY_UI_CONFIG naming a file with two servers', async () => {
-    const env = { FILBY_UI_CONFIG: 'test/fixtures/servers.js', PRODUCTION_URL: `http://localhost:${ports[0]}`, PRODUCTION_TOKEN: 'secret', STAGING_URL: `http://localhost:${ports[1]}` };
-    await launch(env, process.cwd(), async (line) => {
-      const match = line.match(/^filby-ui listening on http:\/\/localhost:(\d+), serving Production, Staging$/);
-      expect(match, line).not.toBeNull();
-      const base = `http://localhost:${match?.[1]}`;
-      production.length = 0;
-      staging.length = 0;
-
-      expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
-        servers: [
-          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` },
-          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference`, adminUrl: `http://localhost:${ports[1]}/manage` },
-        ],
-      });
-      expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections' });
-      expect(await (await fetch(`${base}/servers/production/admin/echo`)).json()).toMatchObject({ handler: 'admin' });
-      expect(await (await fetch(`${base}/servers/staging/api/echo`)).json()).toMatchObject({ handler: 'projections' });
-      expect(await (await fetch(`${base}/servers/staging/admin/echo`)).json()).toMatchObject({ handler: 'admin' });
-
-      expect(production.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/api/echo', 'Bearer secret'], ['/admin/echo', 'Bearer secret']]);
-      expect(staging.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/reference/echo', undefined], ['/manage/echo', undefined]]);
-    });
-  });
-
-  it('starts with FILBY_UI_CONFIG naming a JSON file, under the base path it sets', async () => {
-    await launch({ FILBY_UI_CONFIG: 'test/fixtures/servers.json' }, process.cwd(), async (line) => {
+  it('serves the same servers whatever the variables that used to configure it say', async () => {
+    await launch(['--config', 'test/fixtures/servers.json'], REMOVED, process.cwd(), async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
       expect(match, line).not.toBeNull();
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({
-        servers: [
-          { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api', adminUrl: 'https://filby.example.com/admin' },
-          { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference', adminUrl: 'https://staging.example.com/admin' },
-        ],
-      });
-      expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: SERVERS });
     });
   });
 
-  it('exits when the configuration is rejected', async () => {
-    const env = { PATH: process.env.PATH, FILBY_UI_CONFIG: 'test/fixtures/servers.js', PRODUCTION_URL: 'http://localhost:1', STAGING_URL: 'nonsense' };
-    const child = spawn(process.execPath, [BIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-    const stderr = collect(child.stderr);
-    const [code] = await once(child, 'exit');
-    expect(code).toBe(1);
-    expect(await stderr).toMatch(/Server 'Staging' has an invalid url 'nonsense'/);
+  it('serves the example application under the name Example, as npm run example:ui starts it', async () => {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'package.json'), 'utf8'));
+    expect(scripts['example:ui']).toMatch(/ node ui\/bin\/filby-ui\.js --config examples\/holiday-park\/filby-ui\.json$/);
+    await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example$/);
+      expect(match, line).not.toBeNull();
+      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', adminUrl: 'http://localhost:3000/admin', migrationsUrl: 'https://github.com/acuminous/filby/blob/main/examples/migrations' };
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server] });
+    });
   });
 });
 
-async function launch(env: Record<string, string>, cwd: string, check: (line: string) => Promise<void>) {
-  const child = spawn(process.execPath, [BIN], { env: { PATH: process.env.PATH, PORT: '0', ...env }, cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+async function launch(args: string[], env: Record<string, string>, cwd: string, check: (line: string) => Promise<void>) {
+  const child = spawn(process.execPath, [BIN, ...args], { env: { PATH: process.env.PATH, PORT: '0', ...env }, cwd, stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = once(child, 'exit');
   try {
     await check(await firstLine(child.stdout));
@@ -183,6 +220,18 @@ async function launch(env: Record<string, string>, cwd: string, check: (line: st
     child.kill();
     await exited;
   }
+}
+
+async function run(args: string[], env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, [BIN, ...args], { env: { PATH: process.env.PATH, PORT: '0', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const [stdout, stderr, [code]] = await Promise.all([collect(child.stdout), collect(child.stderr), once(child, 'exit')]);
+  return { code, stdout, stderr };
+}
+
+async function unused() {
+  const { server, port } = await listen(() => new Response());
+  await close(server);
+  return port;
 }
 
 async function collect(stream: NodeJS.ReadableStream) {

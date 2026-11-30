@@ -112,10 +112,18 @@ The [example application](#example-application) uses Filby to manage data for a 
 
 ## User interfaces
 
-[Filby UI](https://github.com/acuminous/filby/tree/main/ui), in the `ui` folder of the Filby repository, provides a read-only web interface to any application that serves Filby's API and its [administrative routes](#serving-administrative-routes-over-http). You can browse projections, entities, enums and hooks, and see how each one is declared. A projection's timeline lists its change sets and marks the one in force, and each change set opens its documents with their nests and lookups displayed as tables. An entity's timeline opens the records that each change set changed. The UI also shows whether each hook's notifications are being delivered. It is published as `@filby/ui`, and one command starts it against a running application:
+[Filby UI](https://github.com/acuminous/filby/tree/main/ui), in the `ui` folder of the Filby repository, provides a read-only web interface to any application that serves Filby's API and its [administrative routes](#serving-administrative-routes-over-http). You can browse projections, entities, enums and hooks, and see how each one is declared. A projection's timeline lists its change sets and marks the one in force, and each change set opens its documents with their nests and lookups displayed as tables. An entity's timeline opens the records that each change set changed. The UI also shows whether each hook's notifications are being delivered. It is published as `@filby/ui`. To start it against a running application, name the application and give its address in a file such as `filby-ui.json`:
+
+```json
+{
+  "servers": [{ "name": "Example", "url": "http://localhost:3000" }]
+}
+```
+
+Then start the UI with that file:
 
 ```bash
-FILBY_API_HOST=localhost FILBY_API_PORT=3000 npx @filby/ui
+npx @filby/ui --config filby-ui.json
 ```
 
 Filby UI is read-only. This may sound like a significant limitation, but it is a deliberate design choice. Supporting edits would require authentication, authorisation, review and promotion workflows. Your existing source control management (SCM) system and deployment tooling can provide these capabilities without Filby having to implement and maintain them.
@@ -1459,7 +1467,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built, what each entity holds, which values each enum has and which event each hook fires on. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built, what each entity holds, which values each enum has and which event each hook fires on. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one. When the [configuration](#configuration) says where a migrations directory can be read on the web, each file comes with its address, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1685,7 +1693,7 @@ After the first `init()`:
 | --- | ---- | ------- | ----- |
 | `database` | object | | Passed through to node-pg's `Pool`, so any `PoolConfig` key works, and node-pg reads `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` from the environment for anything not given. A `types` entry is wrapped so Filby can add its own parsers |
 | `localDateTypes` | `'string'` or `'pg'` | `'string'` | How `DATE`, `TIMESTAMP WITHOUT TIME ZONE` and their arrays are returned, as described below |
-| `migrations` | list of paths | `['migrations']` | Relative to the working directory. |
+| `migrations` | list of paths or `{ path, url }` | `['migrations']` | Each path is relative to the working directory. `url` is the web address of the directory, as described below |
 | `notifications.interval` | duration | `1m` | How often Filby polls for notifications |
 | `notifications.initialDelay` | duration | `10s` | The delay before the first poll after `startNotifications` |
 | `notifications.maxAttempts` | integer | `10` | Attempts before a notification is exhausted. Must be at least 1 |
@@ -1693,7 +1701,7 @@ After the first `init()`:
 | `notifications.handlerTimeout` | duration | `30s` | How long a handler may run before its signal is aborted and the attempt fails |
 | `notifications.listen` | boolean | `false` | Whether to hold a connection that listens for scheduled notifications and polls at once |
 
-Durations such as `30s`, `5m` and `1h` use [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, and a negative or unparseable value is rejected. `initialDelay` and `maxRescheduleDelay` may be zero, so the first poll happens as soon as notifications start and a failed notification is retried on the next poll. `interval` and `handlerTimeout` must be greater than zero, because a zero interval polls the database continuously and a zero handler timeout aborts every handler as soon as it starts. The config is validated when Filby is constructed, and an unknown key, an unsupported `localDateTypes` or a bad duration is rejected. Every schema problem is reported in one error, one per line, and the durations are checked once the schema passes, again all together.
+Durations such as `30s`, `5m` and `1h` use [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, and a negative or unparseable value is rejected. `initialDelay` and `maxRescheduleDelay` may be zero, so the first poll happens as soon as notifications start and a failed notification is retried on the next poll. `interval` and `handlerTimeout` must be greater than zero, because a zero interval polls the database continuously and a zero handler timeout aborts every handler as soon as it starts. The config is validated when Filby is constructed, and an unknown key, an unsupported `localDateTypes`, a migrations `url` that is not an `http` or `https` address or a bad duration is rejected. Every schema problem is reported in one error, one per line, and the durations are checked once the schema passes, again all together.
 
 ```js
 const filby = new Filby({
@@ -1707,6 +1715,17 @@ const filby = new Filby({
     handlerTimeout: '10s',
     listen: true,
   },
+});
+```
+
+An entry in `migrations` is a path, or `{ path, url }`. `url` says where the directory's files can be read on the web, which is usually a folder on a source control website. It must be an `http` or `https` address. The [administrative routes](#projection-change-sets) then return the address of the migration file that added each change set. That address is `url`, a slash and the URL-encoded file name. [Filby UI](#user-interfaces) links each change set to it. Filby works the address out for each request and stores nothing about it, so each instance links to wherever its own configuration says. A deployment can therefore put the commit it was built from in the address. The link then shows the file as it was in that build, rather than as it is on a branch today.
+
+```js
+const filby = new Filby({
+  database: { user: 'filby', database: 'filby', password: 'filby' },
+  migrations: [
+    { path: 'migrations', url: `https://github.com/acme/refdata/blob/${process.env.COMMIT}/migrations` },
+  ],
 });
 ```
 
@@ -2297,7 +2316,7 @@ Each entry in `nests` describes a nest or lookup:
 
 #### Projection change sets
 
-`/projections/<name>/v<n>/change-sets` returns the projection's change log for an administrative tool. It lists the change sets that [`/changelog`](#change-logs) returns for the projection, in the same order, and adds `migration` to each. The route takes no query parameters, so it always returns the whole change log. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry is:
+`/projections/<name>/v<n>/change-sets` returns the projection's change log for an administrative tool. It lists the change sets that [`/changelog`](#change-logs) returns for the projection, in the same order, and adds `migration` to each. The route takes no query parameters, so it always returns the whole change log. Suppose the [configuration](#configuration) gives the `migrations` directory a `url` of `https://github.com/acme/refdata/blob/main/migrations`. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry is:
 
 ```json
 {
@@ -2306,7 +2325,10 @@ Each entry in `nests` describes a nest or lookup:
   "description": "Parks",
   "lastModified": "2024-09-02T09:14:51.120Z",
   "entityTag": "6a8f467b146c4695a674",
-  "migration": "0002.parks.yaml"
+  "migration": {
+    "name": "0002.parks.yaml",
+    "url": "https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml"
+  }
 }
 ```
 
@@ -2314,11 +2336,17 @@ Each entry in `nests` describes a nest or lookup:
 | -------- | ----- |
 | `id`, `effective`, `description`, `lastModified`, `entityTag` | As described under [Reading the change log](#reading-the-change-log). Times are ISO 8601 strings in UTC. |
 | `reissuedFrom` | The original change set id. Only a re-issued change set has this property. |
-| `migration` | The name of the migration file that added the change set, or `null` when Filby does not know it. |
+| `migration` | The migration file that added the change set, as `{ name, url }`, or `null` when Filby does not know it. |
 
-`migration` names the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set. A tool can use it to link a change set to the file in source control, which records who wrote the change and who approved it. The name does not include the directory, so it does not say which directory holds the file when an application has several. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
+`name` is the name of the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set, without its directory. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
 
-`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route returns `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
+`url` is the web address of the file. A tool can link a change set to it, and in source control the file's history records who wrote the change and who approved it. The address is the `url` that the [configuration](#configuration) gives the file's directory, followed by a slash and the URL-encoded file name. Filby stores only the file name with a change set. It looks the name up among the files it found in the configured directories when `init()` ran, and works the address out for each request. Changing a directory's `url` therefore changes the address of every file in it, including the files of change sets that were applied long ago. `url` is `null` in three cases:
+
+- The file's directory is configured as a path alone.
+- None of the configured directories held the file when `init()` ran. This includes a file that another instance applied after this one started.
+- More than one configured directory holds a file of that name. Filby cannot tell which of them added the change set, so it gives no address rather than one that may be wrong.
+
+`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route and the [entity change sets](#entity-change-sets) route return `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
 
 #### Entity declarations
 
@@ -2376,7 +2404,7 @@ An unknown or dropped entity produces a `404`.
 
 ##### Entity change sets
 
-`/entities/<name>/v<n>/change-sets` lists the change sets that hold a frame for the entity, oldest first. Superseded change sets are left out, as they are from a change log. Each entry has the properties of a [projection change set](#projection-change-sets), including `migration`, and two counts. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry for the `Park` entity is:
+`/entities/<name>/v<n>/change-sets` lists the change sets that hold a frame for the entity, oldest first. Superseded change sets are left out, as they are from a change log. Each entry has the properties of a [projection change set](#projection-change-sets), including `migration`, and two counts. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), with the same directory `url` as the example there, the entry for the `Park` entity is:
 
 ```json
 {
@@ -2385,7 +2413,10 @@ An unknown or dropped entity produces a `404`.
   "description": "Parks",
   "lastModified": "2024-09-02T09:14:51.120Z",
   "entityTag": "6a8f467b146c4695a674",
-  "migration": "0002.parks.yaml",
+  "migration": {
+    "name": "0002.parks.yaml",
+    "url": "https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml"
+  },
   "set": 2,
   "deleted": 1
 }
@@ -2669,7 +2700,7 @@ The API is served under `/api`. Open [Swagger UI](http://localhost:3000/document
 npm run example:ui
 ```
 
-This builds the UI from the repository and serves it at http://localhost:4000, where the menu lists the application as Example. The settings it starts with are in [`examples/holiday-park/ui.env`](https://github.com/acuminous/filby/blob/main/examples/holiday-park/ui.env). Use it to browse projections, inspect their change logs and view the data at different change sets.
+This builds the UI from the repository and serves it at http://localhost:4000, where the menu lists the application as Example. The settings it starts with are in [`examples/holiday-park/filby-ui.json`](https://github.com/acuminous/filby/blob/main/examples/holiday-park/filby-ui.json). Use it to browse projections, inspect their change logs and view the data at different change sets.
 
 See the [example migrations](https://github.com/acuminous/filby/tree/main/examples/migrations) for the schema and scheduled changes, and the [CSV files](https://github.com/acuminous/filby/tree/main/examples/migrations/csv) for the data they load.
 

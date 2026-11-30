@@ -19,7 +19,11 @@ export function getRecords(url: string) {
 }
 
 export function recordsUrl(server: string, name: string, version: number, part: Part, changeSetId: number, query: URLSearchParams) {
-  return adminUrl(server, `${entityRoute(name, version)}/${part}?${new URLSearchParams([['fby_change_set_id', String(changeSetId)], ...query])}`);
+  return adminUrl(server, recordsRoute(name, version, part, changeSetId, query));
+}
+
+export function recordsRoute(name: string, version: number, part: Part, changeSetId: number, query: URLSearchParams) {
+  return `${entityRoute(name, version)}/${part}?${new URLSearchParams([['fby_change_set_id', String(changeSetId)], ...query])}`;
 }
 
 function entityRoute(name: string, version: number) {
