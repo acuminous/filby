@@ -2338,7 +2338,7 @@ Each entry in `nests` describes a nest or lookup:
 - None of the configured directories held the file when `init()` ran. This includes a file that another instance applied after this one started.
 - More than one configured directory holds a file of that name. Filby cannot tell which of them added the change set, so it gives no address rather than one that may be wrong.
 
-`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route returns `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
+`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route and the [entity change sets](#entity-change-sets) route return `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
 
 #### Entity declarations
 
