@@ -7,6 +7,7 @@ import { by, carried, declaration, lookup, nest } from './projectionFixtures';
 const PARK = entity({ fields: [field('code', 'TEXT', { key: true }), field('name'), field('opened', 'DATE', { nullable: true, since: 10 })], checks: [{ name: 'park_code_upper', expression: 'code = upper(code)' }] });
 const SEASON = entity({ name: 'Park Season', fields: [field('park_code', 'TEXT', { key: true }), field('customer_type', 'customer_type', { key: true }), field('start', 'DATE'), field('end', 'DATE', { nullable: true, since: 7 })] });
 const SEASON_V2 = entity({ name: 'Park Season', version: 2, fields: [field('park_code', 'TEXT', { key: true }), field('type', 'customer_type', { key: true })] });
+const OFFER = entity({ name: 'Park Offer', fields: [field('park_code', 'TEXT', { key: true, json: null }), field('offer_price', 'NUMERIC(10,2)', { nullable: true, json: 'string' }), field('discount_percent', 'NUMERIC(5,2)', { nullable: true, json: 'number' })] });
 
 describe('structure', () => {
   it('has no tree for a custom SQL projection', () => {
@@ -83,6 +84,32 @@ describe('structure', () => {
     expect(root?.levels[0]?.fields.map(({ name }) => name)).toEqual(['type']);
     expect(root?.levels[0]?.levels.map(({ kind, name }) => [kind, name])).toEqual([['lookup', 'park']]);
     expect(root?.levels[0]?.levels[0]?.fields.map(({ name }) => name)).toEqual(['name', 'opened']);
+  });
+
+  it('says how each field is served, for a level that carries every field and for one that lists them', () => {
+    const every = structure(declaration({ root: { name: 'Park Offer', version: 1 } }), [OFFER]);
+    expect(every?.fields.map(({ name, json }) => [name, json])).toEqual([
+      ['park_code', null],
+      ['offer_price', 'string'],
+      ['discount_percent', 'number'],
+    ]);
+    const listed = structure(declaration({ root: { name: 'Park Offer', version: 1 }, fields: [carried('discount_percent', { as: 'percent' }), carried('offer_price'), carried('park_code')] }), [OFFER]);
+    expect(listed?.fields.map(({ name, json }) => [name, json])).toEqual([
+      ['percent', 'number'],
+      ['offer_price', 'string'],
+      ['park_code', null],
+    ]);
+  });
+
+  it('does not say how a field is served when its entity does not', () => {
+    const silent = entity({ name: 'Park Offer', fields: [field('park_code', 'TEXT', { key: true }), field('offer_price', 'NUMERIC(10,2)', { nullable: true })] });
+    const every = structure(declaration({ root: { name: 'Park Offer', version: 1 } }), [silent]);
+    expect(every?.fields.map(({ name, json }) => [name, json])).toEqual([
+      ['park_code', undefined],
+      ['offer_price', undefined],
+    ]);
+    const listed = structure(declaration({ root: { name: 'Park Offer', version: 1 }, fields: [carried('offer_price')] }), [silent]);
+    expect(listed?.fields.map(({ name, json }) => [name, json])).toEqual([['offer_price', undefined]]);
   });
 
   it('carries a listed field whose entity was not loaded without a type', () => {

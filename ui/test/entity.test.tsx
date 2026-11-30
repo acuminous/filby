@@ -522,6 +522,59 @@ describe('Entity', () => {
       });
     });
 
+    it('says in a JSON column whether each field that has the choice is served as a string or a number, and nothing for any other field', async () => {
+      const declared = [
+        field('park_code', 'TEXT', { key: true, json: null }),
+        field('offer_type', 'offer_type', { json: null }),
+        field('offer_price', 'NUMERIC(10,2)', { nullable: true, json: 'string' }),
+        field('discount_percent', 'NUMERIC(5,2)', { nullable: true, json: 'number' }),
+        field('redeemed', 'BIGINT[]', { json: 'number', since: 12 }),
+      ];
+      stubApi(production({ entities: [entity({ name: 'Park Offer', fields: declared })] }));
+      renderAt('/production/entities/Park%20Offer/v1/design');
+      const fields = await section('Fields');
+      expect(read(fields.getByRole('table'))).toEqual({
+        headers: ['Field', 'Type', 'JSON', 'Key', 'Nullable', 'Since'],
+        rows: [
+          ['park_code', 'TEXT', '', 'KEY', '', ''],
+          ['offer_type', 'offer_type', '', '', '', ''],
+          ['offer_price', 'NUMERIC(10,2)', 'string', '', 'nullable', ''],
+          ['discount_percent', 'NUMERIC(5,2)', 'number', '', 'nullable', ''],
+          ['redeemed', 'BIGINT[]', 'number', '', '', 'change set 12'],
+        ],
+      });
+    });
+
+    it('has no JSON column for an entity whose fields have no such choice', async () => {
+      const declared = [field('park_code', 'TEXT', { key: true, json: null }), field('position', 'INTEGER', { key: true, json: null }), field('caption', 'TEXT', { nullable: true, json: null })];
+      stubApi(production({ entities: [entity({ name: 'Park Photo', fields: declared })] }));
+      renderAt('/production/entities/Park%20Photo/v1/design');
+      const fields = await section('Fields');
+      expect(read(fields.getByRole('table'))).toEqual({
+        headers: ['Field', 'Type', 'Key', 'Nullable', 'Since'],
+        rows: [
+          ['park_code', 'TEXT', 'KEY', '', ''],
+          ['position', 'INTEGER', 'KEY', '', ''],
+          ['caption', 'TEXT', '', 'nullable', ''],
+        ],
+      });
+    });
+
+    it('shows the fields as before when the server does not say how they are served', async () => {
+      const declared = [field('park_code', 'TEXT', { key: true }), field('offer_price', 'NUMERIC(10,2)', { nullable: true }), field('redeemed', 'BIGINT', { since: 12 })];
+      stubApi(production({ entities: [entity({ name: 'Park Offer', fields: declared })] }));
+      renderAt('/production/entities/Park%20Offer/v1/design');
+      const fields = await section('Fields');
+      expect(read(fields.getByRole('table'))).toEqual({
+        headers: ['Field', 'Type', 'Key', 'Nullable', 'Since'],
+        rows: [
+          ['park_code', 'TEXT', 'KEY', '', ''],
+          ['offer_price', 'NUMERIC(10,2)', '', 'nullable', ''],
+          ['redeemed', 'BIGINT', '', '', 'change set 12'],
+        ],
+      });
+    });
+
     it('links the type of an enum, and of an array of an enum, to the page of the enum, and no other type', async () => {
       stubApi(production());
       renderAt('/production/entities/Park%20Season/v2/design');

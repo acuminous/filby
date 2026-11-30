@@ -1,6 +1,6 @@
 import type { EntityDeclaration, EntityField, ProjectionDeclaration, ProjectionField, ProjectionJoin, ProjectionNest, ProjectionOrder, ProjectionPaging, Reference } from './types';
 
-export type LevelField = { name: string; type: string; key: boolean; nullable: boolean; from: string | undefined; since: number | null };
+export type LevelField = { name: string; type: string; json?: EntityField['json']; key: boolean; nullable: boolean; from: string | undefined; since: number | null };
 
 export type Level = {
   kind: 'root' | 'nest' | 'lookup';
@@ -46,7 +46,7 @@ function level(entities: EntityDeclaration[], declared: Declared, reference: Ref
 function carried(listed: ProjectionField[] | null, fields: EntityField[], on: ProjectionJoin[]): LevelField[] {
   if (!listed) return fields.filter(({ name }) => !on.some((join) => join.field === name)).map((field) => ({ ...field, from: undefined }));
   return listed.map(({ field, as, since }) => {
-    const { type, key, nullable } = fields.find(({ name }) => name === field) ?? UNKNOWN;
-    return { name: as, type, key, nullable, from: as === field ? undefined : field, since };
+    const { type, json, key, nullable } = fields.find(({ name }) => name === field) ?? UNKNOWN;
+    return { name: as, type, json, key, nullable, from: as === field ? undefined : field, since };
   });
 }
