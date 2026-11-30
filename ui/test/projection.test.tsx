@@ -104,12 +104,12 @@ describe('Projection', () => {
     });
 
     it('moves between the tabs without asking for the change sets again', async () => {
-      const requests = stubApi({ ...production(), ...declarationRoutes('production', [declaration({ root: null, dependencies: [] })]) });
+      const requests = stubApi({ ...production(), ...declarationRoutes('production', [declaration({ root: null, dependencies: [{ name: 'Park', version: 1 }] })]) });
       renderAt('/production/projections/Parks/v1');
       await history();
       fireEvent.click(tab('Design'));
       await waitFor(() => expect(location.pathname).toBe('/production/projections/Parks/v1/design'));
-      expect(await main().findByRole('heading', { name: 'Request' })).toBeTruthy();
+      expect(await main().findByRole('heading', { name: 'Dependencies' })).toBeTruthy();
       expect(screen.queryByText('2021 Parks')).toBeNull();
       expect(tabs().map(({ current }) => current)).toEqual([null, 'page', null]);
       fireEvent.click(tab('Hooks'));

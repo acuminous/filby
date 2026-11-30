@@ -25,7 +25,6 @@ export function documentsUrl(server: string, name: string, version: number, chan
   return apiUrl(server, documentsRoute(name, version, changeSetId, query));
 }
 
-export function documentsRoute(name: string, version: number, changeSetId?: number, query = new URLSearchParams()) {
-  const parameters = new URLSearchParams([...(changeSetId === undefined ? [] : [['fby_change_set_id', String(changeSetId)]]), ...query]);
-  return `/projections/${encodeURIComponent(name)}/v${version}${parameters.size ? `?${parameters}` : ''}`;
+export function documentsRoute(name: string, version: number, changeSetId: number, query: URLSearchParams) {
+  return `/projections/${encodeURIComponent(name)}/v${version}?${new URLSearchParams([['fby_change_set_id', String(changeSetId)], ...query])}`;
 }

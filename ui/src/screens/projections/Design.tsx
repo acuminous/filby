@@ -1,28 +1,16 @@
-import { documentsRoute } from '../../api/projections';
-import { CopyButton } from '../../components/CopyButton';
 import { IndexTable } from '../../components/IndexTable';
 import { entityPath } from '../../routes';
-import { apiRequest, useServer } from '../../server';
 import { structure } from '../../structure';
-import type { ChangeSet, EntityDeclaration, ProjectionDeclaration } from '../../types';
+import type { EntityDeclaration, ProjectionDeclaration } from '../../types';
 import { Structure } from './Structure';
 
-type Props = { server: string; declaration: ProjectionDeclaration; entities: EntityDeclaration[]; live: ChangeSet | undefined };
+type Props = { server: string; declaration: ProjectionDeclaration; entities: EntityDeclaration[] };
 
-export function Design({ server, declaration, entities, live }: Props) {
-  const { name, version, parameters, dependencies } = declaration;
+export function Design({ server, declaration, entities }: Props) {
+  const { parameters, dependencies } = declaration;
   const root = structure(declaration, entities);
-  const request = apiRequest(useServer(), documentsRoute(name, version, live?.id));
   return (
     <div class="projection-design">
-      <section>
-        <h2>Request</h2>
-        <div class="request">
-          <span class="verb">GET</span>
-          <code class="url">{request}</code>
-          <CopyButton text={request} />
-        </div>
-      </section>
       {parameters.length > 0 && (
         <section>
           <h2>Filters</h2>
