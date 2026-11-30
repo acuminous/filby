@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProjectionDeclaration } from '../src/types';
+import type { EntityDeclaration, ProjectionDeclaration } from '../src/types';
 import { type Routes, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
 import { applied, by, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
@@ -71,6 +71,10 @@ function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE
   const model = { projections: [projection({ name: shown.name, version: shown.version, root: shown.root })], enums: ENUMS, changeLogs: { [`${shown.name} v${shown.version}`]: changeSets } };
   const entities = Object.fromEntries(ENTITIES.map((body) => [`${base}${entityPath(body)}`, { body }]));
   return { ...serverRoutes('production', model, base), ...declarationRoutes('production', [shown], base), ...entities };
+}
+
+function declaring(...declared: EntityDeclaration[]): Routes {
+  return { ...production(), ...Object.fromEntries(declared.map((body) => [entityPath(body), { body }])) };
 }
 
 function entityPath({ name, version }: { name: string; version: number }) {
@@ -341,6 +345,58 @@ describe('Projection design', () => {
         ['code', 'KEY', 'TEXT'],
         ['name', 'TEXT'],
       ]);
+    });
+
+    it('says beside its type whether a field that has the choice is served as a string or a number, and nothing beside any other type', async () => {
+      const offer = entity({
+        name: 'Park Offer',
+        fields: [
+          field('park_code', 'TEXT', { key: true, json: null }),
+          field('model_code', 'TEXT', { key: true, json: null }),
+          field('year', 'INTEGER', { key: true, json: null }),
+          field('offer_type', 'offer_type', { json: null }),
+          field('offer_price', 'NUMERIC(10,2)', { nullable: true, json: 'string' }),
+          field('discount_percent', 'NUMERIC(5,2)', { nullable: true, json: 'number' }),
+        ],
+      });
+      const route = entity({
+        name: 'Beach Route',
+        fields: [
+          field('park_code', 'TEXT', { key: true, json: null }),
+          field('beach_code', 'TEXT', { key: true, json: null }),
+          field('name', 'TEXT', { key: true, json: null }),
+          field('distance_metres', 'BIGINT', { json: 'number' }),
+          field('accessibility', 'route_accessibility', { json: null }),
+          field('surveyed', 'DATE', { nullable: true, since: 9, json: null }),
+        ],
+      });
+      stubApi(declaring(offer, route));
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.offers?.fields).toEqual([
+        ['year', 'KEY', 'INTEGER'],
+        ['offer_type', 'offer_type'],
+        ['offer_price', 'nullable', 'NUMERIC(10,2)', 'string'],
+        ['discount_percent', 'nullable', 'NUMERIC(5,2)', 'number'],
+      ]);
+      expect(found.beach_routes?.fields).toEqual([
+        ['name', 'KEY', 'TEXT'],
+        ['metres', '← distance_metres', 'BIGINT', 'number'],
+        ['accessibility', 'route_accessibility'],
+        ['surveyed', 'nullable', 'since #12', 'DATE'],
+      ]);
+    });
+
+    it('shows the fields as before when the server does not say how they are served', async () => {
+      stubApi(production());
+      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
+      const found = await boxes();
+      expect(found.offers?.fields).toEqual([
+        ['year', 'KEY', 'INTEGER'],
+        ['offer_type', 'offer_type'],
+        ['offer_price', 'nullable', 'NUMERIC(10,2)'],
+      ]);
+      expect(main().queryByText(/^(string|number)$/)).toBeNull();
     });
 
     it('says when a level carries no fields of its own', async () => {

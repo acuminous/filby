@@ -86,7 +86,7 @@ function Box({ server, level: { kind, name, entity, on, since, fields, order, pa
   );
 }
 
-function Field({ server, field: { name, type, key, nullable, from, since } }: { server: string; field: LevelField }) {
+function Field({ server, field: { name, type, json, key, nullable, from, since } }: { server: string; field: LevelField }) {
   return (
     <li>
       <span class="name">{name}</span>
@@ -97,6 +97,7 @@ function Field({ server, field: { name, type, key, nullable, from, since } }: { 
       <span class="type">
         <FieldType server={server} type={type} />
       </span>
+      {json && <span class="json">{json}</span>}
     </li>
   );
 }
