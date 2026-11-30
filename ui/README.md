@@ -8,25 +8,25 @@ Filby UI shows one or more of these applications, which it calls servers. The br
 
 ### One application
 
+The launcher, `npx @filby/ui`, serves the UI for the servers listed in a file. Write your application's name and address in a file such as `filby-ui.json`:
+
+```json
+{
+  "servers": [{ "name": "Example", "url": "http://localhost:3000" }]
+}
 ```
-FILBY_API_HOST=localhost FILBY_API_PORT=3000 npx @filby/ui
+
+Then start the launcher with that file:
+
+```bash
+npx @filby/ui --config filby-ui.json
 ```
 
-This starts a small local server on port 4000 that serves the UI for one application. Open http://localhost:4000. The example above points at Filby's example application, which mounts `filby.fetchProjections` under `/api` and `filby.fetchAdmin` under `/admin` on port 3000.
+This starts a small local server on port 4000 that serves the UI for the application. Open http://localhost:4000. The file above points at Filby's example application, which mounts `filby.fetchProjections` under `/api` and `filby.fetchAdmin` under `/admin` on port 3000. The menu lists it as Example.
 
-The launcher is configured with environment variables.
+The file holds the options for `createUi`, which [Beside a Filby application](#beside-a-filby-application) describes. Each server needs a `name` and a `url`. The table of server properties there lists the rest, such as `apiPath` for an application that mounts `filby.fetchProjections` somewhere other than `/api`.
 
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `FILBY_API_HOST` | required | The host of the application |
-| `FILBY_API_PORT` | required | Its port |
-| `FILBY_API_PROTOCOL` | `http` | `http` or `https` |
-| `FILBY_API_PATH` | `/api` | The path the application mounts `filby.fetchProjections` under |
-| `FILBY_ADMIN_PATH` | `/admin` | The path it mounts `filby.fetchAdmin` under |
-| `FILBY_SERVER_NAME` | the host and port | The name the menu shows for the application |
-| `FILBY_MIGRATIONS_URL` | none | The web address of the folder that holds the application's migration files, such as `https://github.com/acme/refdata/blob/main/migrations`. Each change set on a timeline then links to its file |
-| `FILBY_UI_CONFIG` | none | A configuration file that replaces the seven variables above, as described under [Several servers](#several-servers) |
-| `PORT` | `4000` | The port the UI listens on |
+`--config` is required, and a relative path is resolved from the working directory. When the option is missing, the file cannot be read or `createUi` rejects its options, the launcher prints the problem and its usage. It then exits with a failure and serves nothing. The `PORT` environment variable sets the port the UI listens on, which is 4000 by default.
 
 ### Beside a Filby application
 
@@ -76,7 +76,7 @@ The handler answers `GET` and `HEAD` requests and refuses any other method with 
 
 ### Several servers
 
-The launcher can also show several servers, such as Production and Staging. Write the options for `createUi` as the default export of a JavaScript or JSON module:
+The launcher's file can list several servers, such as Production and Staging. It can also be a JavaScript module whose default export is the options:
 
 ```js
 export default {
@@ -96,13 +96,13 @@ export default {
 };
 ```
 
-Then name the file with `FILBY_UI_CONFIG`:
+Then name the module with `--config`:
 
-```
-FILBY_UI_CONFIG=filby-ui.config.mjs npx @filby/ui
+```bash
+npx @filby/ui --config filby-ui.config.mjs
 ```
 
-A relative path is resolved from the working directory. A JavaScript file can read tokens from the environment, as the Production server does above, so no secret has to be written in the file. `PORT` still sets the port the UI listens on, and the launcher ignores its other variables.
+A module can read tokens from the environment, as the Production server does above, so no secret has to be written in the file. The launcher reads a file whose name ends in `.json` as JSON, and loads any other file as a module.
 
 ## Screens
 
@@ -251,7 +251,9 @@ npm run build --workspace ui
 npm run lint
 ```
 
-`npm run dev` starts Vite with hot reloading and reads the servers named by the same environment variables as the launcher, `FILBY_UI_CONFIG` included. Vite serves the UI at the root, so a `basePath` in a configuration file is ignored. `npm run build` type checks the source and writes the bundle to `dist/`, which is not committed. `npm test` builds it first, because one test starts the real server. `npm start --workspace ui` serves the last build, and publishing builds it again through the `prepack` script. `npm run example:ui` builds the UI and serves it for the [example application](../examples/holiday-park) that `npm run example` starts. It reads the launcher's variables from `examples/holiday-park/ui.env`, and a variable set on the command line takes precedence, as in `PORT=4001 npm run example:ui`. `npm run lint` runs Biome over the whole repository, and a pre-commit hook runs it on staged files.
+`npm run dev` starts Vite with hot reloading. Vite has a `--config` option of its own, so the dev server reads the launcher's file from the `FILBY_UI_CONFIG` environment variable instead. npm runs the script in the `ui` folder, so a relative path is resolved from there, as in `FILBY_UI_CONFIG=../examples/holiday-park/filby-ui.json npm run dev --workspace ui`. Without the variable, the dev server has no servers and the UI says "No servers". Vite serves the UI at the root, so a `basePath` in the file is ignored.
+
+`npm run build` type checks the source and writes the bundle to `dist/`, which is not committed. `npm test` builds it first, because one test starts the real server. `npm start --workspace ui -- --config <file>` serves the last build, and it too resolves a relative path from the `ui` folder. Publishing builds the bundle again through the `prepack` script. `npm run example:ui` builds the UI and serves it for the [example application](../examples/holiday-park) that `npm run example` starts. It passes `examples/holiday-park/filby-ui.json` to the launcher. Set `PORT` to serve it on another port, as in `PORT=4001 npm run example:ui`. `npm run lint` runs Biome over the whole repository, and a pre-commit hook runs it on staged files.
 
 The UI is Preact with [Tailwind](https://tailwindcss.com) and [daisyUI](https://daisyui.com) for the components, themed in `src/styles.css` for light and dark colour schemes, which also limits Tailwind to the classes used in `src/` and `index.html`, with IBM Plex Sans and IBM Plex Mono bundled so that nothing is fetched from the network.
 
