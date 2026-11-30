@@ -1,0 +1,9 @@
+{
+  "servers": [
+    {
+      "name": "Example",
+      "url": "http://localhost:3000",
+      "migrationsUrl": "https://github.com/acuminous/filby/blob/main/examples/migrations"
+    }
+  ]
+}
