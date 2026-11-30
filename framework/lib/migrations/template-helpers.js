@@ -77,6 +77,17 @@ function notNull(entity) {
   return new SafeString(fields.map((name) => `, CONSTRAINT ${escapeIdentifier(`not_null_${name}`)} CHECK (fby_action = 'DELETE' OR ${escapeIdentifier(name)} IS NOT NULL)`).join(''));
 }
 
+function integerRanges(entity) {
+  const fields = entity.fields.filter(({ integerRange }) => integerRange);
+  return new SafeString(fields.map((field) => `, CONSTRAINT ${escapeIdentifier(`json_number_${canonicalise(field.name)}`)} CHECK (${integerRangeCheck(field)})`).join(''));
+}
+
+function integerRangeCheck({ name, integerRange }) {
+  const column = pg.escapeIdentifier(canonicalise(name));
+  const limit = Number.MAX_SAFE_INTEGER;
+  return integerRange === 'elements' ? `-${limit} <= ALL (${column}) AND ${limit} >= ALL (${column})` : `${column} BETWEEN -${limit} AND ${limit}`;
+}
+
 function isBareDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
@@ -106,6 +117,8 @@ export {
   frameReference,
   check,
   notNull,
+  integerRanges,
+  integerRangeCheck,
   aggregate,
   isBareDate,
   frameChunks,

@@ -1,6 +1,7 @@
 import { escapeIdentifier } from 'pg';
 
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, predicates, keyOrder } from './entity.js';
+import { fieldReader } from '../../database/type-parsers.js';
+import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
 import { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, respond } from './pages.js';
 
 const routes = [
@@ -32,8 +33,8 @@ async function getAggregate(filby, match, _, url) {
       ...(request.filters.length ? [`WHERE ${predicates('a', request.filters, 1).join(' AND ')}`] : []),
       `ORDER BY ${keyOrder('a', entity)}`,
     ].join(' ');
-    const { rows, total } = await loadPage(tx, text, [request.changeSetId, ...request.filters.map(({ value }) => value)], request);
-    const records = rows.map(({ fby_total, ...record }) => record);
+    const { rows, total } = await loadPage(fieldReader(tx), text, [request.changeSetId, ...request.filters.map(({ value }) => value)], request);
+    const records = rows.map((row) => Object.fromEntries(fields.map((field) => [field, fieldValue(entity, field, row[field])])));
     return respond(url, request, records, total, fields.map((name) => ({ name, path: [name] })));
   });
 }

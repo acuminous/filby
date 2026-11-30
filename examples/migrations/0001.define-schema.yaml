@@ -214,9 +214,15 @@
     Offer Type:
       type: Offer Type
       nullable: false
-    Offer Price: NUMERIC(10,2)
-    Discount Percent: NUMERIC(5,2)
-    Discount Amount: NUMERIC(10,2)
+    Offer Price:
+      type: NUMERIC(10,2)
+      json: string
+    Discount Percent:
+      type: NUMERIC(5,2)
+      json: number
+    Discount Amount:
+      type: NUMERIC(10,2)
+      json: string
   key:
     - Park Code
     - Model Code
@@ -264,9 +270,11 @@
       nullable: false
     Length:
       type: NUMERIC(4,1)
+      json: number
       nullable: false
     Width:
       type: NUMERIC(4,1)
+      json: number
       nullable: false
     Heating:
       type: Heating
@@ -292,6 +300,7 @@
       nullable: false
     Price:
       type: NUMERIC(10,2)
+      json: string
       nullable: false
   key:
     - Code
@@ -331,6 +340,7 @@
     Year: INTEGER
     List Price:
       type: NUMERIC(10,2)
+      json: string
       nullable: false
   key:
     - Model Code
@@ -345,6 +355,7 @@
       nullable: false
     Rate:
       type: NUMERIC(5,2)
+      json: number
       nullable: false
   key:
     - Code

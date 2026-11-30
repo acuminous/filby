@@ -567,13 +567,13 @@ describe('Declarations', () => {
         version: 1,
         description: null,
         fields: [
-          { name: 'park_code', type: 'TEXT', key: true, nullable: false, since: null },
-          { name: 'customer_type', type: 'customer_type', key: true, nullable: false, since: null },
-          { name: 'current_season_start', type: 'DATE', key: false, nullable: false, since: null },
-          { name: 'current_season_end', type: 'DATE', key: false, nullable: false, since: null },
-          { name: 'next_season_start', type: 'DATE', key: false, nullable: true, since: null },
-          { name: 'next_season_end', type: 'DATE', key: false, nullable: true, since: null },
-          { name: 'customer_types', type: 'customer_type[]', key: false, nullable: true, since: null },
+          { name: 'park_code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
+          { name: 'customer_type', type: 'customer_type', json: null, key: true, nullable: false, since: null },
+          { name: 'current_season_start', type: 'DATE', json: null, key: false, nullable: false, since: null },
+          { name: 'current_season_end', type: 'DATE', json: null, key: false, nullable: false, since: null },
+          { name: 'next_season_start', type: 'DATE', json: null, key: false, nullable: true, since: null },
+          { name: 'next_season_end', type: 'DATE', json: null, key: false, nullable: true, since: null },
+          { name: 'customer_types', type: 'customer_type[]', json: null, key: false, nullable: true, since: null },
         ],
         checks: [
           { name: 'next_season_order', expression: '(next_season_start < next_season_end)' },
@@ -602,8 +602,8 @@ describe('Declarations', () => {
         version: 1,
         description: null,
         fields: [
-          { name: 'type', type: 'TEXT', key: true, nullable: false, since: null },
-          { name: 'rate', type: 'NUMERIC', key: false, nullable: true, since: null },
+          { name: 'type', type: 'TEXT', json: null, key: true, nullable: false, since: null },
+          { name: 'rate', type: 'NUMERIC', json: 'string', key: false, nullable: true, since: null },
         ],
         checks: [],
         projections: [],
@@ -677,7 +677,7 @@ describe('Declarations', () => {
 
       const entities = await (await get('/entities')).json();
       eq(list(entities), true, JSON.stringify(list.errors));
-      for (const route of ['/entities/Park%20Season/v1', '/entities/park/v1', '/entities/park/v2']) {
+      for (const route of ['/entities/Park%20Season/v1', '/entities/park/v1', '/entities/park/v2', '/entities/rate/v1']) {
         const body = await (await get(route)).json();
         eq(declaration(body), true, JSON.stringify(declaration.errors));
       }

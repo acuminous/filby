@@ -1072,6 +1072,13 @@
             },
             "nullable": {
               "type": "boolean"
+            },
+            "json": {
+              "type": "string",
+              "enum": [
+                "string",
+                "number"
+              ]
             }
           },
           "additionalProperties": false,
@@ -1094,6 +1101,13 @@
             },
             "nullable": {
               "type": "boolean"
+            },
+            "json": {
+              "type": "string",
+              "enum": [
+                "string",
+                "number"
+              ]
             }
           },
           "additionalProperties": false,

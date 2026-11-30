@@ -7,6 +7,9 @@ import { canonicalise } from '../naming.js';
 import { nestPath } from './template-helpers.js';
 import { validateMigration } from './validate-migration.js';
 
+const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
+const NUMBER_PRECISION = 15;
+
 export function renderMigration(migration) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
   switch (fileType) {
@@ -108,6 +111,22 @@ function checkFields(subject, fieldList) {
   const reserved = fieldList.find(({ name }) => canonicalise(name).startsWith('fby_'));
   if (reserved) throw new Error(`${subject} field '${reserved.name}' uses a reserved name`);
   checkClashes(fieldList.map(({ name }) => name), (name) => `${subject} declares field '${name}' more than once`, (other, name) => `${subject} cannot have both fields '${other}' and '${name}'`);
+  for (const field of fieldList) checkJson(subject, field);
+}
+
+function checkJson(subject, { name, type, json }) {
+  const served = toServedType(type);
+  if (!served && json !== undefined) throw new Error(`${subject} field '${name}' must not specify 'json', which applies only to BIGINT, INT8, NUMERIC and DECIMAL fields and arrays of them`);
+  if (served && json === undefined) throw new Error(`${subject} field '${name}' has type '${type}', so it must specify 'json' as 'string' or 'number'`);
+  if (!served || served.integer || json !== 'number') return;
+  if (served.precision === undefined) throw new Error(`${subject} field '${name}' cannot specify 'json' as 'number', because '${type}' has no precision`);
+  if (served.precision > NUMBER_PRECISION) throw new Error(`${subject} field '${name}' cannot specify 'json' as 'number', because '${type}' has a precision above ${NUMBER_PRECISION}`);
+}
+
+function toServedType(type) {
+  const [, name, precision, dimensions] = SERVED_TYPE.exec(type.trim()) ?? [];
+  if (name === undefined) return undefined;
+  return { integer: /^(bigint|int8)$/i.test(name), precision: precision === undefined ? undefined : Number(precision), array: dimensions !== '' };
 }
 
 function toFieldList(fields) {
@@ -116,7 +135,13 @@ function toFieldList(fields) {
 }
 
 function toField({ nullable = true, ...field }) {
-  return { ...field, nullable };
+  return { ...field, nullable, integerRange: toIntegerRange(field) };
+}
+
+function toIntegerRange({ type, json }) {
+  const served = toServedType(type);
+  if (json !== 'number' || !served?.integer) return undefined;
+  return served.array ? 'elements' : 'value';
 }
 
 function normaliseProjection({ version = 1, root, fields, dependencies, parameters, order, paging, nest, lookup, ...instruction }) {

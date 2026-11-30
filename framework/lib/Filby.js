@@ -4,7 +4,7 @@ import { Pool, TypeOverrides, escapeIdentifier } from 'pg';
 import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, runMigrations, checkMigrations } from './migrations/run-migrations.js';
 import { Notifier } from './notifications/notifier.js';
 import { getDocuments } from './documents/get-documents.js';
-import { LOCAL_DATE_PARSERS, registerEnumArrayParsers } from './database/type-parsers.js';
+import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
 import { fetchAdmin } from './http/admin/fetch-admin.js';
@@ -248,9 +248,9 @@ class Filby {
       if (!functionExists) throw new Error(`Function '${functionName}' does not exist`);
       const { rowCount: changeSetExists } = await tx.query(sql.changeSets.checkExists, [changeSetId]);
       if (!changeSetExists) throw new Error(`Change set ${changeSetId} does not exist`);
-      const { rows } = await tx.query(`SELECT * FROM ${escapeIdentifier(functionName)}($1)`, [changeSetId]);
+      const { rows } = await fieldReader(tx).query(`SELECT * FROM ${escapeIdentifier(functionName)}($1)`, [changeSetId]);
       const { rows: known } = await tx.query(sql.entities.listAggregateFields, [functionName, changeSetId]);
-      return rows.map((row) => Object.fromEntries(known.map(({ name: field }) => [field, row[field]])));
+      return rows.map((row) => Object.fromEntries(known.map(({ name: field, json }) => [field, json === 'number' ? toNumber(row[field]) : row[field]])));
     });
   }
 
@@ -289,7 +289,8 @@ class Filby {
    */
   async export(projection) {
     const types = { getTypeParser: (oid, format) => LOCAL_DATE_PARSERS.get(oid) ?? this.#types.getTypeParser(oid, format) };
-    return exportBundle(this, projection, (...args) => this.withTransaction((tx) => getDocuments({ query: (text, values) => tx.query({ text, values, types }) }, ...args)));
+    const query = (tx) => (config, values) => tx.query(typeof config === 'string' ? { text: config, values, types } : config);
+    return exportBundle(this, projection, (...args) => this.withTransaction((tx) => getDocuments({ query: query(tx), getTypeParser: types.getTypeParser }, ...args)));
   }
 
   get #maxAttempts() {

@@ -18,7 +18,9 @@
     code: TEXT
     name: TEXT
     berths: INTEGER
-    price: NUMERIC(10,2)
+    price:
+      type: NUMERIC(10,2)
+      json: string
     status: park_status
     opened:
       type: TIMESTAMP WITH TIME ZONE
