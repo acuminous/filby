@@ -679,12 +679,17 @@ describe('HTTP', () => {
         dropping.resolve();
         await released.promise;
       });
-      await dropping.promise;
+      await Promise.race([dropping.promise, drop]);
 
       let settled = false;
-      const pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`).finally(() => { settled = true; });
-      await until(async () => settled || await isWaitingForLock('%FOR SHARE%'));
-      released.resolve();
+      let pending;
+      try {
+        pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`).finally(() => { settled = true; });
+        await until(async () => settled || await isWaitingForLock('%FOR SHARE%'));
+      } finally {
+        released.resolve();
+        await Promise.allSettled([drop, pending]);
+      }
       await drop;
 
       const response = await pending;
@@ -702,7 +707,7 @@ describe('HTTP', () => {
         locked.resolve();
         await released.promise;
       });
-      await locked.promise;
+      await Promise.race([locked.promise, lock]);
 
       const settled = [];
       let pending;
