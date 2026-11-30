@@ -53,7 +53,7 @@ const paths = {
     get: {
       operationId: 'listProjectionChangeSets',
       summary: 'Projection change sets',
-      description: 'The change sets of the projection, oldest first, each with the migration file that added it',
+      description: 'The change sets of the projection, oldest first, each with the migration file that added it and the address the file can be read at',
       parameters: PROJECTION_PARAMETERS,
       responses: {
         200: response('The change sets of the projection', { type: 'array', items: { $ref: '#/components/schemas/ProjectionChangeSet' } }, CACHE_CONTROL_HEADERS),
@@ -117,11 +117,12 @@ const schemas = {
       lastModified: DATE_TIME,
       entityTag: STRING,
       reissuedFrom: INTEGER,
-      migration: { type: ['string', 'null'] },
+      migration: { anyOf: [{ $ref: '#/components/schemas/MigrationFile' }, { type: 'null' }] },
     },
     required: ['id', 'effective', 'description', 'lastModified', 'entityTag', 'migration'],
     additionalProperties: false,
   },
+  MigrationFile: object({ name: STRING, url: { type: ['string', 'null'] } }),
 };
 
 async function listProjections(filby) {
@@ -137,12 +138,16 @@ async function getProjection(filby, [, name, version]) {
   });
 }
 
-async function listChangeSets(filby, [, name, version]) {
+async function listChangeSets(filby, [, name, version], { migrationUrl }) {
   return filby.withTransaction(async (tx) => {
     const { id } = await findProjection(tx, decode(name, 'projection'), Number(version));
     const { rows } = await tx.query(sql.changeSets.listForProjection, [id]);
-    return rows.map((row) => ({ ...toChangeSet(row), migration: row.migration }));
+    return rows.map((row) => ({ ...toChangeSet(row), migration: toMigration(row.migration, migrationUrl) }));
   });
+}
+
+function toMigration(name, migrationUrl) {
+  return name === null ? null : { name, url: migrationUrl(name) };
 }
 
 function toDeclaration(projection) {
@@ -188,4 +193,4 @@ function reference(name, version) {
   return name === null ? null : { name, version };
 }
 
-export { routes, paths, schemas };
+export { routes, paths, schemas, toMigration };
