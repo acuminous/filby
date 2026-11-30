@@ -1,5 +1,7 @@
 import { types } from 'pg';
 
+const NUMERIC_ARRAY = 1231;
+
 const parseTextArray = types.getTypeParser(1009, 'text');
 
 const LOCAL_DATE_PARSERS = new Map([
@@ -25,4 +27,14 @@ function registerEnumArrayParsers(typeOverrides, rows) {
   for (const { typarray } of rows) typeOverrides.setTypeParser(typarray, parseTextArray);
 }
 
-export { LOCAL_DATE_PARSERS, registerEnumArrayParsers };
+function fieldReader(tx) {
+  const types = { getTypeParser: (oid, format) => (oid === NUMERIC_ARRAY ? parseTextArray : tx.getTypeParser(oid, format)) };
+  return { query: (text, values) => tx.query({ text, values, types }) };
+}
+
+function toNumber(value) {
+  if (value === null) return null;
+  return Array.isArray(value) ? value.map(toNumber) : Number(value);
+}
+
+export { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber };

@@ -40,7 +40,9 @@ In both cases, you describe your data and how it is served in migration files, u
   fields:
     Code: TEXT
     Name: TEXT
-    Rate: NUMERIC(5,2)
+    Rate:
+      type: NUMERIC(5,2)
+      json: number
   key:
     - Code
 
@@ -50,6 +52,8 @@ In both cases, you describe your data and how it is served in migration files, u
   order:
     - field: Code
 ```
+
+`json: number` serves each rate as a JSON number. [ADD_ENTITY](#add_entity) explains the choice.
 
 **Step 2. Load CSV data with an effective date**
 
@@ -99,8 +103,8 @@ GET /api/projections/VAT%20Rates/v1?fby_change_set_id=1
 
 ```json
 [
-  { "code": "Reduced", "name": "Reduced rate", "rate": "5.00" },
-  { "code": "Standard", "name": "Standard rate", "rate": "20.00" }
+  { "code": "Reduced", "name": "Reduced rate", "rate": 5 },
+  { "code": "Standard", "name": "Standard rate", "rate": 20 }
 ]
 ```
 
@@ -322,6 +326,38 @@ You can also provide a `version`, a `description` and named validation `checks`.
 Fields use PostgreSQL types, including `TEXT`, `DATE`, `NUMERIC(5,2)`, `TIMESTAMP WITH TIME ZONE` and arrays such as `TEXT[]`. A field can use the shorthand form `Code: TEXT`, or specify its type and other properties explicitly, as shown for `Name`.
 
 Key fields cannot be null. Other fields are nullable by default. Declaring a non-key field with `nullable: false` makes it required in every `SET` frame, so the migration fails if a row omits the field, gives it a null value or leaves its CSV cell empty. The error names the file and row. Generated OpenAPI documentation also describes the field as required. `DELETE` frames only need their key fields, so the rule does not apply to them.
+
+A `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL` field must also say whether its values are served as strings or as numbers. PostgreSQL holds more digits in these types than a JSON number reliably keeps, so neither answer suits every field. A rate or a measurement reads naturally as a number. An amount of money or an identifier is safer as a string, which keeps every digit and any trailing zeros. Declare the choice with `json`, which the shorthand form cannot carry:
+
+```yaml
+- operation: ADD_ENTITY
+  name: VAT Rate
+  fields:
+    Code: TEXT
+    Rate:
+      type: NUMERIC(5,2)
+      json: number
+  key:
+    - Code
+
+- operation: ADD_ENTITY
+  name: Price
+  fields:
+    Model Code: TEXT
+    Year: INTEGER
+    List Price:
+      type: NUMERIC(10,2)
+      json: string
+  key:
+    - Model Code
+    - Year
+```
+
+A rate stored as `20.00` is served as `20`, and a list price stored as `24995.00` is served as `"24995.00"`.
+
+A number drops trailing zeros, so choose `string` for a value whose scale matters. Filby accepts `json: number` only where a number holds every value exactly. With `json: number`, a `NUMERIC` or `DECIMAL` field must declare a precision of 15 or less, as `NUMERIC(5,2)` does. A `BIGINT` or `INT8` field with `json: number` may hold only values from -9007199254740991 to 9007199254740991, and a migration that loads a value outside that range fails. `json: string` has neither limit. The same rules apply to an array of one of these types, such as `NUMERIC(5,2)[]`, whose elements are served as the field declares. A field of any other type must not declare `json`.
+
+The choice applies wherever Filby returns the field: projection documents and [CSV feeds](#csv-feeds), `getDocuments` and `getAggregates`, the routes that [serve an entity's data](#reading-an-entitys-data), and [exported bundles](#distributing-projections-as-modules). The OpenAPI document describes the field to match. The choice belongs to the entity version, like the field's type, so changing it needs a new version. A [custom SQL](#custom-sql) projection is the exception, because it serves whatever its function returns.
 
 Checks are SQL expressions that validate field values. Keep the surrounding parentheses and use canonical field names: lowercase with spaces replaced by underscores. The example checks that `code` contains exactly two characters. Checks only apply to `SET` frames. A `DELETE` frame contains just the key of the record being removed, so its other fields are empty and are not checked.
 
@@ -835,6 +871,8 @@ $$ LANGUAGE sql STABLE;
 ```
 
 `parameters`, `order`, `fields`, `nest` and `lookup` require a root entity and cannot be combined with `dependencies`. `paging` works as it does for a projection with a root, with each page counting the rows the function returns. Filby pages those rows in the order the function returns them, so pages are stable only if the function orders its rows, as `get_price_list_v1` does.
+
+Filby cannot tell which entity field a column of the function came from, so the `json` that a field declares does not apply here. Each value is served as node-pg converts its PostgreSQL type, which makes `list_price` and `vat_rate` strings. To serve a number, cast the column in the function to a type that node-pg reads as one, such as `DOUBLE PRECISION`.
 
 #### Serving projections over HTTP
 
@@ -1374,7 +1412,7 @@ Values are written as follows:
 | ----- | ---------- |
 | `null` | An empty cell. A lookup that finds no record leaves all of its cells empty. |
 | An array or an object, such as an enum array or a `JSONB` object | JSON text, such as `["Sandy","Shingle"]`. |
-| Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. |
+| Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. A field declared with `json: number` is written as the number, so a stored `20.00` is written as `20`. |
 
 A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Filby does not otherwise escape a cell, so a system that reads the feed receives the value that is stored. A text value that begins with `=`, `+`, `-` or `@` is therefore written unchanged, and a spreadsheet may read it as a formula.
 
@@ -1627,6 +1665,8 @@ The migrations also put change sets back in effective date order. 0.14.0 assigne
 
 Filby no longer uses the pgcrypto extension. The upgrade leaves it installed, so drop it if nothing else in the database needs it.
 
+Each `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL` field now records whether its values are served as strings or as numbers, as described in [ADD_ENTITY](#add_entity). The upgrade records `string` for every existing field of these types and for every array of one. Their values are therefore returned as strings, as they were in 0.14.0, apart from the elements of a `NUMERIC[]` array, which [Application code](#application-code) describes.
+
 Error messages now quote fields and enums as they were written in your migrations. Fields and enums created by 0.14.0 are the exception. 0.14.0 did not record how they were written, so messages about them use their lower case names.
 
 ### Your own SQL
@@ -1662,6 +1702,7 @@ Some of Filby's API behaves differently in 1.0.0. Check your application for the
 | In TypeScript, `getProjection`, `getChangeSet` and `getCurrentChangeSet` can return `undefined`. | Handle the `undefined` case. |
 | Filby is published as `@filby/framework` instead of `filby`. It is an ES module, and the package exports only itself, so files inside it, such as `filby/lib/helpers.js`, can no longer be loaded. | Replace the `filby` dependency with `@filby/framework`, and import Filby from `@filby/framework`. A CommonJS application can still `require('@filby/framework')`, with the TypeScript settings described in [Getting started](#getting-started). |
 | `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values are strings, such as `2026-07-01` and `2026-07-01T10:00:00`, instead of `Date` objects in the process time zone. Over HTTP, a date that was served as `2026-07-01T00:00:00.000Z` under `TZ=UTC` is now served as `2026-07-01`. | Read these values as strings, or set `localDateTypes` to `'pg'` to keep node-pg's conversion. See [Configuration](#configuration). |
+| `getAggregates` returns the elements of a `NUMERIC[]` or `DECIMAL[]` field as strings, as it returns a single `NUMERIC` value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
 
 ### Creating new databases from your migrations
 
@@ -1672,6 +1713,7 @@ Upgrading an existing database does not run your old migration files again, but 
 - A SQL migration that inserts `'POST'` frames, inserts a change set without an id, or inserts rows into an entity table without `fby_change_set_id` and `fby_action`, fails. Change it as described in [Your own SQL](#your-own-sql).
 - A `DROP_ENTITY` must include `operation: DROP_ENTITY`, like every other operation.
 - An `ADD_ENTITY` check with an empty name fails validation. 0.14.0 accepted it and created a constraint called `chk_`, so give the check a name. An empty expression also fails validation, but it failed in 0.14.0 too, so no applied file contains one.
+- An `ADD_ENTITY` field of type `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL`, or an array of one, must declare `json`, as described in [ADD_ENTITY](#add_entity). Add `json: string`, which is what the upgrade records for the existing database.
 
 Filby does not compare your migration files with the versions it has already applied, so you can correct old files without affecting existing databases.
 
@@ -1788,12 +1830,14 @@ The enum must exist, and no column may still use the type.
 | `name` | string | yes | | |
 | `version` | integer | no | 1 | |
 | `description` | string | no | | Stored in `fby_entity` |
-| `fields` | map of name to type, or to `{ type, nullable }`; or list of `{ name, type, nullable }`; at least one | yes | | `nullable` defaults to `true`; key fields are never nullable; each other field declared `nullable: false` becomes a check constraint named `not_null_<field>`, applied to `SET` frames only |
+| `fields` | map of name to type, or to `{ type, nullable, json }`; or list of `{ name, type, nullable, json }`; at least one | yes | | `nullable` defaults to `true`; key fields are never nullable; each other field declared `nullable: false` becomes a check constraint named `not_null_<field>`, applied to `SET` frames only; `json` is `string` or `number` |
 | `key` | list of field names, at least one | one of `key`, `identified_by` | | |
 | `identified_by` | list of field names, at least one | one of `key`, `identified_by` | | Equivalent to `key` |
 | `checks` | map of name to expression, at least one | no | | Each becomes a check constraint named `chk_<name>`, applied to `SET` frames only |
 
 The key fields must be fields of the entity, no field name may begin with `fby_`, each field type must be a valid PostgreSQL type, and the entity version must not already exist. Field names are compared after canonicalisation. Two fields must not share a canonical name, so an entity cannot declare both `Type` and `type`. The `fby_` rule also applies to canonical names, so `FBY Action` is reserved as well as `fby_action`.
+
+A field whose type is `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL`, with or without a precision and in any case, or an array of one, must declare `json`, so it cannot be written as a name and a type alone. A field of any other type must not declare it. `json: number` on a `NUMERIC` or `DECIMAL` field needs the type to declare a precision of 15 or less. `json: number` on a `BIGINT` or `INT8` field becomes a check constraint named `json_number_<field>`, which keeps each value, or each element of an array, between -9007199254740991 and 9007199254740991. Unlike the other check constraints, it applies to `DELETE` frames too. See [ADD_ENTITY](#add_entity) in the guide.
 
 #### ALTER_ENTITY
 
@@ -1806,7 +1850,7 @@ The key fields must be fields of the entity, no field name may begin with `fby_`
 
 Adds a column to the entity's table for each field and recreates the entity's aggregate function. The generated function of each projection whose root is the entity and does not declare `fields` is recreated too. Each added field records `since`, the id the next change set will take. See [Adding fields](#adding-fields).
 
-The entity must exist. The field names and types follow the rules of `ADD_ENTITY`, and must not share a canonical name with an existing field. A field declared `nullable: false` becomes a check constraint named `not_null_<field>`, and is accepted only while the entity has no data frames. A field must not share its canonical name with a nest or lookup of a projection level that carries every field of the entity.
+The entity must exist. The field names, types and `json` follow the rules of `ADD_ENTITY`, and the names must not share a canonical name with an existing field. A field declared `nullable: false` becomes a check constraint named `not_null_<field>`, and is accepted only while the entity has no data frames. A field must not share its canonical name with a nest or lookup of a projection level that carries every field of the entity.
 
 #### DROP_ENTITY
 
@@ -1923,7 +1967,7 @@ The forms in each row mean the same thing, all of them are permanent, and they c
 
 | Form | Equivalent form |
 | ---- | --------------- |
-| `fields`, or `add` in `ALTER_ENTITY`, as a map of name to type, or to `type` and `nullable` | The same key as a list of `name`, `type` and optionally `nullable` |
+| `fields`, or `add` in `ALTER_ENTITY`, as a map of name to type, or to `type`, `nullable` and `json` | The same key as a list of `name`, `type` and optionally `nullable` and `json` |
 | `key` | `identified_by` |
 | `changes` | `frames` |
 | `action: SET` | `action: POST` |
@@ -2089,7 +2133,7 @@ async function getParks(changeSetId, code) {
 
 A level that carries every field of its entity leaves out the fields that `ALTER_ENTITY` added at a later change set id, as described in [Adding fields](#adding-fields). Documents also leave out the fields, nests and lookups that `ALTER_PROJECTION` added at a later change set id, as described in [Adding to projections](#adding-to-projections).
 
-Values use node-pg's type conversions at every level, apart from the date types described under [Configuration](#configuration). For example, a `TIMESTAMP WITH TIME ZONE` is a `Date` object, a `DATE` is a string such as `2026-07-01`, and an enum array is an array of strings.
+Values use node-pg's type conversions at every level, with two exceptions. The date types are returned as described under [Configuration](#configuration). A field that declares [`json`](#add_entity) is a string or a number as declared, and an array of one holds strings or numbers in the same way. For example, a `TIMESTAMP WITH TIME ZONE` is a `Date` object, a `DATE` is a string such as `2026-07-01`, an enum array is an array of strings, and a `NUMERIC(5,2)` field with `json: number` is a number such as `20`. `getAggregates` returns its values in the same way.
 
 For a projection declared with `dependencies` instead of a root entity, `getDocuments()` calls its custom SQL function and returns the rows without reshaping them. `pageOffset`, `pageSize` and `total` count those rows and follow the same paging rules. These projections have no parameters, so any key in `parameters` causes the method to reject. It also rejects if the SQL function does not exist.
 
@@ -2245,7 +2289,8 @@ Schemas describe the values returned over HTTP, which may differ from their Post
 
 | PostgreSQL type | JSON representation |
 | --------------- | ------------------- |
-| `BIGINT`, `INT8`, `NUMERIC`, `DECIMAL` | Strings, matching node-pg's default conversions. |
+| `BIGINT`, `INT8` | Strings for a field that declares `json: string`, and integers for a field that declares `json: number`. |
+| `NUMERIC`, `DECIMAL` | Strings for a field that declares `json: string`, and numbers for a field that declares `json: number`. |
 | `DATE` | Strings with the `date` format, such as `2026-07-01`. |
 | `TIMESTAMP WITHOUT TIME ZONE` | Strings with no format, such as `2026-07-01T10:00:00`, because the `date-time` format requires an offset. |
 | `TIMESTAMP WITH TIME ZONE` | Strings with the `date-time` format. |
@@ -2358,12 +2403,12 @@ An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY
   "version": 1,
   "description": null,
   "fields": [
-    { "name": "park_code", "type": "TEXT", "key": true, "nullable": false, "since": null },
-    { "name": "customer_type", "type": "customer_type", "key": true, "nullable": false, "since": null },
-    { "name": "current_season_start", "type": "DATE", "key": false, "nullable": false, "since": null },
-    { "name": "current_season_end", "type": "DATE", "key": false, "nullable": false, "since": null },
-    { "name": "next_season_start", "type": "DATE", "key": false, "nullable": true, "since": null },
-    { "name": "next_season_end", "type": "DATE", "key": false, "nullable": true, "since": null }
+    { "name": "park_code", "type": "TEXT", "json": null, "key": true, "nullable": false, "since": null },
+    { "name": "customer_type", "type": "customer_type", "json": null, "key": true, "nullable": false, "since": null },
+    { "name": "current_season_start", "type": "DATE", "json": null, "key": false, "nullable": false, "since": null },
+    { "name": "current_season_end", "type": "DATE", "json": null, "key": false, "nullable": false, "since": null },
+    { "name": "next_season_start", "type": "DATE", "json": null, "key": false, "nullable": true, "since": null },
+    { "name": "next_season_end", "type": "DATE", "json": null, "key": false, "nullable": true, "since": null }
   ],
   "checks": [],
   "projections": [{ "name": "Parks (Detailed)", "version": 1 }]
@@ -2374,7 +2419,7 @@ An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY
 | -------- | ----- |
 | `name`, `version` | The entity's name and version. |
 | `description` | The declared description, or `null`. |
-| `fields` | The fields in declared order, followed by any fields that `ALTER_ENTITY` added, with each entry as `{ name, type, key, nullable, since }`. `type` is the PostgreSQL type as written, such as `NUMERIC(5,2)`. For an enum, it is the enum's canonical name, such as `customer_type`, followed by `[]` for an array. `key` is `true` for the fields in `key`, and `nullable` is `false` for key fields and for fields declared `nullable: false`. `since` is the first change set id whose documents carry a field that `ALTER_ENTITY` added, as described in [Adding fields](#adding-fields), and `null` for a field declared by `ADD_ENTITY`. |
+| `fields` | The fields in declared order, followed by any fields that `ALTER_ENTITY` added, with each entry as `{ name, type, json, key, nullable, since }`. `type` is the PostgreSQL type as written, such as `NUMERIC(5,2)`. For an enum, it is the enum's canonical name, such as `customer_type`, followed by `[]` for an array. `json` is `string` or `number` for a field that declares how it is served, as described in [ADD_ENTITY](#add_entity), and `null` for a field of any other type. `key` is `true` for the fields in `key`, and `nullable` is `false` for key fields and for fields declared `nullable: false`. `since` is the first change set id whose documents carry a field that `ALTER_ENTITY` added, as described in [Adding fields](#adding-fields), and `null` for a field declared by `ADD_ENTITY`. |
 | `checks` | The declared checks, ordered by name, with each entry as `{ name, expression }`. `expression` is the SQL as written in the migration. Fields declared `nullable: false` are described by `nullable`, not by a check. |
 | `projections` | The projections that read the entity and have not been dropped, as `{ name, version }`, ordered by name then version. A projection listed here prevents [`DROP_ENTITY`](#drop_entity). |
 

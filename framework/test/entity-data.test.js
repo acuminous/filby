@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { strictEqual as eq, deepEqual as deq, match } from 'node:assert';
+import { strictEqual as eq, deepEqual as deq, deepStrictEqual, match } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
 import YAML from 'yaml';
 import { Validator } from '@seriousme/openapi-schema-validator';
@@ -29,6 +29,8 @@ const ADD_PARK_ENTITIES = loadYaml('ADD_PARK_ENTITIES');
 const ADD_PARK_CHANGE_SET = loadYaml('ADD_PARK_CHANGE_SET');
 const ADD_CHANGE_SET_1 = loadYaml('ADD_CHANGE_SET_1');
 const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
+const ADD_JSON_ENTITIES = loadYaml('ADD_JSON_ENTITIES');
+const ADD_JSON_CHANGE_SET = loadYaml('ADD_JSON_CHANGE_SET');
 
 const ADD_CHANGE_SET_2022 = addChangeSet('2022 VAT Rates', '2022-04-05T00:00:00.000Z', [
   { entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.125 }, { type: 'reduced', rate: 0.08 }, { type: 'exempt', rate: 0 }] },
@@ -42,6 +44,11 @@ const ADD_RATES = addChangeSet('2020 Rates', '2020-01-01T00:00:00.000Z', [
     { park_code: 'DC', season_type: 'Guests', band: 'B', amount: 80 },
     { park_code: 'DC', season_type: 'Guests', band: 'A', amount: 120 },
   ] },
+]);
+
+const ADD_JSON_CHANGE_SET_2021 = addChangeSet('2021 Parks', '2021-01-01T00:00:00.000Z', [
+  { entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', rating: '5.00', visitors: '9007199254740995', scores: '{2.00}', ledger: '{1.00}', counts: '{2}', ids: '{3}' }] },
+  { entity: 'park', version: 1, action: 'DELETE', data: [{ code: 'PV' }] },
 ]);
 
 const VAT_RATE = '/entities/VAT%20Rate/v1';
@@ -170,6 +177,18 @@ describe('Entity data', () => {
       deq(records, JSON.parse(JSON.stringify(expected.sort((a, b) => `${a.park_code} ${a.type} ${a.start.toISOString()}`.localeCompare(`${b.park_code} ${b.type} ${b.start.toISOString()}`)))));
     });
 
+    it('should serve each field as a string or a number as the entity declares', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const records = await (await get(`/entities/park/v1/aggregate?fby_change_set_id=${changeSetId}`)).json();
+      deepStrictEqual(records, [
+        { code: 'DC', rating: 4.5, visitors: '9007199254740993', scores: [1.5, null, 20], ledger: ['12345678901234567890.10', '0.50'], counts: [1, 9007199254740991], ids: ['9007199254740993'] },
+        { code: 'PV', rating: null, visitors: null, scores: null, ledger: null, counts: null, ids: null },
+      ]);
+      deepStrictEqual(records, await filby.getAggregates(changeSetId, 'park', 1));
+    });
+
     it('should return no records for an entity without frames', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
 
@@ -206,6 +225,20 @@ describe('Entity data', () => {
         { action: 'SET', record: { type: 'reduced', rate: '0.08' }, previous: { type: 'reduced', rate: '0.07' } },
         { action: 'SET', record: { type: 'standard', rate: '0.125' }, previous: { type: 'standard', rate: '0.125' } },
         { action: 'DELETE', record: { type: 'zero' }, previous: { type: 'zero', rate: '0' } },
+      ]);
+    });
+
+    it('should serve each field of the record and of the previous record as a string or a number as the entity declares', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_CHANGE_SET, ADD_JSON_CHANGE_SET_2021);
+
+      const entries = await (await get(`/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2021 Parks')}`)).json();
+      deepStrictEqual(entries, [
+        {
+          action: 'SET',
+          record: { code: 'DC', rating: 5, visitors: '9007199254740995', scores: [2], ledger: ['1.00'], counts: [2], ids: ['3'] },
+          previous: { code: 'DC', rating: 4.5, visitors: '9007199254740993', scores: [1.5, null, 20], ledger: ['12345678901234567890.10', '0.50'], counts: [1, 9007199254740991], ids: ['9007199254740993'] },
+        },
+        { action: 'DELETE', record: { code: 'PV' }, previous: { code: 'PV', rating: null, visitors: null, scores: null, ledger: null, counts: null, ids: null } },
       ]);
     });
 
@@ -547,6 +580,26 @@ describe('Entity data', () => {
       eq(await response.text(), 'park_code,type,start,end\r\nDC,Guests,2019-02-01T00:00:00.000Z,2019-02-28T00:00:00.000Z\r\n');
     });
 
+    it('should write a field served as a number as the number, and a field served as a string as stored', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_CHANGE_SET, ADD_JSON_CHANGE_SET_2021);
+
+      const aggregate = await get(`/entities/park/v1/aggregate?fby_change_set_id=${await getChangeSetId('2020 Parks')}&fby_format=csv`);
+      eq(await aggregate.text(), [
+        'code,rating,visitors,scores,ledger,counts,ids',
+        'DC,4.5,9007199254740993,"[1.5,null,20]","[""12345678901234567890.10"",""0.50""]","[1,9007199254740991]","[""9007199254740993""]"',
+        'PV,,,,,,',
+        '',
+      ].join('\r\n'));
+
+      const delta = await get(`/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2021 Parks')}&fby_format=csv`);
+      eq(await delta.text(), [
+        'action,code,rating,visitors,scores,ledger,counts,ids',
+        'SET,DC,5,9007199254740995,[2],"[""1.00""]",[2],"[""3""]"',
+        'DELETE,PV,,,,,,',
+        '',
+      ].join('\r\n'));
+    });
+
     it('should respond with 400 for a format other than json or csv', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
@@ -588,6 +641,25 @@ describe('Entity data', () => {
       deq(await (await get(after)).json(), [{ action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, previous: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' } }]);
       eq(await getHeader(before), 'fby_action,code,name');
       eq(await getHeader(from), 'fby_action,code,name,opened');
+    });
+
+    it('should serve a field that ALTER_ENTITY added as a string or a number as it declares, from its since', async (t) => {
+      const alter = YAML.stringify([{ operation: 'ALTER_ENTITY', name: 'park', version: 1, add: { rating: { type: 'NUMERIC(3,1)', json: 'number' }, visitors: { type: 'BIGINT', json: 'string' } } }]);
+      const rate = (description, effective, rating) => addChangeSet(description, effective, [{ entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs', rating, visitors: '9007199254740993' }] }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, alter, rate('2020 Parks', '2020-01-01T00:00:00.000Z', '4.50'), rate('2021 Parks', '2021-01-01T00:00:00.000Z', '5.00'));
+      const first = await getChangeSetId('2020 Parks');
+      const second = await getChangeSetId('2021 Parks');
+
+      const records = await (await get(`/entities/park/v1/aggregate?fby_change_set_id=${first}&code=DC`)).json();
+      deepStrictEqual(records, [{ code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' }]);
+
+      deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${first}`)).json(), [
+        { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs' } },
+      ]);
+      deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}`)).json(), [
+        { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' } },
+      ]);
+      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
     });
   });
 
