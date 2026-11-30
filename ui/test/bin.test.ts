@@ -18,8 +18,8 @@ const OPTIONS = {
   ],
 };
 const SERVERS = [
-  { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api', adminUrl: 'https://filby.example.com/admin' },
-  { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference', adminUrl: 'https://staging.example.com/admin' },
+  { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api' },
+  { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference' },
 ];
 const REMOVED = {
   FILBY_UI_CONFIG: 'test/fixtures/servers.js',
@@ -136,8 +136,8 @@ describe('bin', () => {
 
       expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
         servers: [
-          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api`, adminUrl: `http://localhost:${ports[0]}/admin` },
-          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference`, adminUrl: `http://localhost:${ports[1]}/manage` },
+          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api` },
+          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference` },
         ],
       });
       expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
@@ -204,7 +204,7 @@ describe('bin', () => {
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example$/);
       expect(match, line).not.toBeNull();
-      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', adminUrl: 'http://localhost:3000/admin' };
+      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api' };
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server] });
     });
   });

@@ -64,7 +64,7 @@ const CHANGE_SETS = [applied({ id: 1, effective: '2020-01-01T00:00:00.000Z' }), 
 const LIVE_PATH = '/projections/Parks%20(Detailed)/v3?fby_change_set_id=2';
 const LIVE_URL = `https://filby.example.com/reference${LIVE_PATH}`;
 
-const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' }] } };
+const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference' }] } };
 
 // The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
 function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE_SETS, base = ''): Routes {

@@ -25,7 +25,7 @@ function createServer(server, index) {
   const id = toId(name);
   if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id, name, apiUrl: urls?.api, adminUrl: urls?.admin, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  return { id, name, apiUrl: urls?.api, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 function toId(name) {

@@ -12,7 +12,7 @@ export function createUi({ servers, basePath = '', dist = DIST } = {}) {
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map(({ id, name, apiUrl, adminUrl }) => ({ id, name, apiUrl, adminUrl })) });
+  const config = JSON.stringify({ servers: list.map(({ id, name, apiUrl }) => ({ id, name, apiUrl })) });
 
   async function respond(request) {
     const url = new URL(request.url);

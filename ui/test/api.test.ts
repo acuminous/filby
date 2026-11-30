@@ -16,8 +16,8 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/config.json']);
   });
 
-  it('keeps the API and admin addresses of a server when it is told them', async () => {
-    const addresses = { apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' };
+  it('keeps the API address of a server when it is told it', async () => {
+    const addresses = { apiUrl: 'https://filby.example.com/reference' };
     stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], ...addresses, headers: { Authorization: 'Bearer secret' } }, SERVERS[1]] } } });
     const servers = await getServers();
     expect(servers).toEqual([{ ...SERVERS[0], ...addresses }, SERVERS[1]]);

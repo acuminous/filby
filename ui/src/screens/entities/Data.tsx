@@ -2,10 +2,9 @@ import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
 import { PARTS, arrange, keyQuery, partIn, recordsQuery, withView } from '../../address';
-import { getEntityChangeSets, getRecords, recordsRoute, recordsUrl } from '../../api/entities';
+import { getEntityChangeSets, getRecords, recordsUrl } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
-import { CopyButton } from '../../components/CopyButton';
 import { Download } from '../../components/Download';
 import { Filters } from '../../components/Filters';
 import { MigrationFile } from '../../components/MigrationFile';
@@ -21,12 +20,13 @@ import { both, useEscape, useQuery, useResource } from '../../hooks';
 import { useEntity, useLists, useMatchingChangeSets, versionsOf } from '../../model';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { entityDataPath, entityPath, parseVersion } from '../../routes';
-import { adminRequest, useServer } from '../../server';
+import { useServer } from '../../server';
 import type { EntityChangeSet, EntityDeclaration, ProjectionParameter, Server } from '../../types';
 import { Aggregate, Delta } from './Records';
 
 const PAGING = { pageSize: 100, pageMax: 1000 };
 const NONE = { set: 0, deleted: 0 };
+const FORMATS = ['csv', 'json'];
 
 export function EntityData() {
   const { params } = useRoute();
@@ -73,7 +73,6 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   const part = partIn(query);
   const records = recordsQuery(query, parameters);
   const url = recordsUrl(server.id, name, version, part, changeSetId, records);
-  const request = adminRequest(server, recordsRoute(name, version, part, changeSetId, records));
   const page = useResource(() => getRecords(url), url);
   const matching = useMatchingChangeSets(server.id, entity, changeSets, keyQuery(query, parameters));
   const rows = useMemo(() => (page.status === 'ready' ? JSON.parse(page.data.body) : []), [page]);
@@ -100,14 +99,13 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
   const counted = page.status === 'ready' && matching.status === 'ready' ? countsOf(matching.data, shown ?? reissue, page.data.total) : undefined;
   const fields = carriedAt(entity.fields, changeSetId);
-  const formats = part === 'delta' ? ['csv'] : ['csv', 'json'];
   return (
     <>
       <div class="documents-bar">
         <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(without('fby_page'), id)} />
         <span class="spacer" />
+        {part === 'aggregate' && <Download files={FORMATS.map((format) => ({ label: format.toUpperCase(), href: recordsUrl(server.id, name, version, part, changeSetId, new URLSearchParams([...records, ['fby_format', format]])), filename: `${name} v${version} change set ${changeSetId} ${part}.${format}` }))} />}
         <ViewSwitch views={PARTS} view={part} href={(other) => at(withView(without('fby_page'), other))} />
-        <Download files={formats.map((format) => ({ label: format.toUpperCase(), href: recordsUrl(server.id, name, version, part, changeSetId, new URLSearchParams([...records, ['fby_format', format]])), filename: `${name} v${version} change set ${changeSetId} ${part}.${format}` }))} />
       </div>
       {shown && (
         <dl class="change-set-details">
@@ -146,11 +144,6 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
           Re-issued as <a href={at(without('fby_page'), reissue.id)}>change set {reissue.id}</a>
         </p>
       )}
-      <div class="request">
-        <span class="verb">GET</span>
-        <code class="url">{request}</code>
-        <CopyButton text={request} />
-      </div>
       {page.status === 'loading' && <Loading />}
       {page.status === 'error' && <ErrorMessage error={page.error} />}
       {page.status === 'ready' && (
