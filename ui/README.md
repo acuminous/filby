@@ -219,7 +219,7 @@ A field has no old value at the first change set to carry it, so the delta takes
 
 The key filters work as they do on the timeline, and narrow both tables to the matching records. With a filter, the picker still steps through every change set that touched the entity, and the delta is empty at one that did not touch a matching record. Beside the filters, the delta shows how many records the change set set and how many it deleted. Beneath the table, on the right, are the page size, the range on screen and arrows to the previous and next pages, as on the documents page. When everything fits on one page, the aggregate shows only how many records there are and the delta shows nothing there. The page size starts at 100 and is limited to 1000.
 
-Download saves the page of records on screen as a file, with the filters applied. The delta is saved as CSV, in the form of a CSV file that a change set loads, so it has an `action` column and no old values. The aggregate is saved as CSV or JSON.
+Download saves the page of records on screen as a file, with the filters applied. The delta is saved as CSV, in the form of a CSV file that a change set loads, so it has an `fby_action` column and no old values. The aggregate is saved as CSV or JSON.
 
 The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_view=aggregate`.
 

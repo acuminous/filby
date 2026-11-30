@@ -385,7 +385,7 @@ A change set is added with `ADD_CHANGE_SET`: a description, an effective date an
         - Code: HF
 ```
 
-YAML gets long, so a frame may take its rows from a CSV file instead, with `source`, a path relative to the migration file. The CSV needs a header row of the entity's field names. Put the action on the frame to apply it to every row, in which case the file must not have an `action` column, or leave it off the frame and give the file an `action` column with every cell filled. A file whose name ends in `.tsv`, in any case, is read as tab-separated.
+YAML gets long, so a frame may take its rows from a CSV file instead, with `source`, a path relative to the migration file. The CSV needs a header row of the entity's field names. Put the action on the frame to apply it to every row, in which case the file must not have an `fby_action` column, or leave it off the frame and give the file an `fby_action` column with every cell filled. No field name can begin with `fby_`, so the column cannot be mistaken for one of the entity's fields. A file whose name ends in `.tsv`, in any case, is read as tab-separated.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -408,7 +408,7 @@ AVO,2025,29995.00
 ```
 
 ```
-action,Code,Name,Region
+fby_action,Code,Name,Region
 SET,KP,Kiln Park,Wales
 set,RP,Rockley Park,South West
 DELETE,TP,,
@@ -1892,11 +1892,11 @@ Each frame has these keys.
 | --- | ---- | -------- | ----- |
 | `entity` | `Entity@n`, or a name with `version` | yes | |
 | `version` | integer | with an `entity` that has no `@n` | |
-| `action` | `SET` or `DELETE`, in any case | without `source`, or with a `source` that has no `action` column | |
+| `action` | `SET` or `DELETE`, in any case | without `source`, or with a `source` that has no `fby_action` column | |
 | `data` | list of objects, at least one | one of `data`, `source` | Keys are field names; a map or list value is stored as JSON |
 | `source` | path | one of `data`, `source` | A CSV file relative to the migration file, with a header row of field names. A `.tsv` extension, in any case, means tab-separated |
 
-A change set must specify either `changes` or `frames`, not both, and a calendar effective date needs a `timezone`. Each CSV file must parse. A frame's action is given either on the frame or in an `action` column with every cell filled, but not both. Every entity and field the change set names must exist, and it may hold only one frame per key for each entity. When Postgres rejects a row, the error names the file and the row, as `/0/changes/1/data/2` for inline data or `./csv/parks/park.csv:18` for a CSV row numbered as a spreadsheet shows it, with the header as row 1 and blank rows counted, and keeps Postgres's SQLSTATE.
+A change set must specify either `changes` or `frames`, not both, and a calendar effective date needs a `timezone`. Each CSV file must parse. A frame's action is given either on the frame or in an `fby_action` column with every cell filled, but not both. Every entity and field the change set names must exist, and it may hold only one frame per key for each entity. When Postgres rejects a row, the error names the file and the row, as `/0/changes/1/data/2` for inline data or `./csv/parks/park.csv:18` for a CSV row numbered as a spreadsheet shows it, with the header as row 1 and blank rows counted, and keeps Postgres's SQLSTATE.
 
 #### Equivalent forms
 
@@ -2422,7 +2422,7 @@ The delta of a superseded change set is served, but its `previous` values can ch
 
 `aggregate` and `delta` are paged with `fby_page` and `fby_page_size`. Page numbers start at 1. The page size defaults to 100, and a value above 1000 is reduced to 1000. Both routes send `X-Total-Count`, which counts the records or entries that match the key filters, and `Link`, in the form described under [Response headers](#response-headers).
 
-`fby_format=csv` returns either route as CSV, with `Content-Type: text/csv; charset=utf-8` and the same headers and paging as JSON. Values are written as they are for a projection, as described in [CSV feeds](#csv-feeds). The first row names the entity's fields at the change set, and a page with no rows still has it. The delta as CSV has an `action` column first and leaves out the previous values, which is the form of a CSV file that a change set [loads](#loading-data). A `DELETE` row has empty cells for the fields outside the key.
+`fby_format=csv` returns either route as CSV, with `Content-Type: text/csv; charset=utf-8` and the same headers and paging as JSON. Values are written as they are for a projection, as described in [CSV feeds](#csv-feeds). The first row names the entity's fields at the change set, and a page with no rows still has it. The delta as CSV has an `fby_action` column first and leaves out the previous values, which is the form of a CSV file that a change set [loads](#loading-data). A `DELETE` row has empty cells for the fields outside the key.
 
 #### Enum declarations
 

@@ -14,7 +14,7 @@ const paths = {
     get: {
       operationId: 'getEntityDelta',
       summary: 'Entity delta',
-      description: 'One entry for each frame the change set holds for the entity, ordered by key. As CSV, each row is the action followed by the fields of the record',
+      description: 'One entry for each frame the change set holds for the entity, ordered by key. As CSV, the first column is fby_action and the others are the fields of the record',
       parameters: [...ENTITY_PARAMETERS, ...PAGE_PARAMETERS],
       responses: pageResponses('What the change set changed in the entity', { $ref: '#/components/schemas/EntityDelta' }),
     },
@@ -49,7 +49,7 @@ async function getDelta(filby, match, _, url) {
     ].join(' ');
     const { rows, total } = await loadPage(tx, text, [request.changeSetId, previousId, ...request.filters.map(({ value }) => value)], request);
     const entries = rows.map((row) => toEntry(row, entity, fields, previousFields));
-    return respond(url, request, entries, total, [{ name: 'action', path: ['action'] }, ...fields.map((name) => ({ name, path: ['record', name] }))]);
+    return respond(url, request, entries, total, [{ name: 'fby_action', path: ['action'] }, ...fields.map((name) => ({ name, path: ['record', name] }))]);
   });
 }
 

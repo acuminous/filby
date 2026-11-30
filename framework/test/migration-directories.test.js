@@ -131,7 +131,7 @@ describe('Migration Directories', () => {
         '      source: ./csv/types.csv',
       ].join('\n'),
     });
-    await writeFiles(path.join(directory, 'csv'), { 'types.csv': 'action,type\nPOST,standard\n' });
+    await writeFiles(path.join(directory, 'csv'), { 'types.csv': 'fby_action,type\nPOST,standard\n' });
     const elsewhere = await createDirectory({});
 
     const cwd = process.cwd();
