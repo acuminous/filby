@@ -91,11 +91,19 @@ describe('report', () => {
     expect(report(hookStatus(hook(), [delivery({ pending: [late, failing] })]), later(120_000))).toMatchObject({ state: 'failing', notification: failing });
   });
 
-  it('reports the first of the notifications that are equally bad', () => {
-    const first = pending({ attempts: 2, scheduledFor: '2026-01-01T00:00:00.000Z' });
-    const second = pending({ attempts: 5, scheduledFor: '2026-02-01T00:00:00.000Z' });
+  it('reports the earliest of the notifications that are equally bad, whichever projection it is for', () => {
+    const later = pending({ scheduledFor: '2027-03-01T00:00:00.000Z' });
+    const sooner = pending({ scheduledFor: '2027-01-01T00:00:00.000Z' });
+    const status = hookStatus(hook(), [delivery({ pending: [later] }), delivery({ projection: { name: 'VAT Rates', version: 1 }, pending: [sooner] })]);
+    expect(report(status, READING)).toMatchObject({ state: 'scheduled', notification: sooner });
+  });
+
+  it('reports the first of the notifications that are equally bad and due together', () => {
+    const first = pending({ attempts: 2 });
+    const second = pending({ attempts: 5 });
     expect(report(hookStatus(hook(), [delivery({ pending: [first, second] })]), READING).notification).toBe(first);
   });
+
 });
 
 describe('forProjection', () => {

@@ -18,7 +18,7 @@ export function report(status: HookStatus | undefined, reading: Reading): HookRe
     .flatMap(({ lastDelivered, pending }) => [lastDelivered, ...pending.map(({ lastAttempted }) => lastAttempted)])
     .flatMap((attempted) => (attempted ? [attempted] : []))
     .sort((a, b) => Date.parse(a) - Date.parse(b));
-  const notification = deliveries.flatMap(({ pending }) => pending).reduce<PendingNotification | undefined>((worst, candidate) => (worst && severity(worst, reading) <= severity(candidate, reading) ? worst : candidate), undefined);
+  const [notification] = deliveries.flatMap(({ pending }) => pending).sort((a, b) => severity(a, reading) - severity(b, reading) || Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor));
   return { state: notification ? stateOf(notification, reading) : 'idle', lastAttempt: attempts.at(-1) ?? null, notification, subscribers: status?.subscribers, maxAttempts: status?.maxAttempts };
 }
 
