@@ -71,7 +71,7 @@ function Page({ server, name, version, tab }: PageProps) {
         <>
           {changeSets.status === 'loading' && <Loading />}
           {changeSets.status === 'error' && <ErrorMessage error={changeSets.error} />}
-          {changeSets.status === 'ready' && <Timeline changeSets={changeSets.data} live={resolveChangeSet(changeSets.data, new Date())?.id} migrationsUrl={server.migrationsUrl} href={(id) => documentsPath(server.id, name, version, id)} />}
+          {changeSets.status === 'ready' && <Timeline changeSets={changeSets.data} live={resolveChangeSet(changeSets.data, new Date())?.id} href={(id) => documentsPath(server.id, name, version, id)} />}
         </>
       )}
       {tab === 'design' && (

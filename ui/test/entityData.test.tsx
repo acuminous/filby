@@ -7,7 +7,6 @@ import { renderAt } from './render';
 
 const ADMIN = '/servers/production/admin/entities/VAT%20Rate/v1';
 const AT = '/production/entities/VAT%20Rate/v1/change-sets';
-const MIGRATIONS_URL = 'https://github.com/acme/refdata/blob/main/migrations';
 
 const VAT_RATE = entity({ name: 'VAT Rate', fields: [field('code', 'TEXT', { key: true }), field('name'), field('rate', 'NUMERIC(5,2)')], projections: [{ name: 'VAT Rates', version: 1 }] });
 const VAT_RATE_V2 = entity({ name: 'VAT Rate', version: 2, fields: [field('code', 'TEXT', { key: true }), field('percentage', 'NUMERIC(5,2)')], projections: [] });
@@ -191,7 +190,7 @@ describe('Entity data', () => {
     });
 
     it('says when the change set took effect, when it was applied and its file, on one line under the picker', async () => {
-      stub({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } });
+      stub();
       renderAt(`${AT}/7`);
       await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       expect(details()).toEqual([
@@ -199,15 +198,12 @@ describe('Entity data', () => {
         ['Applied', 'May 1, 2021, 4:45 PM'],
         ['File', '0008.temporary-rates.yaml'],
       ]);
-      const file = screen.getByRole('link', { name: '0008.temporary-rates.yaml' });
-      expect(file.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0008.temporary-rates.yaml`);
-      expect(file.getAttribute('target')).toBe('_blank');
       expect(screen.getByRole('main').textContent).not.toMatch(/authored|applied by/i);
     });
 
-    it('links the file to the address Filby gives for it', async () => {
+    it('links the file to the address Filby gives for it, in a new tab', async () => {
       const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0008.temporary-rates.yaml';
-      stub({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } }, { changeSets: CHANGE_SETS.map((changeSet) => (changeSet.id === 7 ? { ...changeSet, migration: migration('0008.temporary-rates.yaml', url) } : changeSet)) });
+      stub({}, { changeSets: CHANGE_SETS.map((changeSet) => (changeSet.id === 7 ? { ...changeSet, migration: migration('0008.temporary-rates.yaml', url) } : changeSet)) });
       renderAt(`${AT}/7`);
       await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       const file = screen.getByRole('link', { name: '0008.temporary-rates.yaml' });
@@ -215,7 +211,7 @@ describe('Entity data', () => {
       expect(file.getAttribute('target')).toBe('_blank');
     });
 
-    it('shows the file as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {
+    it('shows the file as text when Filby gives no address for it, and no file when Filby does not know it', async () => {
       stub();
       renderAt(`${AT}/7`);
       await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));

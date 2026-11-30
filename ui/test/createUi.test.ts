@@ -55,22 +55,6 @@ describe('createUi', () => {
       for (const kept of ['headers', 'Authorization', 'Bearer', 'secret', 'X-Api-Key', 'abc123', 'reader', 'hunter2']) expect(body, kept).not.toContain(kept);
     });
 
-    it('adds where the migrations of a server live when the server says, without a closing slash', async () => {
-      const told = [
-        { name: 'Production', url: 'http://production.internal:3000', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' },
-        { name: 'Staging', filby: instance(), migrationsUrl: 'https://git.example.com/refdata/tree/staging/migrations//' },
-        { name: 'Local', filby: instance() },
-      ];
-      const response = await get(createUi({ servers: told, dist: DIST }), '/config.json');
-      expect(await response.json()).toEqual({
-        servers: [
-          { id: 'production', name: 'Production', apiUrl: 'http://production.internal:3000/api', adminUrl: 'http://production.internal:3000/admin', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' },
-          { id: 'staging', name: 'Staging', migrationsUrl: 'https://git.example.com/refdata/tree/staging/migrations' },
-          { id: 'local', name: 'Local' },
-        ],
-      });
-    });
-
     it('makes an id from the name in lower case, with a hyphen for each run of other characters and none at either end', async () => {
       const names = ['Production', 'Staging (EU)', '(EU) Staging', '  Blue -- Green!  ', 'localhost:3000', 'Año 2026'];
       const response = await get(createUi({ servers: names.map((name) => ({ name, filby: instance() })), dist: DIST }), '/config.json');
@@ -102,9 +86,6 @@ describe('createUi', () => {
       expect(invalid([{ name: 'Production', url: 'http://localhost:3000', filby: instance() }])).toThrow("Server 'Production' has both a url and a filby instance");
       expect(invalid([{ name: 'Production', url: 'localhost:3000' }])).toThrow("Server 'Production' has an invalid url 'localhost:3000'");
       expect(invalid([{ name: 'Production', url: 'nonsense' }])).toThrow("Server 'Production' has an invalid url 'nonsense'");
-      expect(invalid([{ name: 'Production', filby: instance(), migrationsUrl: 'migrations' }])).toThrow("Server 'Production' has an invalid migrationsUrl 'migrations'; it must start with http:// or https://");
-      expect(invalid([{ name: 'Production', url: 'http://localhost:3000', migrationsUrl: 'javascript:alert(1)' }])).toThrow("Server 'Production' has an invalid migrationsUrl 'javascript:alert(1)'");
-      expect(invalid([{ name: 'Production', url: 'http://localhost:3000', migrationsUrl: 42 }])).toThrow("Server 'Production' has an invalid migrationsUrl '42'");
     });
   });
 

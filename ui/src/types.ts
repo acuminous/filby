@@ -1,4 +1,4 @@
-export type Server = { id: string; name: string; apiUrl?: string; adminUrl?: string; migrationsUrl?: string };
+export type Server = { id: string; name: string; apiUrl?: string; adminUrl?: string };
 
 export type Reference = { name: string; version: number };
 

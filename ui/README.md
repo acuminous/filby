@@ -64,13 +64,12 @@ Each server has a `name` and either a `filby` instance or a `url`.
 | `apiPath` | `/api` | With `url`, the path the application mounts `filby.fetchProjections` under |
 | `adminPath` | `/admin` | With `url`, the path it mounts `filby.fetchAdmin` under |
 | `headers` | none | With `url`, headers added to every request to that server, such as a bearer token |
-| `migrationsUrl` | none | The web address of the folder that holds the server's migration files, such as `https://github.com/acme/refdata/blob/main/migrations` |
 
 The UI knows each server by an id, which appears in the UI's addresses. The id is the name in lower case, with each run of characters other than `a` to `z` and `0` to `9` replaced by a hyphen. A hyphen at either end is removed, so `Staging (EU)` becomes `staging-eu`. `createUi` throws an error naming both servers when two names give the same id. It also throws when a name leaves the id empty.
 
 The UI shows a request at the server's own address, which is the address a client calls. The handler therefore tells the browser two addresses for each server given as a `url`. The API address is the `url` followed by `apiPath`, and the admin address is the `url` followed by `adminPath`. A server given as a `filby` instance has no address, so its requests are shown as a path alone, such as `/projections/Parks/v1?fby_change_set_id=8`. The path of a request for a projection's documents is relative to wherever the application mounts `filby.fetchProjections`. The path of a request for an entity's records is relative to wherever it mounts `filby.fetchAdmin`. A server's `headers` are never sent to the browser.
 
-The timeline of a projection or an entity names the migration file that added each change set, and so does the page of an entity's data. `migrationsUrl` says where those files can be read, which is usually a folder on a source control website. The file name then links to that address, a slash and the name, so `0002.parks.yaml` links to `https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml`. Without `migrationsUrl`, the name is plain text. Filby records a file's name without its directory. When an application keeps migrations in several directories, only the files in this folder have links that work. This address is sent to the browser too. `createUi` throws an error when it does not start with `http://` or `https://`.
+The timeline of a projection or an entity names the migration file that added each change set, and so does the page of an entity's data. The file name links to the file's web address when the application gives one, and is plain text otherwise. An application gives these addresses when its Filby configuration sets a `url` for its migrations directory, as [Configuration](https://github.com/acuminous/filby/tree/main/framework#configuration) in Filby's README describes. With a `url` of `https://github.com/acme/refdata/blob/main/migrations`, `0002.parks.yaml` links to `https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml`. The UI has no option of its own for these addresses, so each server's files link to wherever that application's Filby configuration says.
 
 The handler answers `GET` and `HEAD` requests and refuses any other method with a `405`. It has no sign-in of its own, which is the position Filby takes for its own handlers. Anyone who can open the UI can read every server in its list, so protect the path it is mounted under.
 
@@ -85,7 +84,6 @@ export default {
       name: 'Production',
       url: 'https://filby.example.com',
       headers: { Authorization: `Bearer ${process.env.PRODUCTION_TOKEN}` },
-      migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations',
     },
     {
       name: 'Staging',
@@ -135,7 +133,7 @@ In the hooks table, a hook that has given up shows a red warning triangle and a 
 
 **Projection.** A projection's page has its name as the title and its description beneath. When the projection has several versions, a switcher beside the title moves between them and stays on the same tab. The page has three tabs, Timeline, Design and Hooks, and opens on Timeline. Each tab has its own address, such as `/production/projections/Parks/v1/design`. Escape goes back to the projections.
 
-Timeline is the projection's change log, newest first, and the tab shows the number of change sets. Each change set has its effective date, id and description. The change set currently in force is marked as live. A change set that takes effect in the future has a dashed dot and muted text. Under each description is when the change set was applied, which is its last modified time, and the name of the migration file that added it. The file name is a link when the server has a `migrationsUrl`, as described under [Beside a Filby application](#beside-a-filby-application). A change set whose file Filby does not know shows no file. Select a change set to see the documents at it.
+Timeline is the projection's change log, newest first, and the tab shows the number of change sets. Each change set has its effective date, id and description. The change set currently in force is marked as live. A change set that takes effect in the future has a dashed dot and muted text. Under each description is when the change set was applied, which is its last modified time, and the name of the migration file that added it. The file name is a link when the application gives an address for the file, as described under [Beside a Filby application](#beside-a-filby-application). A change set whose file Filby does not know shows no file. Select a change set to see the documents at it.
 
 When a backdated change set is added, Filby re-issues every change set effective after it under a new id and drops the originals from the change log. A re-issue says which change set it re-issues and links to the documents at that id, which Filby still serves as originally published.
 
