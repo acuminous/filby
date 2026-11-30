@@ -4,7 +4,7 @@ import { useLocation, useRoute } from 'preact-iso';
 import { type View, apiQuery, arrange, openIn, toggle, viewIn, withOpen, withView } from '../../address';
 import { getEntity } from '../../api/entities';
 import { ApiError } from '../../api/http';
-import { documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
+import { documentsRoute, documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
 import { CopyButton } from '../../components/CopyButton';
 import { DocumentTable } from '../../components/DocumentTable';
@@ -20,7 +20,7 @@ import { both, useEscape, useQuery, useResource } from '../../hooks';
 import { useLists, versionsOf } from '../../model';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
-import { useServer } from '../../server';
+import { apiRequest, useServer } from '../../server';
 import { inferShape, shapeOf } from '../../shape';
 import { type Level, structure } from '../../structure';
 import type { Document, EntityDeclaration, EnumDeclaration, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionParameter, Server } from '../../types';
@@ -74,7 +74,9 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   const { name, version, parameters, paging } = declaration;
   const view = viewIn(query);
   const open = openIn(query);
-  const url = documentsUrl(server, name, version, changeSetId, apiQuery(query, parameters));
+  const sent = apiQuery(query, parameters);
+  const url = documentsUrl(server, name, version, changeSetId, sent);
+  const request = apiRequest(useServer(), documentsRoute(name, version, changeSetId, sent));
   const page = useResource(() => getDocuments(url), url);
   const level = useMemo(() => structure(declaration, entities), [declaration, entities]);
 
@@ -84,6 +86,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
     for (const key of keys) next.delete(key);
     return next;
   };
+  const firstPage = Number(query.get('fby_page') ?? 1) > 1 ? without('fby_page', 'fby_open') : without('fby_page');
   const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without('fby_page', 'fby_open'), parameter, values)));
   const turn = (number: number) => {
     const next = without('fby_page', 'fby_open');
@@ -104,7 +107,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   return (
     <>
       <div class="documents-bar">
-        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(query, id)} />
+        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(firstPage, id)} />
         <span class="spacer" />
         <ViewSwitch views={views} view={view} href={(other) => at(withView(query, other))} />
         <CopyButton text={location.href} label="Share" class="btn btn-sm share" />
@@ -118,7 +121,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
         <p class="documents-note">
           {reissue ? (
             <>
-              Re-issued as <a href={at(query, reissue.id)}>change set {reissue.id}</a> · documents as originally published
+              Re-issued as <a href={at(firstPage, reissue.id)}>change set {reissue.id}</a> · documents as originally published
             </>
           ) : (
             `Change set ${changeSetId} is not in this projection's change log`
@@ -130,7 +133,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       {page.status === 'ready' && (
         <>
           {view === 'table' && <Table page={page.data} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
-          {view !== 'table' && <Body page={page.data} view={view} url={new URL(url, location.origin).href} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
+          {view !== 'table' && <Body page={page.data} view={view} request={request} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
           <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} noun="document" onPage={turn} onSize={resize} />
         </>
       )}
@@ -146,9 +149,9 @@ function Table({ page, level, changeSetId, open, onToggle }: TableProps) {
   return <DocumentTable shape={level ? shapeOf(level, changeSetId) : inferShape(rows)} rows={rows} open={open} onToggle={onToggle} />;
 }
 
-type BodyProps = { page: Page; view: View; url: string; filename: string };
+type BodyProps = { page: Page; view: View; request: string; filename: string };
 
-function Body({ page, view, url, filename }: BodyProps) {
+function Body({ page, view, request, filename }: BodyProps) {
   const body = useMemo(() => (view === 'json' ? JSON.stringify(JSON.parse(page.body), null, 2) : page.body), [page, view]);
-  return <ResponseBody url={url} body={body} type={view === 'json' ? 'application/json' : 'text/csv'} filename={filename} />;
+  return <ResponseBody request={request} body={body} type={view === 'json' ? 'application/json' : 'text/csv'} filename={filename} />;
 }

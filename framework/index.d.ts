@@ -42,7 +42,10 @@ type PoolConfig = pg.PoolConfig;
 type Config = {
     database?: PoolConfig;
     localDateTypes?: "string" | "pg";
-    migrations?: string[];
+    migrations?: (string | {
+        path: string;
+        url: string;
+    })[];
     notifications?: {
         interval?: string;
         initialDelay?: string;

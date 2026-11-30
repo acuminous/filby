@@ -1046,6 +1046,8 @@ app.get('/health', async (c) => {
 });
 ```
 
+The `/health` route above belongs to your application, which chooses its path, its response and its rule for what counts as healthy. A tool that works with any Filby application cannot depend on a route like that. It can read the same figures from the `/status` route that `filby.fetchAdmin` serves, as described under [Delivery status](#delivery-status). `/status` reports the figures without deciding whether the application is healthy, so it does not replace a health route. Load balancers and orchestrators also usually call a health route without credentials, whereas the administrative routes are typically protected.
+
 #### Delivery status
 
 The counts from `getNotificationStatus()` cover every hook together. `filby.fetchAdmin(request, options)` serves the delivery status of each hook over HTTP, so you can see which hook is failing, for which projection, and when it last succeeded. [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) explains how to mount the handler and why to protect it. The examples below assume it is mounted under `/admin`.
@@ -1078,9 +1080,24 @@ The counts from `getNotificationStatus()` cover every hook together. `filby.fetc
 
 Each entry in `deliveries` covers one projection the hook has notified. `lastDelivered` is when the last successful delivery started, and `pending` lists the notifications that have not yet been delivered, in the order they are due. A `COMMENCE_CHANGE_SET` hook has a pending notification for each future change set. `exhausted` becomes `true` when a notification has used all `notifications.maxAttempts` attempts and will not be retried. The error from the last attempt is not served, because handler errors may contain secrets. Subscribe to `Filby.NOTIFICATION_ERROR` to see it, as described under [Monitoring failures](#monitoring-failures).
 
-`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value is read from the database, so it is the same whichever instance answers.
+`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value in a hook's status is read from the database, so it is the same whichever instance answers.
 
-`GET /admin/status` returns `{ "hooks": [...] }`, with an entry like this one for every hook, ordered by name. See [Status](#status) for the full response shape.
+`GET /admin/status` returns `{ "hooks": [...], "notifications": {...} }`. `hooks` has an entry like the one above for every hook, ordered by name. `notifications` holds the figures that `getNotificationStatus()` returns, in two parts. Suppose the notification above is the only one outstanding, and its retry is not yet due. `notifications` is then:
+
+```json
+{
+  "counts": { "pending": 1, "claimed": 0, "overdue": 0, "exhausted": 0 },
+  "instance": {
+    "started": true,
+    "poller": "idle",
+    "lastSuccessfulPollAt": "2026-11-23T10:02:00.412Z",
+    "failuresSinceLastSuccess": 0,
+    "lastError": null
+  }
+}
+```
+
+`counts` is read from the database and covers every hook together, so every instance reports the same counts. `instance` describes polling on the instance that answered the request, so it can differ between instances, as `subscribers` can. Its `failuresSinceLastSuccess` and `lastError` describe failed polls rather than failed deliveries, so they are `0` and `null` here although the hook is failing. See [Status](#status) for the full response shape.
 
 #### Migrations
 
@@ -1389,7 +1406,9 @@ Values are written as follows:
 | An array or an object, such as an enum array or a `JSONB` object | JSON text, such as `["Sandy","Shingle"]`. |
 | Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. A field declared with `json: number` is written as the number, so a stored `20.00` is written as `20`. |
 
-A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Every line ends with a carriage return and a line feed. The response has `Content-Type: text/csv; charset=utf-8`, and otherwise the same headers as the JSON response. Filters, `fby_page` and `fby_page_size` work as they do for JSON.
+A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Filby does not otherwise escape a cell, so a system that reads the feed receives the value that is stored. A text value that begins with `=`, `+`, `-` or `@` is therefore written unchanged, and a spreadsheet may read it as a formula.
+
+Every line ends with a carriage return and a line feed. The response has `Content-Type: text/csv; charset=utf-8`, and otherwise the same headers as the JSON response. Filters, `fby_page` and `fby_page_size` work as they do for JSON.
 
 A request for CSV from a projection with nests receives a `400`, and so does a `fby_format` other than `json` or `csv`. Errors are JSON whichever format was requested.
 
@@ -1478,7 +1497,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built and what each entity holds. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built, what each entity holds, which values each enum has and which event each hook fires on. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one. When the [configuration](#configuration) says where a migrations directory can be read on the web, each file comes with its address, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1516,7 +1535,7 @@ app.all('/admin/*', (c) =>
 }
 ```
 
-The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents and the SQL of each entity check. It serves every record of every entity, whether or not a projection publishes it. It also shows your hook names and their delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
+The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents, the SQL of each entity check and every value of each enum. It serves every record of every entity, whether or not a projection publishes it. It also shows the name, description and event of each hook, and its delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
 
 #### Reading an entity's data
 
@@ -1708,7 +1727,7 @@ After the first `init()`:
 | --- | ---- | ------- | ----- |
 | `database` | object | | Passed through to node-pg's `Pool`, so any `PoolConfig` key works, and node-pg reads `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` from the environment for anything not given. A `types` entry is wrapped so Filby can add its own parsers |
 | `localDateTypes` | `'string'` or `'pg'` | `'string'` | How `DATE`, `TIMESTAMP WITHOUT TIME ZONE` and their arrays are returned, as described below |
-| `migrations` | list of paths | `['migrations']` | Relative to the working directory. |
+| `migrations` | list of paths or `{ path, url }` | `['migrations']` | Each path is relative to the working directory. `url` is the web address of the directory, as described below |
 | `notifications.interval` | duration | `1m` | How often Filby polls for notifications |
 | `notifications.initialDelay` | duration | `10s` | The delay before the first poll after `startNotifications` |
 | `notifications.maxAttempts` | integer | `10` | Attempts before a notification is exhausted. Must be at least 1 |
@@ -1716,7 +1735,7 @@ After the first `init()`:
 | `notifications.handlerTimeout` | duration | `30s` | How long a handler may run before its signal is aborted and the attempt fails |
 | `notifications.listen` | boolean | `false` | Whether to hold a connection that listens for scheduled notifications and polls at once |
 
-Durations such as `30s`, `5m` and `1h` use [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, and a negative or unparseable value is rejected. `initialDelay` and `maxRescheduleDelay` may be zero, so the first poll happens as soon as notifications start and a failed notification is retried on the next poll. `interval` and `handlerTimeout` must be greater than zero, because a zero interval polls the database continuously and a zero handler timeout aborts every handler as soon as it starts. The config is validated when Filby is constructed, and an unknown key, an unsupported `localDateTypes` or a bad duration is rejected. Every schema problem is reported in one error, one per line, and the durations are checked once the schema passes, again all together.
+Durations such as `30s`, `5m` and `1h` use [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, and a negative or unparseable value is rejected. `initialDelay` and `maxRescheduleDelay` may be zero, so the first poll happens as soon as notifications start and a failed notification is retried on the next poll. `interval` and `handlerTimeout` must be greater than zero, because a zero interval polls the database continuously and a zero handler timeout aborts every handler as soon as it starts. The config is validated when Filby is constructed, and an unknown key, an unsupported `localDateTypes`, a migrations `url` that is not an `http` or `https` address or a bad duration is rejected. Every schema problem is reported in one error, one per line, and the durations are checked once the schema passes, again all together.
 
 ```js
 const filby = new Filby({
@@ -1730,6 +1749,17 @@ const filby = new Filby({
     handlerTimeout: '10s',
     listen: true,
   },
+});
+```
+
+An entry in `migrations` is a path, or `{ path, url }`. `url` says where the directory's files can be read on the web, which is usually a folder on a source control website. It must be an `http` or `https` address. The [administrative routes](#projection-change-sets) then return the address of the migration file that added each change set. That address is `url`, a slash and the URL-encoded file name. [Filby UI](#user-interfaces) links each change set to it. Filby works the address out for each request and stores nothing about it, so each instance links to wherever its own configuration says. A deployment can therefore put the commit it was built from in the address. The link then shows the file as it was in that build, rather than as it is on a branch today.
+
+```js
+const filby = new Filby({
+  database: { user: 'filby', database: 'filby', password: 'filby' },
+  migrations: [
+    { path: 'migrations', url: `https://github.com/acme/refdata/blob/${process.env.COMMIT}/migrations` },
+  ],
 });
 ```
 
@@ -2281,7 +2311,7 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | `/hooks` | `200` with every hook declaration, ordered by name. |
 | `/hooks/<name>` | `200` with the hook's declaration. |
 | `/hooks/<name>/status` | `200` with the delivery status of the hook. |
-| `/status` | `200` with the delivery status of every hook, as `{ hooks }`. |
+| `/status` | `200` with the delivery status of every hook and the notification figures for all hooks together, as `{ hooks, notifications }`. |
 | `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
 A migration can change the model or add a change set at any time, so every successful response from a declaration route or a change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The aggregate and delta routes send it too, because they are for checking data and their responses are not meant to be kept. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
@@ -2323,7 +2353,7 @@ Each entry in `nests` describes a nest or lookup:
 
 #### Projection change sets
 
-`/projections/<name>/v<n>/change-sets` returns the projection's change log for an administrative tool. It lists the change sets that [`/changelog`](#change-logs) returns for the projection, in the same order, and adds `migration` to each. The route takes no query parameters, so it always returns the whole change log. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry is:
+`/projections/<name>/v<n>/change-sets` returns the projection's change log for an administrative tool. It lists the change sets that [`/changelog`](#change-logs) returns for the projection, in the same order, and adds `migration` to each. The route takes no query parameters, so it always returns the whole change log. Suppose the [configuration](#configuration) gives the `migrations` directory a `url` of `https://github.com/acme/refdata/blob/main/migrations`. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry is:
 
 ```json
 {
@@ -2332,7 +2362,10 @@ Each entry in `nests` describes a nest or lookup:
   "description": "Parks",
   "lastModified": "2024-09-02T09:14:51.120Z",
   "entityTag": "6a8f467b146c4695a674",
-  "migration": "0002.parks.yaml"
+  "migration": {
+    "name": "0002.parks.yaml",
+    "url": "https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml"
+  }
 }
 ```
 
@@ -2340,11 +2373,17 @@ Each entry in `nests` describes a nest or lookup:
 | -------- | ----- |
 | `id`, `effective`, `description`, `lastModified`, `entityTag` | As described under [Reading the change log](#reading-the-change-log). Times are ISO 8601 strings in UTC. |
 | `reissuedFrom` | The original change set id. Only a re-issued change set has this property. |
-| `migration` | The name of the migration file that added the change set, or `null` when Filby does not know it. |
+| `migration` | The migration file that added the change set, as `{ name, url }`, or `null` when Filby does not know it. |
 
-`migration` names the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set. A tool can use it to link a change set to the file in source control, which records who wrote the change and who approved it. The name does not include the directory, so it does not say which directory holds the file when an application has several. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
+`name` is the name of the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set, without its directory. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
 
-`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route returns `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
+`url` is the web address of the file. A tool can link a change set to it, and in source control the file's history records who wrote the change and who approved it. The address is the `url` that the [configuration](#configuration) gives the file's directory, followed by a slash and the URL-encoded file name. Filby stores only the file name with a change set. It looks the name up among the files it found in the configured directories when `init()` ran, and works the address out for each request. Changing a directory's `url` therefore changes the address of every file in it, including the files of change sets that were applied long ago. `url` is `null` in three cases:
+
+- The file's directory is configured as a path alone.
+- None of the configured directories held the file when `init()` ran. This includes a file that another instance applied after this one started.
+- More than one configured directory holds a file of that name. Filby cannot tell which of them added the change set, so it gives no address rather than one that may be wrong.
+
+`migration` is `null` for a change set that a SQL migration inserts itself, and for every change set that was in the database before it was upgraded from 0.14.0. Only this route and the [entity change sets](#entity-change-sets) route return `migration`. `/changelog` and `getChangeLog()` leave it out, because the change log is public and a file name is an internal detail.
 
 #### Entity declarations
 
@@ -2402,7 +2441,7 @@ An unknown or dropped entity produces a `404`.
 
 ##### Entity change sets
 
-`/entities/<name>/v<n>/change-sets` lists the change sets that hold a frame for the entity, oldest first. Superseded change sets are left out, as they are from a change log. Each entry has the properties of a [projection change set](#projection-change-sets), including `migration`, and two counts. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), the entry for the `Park` entity is:
+`/entities/<name>/v<n>/change-sets` lists the change sets that hold a frame for the entity, oldest first. Superseded change sets are left out, as they are from a change log. Each entry has the properties of a [projection change set](#projection-change-sets), including `migration`, and two counts. For the change set that `0002.parks.yaml` adds in [Loading data](#loading-data), with the same directory `url` as the example there, the entry for the `Park` entity is:
 
 ```json
 {
@@ -2411,7 +2450,10 @@ An unknown or dropped entity produces a `404`.
   "description": "Parks",
   "lastModified": "2024-09-02T09:14:51.120Z",
   "entityTag": "6a8f467b146c4695a674",
-  "migration": "0002.parks.yaml",
+  "migration": {
+    "name": "0002.parks.yaml",
+    "url": "https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml"
+  },
   "set": 2,
   "deleted": 1
 }
@@ -2498,7 +2540,7 @@ An unknown hook produces a `404`. `DROP_HOOK` deletes the hook, and `DROP_PROJEC
 
 #### Status
 
-`/status` returns `{ hooks }`, where `hooks` lists the delivery status of every hook, ordered by name. `/hooks/<name>/status` returns the delivery status of one hook, which is the same as its entry in `hooks`. URL-encode the hook name in the path, as you would for its declaration. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`.
+`/status` returns `{ hooks, notifications }`. `hooks` lists the delivery status of every hook, ordered by name. `notifications` holds the notification figures for all hooks together, and is described after the hook properties below. `/hooks/<name>/status` returns the delivery status of one hook, which is the same as its entry in `hooks`. URL-encode the hook name in the path, as you would for its declaration. A hook that does not exist, including one removed by `DROP_HOOK` or `DROP_PROJECTION`, produces a `404`.
 
 Each hook has these properties. Times are ISO 8601 strings in UTC.
 
@@ -2528,6 +2570,18 @@ Each entry in `pending` has:
 | `lastAttempted` | When the last attempt started, or `null` before the first. |
 | `exhausted` | `true` when a `PENDING` notification has reached `notifications.maxAttempts` and will not be retried. This is the rule `getNotificationStatus()` uses for its `exhausted` count, so a `CLAIMED` notification is never exhausted. |
 
+`notifications` holds the figures that `filby.getNotificationStatus()` returns, with the meanings given under [Notification status](#notification-status). They are split by where they come from:
+
+| Property | Value |
+| -------- | ----- |
+| `counts` | `{ pending, claimed, overdue, exhausted }`. The counts are read from the database and cover every hook together, so they are the same whichever instance answers. |
+| `instance` | `{ started, poller, lastSuccessfulPollAt, failuresSinceLastSuccess, lastError }`. These describe polling on the instance that answered the request, which holds them in memory. |
+
+`poller`, `lastSuccessfulPollAt` and `lastError` are `null` where `getNotificationStatus()` leaves them undefined. `lastSuccessfulPollAt` and the `at` of `lastError` are ISO 8601 strings in UTC, like the other times. `lastError` is the error from the instance's most recent failed poll. A poll fails when Filby cannot read or record notifications in the database, so `lastError` is never an error that a handler threw.
+
+`counts.pending` counts the notifications whose `status` is `PENDING`, including the overdue and exhausted ones. A hook's `pending` list also holds its `CLAIMED` notifications, which `counts.claimed` counts.
+
+`/status` does not decide whether the application is healthy. It responds with `200` whatever the figures are, and leaves the judgement to the caller. [Health checks](#health-checks) describes a route that makes that judgement.
 
 ### Command line
 

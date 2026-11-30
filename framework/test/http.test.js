@@ -705,11 +705,17 @@ describe('HTTP', () => {
       await locked.promise;
 
       const settled = [];
-      const pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`).finally(() => settled.push('request'));
-      await until(() => isWaitingForLock('%get_vat_rates_v1%'));
-      const dropping = filby.applyYaml(t.name, DROP_PROJECTION).finally(() => settled.push('drop'));
-      await until(async () => settled.includes('drop') || await isWaitingForLock('%drop projection%'));
-      released.resolve();
+      let pending;
+      let dropping;
+      try {
+        pending = get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`).finally(() => settled.push('request'));
+        await until(() => isWaitingForLock('%get_vat_rates_v1%'));
+        dropping = filby.applyYaml(t.name, DROP_PROJECTION).finally(() => settled.push('drop'));
+        await until(async () => settled.includes('drop') || await isWaitingForLock('%drop projection%'));
+      } finally {
+        released.resolve();
+        await Promise.allSettled([lock, pending, dropping]);
+      }
       await lock;
 
       const response = await pending;

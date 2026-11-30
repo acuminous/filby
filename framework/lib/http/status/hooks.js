@@ -30,7 +30,7 @@ const paths = {
     get: {
       operationId: 'getStatus',
       summary: 'Delivery status',
-      description: 'The delivery status of every hook, ordered by name',
+      description: 'The delivery status of every hook, ordered by name, and the notification figures for all hooks together',
       responses: {
         200: response('The status', { $ref: '#/components/schemas/Status' }, CACHE_CONTROL_HEADERS),
       },
@@ -39,7 +39,22 @@ const paths = {
 };
 
 const schemas = {
-  Status: object({ hooks: { type: 'array', items: { $ref: '#/components/schemas/HookStatus' } } }),
+  Status: object({
+    hooks: { type: 'array', items: { $ref: '#/components/schemas/HookStatus' } },
+    notifications: { $ref: '#/components/schemas/Notifications' },
+  }),
+  Notifications: object({
+    counts: { $ref: '#/components/schemas/NotificationCounts' },
+    instance: { $ref: '#/components/schemas/NotificationInstance' },
+  }),
+  NotificationCounts: object({ pending: INTEGER, claimed: INTEGER, overdue: INTEGER, exhausted: INTEGER }),
+  NotificationInstance: object({
+    started: { type: 'boolean' },
+    poller: { anyOf: [{ enum: ['idle', 'running', 'stopped'] }, { type: 'null' }] },
+    lastSuccessfulPollAt: { anyOf: [DATE_TIME, { type: 'null' }] },
+    failuresSinceLastSuccess: INTEGER,
+    lastError: { anyOf: [object({ at: DATE_TIME, message: STRING }), { type: 'null' }] },
+  }),
   HookStatus: object({
     name: STRING,
     event: { enum: ['ADD_PROJECTION', 'DROP_PROJECTION', 'ADD_CHANGE_SET', 'COMMENCE_CHANGE_SET'] },
@@ -70,7 +85,15 @@ async function getHook(filby, [, encoded], instance) {
 
 async function getStatus(filby, _, instance) {
   const hooks = await filby.withTransaction((tx) => loadHooks(tx, instance));
-  return { hooks };
+  const notifications = toNotifications(await filby.getNotificationStatus());
+  return { hooks, notifications };
+}
+
+function toNotifications({ started, poller = null, lastSuccessfulPollAt = null, failuresSinceLastSuccess, lastError = null, pending, claimed, overdue, exhausted }) {
+  return {
+    counts: { pending, claimed, overdue, exhausted },
+    instance: { started, poller, lastSuccessfulPollAt, failuresSinceLastSuccess, lastError },
+  };
 }
 
 async function loadHooks(tx, { maxAttempts, subscribers }, name) {

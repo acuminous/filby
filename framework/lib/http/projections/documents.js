@@ -1,4 +1,4 @@
-import { projectionArguments } from '../../naming.js';
+import { projectionArguments, parameterHint } from '../../naming.js';
 import { MissingFunctionError } from '../../errors.js';
 import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, json } from '../handler.js';
 import { toChangeSet } from '../../mappers.js';
@@ -64,17 +64,13 @@ function getParameters(url, projection, declaration) {
   const declared = declaration.parameters.flatMap(projectionArguments);
   for (const key of new Set(url.searchParams.keys())) {
     if (RESERVED.includes(key)) continue;
-    if (!declared.some(({ name }) => name === key)) throw new HttpError(400, `Projection '${projection.key}' has no parameter '${key}'${parameterHint(declared)}`);
+    if (!declared.some(({ name }) => name === key)) throw new HttpError(400, `Projection '${projection.key}' has no parameter '${key}'${parameterHint(declared.map(({ name }) => name))}`);
   }
   return Object.fromEntries(declared.filter(({ name }) => url.searchParams.has(name)).map(({ name, array }) => {
     const values = url.searchParams.getAll(name);
     if (!array && values.length > 1) throw new HttpError(400, `Query parameter '${name}' must not be repeated`);
     return [name, array ? values : values[0]];
   }));
-}
-
-function parameterHint(declared) {
-  return declared.length ? `; existing parameters are ${declared.map(({ name }) => `'${name}'`).join(', ')}` : '; it has no parameters';
 }
 
 function getPaging(url, declaration) {

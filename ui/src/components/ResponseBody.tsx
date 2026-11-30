@@ -2,14 +2,14 @@ import { Download } from 'lucide-preact';
 
 import { CopyButton } from './CopyButton';
 
-type Props = { url: string; body: string; type: string; filename: string };
+type Props = { request: string; body: string; type: string; filename: string };
 
-export function ResponseBody({ url, body, type, filename }: Props) {
+export function ResponseBody({ request, body, type, filename }: Props) {
   return (
     <>
       <div class="request">
         <span class="verb">GET</span>
-        <code class="url">{url}</code>
+        <code class="url">{request}</code>
         <CopyButton text={body} />
         <button type="button" class="btn btn-xs btn-ghost" onClick={() => save(body, type, filename)}>
           <Download size={14} aria-hidden="true" />

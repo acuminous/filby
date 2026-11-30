@@ -22,9 +22,10 @@ export function getDocuments(url: string) {
 }
 
 export function documentsUrl(server: string, name: string, version: number, changeSetId: number, query: URLSearchParams) {
-  return `${currentDocumentsUrl(server, name, version)}?${new URLSearchParams([['fby_change_set_id', String(changeSetId)], ...query])}`;
+  return apiUrl(server, documentsRoute(name, version, changeSetId, query));
 }
 
-export function currentDocumentsUrl(server: string, name: string, version: number) {
-  return apiUrl(server, `/projections/${encodeURIComponent(name)}/v${version}`);
+export function documentsRoute(name: string, version: number, changeSetId?: number, query = new URLSearchParams()) {
+  const parameters = new URLSearchParams([...(changeSetId === undefined ? [] : [['fby_change_set_id', String(changeSetId)]]), ...query]);
+  return `/projections/${encodeURIComponent(name)}/v${version}${parameters.size ? `?${parameters}` : ''}`;
 }

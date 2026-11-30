@@ -24,8 +24,8 @@ function createServer(server, index) {
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
   const id = toId(name);
   if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
-  const send = filby === undefined ? remote(server) : local(filby);
-  return { id, name, migrationsUrl: migrations(name, migrationsUrl), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  const { send, urls } = filby === undefined ? remote(server) : local(filby);
+  return { id, name, apiUrl: urls?.api, adminUrl: urls?.admin, migrationsUrl: migrations(name, migrationsUrl), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 function toId(name) {
@@ -35,19 +35,22 @@ function toId(name) {
 function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) {
   const { origin, pathname } = parse(name, url);
   const paths = { api: join(pathname, apiPath), admin: join(pathname, adminPath) };
-  return async (request, kind, prefix, rest) => {
+  const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
+  const send = async (request, kind, prefix, rest) => {
     const condition = request.headers.get('If-None-Match');
     const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual' };
-    const response = await fetch(`${origin}${paths[kind]}${rest}`, init).catch(() => unreachable(name));
+    const response = await fetch(`${urls[kind]}${rest}`, init).catch(() => unreachable(name));
     return { response, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
+  return { send, urls };
 }
 
 function local(filby) {
-  return async (request, kind, prefix) => {
+  const send = async (request, kind, prefix) => {
     const response = await filby[HANDLERS[kind]](request, { basePath: prefix });
     return { response, rewrite: (value) => value };
   };
+  return { send };
 }
 
 async function relay(request, send, kind, prefix, rest) {
