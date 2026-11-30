@@ -1566,7 +1566,7 @@ Suppose the correction in [Correcting and re-issuing data](#correcting-and-re-is
 ]
 ```
 
-Each key field of the entity is a query parameter that narrows all three routes to the records with that value. `GET /admin/entities/Park/v1/change-sets?code=PV` lists only the change sets that set or deleted Primrose Valley, which is the history of that one park. The aggregate and the delta are paged, and `fby_format=csv` returns either as CSV.
+Each key field of the entity is a query parameter that narrows all three routes to the records with that value. `GET /admin/entities/Park/v1/change-sets?code=PV` lists only the change sets that set or deleted Primrose Valley, which is the history of that one park. The aggregate and the delta are paged, and `fby_format=csv` returns the aggregate as CSV.
 
 These routes are for checking data. Clients read projections, and the routes cannot stand in for one:
 
@@ -2434,17 +2434,18 @@ Three routes beneath an entity's declaration serve its records. They are for che
 | ----- | ---------------- |
 | `/entities/<name>/v<n>/change-sets` | The entity's key fields. |
 | `/entities/<name>/v<n>/aggregate` | `fby_change_set_id`, which is required, the entity's key fields, `fby_page`, `fby_page_size` and `fby_format`. |
-| `/entities/<name>/v<n>/delta` | The same as `aggregate`. |
+| `/entities/<name>/v<n>/delta` | The same as `aggregate`, without `fby_format`. |
 
 Each key field of the entity is a query parameter under its canonical name, such as `park_code`. A route keeps only the records whose key field equals the value. The value is compared as the field's PostgreSQL type, so `2025-03-01T01:00:00+01:00` matches a `TIMESTAMP WITH TIME ZONE` of midnight UTC on that day. An entity with several key fields accepts any of them, and a record must match every one that is given.
 
 The following produce a `400` response:
 
-- A parameter that is neither a key field of the entity nor one the route accepts. Fields outside the key cannot be filtered on, and `change-sets` accepts none of the `fby_` parameters.
+- A parameter that is neither a key field of the entity nor one the route accepts. Fields outside the key cannot be filtered on, `change-sets` accepts none of the `fby_` parameters, and `delta` does not accept `fby_format`.
 - A key field that is repeated.
 - A value that cannot be converted to the key field's PostgreSQL type.
 - On `aggregate` and `delta`, a `fby_change_set_id` that is missing, is not an integer or does not identify an existing change set.
-- On `aggregate` and `delta`, a `fby_page` or `fby_page_size` that is not a positive integer, or a `fby_format` that is neither `json` nor `csv`.
+- On `aggregate` and `delta`, a `fby_page` or `fby_page_size` that is not a positive integer.
+- On `aggregate`, a `fby_format` that is neither `json` nor `csv`.
 
 An unknown or dropped entity produces a `404`.
 
@@ -2499,7 +2500,7 @@ The delta of a superseded change set is served, but its `previous` values can ch
 
 `aggregate` and `delta` are paged with `fby_page` and `fby_page_size`. Page numbers start at 1. The page size defaults to 100, and a value above 1000 is reduced to 1000. Both routes send `X-Total-Count`, which counts the records or entries that match the key filters, and `Link`, in the form described under [Response headers](#response-headers).
 
-`fby_format=csv` returns either route as CSV, with `Content-Type: text/csv; charset=utf-8` and the same headers and paging as JSON. Values are written as they are for a projection, as described in [CSV feeds](#csv-feeds). The first row names the entity's fields at the change set, and a page with no rows still has it. The delta as CSV has an `fby_action` column first and leaves out the previous values, which is the form of a CSV file that a change set [loads](#loading-data). A `DELETE` row has empty cells for the fields outside the key.
+`fby_format=csv` returns the aggregate as CSV, with `Content-Type: text/csv; charset=utf-8` and the same headers and paging as JSON. Values are written as they are for a projection, as described in [CSV feeds](#csv-feeds). The first row names the entity's fields at the change set, and a page with no rows still has it. The delta is served as JSON only.
 
 #### Enum declarations
 

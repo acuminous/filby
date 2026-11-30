@@ -1,10 +1,11 @@
 import { escapeIdentifier } from 'pg';
 
+import { json } from '../handler.js';
 import { object } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { fieldReader } from '../../database/type-parsers.js';
 import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
-import { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, respond } from './pages.js';
+import { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, pageHeaders } from './pages.js';
 
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/delta$/, getDelta],
@@ -15,7 +16,7 @@ const paths = {
     get: {
       operationId: 'getEntityDelta',
       summary: 'Entity delta',
-      description: 'One entry for each frame the change set holds for the entity, ordered by key. As CSV, the first column is fby_action and the others are the fields of the record',
+      description: 'One entry for each frame the change set holds for the entity, ordered by key',
       parameters: [...ENTITY_PARAMETERS, ...PAGE_PARAMETERS],
       responses: pageResponses('What the change set changed in the entity', { $ref: '#/components/schemas/EntityDelta' }),
     },
@@ -50,7 +51,7 @@ async function getDelta(filby, match, _, url) {
     ].join(' ');
     const { rows, total } = await loadPage(fieldReader(tx), text, [request.changeSetId, previousId, ...request.filters.map(({ value }) => value)], request);
     const entries = rows.map((row) => toEntry(row, entity, fields, previousFields));
-    return respond(url, request, entries, total, [{ name: 'fby_action', path: ['action'] }, ...fields.map((name) => ({ name, path: ['record', name] }))]);
+    return json(200, entries, pageHeaders(url, request, entries, total));
   });
 }
 
