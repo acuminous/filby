@@ -15,7 +15,7 @@ BEGIN
 
   SELECT name || ' v' || version INTO v_existing
   FROM fby_projection
-  WHERE lower(regexp_replace(name || ' v' || version, '\s', '_', 'g')) = {{literal (table name version)}}
+  WHERE function_name = {{literal (projectionFunction name version)}}
     AND NOT (name = {{literal name}} AND version = {{literal version}})
     AND dropped_at IS NULL
   LIMIT 1;
@@ -27,10 +27,10 @@ BEGIN
 
   SELECT d.kind, d.name INTO v_kind, v_existing
   FROM (
-    SELECT 'entity' AS kind, e.name || ' v' || e.version AS name, ('get_' || lower(regexp_replace(e.name || ' v' || e.version, '\s', '_', 'g')) || '_aggregate')::name AS function
+    SELECT 'entity' AS kind, e.name || ' v' || e.version AS name, e.aggregate_function::name AS function
     FROM fby_entity e
     UNION ALL
-    SELECT 'projection', p.name || ' v' || p.version, ('get_' || lower(regexp_replace(p.name || ' v' || p.version, '\s', '_', 'g')))::name
+    SELECT 'projection', p.name || ' v' || p.version, p.function_name::name
     FROM fby_projection p
     WHERE p.root_entity_id IS NOT NULL
       AND p.dropped_at IS NULL
@@ -45,8 +45,8 @@ BEGIN
   {{/if}}
 
   BEGIN
-    INSERT INTO fby_projection (name, version, description) VALUES
-    ({{literal name}}, {{literal version}}, {{literal description}})
+    INSERT INTO fby_projection (name, version, description, function_name) VALUES
+    ({{literal name}}, {{literal version}}, {{literal description}}, {{literal (projectionFunction name version)}})
     RETURNING id INTO v_projection_id;
   EXCEPTION
     WHEN unique_violation

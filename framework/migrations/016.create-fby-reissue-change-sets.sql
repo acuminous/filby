@@ -23,7 +23,6 @@ DECLARE
   v_superseded RECORD;
   v_reissued_id INTEGER;
   v_entity RECORD;
-  v_table TEXT;
   v_columns TEXT;
 BEGIN
   SELECT id, effective INTO v_first
@@ -55,14 +54,12 @@ BEGIN
     RETURNING id INTO v_reissued_id;
 
     FOR v_entity IN
-      SELECT DISTINCT e.id, e.name, e.version
+      SELECT DISTINCT e.id, e.name, e.version, e.table_name
       FROM fby_data_frame f
       INNER JOIN fby_entity e ON e.id = f.entity_id
       WHERE f.change_set_id = v_superseded.id
       ORDER BY e.id
     LOOP
-      v_table := lower(regexp_replace(v_entity.name || ' v' || v_entity.version, '\s', '_', 'g'));
-
       SELECT string_agg(format('%I', name), ', ' ORDER BY position)
       INTO v_columns
       FROM fby_entity_field
@@ -72,7 +69,7 @@ BEGIN
         'WITH frames AS (SELECT f.id, f.action, nextval(pg_get_serial_sequence(''fby_data_frame'', ''id'')) AS reissued_frame_id FROM fby_data_frame f WHERE f.change_set_id = $1 AND f.entity_id = $2 ORDER BY f.id), '
         'reissued_frames AS (INSERT INTO fby_data_frame (id, change_set_id, entity_id, action) SELECT reissued_frame_id, $3, $2, action FROM frames) '
         'INSERT INTO %I (fby_frame_id, fby_change_set_id, fby_action, %s) SELECT f.reissued_frame_id, $3, f.action, %s FROM frames f INNER JOIN %I x ON x.fby_frame_id = f.id',
-        v_table, v_columns, v_columns, v_table
+        v_entity.table_name, v_columns, v_columns, v_entity.table_name
       ) USING v_superseded.id, v_entity.id, v_reissued_id;
 
       PERFORM fby_notify_add_change_set(v_entity.name, v_entity.version);

@@ -4,6 +4,11 @@ ALTER TABLE fby_projection ADD COLUMN root_entity_id INTEGER REFERENCES fby_enti
 ALTER TABLE fby_projection ADD COLUMN page_size INTEGER;
 ALTER TABLE fby_projection ADD COLUMN page_max INTEGER;
 ALTER TABLE fby_projection ADD COLUMN dropped_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE fby_projection ADD COLUMN function_name TEXT;
+
+UPDATE fby_projection SET function_name = 'get_' || lower(regexp_replace(name || ' v' || version, '\s', '_', 'g'));
+
+ALTER TABLE fby_projection ALTER COLUMN function_name SET NOT NULL;
 
 CREATE TABLE fby_projection_parameter (
   projection_id INTEGER REFERENCES fby_projection (id) ON DELETE CASCADE NOT NULL,
@@ -50,7 +55,6 @@ DECLARE
   v_projection RECORD;
   v_parameter RECORD;
   v_nest RECORD;
-  v_function TEXT;
   v_columns TEXT;
   v_outputs TEXT;
   v_arguments TEXT := 'p_change_set_id INTEGER';
@@ -74,12 +78,10 @@ DECLARE
   v_order TEXT;
   v_size TEXT;
 BEGIN
-  SELECT p.name, p.version, p.root_entity_id, p.fields, p.aliases, p.page_size, p.page_max, e.name AS root_name, e.version AS root_version INTO v_projection
+  SELECT p.function_name, p.root_entity_id, p.fields, p.aliases, p.page_size, p.page_max, e.aggregate_function AS root_aggregate_function INTO v_projection
   FROM fby_projection p
   INNER JOIN fby_entity e ON e.id = p.root_entity_id
   WHERE p.id = p_projection_id;
-
-  v_function := 'get_' || lower(regexp_replace(v_projection.name || ' v' || v_projection.version, '\s', '_', 'g'));
 
   SELECT
     string_agg(format('%I %s', COALESCE(s.alias, f.name), f.type), ', ' ORDER BY s.ordinality NULLS LAST, f.position),
@@ -119,7 +121,7 @@ BEGIN
       SELECT
         n.id,
         n.entity_id,
-        format('%I($1) n%s', 'get_' || lower(regexp_replace(e.name || ' v' || e.version, '\s', '_', 'g')) || '_aggregate', v_depth) AS source,
+        format('%I($1) n%s', e.aggregate_function, v_depth) AS source,
         (SELECT string_agg(format('n%s.%I = %s.%I', v_depth, o.field, v_alias, o.parent_field), ' AND ' ORDER BY o.position) FROM fby_projection_nest_on o WHERE o.nest_id = n.id) AS joins
       INTO v_nest
       FROM fby_projection_nest n
@@ -185,13 +187,13 @@ BEGIN
 
   EXECUTE format(
     'CREATE FUNCTION %I(%s) RETURNS TABLE (%s, fby_total INTEGER) AS %L LANGUAGE sql STABLE',
-    v_function,
+    v_projection.function_name,
     v_arguments,
     v_columns,
     format(
       'SELECT %s, COUNT(*) OVER ()::INTEGER AS fby_total FROM %I($1) a WHERE %s ORDER BY %s LIMIT %s OFFSET $%s',
       v_outputs,
-      'get_' || lower(regexp_replace(v_projection.root_name || ' v' || v_projection.root_version, '\s', '_', 'g')) || '_aggregate',
+      v_projection.root_aggregate_function,
       COALESCE(NULLIF(array_to_string(v_predicates, ' AND '), ''), 'TRUE'),
       v_order,
       v_size,

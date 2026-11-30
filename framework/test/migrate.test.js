@@ -8,6 +8,7 @@ import { describe, it, before, beforeEach, after } from 'node:test';
 import { Client } from 'pg';
 
 import { Filby } from '../index.js';
+import { table, aggregate } from '../lib/naming.js';
 
 const run = promisify(execFile);
 const cli = path.resolve('bin/filby.js');
@@ -182,7 +183,7 @@ describe('Migrate', () => {
 });
 
 function addEntity(name) {
-  return `INSERT INTO fby_entity (name, version) VALUES ('${name}', 1);`;
+  return `INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('${name}', 1, '${table(name, 1)}', '${aggregate(name, 1)}');`;
 }
 
 async function execute(name, sql, values) {

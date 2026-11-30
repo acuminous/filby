@@ -70,9 +70,9 @@ describe('Checksums', () => {
 
   it('should not check user migrations', async () => {
     const filename = path.join(directory, '001.add-checksum.sql');
-    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version) VALUES ('Checksum', 1);");
+    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('Checksum', 1, 'checksum_v1', 'get_checksum_v1_aggregate');");
     await init();
-    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version) VALUES ('Edited', 1);");
+    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('Edited', 1, 'edited_v1', 'get_edited_v1_aggregate');");
     const warn = mock.method(console, 'warn', () => {});
 
     await init();

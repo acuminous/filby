@@ -14,8 +14,8 @@ DECLARE
   v_constraint TEXT;
   v_expression TEXT;
 BEGIN
-  FOR v_entity IN SELECT id, name, version FROM fby_entity ORDER BY id LOOP
-    v_table := lower(regexp_replace(v_entity.name || ' v' || v_entity.version, '\s', '_', 'g'));
+  FOR v_entity IN SELECT id, name, version, table_name FROM fby_entity ORDER BY id LOOP
+    v_table := v_entity.table_name;
 
     SELECT
       string_agg(format('%I', name), ', ' ORDER BY position),

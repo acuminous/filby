@@ -1,7 +1,19 @@
 START TRANSACTION;
 
+UPDATE fby_entity e
+SET table_name = c.name,
+    aggregate_function = 'get_' || c.name || '_aggregate'
+FROM (
+  SELECT id, lower(regexp_replace(name || ' v' || version, '\s', '_', 'g')) AS name
+  FROM fby_entity
+) c
+WHERE c.id = e.id;
+
+ALTER TABLE fby_entity ALTER COLUMN table_name SET NOT NULL;
+ALTER TABLE fby_entity ALTER COLUMN aggregate_function SET NOT NULL;
+
 CREATE TEMPORARY TABLE fby_entity_table ON COMMIT DROP AS
-SELECT e.id AS entity_id, to_regclass(format('%I', lower(regexp_replace(e.name || ' v' || e.version, '\s', '_', 'g')))) AS table_oid
+SELECT e.id AS entity_id, to_regclass(format('%I', e.table_name)) AS table_oid
 FROM fby_entity e;
 
 INSERT INTO fby_entity_field (entity_id, position, name, type, json, identity)
