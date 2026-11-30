@@ -221,7 +221,7 @@ The key filters work as they do on the timeline, and narrow both tables to the m
 
 Between the filters and the table is the request that returns the records on screen, with a button to copy its URL. The URL is at the server's admin address, such as `https://filby.example.com/admin/entities/Park%20Season/v2/delta?fby_change_set_id=6&park_code=DC`. Its path ends in `delta` or `aggregate` to match the table. Its query string holds the change set and the filters, and the page and the page size when the page's address has them. Fetching the URL returns the same page of records as JSON. A server given as a `filby` instance has no address, so the request is the path alone, such as `/entities/Park%20Season/v2/delta?fby_change_set_id=6&park_code=DC`.
 
-Download saves the page of records on screen as a file, with the filters applied. The delta is saved as CSV, in the form of a CSV file that a change set loads, so it has an `action` column and no old values. The aggregate is saved as CSV or JSON.
+Download saves the page of records on screen as a file, with the filters applied. The delta is saved as CSV, in the form of a CSV file that a change set loads, so it has an `fby_action` column and no old values. The aggregate is saved as CSV or JSON.
 
 The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_view=aggregate`.
 

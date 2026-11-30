@@ -40,15 +40,21 @@ function loadCsv(frame, options) {
   const csvPath = path.resolve(options.data.directory, frame.source);
   const { rows, fields, errors } = parseCsv(csvPath);
   if (errors[0]) throw new Error(`Error parsing ${csvPath}:${errors[0].row} - ${errors[0].message}`);
-  const actionColumn = fields.find((field) => canonicalise(field) === 'action');
+  const actionColumn = findActionColumn(frame, fields);
   const hasActionColumn = actionColumn !== undefined;
-  if (frame.action !== undefined && hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' specifies action '${frame.action}' but ${csvPath} also has an action column`);
-  if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no action column`);
+  if (frame.action !== undefined && hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' specifies action '${frame.action}' but ${csvPath} also has an fby_action column`);
+  if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no fby_action column`);
   if (frame.action !== undefined) return rows.map(({ data, row }) => ({ action: frame.action, data, location: row }));
   return rows.map(({ data: { [actionColumn]: action, ...data }, row }) => {
     if (action === null) throw new Error(`Error parsing ${csvPath}:${row} - Missing action`);
     return { action, data, location: row };
   });
+}
+
+function findActionColumn(frame, fields) {
+  const column = fields.find((field) => canonicalise(field) === 'fby_action');
+  if (column !== undefined || frame.action !== undefined) return column;
+  return fields.slice(0, 1).find((field) => canonicalise(field) === 'action');
 }
 
 function parseCsv(csvPath) {

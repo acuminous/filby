@@ -45,7 +45,7 @@ describe('Compile Template', () => {
 
   it('should render a large csv as a few insert statements', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-'));
-    const lines = ['action,type,rate'].concat(Array.from({ length: 20000 }, (_, i) => `SET,type-${i},${i}`));
+    const lines = ['fby_action,type,rate'].concat(Array.from({ length: 20000 }, (_, i) => `SET,type-${i},${i}`));
     fs.writeFileSync(path.join(directory, 'vat-rates.csv'), lines.join('\n'));
 
     const render = compileTemplate(path.join(import.meta.dirname, '..', 'lib', 'migrations'), 'template.hbs');

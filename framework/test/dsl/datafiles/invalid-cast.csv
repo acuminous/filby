@@ -1,4 +1,4 @@
-action,type,quantity
+fby_action,type,quantity
 SET,standard,1
 SET,reduced,2
 SET,zero,abc

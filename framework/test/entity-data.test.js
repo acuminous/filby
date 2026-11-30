@@ -538,14 +538,14 @@ describe('Entity data', () => {
       eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
       eq(response.headers.get('Cache-Control'), 'no-cache');
       eq(response.headers.get('X-Total-Count'), '4');
-      eq(await response.text(), 'action,type,rate\r\nSET,exempt,0\r\nSET,reduced,0.08\r\nSET,standard,0.125\r\nDELETE,zero,\r\n');
+      eq(await response.text(), 'fby_action,type,rate\r\nSET,exempt,0\r\nSET,reduced,0.08\r\nSET,standard,0.125\r\nDELETE,zero,\r\n');
     });
 
     it('should write every column when a page of the delta starts with a delete', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_2022);
 
       const response = await get(`${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2022 VAT Rates')}&fby_format=csv&type=zero`);
-      eq(await response.text(), 'action,type,rate\r\nDELETE,zero,\r\n');
+      eq(await response.text(), 'fby_action,type,rate\r\nDELETE,zero,\r\n');
     });
 
     it('should write the header when the page has no rows', async (t) => {
@@ -553,7 +553,7 @@ describe('Entity data', () => {
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       eq(await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`)).text(), 'type,rate\r\n');
-      eq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`)).text(), 'action,type,rate\r\n');
+      eq(await (await get(`${VAT_RATE}/delta?fby_change_set_id=${changeSetId}&fby_format=csv&type=exempt`)).text(), 'fby_action,type,rate\r\n');
     });
 
     it('should filter and page as it does for JSON', async (t) => {
@@ -568,7 +568,7 @@ describe('Entity data', () => {
 
       const delta = `/entities/rate/v1/delta?fby_change_set_id=${changeSetId}&fby_format=csv&park_code=DC&fby_page_size=2`;
       const entries = await get(`${delta}&fby_page=2`);
-      eq(await entries.text(), 'action,park_code,season_type,band,amount\r\nSET,DC,Owners,A,90.00\r\n');
+      eq(await entries.text(), 'fby_action,park_code,season_type,band,amount\r\nSET,DC,Owners,A,90.00\r\n');
       eq(entries.headers.get('X-Total-Count'), '3');
       eq(entries.headers.get('Link'), `<${delta}&fby_page=1>; rel="prev"`);
     });
@@ -593,7 +593,7 @@ describe('Entity data', () => {
 
       const delta = await get(`/entities/park/v1/delta?fby_change_set_id=${await getChangeSetId('2021 Parks')}&fby_format=csv`);
       eq(await delta.text(), [
-        'action,code,rating,visitors,scores,ledger,counts,ids',
+        'fby_action,code,rating,visitors,scores,ledger,counts,ids',
         'SET,DC,5,9007199254740995,[2],"[""1.00""]",[2],"[""3""]"',
         'DELETE,PV,,,,,,',
         '',
@@ -639,8 +639,8 @@ describe('Entity data', () => {
       deq((await (await get(before)).json())[0], { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs' }, previous: null });
       deq(await (await get(from)).json(), [{ action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, previous: { code: 'DC', name: 'Devon Cliffs' } }]);
       deq(await (await get(after)).json(), [{ action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' }, previous: { code: 'DC', name: 'Devon Cliffs', opened: '1998-05-01' } }]);
-      eq(await getHeader(before), 'action,code,name');
-      eq(await getHeader(from), 'action,code,name,opened');
+      eq(await getHeader(before), 'fby_action,code,name');
+      eq(await getHeader(from), 'fby_action,code,name,opened');
     });
 
     it('should serve a field that ALTER_ENTITY added as a string or a number as it declares, from its since', async (t) => {
@@ -659,7 +659,7 @@ describe('Entity data', () => {
       deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}`)).json(), [
         { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' } },
       ]);
-      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
+      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'fby_action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
     });
   });
 
