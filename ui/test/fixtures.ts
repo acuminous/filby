@@ -126,3 +126,17 @@ export function stubClipboard(writeText: (text: string) => Promise<void> = async
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: spy }, configurable: true });
   return spy;
 }
+
+export function captureDownloads() {
+  const saved: { blob: Blob; name: string }[] = [];
+  let latest: Blob | undefined;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    latest = blob as Blob;
+    return 'blob:saved';
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    if (latest && this.getAttribute('href') === 'blob:saved') saved.push({ blob: latest, name: this.download });
+  });
+  return saved;
+}

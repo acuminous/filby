@@ -217,7 +217,7 @@ Design shows how the migrations declared this version of the entity. Used by lis
 
 **Entity data.** The entity data page shows an entity's records at one change set, as the migrations loaded them. Everything that decides what is on screen is in the page's address, so a link to the page restores the same view. When the entity has several versions, a switcher beside the title opens the timeline of another version. Escape goes back to the entity's timeline.
 
-The picker is the one on the documents page, and it steps through the change sets that touched the entity. Under it, one line says when the change set took effect, when it was applied and the migration file that added it. Moving to another change set keeps the filters, the table and the page size, and goes back to the first page.
+The picker is the one on the documents page, and it steps through the change sets that touched the entity. Under it, one line says when the change set took effect, when it was applied and the migration file that added it. Moving to another change set keeps the filters, the table, its view and the page size, and goes back to the first page.
 
 A switch chooses one of two tables, Delta and Aggregate, and the page opens on Delta. Both have a column for each field the entity has at the change set, with the fields of the key marked. A field that `ALTER_ENTITY` added is therefore missing at earlier change sets. Aggregate has a row for every record as it stands at the change set. Delta has the records the change set set or deleted, and shows what happened to each by the rows it draws.
 
@@ -232,17 +232,18 @@ A field has no old value at the first change set to carry it, so the delta takes
 
 The key filters work as they do on the timeline, and narrow both tables to the matching records. With a filter, the picker still steps through every change set that touched the entity, and the delta is empty at one that did not touch a matching record. Beside the filters, the delta shows how many records the change set set and how many it deleted. Beneath the table, on the right, are the page size, the range on screen and arrows to the previous and next pages, as on the documents page. When everything fits on one page, the aggregate shows only how many records there are and the delta shows nothing there. The page size starts at 100 and is limited to 1000.
 
-Download appears with the Aggregate table. It saves the page of records on screen as CSV or JSON, with the filters applied. The delta cannot be downloaded. The page shows no request for either table, because clients read projections and not an entity's data.
+Beside the switch, Aggregate has the views of the documents page, which are Table, JSON and CSV. JSON and CSV show the page of records on screen as Filby returns it, with the filters applied, and JSON is indented for reading. The two buttons in the top right corner of the response save it as a file and copy it, as on the documents page. Delta is a table alone, and cannot be downloaded or copied. The page shows no request for either, because clients read projections and not an entity's data.
 
-The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_view=aggregate`.
+The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_part=aggregate`.
 
 | In the query string | Meaning |
 |---------------------|---------|
 | A field of the key | A filter on that field |
 | `fby_page`, `fby_page_size` | The page and the page size |
-| `fby_view` | `aggregate`. Without it, the table is the delta |
+| `fby_part` | `aggregate`. Without it, the table is the delta |
+| `fby_view` | `json` or `csv`, for the aggregate. Without it, the view is the table |
 
-`fby_view` belongs to the UI and is not sent to Filby. The change set comes from the path and the format from Download, so `fby_change_set_id`, `fby_format` and any other `fby_` parameter in the query string are ignored. Every other parameter is sent to Filby, so an address with a field outside the key shows Filby's error.
+`fby_part` and `fby_view` belong to the UI and are not sent to Filby. The change set comes from the path and the format from the view, so `fby_change_set_id`, `fby_format` and any other `fby_` parameter in the query string are ignored. Every other parameter is sent to Filby, so an address with a field outside the key shows Filby's error.
 
 Opening a superseded id, for example from a re-issue on the timeline, says that the change set was re-issued and links to the re-issue. Filby still serves the delta of a superseded change set, but its old values may no longer be the ones the change set replaced, so read the re-issue instead. A change set that did not touch the entity has an empty delta, and its aggregate is the entity's records as they stood then. In both cases the picker shows the id alone and the line beneath it is left out.
 

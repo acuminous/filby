@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiQuery, arrange, keyQuery, openIn, partIn, recordsQuery, toggle, viewIn, withView } from '../src/address';
+import { apiQuery, arrange, keyQuery, openIn, partIn, recordsQuery, toggle, viewIn, withPart, withView } from '../src/address';
 import { filter } from './projectionFixtures';
 
 const PARAMETERS = [filter('code', 'equals'), filter('region', 'in'), filter('berths', 'range')];
@@ -25,23 +25,32 @@ describe('address', () => {
 
   it("reads which of an entity's two tables is on screen, which is the delta unless the address names the aggregate", () => {
     expect(partIn(query(''))).toBe('delta');
-    expect(partIn(query('fby_view=aggregate'))).toBe('aggregate');
+    expect(partIn(query('fby_part=aggregate'))).toBe('aggregate');
+    expect(partIn(query('fby_part=totals'))).toBe('delta');
     expect(partIn(query('fby_view=json'))).toBe('delta');
   });
 
   it('names the aggregate in the address, and leaves the delta out', () => {
-    expect(String(withView(query('code=DC'), 'aggregate'))).toBe('code=DC&fby_view=aggregate');
-    expect(String(withView(query('code=DC&fby_view=aggregate'), 'delta'))).toBe('code=DC');
+    expect(String(withPart(query('code=DC'), 'aggregate'))).toBe('code=DC&fby_part=aggregate');
+    expect(String(withPart(query('code=DC&fby_part=aggregate'), 'delta'))).toBe('code=DC');
+    expect(String(withView(query('code=DC&fby_part=aggregate'), 'csv'))).toBe('code=DC&fby_part=aggregate&fby_view=csv');
   });
 
   it("builds the query an entity's change sets take, which is its key filters alone", () => {
-    expect(String(keyQuery(query('fby_view=aggregate&region=Wales&fby_page=2&code=DC&fby_page_size=50&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&region=Wales');
-    expect(String(keyQuery(query('fby_view=aggregate'), PARAMETERS))).toBe('');
+    expect(String(keyQuery(query('fby_part=aggregate&fby_view=csv&region=Wales&fby_page=2&code=DC&fby_page_size=50&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&region=Wales');
+    expect(String(keyQuery(query('fby_part=aggregate'), PARAMETERS))).toBe('');
     expect(String(keyQuery(query('colour=red&code=DC'), PARAMETERS))).toBe('code=DC&colour=red');
   });
 
   it("builds the query an entity's records take, which is its key filters and the paging", () => {
-    expect(String(recordsQuery(query('fby_view=aggregate&fby_page_size=50&code=DC&fby_page=2&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_page_size=50');
+    expect(String(recordsQuery(query('fby_part=aggregate&fby_page_size=50&code=DC&fby_page=2&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_page_size=50');
+  });
+
+  it("takes the format of an entity's records from the view, and not from the address", () => {
+    const address = query('fby_part=aggregate&fby_view=csv&code=DC&fby_page=2&fby_format=json');
+    expect(String(recordsQuery(address, PARAMETERS, 'csv'))).toBe('code=DC&fby_page=2&fby_format=csv');
+    expect(String(recordsQuery(address, PARAMETERS, 'json'))).toBe('code=DC&fby_page=2');
+    expect(String(recordsQuery(address, PARAMETERS, 'table'))).toBe('code=DC&fby_page=2');
   });
 
   it('reads the open rows', () => {
@@ -60,9 +69,14 @@ describe('address', () => {
     expect(String(arrange(jumbled, PARAMETERS))).toBe('code=DC&region=Wales&region=Scotland&berths_from=4&berths_to=6&colour=red&fby_page=2&fby_page_size=3&fby_view=json&fby_open=1');
   });
 
+  it("puts which of an entity's tables is on screen before its view", () => {
+    expect(String(arrange(query('fby_view=csv&fby_part=aggregate&fby_page=2&code=DC'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_part=aggregate&fby_view=csv');
+  });
+
   it('builds the query Filby takes, without the view or the open rows', () => {
     expect(String(apiQuery(query('fby_open=1&fby_page=2&code=DC'), PARAMETERS))).toBe('code=DC&fby_page=2');
     expect(String(apiQuery(query('fby_view=json&code=DC'), PARAMETERS))).toBe('code=DC');
+    expect(String(apiQuery(query('fby_part=aggregate&code=DC'), PARAMETERS))).toBe('code=DC&fby_part=aggregate');
   });
 
   it('takes the change set from the path and the format from the view, whatever the query says', () => {

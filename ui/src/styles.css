@@ -1174,25 +1174,9 @@ table.index .detail {
   flex: 1;
 }
 
-.documents-bar .download > .btn {
-  border-color: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
-  background: var(--color-base-100);
-  font-weight: 400;
-}
-
-.documents-bar .download > .btn:hover {
-  background: var(--color-base-200);
-}
-
-.documents-bar .download {
-  position: relative;
-  display: inline-flex;
-}
-
-.documents-bar .download .popover {
-  right: 0;
-  left: auto;
-  min-width: 100%;
+/* Keeps the switches on the right when they wrap beneath the picker, so the last one never moves. */
+.documents-bar .spacer + nav {
+  margin-left: auto;
 }
 
 .change-set-details {

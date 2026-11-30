@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectionDeclaration } from '../src/types';
-import { type Routes, type Stub, entity, enumeration, field, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
+import { type Routes, type Stub, captureDownloads, entity, enumeration, field, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
 import { applied, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
 
@@ -149,20 +149,6 @@ function titles(row: HTMLElement) {
 
 function buttons() {
   return Array.from(document.querySelectorAll('.request button, .response button')).map((button) => button.getAttribute('aria-label'));
-}
-
-function captureDownloads() {
-  const saved: { blob: Blob; name: string }[] = [];
-  let latest: Blob | undefined;
-  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
-    latest = blob as Blob;
-    return 'blob:saved';
-  });
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    if (latest && this.getAttribute('href') === 'blob:saved') saved.push({ blob: latest, name: this.download });
-  });
-  return saved;
 }
 
 describe('Documents', () => {
