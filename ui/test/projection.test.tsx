@@ -304,7 +304,15 @@ describe('Projection', () => {
       renderAt('/production/projections/Parks/v1');
       await history();
       await waitFor(() => expect(tabs()[2]).toEqual({ label: 'Hooks', count: undefined, warning: 'A hook needs attention', href: '/production/projections/Parks/v1/hooks', current: null }));
-      expect(within(screen.getByRole('navigation', { name: 'Projection' })).getByRole('img').className).toBe('warning gave-up');
+      expect(within(screen.getByRole('navigation', { name: 'Projection' })).getByRole('img').className).toBe('warning failing');
+    });
+
+    it('colours the triangle on the tab orange while the worst of its hooks is overdue', async () => {
+      stubApi(production({ hooks: [hook(), FAILING], status: [hookStatus(hook()), hookStatus(FAILING, [delivery({ pending: [pending({ scheduledFor: '2021-06-15T11:50:00.000Z' })] })])] }));
+      renderAt('/production/projections/Parks/v1');
+      await history();
+      await waitFor(() => expect(tabs()[2]).toMatchObject({ label: 'Hooks', count: undefined, warning: 'A hook needs attention' }));
+      expect(within(screen.getByRole('navigation', { name: 'Projection' })).getByRole('img').className).toBe('warning overdue');
     });
 
     it('shows the number of hooks while a hook that covers every projection is failing for another projection only', async () => {

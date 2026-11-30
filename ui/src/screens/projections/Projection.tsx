@@ -8,7 +8,7 @@ import { TabStrip } from '../../components/TabStrip';
 import { Timeline } from '../../components/Timeline';
 import { Trail } from '../../components/Trail';
 import { VersionSwitcher } from '../../components/VersionSwitcher';
-import { troubled } from '../../hookStatus';
+import { worst } from '../../hookStatus';
 import { both, useEscape, useResource } from '../../hooks';
 import { useLists, useStatus, versionsOf } from '../../model';
 import { resolveChangeSet } from '../../resolveChangeSet';
@@ -44,6 +44,7 @@ function Page({ server, name, version, tab }: PageProps) {
   const projections = lists.status === 'ready' ? lists.data.projections : [];
   const description = projections.find((projection) => projection.name === name && projection.version === version)?.description;
   const hooks = delivery.status === 'ready' ? covering(delivery.data[0].hooks, delivery.data[1], { name, version }) : undefined;
+  const trouble = hooks && worst(hooks.map(({ report }) => report.state));
   const counts: Record<ProjectionTab, number | undefined> = { timeline: changeSets.status === 'ready' ? changeSets.data.length : undefined, design: undefined, hooks: hooks?.length };
   return (
     <>
@@ -64,7 +65,7 @@ function Page({ server, name, version, tab }: PageProps) {
           href: projectionPath(server.id, name, version, candidate),
           current: candidate === tab,
           count: counts[candidate],
-          warning: candidate === 'hooks' && hooks?.some(({ report }) => troubled(report.state)) ? 'A hook needs attention' : undefined,
+          warning: candidate === 'hooks' && trouble ? { kind: trouble, label: 'A hook needs attention' } : undefined,
         }))}
       />
       {tab === 'timeline' && (

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, Table2, Web
 import { useEffect } from 'preact/hooks';
 
 import { timeZone } from '../format';
-import { inTrouble } from '../hookStatus';
+import { worstOf } from '../hookStatus';
 import { latest, useLists, useStatus } from '../model';
 import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
 import type { Server } from '../types';
@@ -46,7 +46,7 @@ function Kinds({ server, current }: { server: Server; current: Kind | undefined 
   const lists = useLists(server.id);
   const status = useStatus(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
-  const trouble = status.status === 'ready' && inTrouble(status.data);
+  const trouble = status.status === 'ready' ? worstOf(status.data) : undefined;
   return (
     <ul aria-label={server.name}>
       {KINDS.map((kind) => {
@@ -56,7 +56,7 @@ function Kinds({ server, current }: { server: Server; current: Kind | undefined 
             <a href={indexPath(server.id, kind)} aria-current={kind === current ? 'page' : undefined}>
               <Icon size={18} aria-hidden="true" />
               <span>{LABELS[kind]}</span>
-              {kind === 'hooks' && trouble ? <Warning kind="gave-up" label="A hook needs attention" /> : counts && <span class="count">{counts[kind]}</span>}
+              {kind === 'hooks' && trouble ? <Warning kind={trouble} label="A hook needs attention" /> : counts && <span class="count">{counts[kind]}</span>}
             </a>
           </li>
         );

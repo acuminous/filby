@@ -34,8 +34,12 @@ export function logged(state: HookState) {
   return LOGGED.includes(state);
 }
 
-export function inTrouble({ hooks, ...reading }: Status) {
-  return hooks.some((hook) => troubled(report(hook, reading).state));
+export function worst(states: HookState[]): Trouble | undefined {
+  return WORST_FIRST.filter(troubled).find((state) => states.includes(state));
+}
+
+export function worstOf({ hooks, ...reading }: Status) {
+  return worst(hooks.map((hook) => report(hook, reading).state));
 }
 
 export function worstFirst<T extends { state: HookState }>(rows: T[]) {

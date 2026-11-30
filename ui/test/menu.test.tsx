@@ -40,6 +40,10 @@ async function kinds(server: string) {
     .map((link) => ({ label: link.querySelector('span')?.textContent, count: link.querySelector('.count')?.textContent, warning: link.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, href: link.getAttribute('href') }));
 }
 
+async function triangle() {
+  return (await menu().findByRole('img', { name: 'A hook needs attention' })).className;
+}
+
 describe('Menu', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-07-01T01:00:30.000Z'), toFake: ['Date'] });
@@ -73,23 +77,37 @@ describe('Menu', () => {
     expect((await kinds('Staging')).at(-1)).toEqual({ label: 'Hooks', count: '1', warning: undefined, href: '/staging/hooks' });
   });
 
-  it('shows the warning triangle while a hook has failed', async () => {
+  it('colours the triangle as the hooks table colours the worst hook: red for one that is failing', async () => {
+    stubApi({ ...production(), ...staging() });
+    renderAt('/production/projections');
+    expect(await triangle()).toBe('warning failing');
+  });
+
+  it('colours the triangle red while a hook has failed', async () => {
     stubApi({ ...production(pending({ attempts: 10, exhausted: true })), ...staging() });
     renderAt('/production/projections');
-    await waitFor(async () => expect((await kinds('Production')).at(-1)?.warning).toBe('A hook needs attention'));
+    expect(await triangle()).toBe('warning gave-up');
   });
 
-  it('shows the warning triangle while a hook is overdue', async () => {
+  it('colours the triangle orange while the worst hook is overdue', async () => {
     stubApi({ ...production(pending({ scheduledFor: '2026-07-01T00:58:00.000Z' })), ...staging() });
     renderAt('/production/projections');
-    await waitFor(async () => expect((await kinds('Production')).at(-1)?.warning).toBe('A hook needs attention'));
+    expect(await triangle()).toBe('warning overdue');
   });
 
-  it('shows the warning triangle while a hook was due at the last failed poll', async () => {
+  it('colours the triangle red while one hook is overdue and another is failing', async () => {
+    const late = hook({ name: 'aaa/late' });
+    const routes = serverRoutes('production', { hooks: [late, TROUBLED], status: [hookStatus(late, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:58:00.000Z' })] })]), hookStatus(TROUBLED, [delivery({ pending: [pending({ attempts: 3 })] })])] });
+    stubApi({ ...routes, ...staging() });
+    renderAt('/production/hooks');
+    expect(await triangle()).toBe('warning failing');
+  });
+
+  it('colours the triangle red while a hook was due at the last failed poll', async () => {
     const instance = polling({ failuresSinceLastSuccess: 1, lastError: { at: '2026-07-01T01:00:10.000Z', message: 'canceling statement due to statement timeout' } });
     stubApi({ ...production(pending(), instance), ...staging() });
     renderAt('/production/projections');
-    await waitFor(async () => expect((await kinds('Production')).at(-1)?.warning).toBe('A hook needs attention'));
+    expect(await triangle()).toBe('warning error');
   });
 
   it('opens and closes a server', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { forProjection, inTrouble, logged, report, troubled, worstFirst } from '../src/hookStatus';
+import { forProjection, logged, report, troubled, worst, worstFirst, worstOf } from '../src/hookStatus';
 import { delivery, hook, hookStatus, pending, polling } from './fixtures';
 
 const DUE = '2026-07-01T01:00:00.000Z';
@@ -130,19 +130,34 @@ describe('forProjection', () => {
   });
 });
 
-describe('inTrouble', () => {
+describe('worstOf', () => {
   const working = hookStatus(hook(), [delivery({ pending: [pending()] })]);
+  const failing = hookStatus(hook(), [delivery({ pending: [pending({ attempts: 1 })] })]);
+  const failed = hookStatus(hook(), [delivery({ pending: [pending({ attempts: 10, exhausted: true })] })]);
+  const late = hookStatus(hook(), [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:50:00.000Z' })] })]);
 
-  it('is true while any hook is failing or has given up', () => {
-    expect(inTrouble({ hooks: [working], ...READING })).toBe(false);
-    expect(inTrouble({ hooks: [working, hookStatus(hook(), [delivery({ pending: [pending({ attempts: 1 })] })])], ...READING })).toBe(true);
-    expect(inTrouble({ hooks: [working, hookStatus(hook(), [delivery({ pending: [pending({ attempts: 10, exhausted: true })] })])], ...READING })).toBe(true);
-    expect(inTrouble({ hooks: [], ...READING })).toBe(false);
+  it('is nothing while every hook is working', () => {
+    expect(worstOf({ hooks: [working], ...READING })).toBeUndefined();
+    expect(worstOf({ hooks: [], ...READING })).toBeUndefined();
   });
 
-  it('is true while any hook is overdue or was due when a poll failed', () => {
-    expect(inTrouble({ hooks: [working], ...later(180_000) })).toBe(true);
-    expect(inTrouble({ hooks: [working], ...failedPoll('2026-07-01T01:00:10.000Z') })).toBe(true);
+  it('is the worst state of any hook', () => {
+    expect(worstOf({ hooks: [working, failing], ...READING })).toBe('failing');
+    expect(worstOf({ hooks: [failing, working, failed], ...READING })).toBe('gave-up');
+    expect(worstOf({ hooks: [working, late], ...READING })).toBe('overdue');
+    expect(worstOf({ hooks: [late, failing], ...READING })).toBe('failing');
+    expect(worstOf({ hooks: [working], ...failedPoll('2026-07-01T01:00:10.000Z') })).toBe('error');
+  });
+});
+
+describe('worst', () => {
+  it('picks the worst of the states that are marked, and nothing when none is', () => {
+    expect(worst(['idle', 'overdue', 'scheduled'])).toBe('overdue');
+    expect(worst(['overdue', 'failing', 'idle'])).toBe('failing');
+    expect(worst(['failing', 'error'])).toBe('error');
+    expect(worst(['error', 'gave-up', 'overdue'])).toBe('gave-up');
+    expect(worst(['idle', 'scheduled'])).toBeUndefined();
+    expect(worst([])).toBeUndefined();
   });
 });
 
