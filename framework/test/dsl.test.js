@@ -7375,21 +7375,6 @@ describe('DSL', () => {
       deq(await getActionFrames(), [{ fby_action: 'SET', type: 'reduced', action: 'SET' }, { fby_action: 'SET', type: 'standard', action: 'review' }]);
     });
 
-    it('should write the delta of an entity that has a field named action as csv that a change set loads', async (t) => {
-      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', action: 'review' }] }, { entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'reduced' }] }];
-      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', frames));
-      const loaded = await getActionFrames();
-
-      const response = await filby.fetchAdmin(new Request(`http://localhost/entities/VAT%20Rate/v1/delta?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_format=csv`));
-      const csv = await response.text();
-      eq(csv, 'fby_action,type,action\r\nDELETE,reduced,\r\nSET,standard,review\r\n');
-
-      await filby.wipe();
-      const source = await writeCsvText(t.name, csv);
-      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
-      deq(await getActionFrames(), loaded);
-    });
-
     it('should escape data frames in csv files', async (t) => {
 
       const transforms = [

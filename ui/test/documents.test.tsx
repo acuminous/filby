@@ -73,7 +73,7 @@ const DOCUMENTS = [DC, PV];
 
 const NEXT = { 'X-Total-Count': '5', Link: `<${API}?fby_change_set_id=2&fby_page=2>; rel="next"` };
 
-const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference', adminUrl: 'https://filby.example.com/manage' }] } };
+const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference' }] } };
 
 function stub(overrides: Routes = {}, declarations: ProjectionDeclaration[] = [PARKS]) {
   return stubApi({
