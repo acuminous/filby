@@ -1,7 +1,7 @@
 START TRANSACTION;
 
-ALTER TABLE fby_entity ADD COLUMN table_name name;
-ALTER TABLE fby_entity ADD COLUMN aggregate_function name;
+ALTER TABLE fby_entity ADD COLUMN table_name TEXT;
+ALTER TABLE fby_entity ADD COLUMN aggregate_function TEXT;
 
 CREATE TABLE fby_entity_field (
   entity_id INTEGER REFERENCES fby_entity (id) ON DELETE CASCADE NOT NULL,

@@ -4,7 +4,7 @@ ALTER TABLE fby_projection ADD COLUMN root_entity_id INTEGER REFERENCES fby_enti
 ALTER TABLE fby_projection ADD COLUMN page_size INTEGER;
 ALTER TABLE fby_projection ADD COLUMN page_max INTEGER;
 ALTER TABLE fby_projection ADD COLUMN dropped_at TIMESTAMP WITH TIME ZONE;
-ALTER TABLE fby_projection ADD COLUMN function_name name;
+ALTER TABLE fby_projection ADD COLUMN function_name TEXT;
 
 UPDATE fby_projection SET function_name = 'get_' || lower(regexp_replace(name || ' v' || version, '\s', '_', 'g'));
 

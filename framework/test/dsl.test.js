@@ -686,6 +686,26 @@ describe('DSL', () => {
       });
     });
 
+    it('should name both spellings and the canonical name when entities with long names become the same table', async (t) => {
+      await filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Override Reason
+  fields:
+    Code: TEXT
+  key:
+    - Code`);
+      await rejects(() => filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: holiday park accommodation grade attribute value override reason
+  fields:
+    Code: TEXT
+  key:
+    - Code`), (err) => {
+        eq(err.message, "Entity 'holiday park accommodation grade attribute value override reason v1' cannot be added because entity 'Holiday Park Accommodation Grade Attribute Value Override Reason v1' already exists, and both become 'holiday_park_accommodation_grade_attribute_value_override_reason_v1'");
+        return true;
+      });
+    });
+
     it('should name both entities when PostgreSQL truncates their object names to the same names', async (t) => {
       await filby.applyYaml(t.name, `
 - operation: ADD_ENTITY
@@ -2228,6 +2248,42 @@ describe('DSL', () => {
         eq(err.message, "Projection 'vat rates v1' cannot be added because projection 'VAT Rates v1' already exists, and both become 'vat_rates_v1'");
         return true;
       });
+    });
+
+    it('should name both spellings and the canonical name when custom SQL projections with long names become the same name', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, `
+- operation: ADD_PROJECTION
+  name: Holiday Park Accommodation Grade Attribute Value Override Reason
+  dependencies:
+    - entity: VAT Rate
+      version: 1`);
+      await rejects(() => filby.applyYaml(t.name, `
+- operation: ADD_PROJECTION
+  name: holiday park accommodation grade attribute value override reason
+  dependencies:
+    - entity: VAT Rate
+      version: 1`), (err) => {
+        eq(err.message, "Projection 'holiday park accommodation grade attribute value override reason v1' cannot be added because projection 'Holiday Park Accommodation Grade Attribute Value Override Reason v1' already exists, and both become 'holiday_park_accommodation_grade_attribute_value_override_reason_v1'");
+        return true;
+      });
+    });
+
+    it('should add versions of a custom SQL projection whose function names PostgreSQL would truncate to the same name', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, `
+- operation: ADD_PROJECTION
+  name: Holiday Park Accommodation Grade Attribute Value Override Reason
+  dependencies:
+    - entity: VAT Rate
+      version: 1
+- operation: ADD_PROJECTION
+  name: Holiday Park Accommodation Grade Attribute Value Override Reason
+  version: 2
+  dependencies:
+    - entity: VAT Rate
+      version: 1`);
+
+      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT version FROM fby_projection ORDER BY version'));
+      deq(rows, [{ version: 1 }, { version: 2 }]);
     });
 
     it('should name both projections when PostgreSQL truncates their function names to the same name', async (t) => {
