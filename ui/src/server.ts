@@ -14,3 +14,7 @@ export function useServer() {
 export function apiRequest({ apiUrl = '' }: Server, route: string) {
   return `${apiUrl}${route}`;
 }
+
+export function adminRequest({ adminUrl = '' }: Server, route: string) {
+  return `${adminUrl}${route}`;
+}
