@@ -1674,7 +1674,9 @@ table.documents .nest .panel {
   background: var(--color-base-100);
 }
 
-.request + .response {
+.request + .response,
+.request + .panel,
+.request + .alert {
   margin-top: 0.75rem;
 }
 

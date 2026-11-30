@@ -32,4 +32,5 @@ The first release of Filby UI as `@filby/ui`. It works with any application that
 - In the delta, a record the change set changed has a second row with the old value of each field that changed, and an arrow from each to the value that replaced it. A record set again with the values it already had has a bracket in place of each arrow. A new record has one row, and a deleted record is crossed out.
 - A filter on the fields of an entity's key narrows its timeline, its delta and its aggregate to the matching records, and stays in the address when moving between them.
 - Download on the entity data page saves the delta as CSV and the aggregate as CSV or JSON.
+- The entity data page shows the request that returns the records on screen, with a button to copy its URL. The URL is at the server's admin address, or is the path alone for a `filby` instance.
 - The trail above an entity's page ends with its name and version, as a projection's does. The Root column of the Projections index links each root entity to its page, and an enum's Used by list opens an entity's Design tab.
