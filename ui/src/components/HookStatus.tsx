@@ -21,7 +21,7 @@ export function HookStatusTable({ server, columns, rows, polling }: Props) {
           <tr key={key} class={troubled(state) ? state : undefined}>
             <td class="mark">{troubled(state) && <Warning kind={state} label={MARKS[state]} />}</td>
             {cells}
-            <td class="xl:whitespace-nowrap">{report.notification && <Time iso={report.notification.scheduledFor} />}</td>
+            <td class="xl:whitespace-nowrap">{report.notification && state !== 'gave-up' && <Time iso={report.notification.scheduledFor} />}</td>
             <td class="xl:whitespace-nowrap">{report.lastAttempt && <Time iso={report.lastAttempt} />}</td>
             <td>
               <Delivery {...report} />

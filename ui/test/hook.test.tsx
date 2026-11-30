@@ -23,7 +23,7 @@ const FAILING = { lastDelivered: '2026-11-20T08:00:00.000Z', pending: [pending({
 const SCHEDULED = { lastDelivered: '2026-07-01T01:00:00.000Z', pending: [pending({ scheduledFor: '2027-01-01T00:00:00.000Z' })] };
 const IDLE = { lastDelivered: '2026-11-28T08:23:00.000Z', pending: [] };
 
-const GAVE_UP_CELLS = ['Failed', 'Jul 1, 2026, 1:00 AM', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'];
+const GAVE_UP_CELLS = ['Failed', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'];
 const FAILING_CELLS = ['Failing', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'];
 const SCHEDULED_CELLS = [undefined, 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'];
 const IDLE_CELLS = [undefined, '', 'Nov 28, 2026, 8:23 AM', 'OK'];
@@ -121,7 +121,7 @@ describe('Hook', () => {
     expect(await deliveries()).toEqual({
       headers: ['', 'Projection', 'Scheduled', 'Last attempt', 'Status'],
       rows: [
-        ['Failed', '', 'VAT Rates v1', 'Jul 1, 2026, 1:00 AM', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'],
+        ['Failed', '', 'VAT Rates v1', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'],
         ['Failing', '', 'Parks (Detailed) v3', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'],
         [undefined, '', 'Amenities v1', '', '', 'OK'],
         [undefined, '', 'Parks v1', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
@@ -175,7 +175,7 @@ describe('Hook', () => {
   it('says when no handler is subscribed for a delivery that is failing', async () => {
     stubApi(production([hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...GAVE_UP })], 0)], [ONE]));
     renderAt(ONE_PATH);
-    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', 'Jul 1, 2026, 1:00 AM', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.']]);
+    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.']]);
   });
 
   it('says when the server last polled, and points to its error logs while a delivery is failing', async () => {

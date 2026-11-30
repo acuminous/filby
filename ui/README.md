@@ -117,7 +117,7 @@ The menu, the index pages, search and the Hooks tab of a projection read a serve
 | Projections | Name and version, description, root entity and number of change sets |
 | Entities | Name and version, key fields, number of fields and the projections that read it |
 | Enums | Declared name, type name, the first four values and the number of entity fields that use it |
-| Hooks | Name, event, the projection it is restricted to or `*`, when its next notification is scheduled, its last attempt and its status |
+| Hooks | Name, event, the projection it is restricted to or `*`, when its next attempt is scheduled, its last attempt and its status |
 
 The projections and entities tables list the latest version of each. A row whose projection or entity has older versions also says how many versions there are, and its other columns describe the latest. When anything in the table has an older version, a Latest versions only checkbox appears above it. Clearing the checkbox gives every version a row of its own, newest first under each name, and each row describes and opens that version. A projection served by custom SQL has no root entity, so its row says "Custom SQL". An entity that no projection reads shows "None" in its last column.
 
@@ -127,7 +127,7 @@ A projection's or entity's row opens the page of the version it shows, and an en
 
 Each table shows 25 rows to a page. A table with more has the page size, the range on screen and arrows to the previous and next pages beneath it, on the right. The checkbox, the page and the page size are kept in the address, as in `/production/entities?fby_versions=all&fby_page=2`, so a link or the Back button returns to the same rows.
 
-In the hooks table, Projections names the projection a hook is restricted to, or shows `*` for a hook that covers every projection. Status describes the hook's worst waiting notification, and Scheduled is when that notification is due:
+In the hooks table, Projections names the projection a hook is restricted to, or shows `*` for a hook that covers every projection. Status describes the hook's worst waiting notification, and Scheduled is when that notification is next due:
 
 | Status | Meaning | Mark |
 |--------|---------|------|
@@ -139,7 +139,7 @@ In the hooks table, Projections names the projection a hook is restricted to, or
 | Error | A notification that has not failed was due when the server's last poll failed | Red |
 | Failed (10/10) | A notification has used all of its attempts | Red |
 
-A marked row has a warning triangle and a tint in that colour. Marked rows come first, in the order Failed, Error, Failing and Overdue, and the other hooks follow in name order. For a failing hook, Scheduled is its next attempt. Last attempt is the most recent time the hook ran for any projection, whether the attempt succeeded or failed, and is empty for a hook that has never run. Overdue is judged against your computer's clock at the moment the page read the status, so a clock that is wrong by more than a minute can mark a hook that is on time.
+A marked row has a warning triangle and a tint in that colour. Marked rows come first, in the order Failed, Error, Failing and Overdue, and the other hooks follow in name order. For a failing hook, Scheduled is its next attempt. A failed hook will not be tried again, so its Scheduled is empty. Last attempt is the most recent time the hook ran for any projection, whether the attempt succeeded or failed, and is empty for a hook that has never run. Overdue is judged against your computer's clock at the moment the page read the status, so a clock that is wrong by more than a minute can mark a hook that is on time.
 
 A line under the table says when the server last polled for notifications, as in "Last polled 30 Nov 2026 at 09:29:52". It describes the instance that answered, so the line is absent when that instance has not polled. While a hook is Failed, Failing or in Error, the line also points to that server's error logs.
 
