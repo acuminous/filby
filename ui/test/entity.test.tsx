@@ -451,7 +451,7 @@ describe('Entity', () => {
 
       it("sends nothing of the page's own to Filby, and shows Filby's error for a field outside the key", async () => {
         const requests = stubApi({ ...production(), ...filtered({ '?park_code=GA': GREENACRES }) });
-        renderAt('/production/entities/Park%20Season/v2?fby_view=aggregate&park_code=GA&fby_page=2');
+        renderAt('/production/entities/Park%20Season/v2?fby_part=aggregate&fby_view=csv&park_code=GA&fby_page=2');
         await waitFor(() => expect(total()).toBe('2 change sets'));
         expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['', '?park_code=GA']);
         renderAt('/production/entities/Park%20Season/v2?current_season_start=2020-03-01');

@@ -11,20 +11,28 @@ export type Part = (typeof PARTS)[number];
 
 const PAGING = ['fby_page', 'fby_page_size'];
 // Filby rejects a declared parameter whose name begins with fby_, so the page's own parameters cannot be mistaken for a filter.
-const OWN = ['fby_view', 'fby_open'];
+const DOCUMENTS = ['fby_view', 'fby_open'];
+const OWN = ['fby_part', ...DOCUMENTS];
 
 export function viewIn(query: URLSearchParams): View {
   return VIEWS.find((view) => view === query.get('fby_view')) ?? 'table';
 }
 
 export function partIn(query: URLSearchParams): Part {
-  return PARTS.find((part) => part === query.get('fby_view')) ?? 'delta';
+  return PARTS.find((part) => part === query.get('fby_part')) ?? 'delta';
 }
 
-export function withView(query: URLSearchParams, view: View | Part) {
+export function withView(query: URLSearchParams, view: View) {
   const next = new URLSearchParams(query);
-  if (view === 'table' || view === 'delta') next.delete('fby_view');
+  if (view === 'table') next.delete('fby_view');
   else next.set('fby_view', view);
+  return next;
+}
+
+export function withPart(query: URLSearchParams, part: Part) {
+  const next = new URLSearchParams(query);
+  if (part === 'delta') next.delete('fby_part');
+  else next.set('fby_part', part);
   return next;
 }
 
@@ -54,7 +62,7 @@ export function arrange(query: URLSearchParams, parameters: ProjectionParameter[
 // The path names the change set and the view names the format, so neither is taken from the query.
 export function apiQuery(query: URLSearchParams, parameters: ProjectionParameter[]) {
   const next = arrange(query, parameters);
-  for (const key of [...OWN, 'fby_change_set_id', 'fby_format']) next.delete(key);
+  for (const key of [...DOCUMENTS, 'fby_change_set_id', 'fby_format']) next.delete(key);
   if (viewIn(query) === 'csv') next.set('fby_format', 'csv');
   return next;
 }
@@ -64,6 +72,9 @@ export function keyQuery(query: URLSearchParams, parameters: ProjectionParameter
   return new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_')));
 }
 
-export function recordsQuery(query: URLSearchParams, parameters: ProjectionParameter[]) {
-  return new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || PAGING.includes(key)));
+// The view names the format, as it does for a projection's documents.
+export function recordsQuery(query: URLSearchParams, parameters: ProjectionParameter[], view: View = 'table') {
+  const next = new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || PAGING.includes(key)));
+  if (view === 'csv') next.set('fby_format', 'csv');
+  return next;
 }

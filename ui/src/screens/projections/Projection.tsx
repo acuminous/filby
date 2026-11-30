@@ -37,10 +37,7 @@ function Page({ server, name, version, tab }: PageProps) {
   const lists = useLists(server.id);
   const delivery = both(lists, useStatus(server.id));
   const changeSets = useResource(() => getChangeSets(server.id, name, version), key);
-  const design = both(
-    useResource(() => loadDesign(server.id, name, version), key),
-    changeSets,
-  );
+  const design = useResource(() => loadDesign(server.id, name, version), key);
   const projections = lists.status === 'ready' ? lists.data.projections : [];
   const description = projections.find((projection) => projection.name === name && projection.version === version)?.description;
   const hooks = delivery.status === 'ready' ? covering(delivery.data[0].hooks, delivery.data[1], { name, version }) : undefined;
@@ -79,7 +76,7 @@ function Page({ server, name, version, tab }: PageProps) {
         <>
           {design.status === 'loading' && <Loading />}
           {design.status === 'error' && <ErrorMessage error={design.error} />}
-          {design.status === 'ready' && <Design server={server.id} {...design.data[0]} live={resolveChangeSet(design.data[1], new Date())} />}
+          {design.status === 'ready' && <Design server={server.id} {...design.data} />}
         </>
       )}
       {tab === 'hooks' && (

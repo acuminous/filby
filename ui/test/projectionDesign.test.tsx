@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EntityDeclaration, ProjectionDeclaration } from '../src/types';
-import { type Routes, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
+import { type Routes, entity, enumeration, field, mountUnder, projection, serverRoutes, stubApi } from './fixtures';
 import { applied, by, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
 
@@ -61,11 +61,6 @@ const PRICE_LIST = declaration({
 
 const CHANGE_SETS = [applied({ id: 1, effective: '2020-01-01T00:00:00.000Z' }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z' }), applied({ id: 3, effective: '2022-01-01T00:00:00.000Z' })];
 
-const LIVE_PATH = '/projections/Parks%20(Detailed)/v3?fby_change_set_id=2';
-const LIVE_URL = `https://filby.example.com/reference${LIVE_PATH}`;
-
-const ADDRESSED = { body: { servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference' }] } };
-
 // The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
 function production(shown: ProjectionDeclaration = DETAILED, changeSets = CHANGE_SETS, base = ''): Routes {
   const model = { projections: [projection({ name: shown.name, version: shown.version, root: shown.root })], enums: ENUMS, changeLogs: { [`${shown.name} v${shown.version}`]: changeSets } };
@@ -89,11 +84,6 @@ function headings() {
   return main()
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
-}
-
-async function request() {
-  const heading = await main().findByRole('heading', { name: 'Request' });
-  return heading.nextElementSibling as HTMLElement;
 }
 
 function links(parent: HTMLElement) {
@@ -146,113 +136,24 @@ describe('Projection design', () => {
     vi.useRealTimers();
   });
 
-  it('shows the request, the filters and the structure, in that order', async () => {
+  it('shows the filters and the structure, in that order, and no request', async () => {
     const requests = stubApi(production());
     renderAt('/production/projections/Parks%20(Detailed)/v3/design');
     await boxes();
-    expect(headings()).toEqual(['Request', 'Filters', 'Structure']);
+    expect(headings()).toEqual(['Filters', 'Structure']);
+    expect(main().queryByText('GET')).toBeNull();
+    expect(main().queryByRole('button', { name: /Copy/ })).toBeNull();
     expect(requests.map(({ pathname }) => pathname)).toContain('/servers/production/admin/projections/Parks%20(Detailed)/v3');
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/admin/entities/'))).toEqual(ENTITIES.map(entityPath));
   });
 
-  describe('Request', () => {
-    it("shows the request for the documents at the live change set, at the server's own address", async () => {
-      const requests = stubApi({ ...production(), '/config.json': ADDRESSED });
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      const found = await request();
-      expect(texts(found, '.verb, .url')).toEqual(['GET', LIVE_URL]);
-      await boxes();
-      expect(requests.map(String).filter((url) => !url.startsWith('http://localhost/servers/production/'))).toEqual(['http://localhost/config.json']);
-    });
-
-    it('shows the path alone for a server that has no address', async () => {
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      const found = await request();
-      expect(texts(found, '.verb, .url')).toEqual(['GET', LIVE_PATH]);
-    });
-
-    it("shows neither the path the UI is mounted under nor the address of the UI's handler", async () => {
-      mountUnder('/filby/');
-      const requests = stubApi({ '/filby/config.json': { body: { servers: [{ id: 'production', name: 'Production' }] } }, ...production(DETAILED, CHANGE_SETS, '/filby') });
-      renderAt('/filby/production/projections/Parks%20(Detailed)/v3/design');
-      const found = await request();
-      expect(found.querySelector('.url')?.textContent).toBe(LIVE_PATH);
-      expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1/design');
-      expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
-    });
-
-    it('shows the request without a change set while none is live', async () => {
-      stubApi({ ...production(DETAILED, [applied({ id: 1, effective: '2022-01-01T00:00:00.000Z' })]), '/config.json': ADDRESSED });
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      expect((await request()).querySelector('.url')?.textContent).toBe('https://filby.example.com/reference/projections/Parks%20(Detailed)/v3');
-    });
-
-    it('copies the request that is shown', async () => {
-      const writeText = stubClipboard();
-      stubApi({ ...production(), '/config.json': ADDRESSED });
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(writeText).toHaveBeenCalledWith(LIVE_URL);
-    });
-
-    it('copies the path alone for a server that has no address', async () => {
-      const writeText = stubClipboard();
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(writeText).toHaveBeenCalledWith(LIVE_PATH);
-    });
-
-    it('copies through a hidden text box when there is no clipboard, as outside a secure context', async () => {
-      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-      const calls = stubExecCommand();
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      const button = within(await request()).getByRole('button', { name: 'Copy' });
-      button.focus();
-      fireEvent.click(button);
-      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(calls).toEqual([{ command: 'copy', text: LIVE_PATH }]);
-      expect(document.querySelector('textarea')).toBeNull();
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copied' }));
-    });
-
-    it('copies through a hidden text box when the clipboard refuses the copy', async () => {
-      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
-      const calls = stubExecCommand();
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(calls).toEqual([{ command: 'copy', text: LIVE_PATH }]);
-    });
-
-    it('says the copy failed when neither the clipboard nor the text box copies', async () => {
-      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
-      stubExecCommand(false);
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
-      expect(document.querySelector('textarea')).toBeNull();
-    });
-
-    it('says the copy failed when there is no clipboard and no copy command', async () => {
-      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      fireEvent.click(within(await request()).getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
-    });
-
-    it('has no link to the OpenAPI document', async () => {
-      stubApi(production());
-      renderAt('/production/projections/Parks%20(Detailed)/v3/design');
-      expect(within(await request()).queryByRole('link')).toBeNull();
-    });
+  it('links to an entity under the path the UI is mounted under, and asks nothing outside it', async () => {
+    mountUnder('/filby/');
+    const requests = stubApi({ '/filby/config.json': { body: { servers: [{ id: 'production', name: 'Production' }] } }, ...production(DETAILED, CHANGE_SETS, '/filby') });
+    renderAt('/filby/production/projections/Parks%20(Detailed)/v3/design');
+    await boxes();
+    expect(main().getByRole('link', { name: 'Park v1' }).getAttribute('href')).toBe('/filby/production/entities/Park/v1/design');
+    expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
   });
 
   describe('Filters', () => {
@@ -279,7 +180,7 @@ describe('Projection design', () => {
       stubApi(production({ ...DETAILED, parameters: [] }));
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       await boxes();
-      expect(headings()).toEqual(['Request', 'Structure']);
+      expect(headings()).toEqual(['Structure']);
       expect(main().queryByRole('table')).toBeNull();
     });
   });
@@ -493,12 +394,12 @@ describe('Projection design', () => {
   });
 
   describe('a custom SQL projection', () => {
-    it('shows its request and the entities it depends on, and no filters or tree', async () => {
+    it('shows the entities it depends on, and no request, filters or tree', async () => {
       const requests = stubApi(production(PRICE_LIST));
       renderAt('/production/projections/Price%20List/v1/design');
-      const found = await request();
-      expect(found.querySelector('.url')?.textContent).toBe('/projections/Price%20List/v1?fby_change_set_id=2');
-      expect(headings()).toEqual(['Request', 'Dependencies']);
+      await main().findByRole('heading', { name: 'Dependencies' });
+      expect(headings()).toEqual(['Dependencies']);
+      expect(main().queryByText('GET')).toBeNull();
       expect(
         within(main().getByRole('list'))
           .getAllByRole('listitem')

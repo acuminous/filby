@@ -6,7 +6,6 @@ import { getEntity } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { documentsRoute, documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
-import { CopyButton } from '../../components/CopyButton';
 import { DocumentTable } from '../../components/DocumentTable';
 import { Filters } from '../../components/Filters';
 import { Paging } from '../../components/Paging';
@@ -110,7 +109,6 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
         <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(firstPage, id)} />
         <span class="spacer" />
         <ViewSwitch views={views} view={view} href={(other) => at(withView(query, other))} />
-        <CopyButton text={location.href} label="Share" class="btn btn-sm share" />
       </div>
       {parameters.length > 0 && (
         <div class="documents-filters">
@@ -133,7 +131,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       {page.status === 'ready' && (
         <>
           {view === 'table' && <Table page={page.data} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
-          {view !== 'table' && <Body page={page.data} view={view} request={request} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
+          {view !== 'table' && <ResponseBody request={request} body={page.data.body} format={view} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
           <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} noun="document" onPage={turn} onSize={resize} />
         </>
       )}
@@ -147,11 +145,4 @@ function Table({ page, level, changeSetId, open, onToggle }: TableProps) {
   const rows = useMemo(() => JSON.parse(page.body) as Document[], [page]);
   if (rows.length === 0) return <Empty>No documents</Empty>;
   return <DocumentTable shape={level ? shapeOf(level, changeSetId) : inferShape(rows)} rows={rows} open={open} onToggle={onToggle} />;
-}
-
-type BodyProps = { page: Page; view: View; request: string; filename: string };
-
-function Body({ page, view, request, filename }: BodyProps) {
-  const body = useMemo(() => (view === 'json' ? JSON.stringify(JSON.parse(page.body), null, 2) : page.body), [page, view]);
-  return <ResponseBody request={request} body={body} type={view === 'json' ? 'application/json' : 'text/csv'} filename={filename} />;
 }

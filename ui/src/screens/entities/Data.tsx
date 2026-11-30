@@ -1,14 +1,14 @@
 import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
-import { PARTS, arrange, keyQuery, partIn, recordsQuery, withView } from '../../address';
+import { PARTS, VIEWS, arrange, keyQuery, partIn, recordsQuery, viewIn, withPart, withView } from '../../address';
 import { getEntityChangeSets, getRecords, recordsUrl } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
-import { Download } from '../../components/Download';
 import { Filters } from '../../components/Filters';
 import { MigrationFile } from '../../components/MigrationFile';
 import { Paging } from '../../components/Paging';
+import { ResponseBody } from '../../components/ResponseBody';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { Time } from '../../components/Time';
 import { Trail } from '../../components/Trail';
@@ -26,7 +26,6 @@ import { Aggregate, Delta } from './Records';
 
 const PAGING = { pageSize: 100, pageMax: 1000 };
 const NONE = { set: 0, deleted: 0 };
-const FORMATS = ['csv', 'json'];
 
 export function EntityData() {
   const { params } = useRoute();
@@ -71,11 +70,11 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   const { name, version } = entity;
   const parameters = useMemo(() => keyFilters(entity), [entity]);
   const part = partIn(query);
-  const records = recordsQuery(query, parameters);
-  const url = recordsUrl(server.id, name, version, part, changeSetId, records);
+  const view = part === 'aggregate' ? viewIn(query) : 'table';
+  const url = recordsUrl(server.id, name, version, part, changeSetId, recordsQuery(query, parameters, view));
   const page = useResource(() => getRecords(url), url);
   const matching = useMatchingChangeSets(server.id, entity, changeSets, keyQuery(query, parameters));
-  const rows = useMemo(() => (page.status === 'ready' ? JSON.parse(page.data.body) : []), [page]);
+  const rows = useMemo(() => (page.status === 'ready' && view === 'table' ? JSON.parse(page.data.body) : []), [page, view]);
 
   const at = (next: URLSearchParams, id = changeSetId) => entityDataPath(server.id, name, version, id, arrange(next, parameters));
   const without = (...keys: string[]) => {
@@ -104,8 +103,8 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
       <div class="documents-bar">
         <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(without('fby_page'), id)} />
         <span class="spacer" />
-        {part === 'aggregate' && <Download files={FORMATS.map((format) => ({ label: format.toUpperCase(), href: recordsUrl(server.id, name, version, part, changeSetId, new URLSearchParams([...records, ['fby_format', format]])), filename: `${name} v${version} change set ${changeSetId} ${part}.${format}` }))} />}
-        <ViewSwitch views={PARTS} view={part} href={(other) => at(withView(without('fby_page'), other))} />
+        {part === 'aggregate' && <ViewSwitch views={VIEWS} view={view} href={(other) => at(withView(query, other))} />}
+        <ViewSwitch label="Data" views={PARTS} view={part} href={(other) => at(withPart(without('fby_page', 'fby_view'), other))} />
       </div>
       {shown && (
         <dl class="change-set-details">
@@ -148,7 +147,9 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
       {page.status === 'error' && <ErrorMessage error={page.error} />}
       {page.status === 'ready' && (
         <>
-          {part === 'delta' ? <Delta fields={fields} entries={rows} /> : <Aggregate fields={fields} records={rows} />}
+          {part === 'delta' && <Delta fields={fields} entries={rows} />}
+          {part === 'aggregate' && view === 'table' && <Aggregate fields={fields} records={rows} />}
+          {view !== 'table' && <ResponseBody body={page.data.body} format={view} filename={`${name} v${version} change set ${changeSetId} aggregate.${view}`} />}
           <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} noun={part === 'aggregate' ? 'record' : undefined} onPage={turn} onSize={resize} />
         </>
       )}

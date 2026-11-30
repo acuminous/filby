@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectionDeclaration } from '../src/types';
-import { type Routes, type Stub, entity, enumeration, field, projection, serverRoutes, stubApi, stubClipboard } from './fixtures';
+import { type Routes, type Stub, captureDownloads, entity, enumeration, field, projection, serverRoutes, stubApi, stubClipboard, stubExecCommand } from './fixtures';
 import { applied, carried, declaration, declarationRoutes, filter, lookup, nest } from './projectionFixtures';
 import { renderAt } from './render';
 
@@ -147,18 +147,8 @@ function titles(row: HTMLElement) {
   return Array.from(row.querySelectorAll(':scope > td > .nest > .title')).map((title) => title.textContent);
 }
 
-function captureDownloads() {
-  const saved: { blob: Blob; name: string }[] = [];
-  let latest: Blob | undefined;
-  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
-    latest = blob as Blob;
-    return 'blob:saved';
-  });
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    if (latest && this.getAttribute('href') === 'blob:saved') saved.push({ blob: latest, name: this.download });
-  });
-  return saved;
+function buttons() {
+  return Array.from(document.querySelectorAll('.request button, .response button')).map((button) => button.getAttribute('aria-label'));
 }
 
 describe('Documents', () => {
@@ -650,16 +640,16 @@ describe('Documents', () => {
       expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
     });
 
-    it('offers no download beside the table', async () => {
+    it('offers nothing to download or copy beside the table', async () => {
       stub();
       renderAt(`${AT}/2`);
       await screen.findByRole('table');
-      expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Copy|Share/ })).toBeNull();
       expect(screen.queryByLabelText('Response body')).toBeNull();
     });
 
-    it('shows the JSON under its request URL without a new request, and copies and downloads what is shown', async () => {
+    it('shows the JSON under its request URL without a new request, and downloads and copies what is shown', async () => {
       const writeText = stubClipboard();
       const saved = captureDownloads();
       const requests = stub();
@@ -674,11 +664,13 @@ describe('Documents', () => {
       expect(sent(requests)).toEqual([request('fby_change_set_id=2&name=Dev')]);
       expect(screen.getByText('1–2 of 5')).toBeTruthy();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      expect(buttons()).toEqual(['Copy URL', 'Download JSON', 'Copy response body']);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy response body' }));
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
       expect(writeText).toHaveBeenCalledWith(JSON.stringify(DOCUMENTS, null, 2));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
       expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['Parks v1 change set 2.json', 'application/json']]);
       expect(await saved[0]?.blob.text()).toBe(body.textContent);
 
@@ -700,7 +692,8 @@ describe('Documents', () => {
       expect(shown()).toEqual(['GET', '/projections/Parks/v1?fby_change_set_id=2&code=DC&fby_format=csv']);
       expect(sent(requests)).toContain(request('fby_change_set_id=2&code=DC&fby_format=csv'));
       expect(total()).toBe('2 documents');
-      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(buttons()).toEqual(['Copy URL', 'Download CSV', 'Copy response body']);
+      fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
       expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['Parks v1 change set 2.csv', 'text/csv']]);
       expect(await saved[0]?.blob.text()).toBe(csv);
       fireEvent.click((await views()).getByRole('link', { name: 'Table' }));
@@ -742,18 +735,72 @@ describe('Documents', () => {
       expect(await screen.findByLabelText('Response body')).toBeTruthy();
     });
 
-    it('copies the address of the view on screen with Share', async () => {
+    it('copies the request with the button beside it, and turns the button into a tick for two seconds', async () => {
+      vi.useFakeTimers({ now: new Date('2021-06-15T12:00:00.000Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      const writeText = stubClipboard();
+      stub({ '/config.json': ADDRESSED });
+      renderAt(`${AT}/2?region=Wales&fby_view=json`);
+      const button = await screen.findByRole('button', { name: 'Copy URL' });
+      expect(button.closest('.request')).not.toBeNull();
+      expect(button.textContent).toBe('');
+      fireEvent.click(button);
+      expect((await screen.findByRole('button', { name: 'Copied' })).querySelector('.lucide-check')).not.toBeNull();
+      expect(writeText).toHaveBeenCalledWith('https://filby.example.com/reference/projections/Parks/v1?fby_change_set_id=2&region=Wales');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect((await screen.findByRole('button', { name: 'Copy URL' })).querySelector('.lucide-copy')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
+    });
+
+    it('copies the path alone for a server that has no address', async () => {
       const writeText = stubClipboard();
       stub();
-      renderAt(`${AT}/2?region=Wales&fby_view=json`);
-      fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}${AT}/2?region=Wales&fby_view=json`));
-      fireEvent.click((await views()).getByRole('link', { name: 'Table' }));
-      await waitFor(() => expect(location.search).toBe('?region=Wales'));
-      fireEvent.click(rows(await screen.findByRole('table'))[0] as HTMLElement);
-      await waitFor(() => expect(location.search).toBe('?region=Wales&fby_open=0'));
-      fireEvent.click(screen.getByRole('button', { name: /Share|Copied/ }));
-      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${location.origin}${AT}/2?region=Wales&fby_open=0`));
+      renderAt(`${AT}/2?fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith('/projections/Parks/v1?fby_change_set_id=2');
+    });
+
+    it('copies through a hidden text box when there is no clipboard, as outside a secure context', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      const calls = stubExecCommand();
+      stub();
+      renderAt(`${AT}/2?fby_view=json`);
+      const button = await screen.findByRole('button', { name: 'Copy URL' });
+      button.focus();
+      fireEvent.click(button);
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(calls).toEqual([{ command: 'copy', text: '/projections/Parks/v1?fby_change_set_id=2' }]);
+      expect(document.querySelector('textarea')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copied' }));
+    });
+
+    it('copies through a hidden text box when the clipboard refuses the copy', async () => {
+      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
+      const calls = stubExecCommand();
+      stub();
+      renderAt(`${AT}/2?fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy response body' }));
+      expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+      expect(calls).toEqual([{ command: 'copy', text: JSON.stringify(DOCUMENTS, null, 2) }]);
+    });
+
+    it('says the copy failed when neither the clipboard nor the text box copies', async () => {
+      stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
+      stubExecCommand(false);
+      stub();
+      renderAt(`${AT}/2?fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
+      expect((await screen.findByRole('button', { name: 'Copy failed' })).querySelector('.lucide-x')).not.toBeNull();
+      expect(document.querySelector('textarea')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Copy response body' })).toBeTruthy();
+    });
+
+    it('says the copy failed when there is no clipboard and no copy command', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      stub();
+      renderAt(`${AT}/2?fby_view=json`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
+      expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
     });
   });
 
