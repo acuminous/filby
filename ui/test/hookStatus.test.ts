@@ -147,7 +147,7 @@ describe('inTrouble', () => {
 });
 
 describe('troubled', () => {
-  it('is true for every state that is marked, and only an overdue hook is left out of the error logs', () => {
+  it('is true for every state that is marked, and only an overdue hook is left out of the logs', () => {
     const states = ['gave-up', 'error', 'failing', 'overdue', 'scheduled', 'idle'] as const;
     expect(states.filter(troubled)).toEqual(['gave-up', 'error', 'failing', 'overdue']);
     expect(states.filter(logged)).toEqual(['gave-up', 'error', 'failing']);

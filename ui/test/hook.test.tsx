@@ -29,7 +29,7 @@ const SCHEDULED_CELLS = [undefined, 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 
 const IDLE_CELLS = [undefined, '', 'Nov 28, 2026, 8:23 AM', 'OK'];
 
 const POLLED = 'Last polled Jul 1, 2026, 12:59:30 AM';
-const LOGS = 'See Filby Production server error logs for more details.';
+const LOGS = 'See Filby Production server logs for more details.';
 
 const EVERY_STATUS = hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...FAILING }), delivery({ projection: VAT_RATES, ...GAVE_UP })]);
 const ONE_STATUS = hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...SCHEDULED })]);
@@ -178,21 +178,21 @@ describe('Hook', () => {
     expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.']]);
   });
 
-  it('says when the server last polled, and points to its error logs while a delivery is failing', async () => {
+  it('says when the server last polled, and points to its logs while a delivery is failing', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], [EVERY]));
     renderAt(EVERY_PATH);
     await deliveries();
     expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
-  it('points to the error logs of the server while a delivery has failed', async () => {
+  it('points to the logs of the server while a delivery has failed', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...GAVE_UP })])], [EVERY]));
     renderAt(EVERY_PATH);
     await deliveries();
     expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
-  it('does not mention the error logs while every delivery is working', async () => {
+  it('does not mention the logs while every delivery is working', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED })])], [EVERY]));
     renderAt(EVERY_PATH);
     expect((await deliveries()).rows.map(([mark]) => mark)).toEqual([undefined, undefined, undefined, undefined, undefined]);
@@ -272,7 +272,7 @@ describe('Hook', () => {
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
     expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
-    expect(main().queryByText(/error logs/)).toBeNull();
+    expect(main().queryByText(/server logs/)).toBeNull();
     expect(hookRequests(requests)).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 

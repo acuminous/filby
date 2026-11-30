@@ -66,7 +66,7 @@ function Polled({ server, polling: { started, lastSuccessfulPollAt }, errors }: 
           {errors && '. '}
         </>
       )}
-      {errors && `See Filby ${server} server error logs for more details.`}
+      {errors && `See Filby ${server} server logs for more details.`}
     </p>
   );
 }
