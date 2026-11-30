@@ -1,12 +1,14 @@
 import { useSignal } from '@preact/signals';
-import { Check, Copy } from 'lucide-preact';
+import { Check, Copy, X } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 type Copied = 'idle' | 'copied' | 'failed';
 
-type Props = { text: string; label?: string; class?: string };
+type Props = { text: string; label: string };
 
-export function CopyButton({ text, label = 'Copy', class: className = 'btn btn-xs btn-ghost' }: Props) {
+const ICONS = { idle: Copy, copied: Check, failed: X };
+
+export function CopyButton({ text, label }: Props) {
   const copied = useSignal<Copied>('idle');
   useEffect(() => {
     if (copied.value === 'idle') return;
@@ -21,10 +23,11 @@ export function CopyButton({ text, label = 'Copy', class: className = 'btn btn-x
         () => (copied.value = 'copied'),
         () => (copied.value = 'failed'),
       );
+  const Icon = ICONS[copied.value];
+  const name = copied.value === 'copied' ? 'Copied' : copied.value === 'failed' ? 'Copy failed' : label;
   return (
-    <button type="button" class={className} onClick={copy}>
-      {copied.value === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      {copied.value === 'copied' ? 'Copied' : copied.value === 'failed' ? 'Copy failed' : label}
+    <button type="button" class="btn btn-xs btn-ghost btn-square" aria-label={name} title={name} onClick={copy}>
+      <Icon size={14} aria-hidden="true" />
     </button>
   );
 }

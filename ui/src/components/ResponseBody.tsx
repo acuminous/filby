@@ -1,24 +1,37 @@
 import { Download } from 'lucide-preact';
+import { useMemo } from 'preact/hooks';
 
 import { CopyButton } from './CopyButton';
 
-type Props = { request: string; body: string; type: string; filename: string };
+export type Format = 'json' | 'csv';
 
-export function ResponseBody({ request, body, type, filename }: Props) {
+type Props = { request?: string; body: string; format: Format; filename: string };
+
+const TYPES: Record<Format, string> = { json: 'application/json', csv: 'text/csv' };
+
+export function ResponseBody({ request, body, format, filename }: Props) {
+  const shown = useMemo(() => (format === 'json' ? JSON.stringify(JSON.parse(body), null, 2) : body), [body, format]);
+  const download = `Download ${format.toUpperCase()}`;
   return (
     <>
-      <div class="request">
-        <span class="verb">GET</span>
-        <code class="url">{request}</code>
-        <CopyButton text={body} />
-        <button type="button" class="btn btn-xs btn-ghost" onClick={() => save(body, type, filename)}>
-          <Download size={14} aria-hidden="true" />
-          Download
-        </button>
-      </div>
+      {request !== undefined && (
+        <div class="request">
+          <span class="verb">GET</span>
+          <code class="url">{request}</code>
+          <CopyButton text={request} label="Copy URL" />
+        </div>
+      )}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the body scrolls, so it takes focus for the keyboard to scroll it */}
       <section class="response" aria-label="Response body" tabIndex={0}>
-        <pre>{body}</pre>
+        <div class="scrolled">
+          <div class="tools">
+            <button type="button" class="btn btn-xs btn-ghost btn-square" aria-label={download} title={download} onClick={() => save(shown, TYPES[format], filename)}>
+              <Download size={14} aria-hidden="true" />
+            </button>
+            <CopyButton text={shown} label="Copy response body" />
+          </div>
+          <pre>{shown}</pre>
+        </div>
       </section>
     </>
   );
