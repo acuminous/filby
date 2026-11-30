@@ -51,11 +51,11 @@ describe('report', () => {
     expect(report(hookStatus(hook(), [delivery({ pending: [pending({ attempts: 10, exhausted: true })] })]), READING).state).toBe('gave-up');
   });
 
-  it('reports a notification that has not failed as overdue once it is more than a minute late', () => {
+  it('reports a notification that has not failed as overdue once it is more than two minutes late', () => {
     const waiting = hookStatus(hook(), [delivery({ pending: [pending({ scheduledFor: DUE })] })]);
     expect(report(waiting, later(-1)).state).toBe('scheduled');
-    expect(report(waiting, later(60_000)).state).toBe('scheduled');
-    expect(report(waiting, later(60_001)).state).toBe('overdue');
+    expect(report(waiting, later(120_000)).state).toBe('scheduled');
+    expect(report(waiting, later(120_001)).state).toBe('overdue');
   });
 
   it('leaves a failing notification failing however late its next attempt is', () => {
@@ -87,8 +87,8 @@ describe('report', () => {
     const future = pending({ scheduledFor: '2027-01-01T00:00:00.000Z' });
     const late = pending({ scheduledFor: DUE });
     const failing = pending({ attempts: 2 });
-    expect(report(hookStatus(hook(), [delivery({ pending: [future, late] })]), later(120_000))).toMatchObject({ state: 'overdue', notification: late });
-    expect(report(hookStatus(hook(), [delivery({ pending: [late, failing] })]), later(120_000))).toMatchObject({ state: 'failing', notification: failing });
+    expect(report(hookStatus(hook(), [delivery({ pending: [future, late] })]), later(180_000))).toMatchObject({ state: 'overdue', notification: late });
+    expect(report(hookStatus(hook(), [delivery({ pending: [late, failing] })]), later(180_000))).toMatchObject({ state: 'failing', notification: failing });
   });
 
   it('reports the earliest of the notifications that are equally bad, whichever projection it is for', () => {
@@ -141,7 +141,7 @@ describe('inTrouble', () => {
   });
 
   it('is true while any hook is overdue or was due when a poll failed', () => {
-    expect(inTrouble({ hooks: [working], ...later(120_000) })).toBe(true);
+    expect(inTrouble({ hooks: [working], ...later(180_000) })).toBe(true);
     expect(inTrouble({ hooks: [working], ...failedPoll('2026-07-01T01:00:10.000Z') })).toBe(true);
   });
 });

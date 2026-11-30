@@ -10,7 +10,7 @@ export type Reading = Pick<Status, 'polling' | 'readAt'>;
 
 const WORST_FIRST: HookState[] = ['gave-up', 'error', 'failing', 'overdue', 'scheduled', 'idle'];
 const LOGGED: HookState[] = ['gave-up', 'error', 'failing'];
-const LATE = 60_000;
+const LATE = 120_000;
 
 export function report(status: HookStatus | undefined, reading: Reading): HookReport {
   const deliveries = status?.deliveries ?? [];

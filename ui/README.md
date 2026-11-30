@@ -134,12 +134,12 @@ In the hooks table, Projections names the projection a hook is restricted to, or
 | OK | No notification is waiting | |
 | Pending | A notification is waiting and has not failed | |
 | Running | A notification is being delivered and has not failed before | |
-| Overdue | A notification that has not failed is more than a minute late | Orange |
+| Overdue | A notification that has not failed is more than two minutes late | Orange |
 | Failing (3/10) | A notification has failed and will be tried again. The figures are its attempts and the maximum the server allows | Red |
 | Error | A notification that has not failed was due when the server's last poll failed | Red |
 | Failed (10/10) | A notification has used all of its attempts | Red |
 
-A marked row has a warning triangle and a tint in that colour. Marked rows come first, in the order Failed, Error, Failing and Overdue, and the other hooks follow in name order. For a failing hook, Scheduled is its next attempt. A failed hook will not be tried again, so its Scheduled is empty. Last attempt is the most recent time the hook ran for any projection, whether the attempt succeeded or failed, and is empty for a hook that has never run. When a hook has several notifications that are equally bad, Scheduled and Status describe the one that is due first. Overdue is judged against your computer's clock at the moment the page read the status, so a clock that is wrong by more than a minute can mark a hook that is on time. Filby polls once a minute unless the application sets `notifications.interval`, so a hook can read Overdue for a moment on a healthy server, and reads it between polls on a server that polls less often.
+A marked row has a warning triangle and a tint in that colour. Marked rows come first, in the order Failed, Error, Failing and Overdue, and the other hooks follow in name order. For a failing hook, Scheduled is its next attempt. A failed hook will not be tried again, so its Scheduled is empty. Last attempt is the most recent time the hook ran for any projection, whether the attempt succeeded or failed, and is empty for a hook that has never run. When a hook has several notifications that are equally bad, Scheduled and Status describe the one that is due first. Overdue is judged against your computer's clock at the moment the page read the status, so a clock that is wrong by a minute or two can mark a hook that is on time. Filby polls once a minute unless the application sets `notifications.interval`, so a healthy server delivers well inside the two minutes. A server that polls less often than every two minutes reads Overdue between polls.
 
 A line under the table says when the server last polled for notifications, as in "Last polled 30 Nov 2026 at 09:29:52". This describes the instance that answered, and is left out when that instance has not polled. While a hook is Failed, Failing or in Error, the line also points to that server's error logs.
 

@@ -80,7 +80,7 @@ describe('Menu', () => {
   });
 
   it('shows the warning triangle while a hook is overdue', async () => {
-    stubApi({ ...production(pending({ scheduledFor: '2026-07-01T00:59:00.000Z' })), ...staging() });
+    stubApi({ ...production(pending({ scheduledFor: '2026-07-01T00:58:00.000Z' })), ...staging() });
     renderAt('/production/projections');
     await waitFor(async () => expect((await kinds('Production')).at(-1)?.warning).toBe('A hook needs attention'));
   });

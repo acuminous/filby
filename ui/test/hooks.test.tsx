@@ -90,14 +90,14 @@ describe('Hooks', () => {
     expect((await table()).rows.map((row) => row.at(-1))).toEqual(['Failed (3/3)', 'Failing (2/3)']);
   });
 
-  it('marks a hook as overdue in orange once its notification is more than a minute late', async () => {
+  it('marks a hook as overdue in orange once its notification is more than two minutes late', async () => {
     const late = hook({ name: 'a/late' });
     const due = hook({ name: 'b/due' });
-    stubApi(production([hookStatus(late, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:59:29.000Z' })] })]), hookStatus(due, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:59:31.000Z' })] })])], [late, due]));
+    stubApi(production([hookStatus(late, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:58:29.000Z' })] })]), hookStatus(due, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:58:31.000Z' })] })])], [late, due]));
     renderAt('/production/hooks');
     expect((await table()).rows.map(([warning, , name, , , scheduled, , status]) => [warning, name, scheduled, status])).toEqual([
-      ['Overdue', 'a/late', 'Jul 1, 2026, 12:59:29 AM', 'Overdue'],
-      [undefined, 'b/due', 'Jul 1, 2026, 12:59:31 AM', 'Pending'],
+      ['Overdue', 'a/late', 'Jul 1, 2026, 12:58:29 AM', 'Overdue'],
+      [undefined, 'b/due', 'Jul 1, 2026, 12:58:31 AM', 'Pending'],
     ]);
     expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'overdue', '']);
     expect(main().getByRole('img', { name: 'Overdue' }).className).toBe('warning overdue');
