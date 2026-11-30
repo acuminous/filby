@@ -746,7 +746,7 @@ describe('Entity data', () => {
       stub({}, { deltas: { ...DELTAS, 6: DELTAS[7] as DeltaEntry[] } });
       renderAt(`${AT}/6?fby_part=delta`);
       await waitFor(() => expect(grid()).toHaveLength(6));
-      expect(total()).toBeUndefined();
+      expect(summary()).toBeUndefined();
       expect(screen.queryByText(/Re-issued/)).toBeNull();
     });
 
