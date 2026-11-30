@@ -86,7 +86,7 @@ This release contains breaking changes. Filby converts a 0.14.0 database the fir
 - `since` on `getChangeLog`, to read only newer change sets (#56).
 - Frame actions in any case, and an `action` on a CSV source frame that applies to every row (#103).
 - CSV sources with a `.tsv` extension, read as tab-separated (#214).
-- A CSV `action` column header in any case, such as `Action` or `ACTION`. A CSV column that is `action` in any case is always read as the action, never as an entity field (#254).
+- A CSV source gives each row's action in an `fby_action` column when its frame has no `action`. The header may be in any case, such as `FBY_ACTION`, and in any position. No field name can begin with `fby_`, so an entity with a field named `action` can be loaded from CSV. The delta that `filby.fetchAdmin` serves as CSV has the same column first (#254, #429).
 - TypeScript infers the payload of a `Filby.NOTIFICATION_ERROR` or `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` listener, and a hook handler's notification, without a type argument. The new `MaxAttemptsExhausted` type describes the exhausted event's payload, whose `notification` is always present (#338).
 
 ### Fixed

@@ -3,9 +3,9 @@ import { MigrationFile } from './MigrationFile';
 import { Empty } from './Status';
 import { Time } from './Time';
 
-type Props<T> = { changeSets: T[]; live: number | undefined; migrationsUrl: string | undefined; href: (id: number) => string; detail?: (changeSet: T) => string };
+type Props<T> = { changeSets: T[]; live: number | undefined; href: (id: number) => string; detail?: (changeSet: T) => string };
 
-export function Timeline<T extends ProjectionChangeSet>({ changeSets, live, migrationsUrl, href, detail }: Props<T>) {
+export function Timeline<T extends ProjectionChangeSet>({ changeSets, live, href, detail }: Props<T>) {
   if (changeSets.length === 0) return <Empty>No change sets</Empty>;
   const now = Date.now();
   const newestFirst = [...changeSets].sort((a, b) => Date.parse(b.effective) - Date.parse(a.effective) || b.id - a.id);
@@ -30,7 +30,7 @@ export function Timeline<T extends ProjectionChangeSet>({ changeSets, live, migr
             {changeSet.migration && (
               <>
                 {' · '}
-                <MigrationFile migrationsUrl={migrationsUrl} migration={changeSet.migration} />
+                <MigrationFile migration={changeSet.migration} />
               </>
             )}
           </p>

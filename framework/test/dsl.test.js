@@ -885,7 +885,7 @@ describe('DSL', () => {
     });
 
     it('should reject a csv row with an empty cell for a field that is not nullable', async (t) => {
-      const source = await writeCsvText(t.name, ['action,type,rate', 'SET,standard,0.2', 'SET,reduced,'].join('\n'));
+      const source = await writeCsvText(t.name, ['fby_action,type,rate', 'SET,standard,0.2', 'SET,reduced,'].join('\n'));
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.nullable', false), changeSet), (err) => {
@@ -5753,7 +5753,7 @@ describe('DSL', () => {
 
     it('should store each row with its own action when a csv mixes actions across batches', async (t) => {
       const lines = Array.from({ length: 1500 }, (_, i) => `${i % 3 === 0 ? 'DELETE' : 'SET'},type-${i},${i % 3 === 0 ? '' : 0.1}`);
-      const source = await writeCsvText(t.name, ['action,type,rate'].concat(lines).join('\n'));
+      const source = await writeCsvText(t.name, ['fby_action,type,rate'].concat(lines).join('\n'));
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await filby.applyYaml(t.name, ADD_ENTITY, changeSet);
@@ -6951,6 +6951,7 @@ describe('DSL', () => {
     const ADD_CHANGE_SET_3 = loadYaml('ADD_CHANGE_SET_3');
     const ADD_CHANGE_SET_4 = loadYaml('ADD_CHANGE_SET_4');
     const ADD_CHANGE_SET_5 = loadYaml('ADD_CHANGE_SET_5');
+    const ADD_ACTION_ENTITY = transform(ADD_ENTITY).set('0.fields', [{ name: 'type', type: 'TEXT' }, { name: 'action', type: 'TEXT' }]);
 
     it('should aggregate data frames up to the specified change set', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_3);
@@ -7156,7 +7157,48 @@ describe('DSL', () => {
       deq(frames.map((frame) => frame.action), ['SET', 'DELETE', 'SET']);
     });
 
-    it('should take frame actions from a csv action column with a title case header', async (t) => {
+    it('should take frame actions from an fby_action column with a title case header', async (t) => {
+      const source = await writeCsvText(t.name, 'Fby_Action,type,rate\nSET,standard,0.10\nDELETE,reduced,0.05\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, yaml);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.action), ['SET', 'DELETE']);
+      deq(frames.map((frame) => frame.type), ['standard', 'reduced']);
+    });
+
+    it('should take frame actions from an fby_action column with an upper case header', async (t) => {
+      const source = await writeCsvText(t.name, 'FBY_ACTION,type,rate\nSET,standard,0.10\nDELETE,reduced,0.05\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, yaml);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.action), ['SET', 'DELETE']);
+      deq(frames.map((frame) => frame.type), ['standard', 'reduced']);
+    });
+
+    it('should take frame actions from an fby_action column in any position', async (t) => {
+      const source = await writeCsvText(t.name, 'type,fby_action,rate\nstandard,SET,0.10\nreduced,DELETE,0.05\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, yaml);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.action), ['SET', 'DELETE']);
+      deq(frames.map((frame) => frame.type), ['standard', 'reduced']);
+      deq(frames.map((frame) => frame.rate), [0.1, 0.05]);
+    });
+
+    it('should take frame actions from a first csv column headed action when there is no fby_action column', async (t) => {
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020.csv' }]);
+      await filby.applyYaml(t.name, ADD_ENTITY, yaml);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.action), ['SET', 'SET', 'SET']);
+      deq(frames.map((frame) => frame.type), ['standard', 'reduced', 'zero']);
+      deq(frames.map((frame) => frame.rate), [0.1, 0.05, 0]);
+    });
+
+    it('should take frame actions from a first csv column headed action in title case', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020-title-case-action.csv' }]);
       await filby.applyYaml(t.name, ADD_ENTITY, yaml);
 
@@ -7165,7 +7207,7 @@ describe('DSL', () => {
       deq(frames.map((frame) => frame.type), ['standard', 'reduced']);
     });
 
-    it('should take frame actions from a csv action column with an upper case header', async (t) => {
+    it('should take frame actions from a first csv column headed action in upper case', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020-upper-case-action.csv' }]);
       await filby.applyYaml(t.name, ADD_ENTITY, yaml);
 
@@ -7174,26 +7216,36 @@ describe('DSL', () => {
       deq(frames.map((frame) => frame.type), ['standard', 'reduced']);
     });
 
-    it('should reject a frame action when the csv has an action column in another case', async (t) => {
-      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', source: '../dsl/datafiles/vat-rate-v1-2020-title-case-action.csv' }]);
-      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Frame for entity 'VAT Rate v1' specifies action 'SET' but ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-title-case-action.csv')} also has an action column`);
+    it('should reject a csv with a later column headed action when nothing else gives the action', async (t) => {
+      const source = await writeCsvText(t.name, 'type,action\nstandard,SET\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await rejects(() => filby.applyYaml(t.name, ADD_ACTION_ENTITY, yaml), (err) => {
+        eq(err.message, `Frame for entity 'VAT Rate v1' does not specify an action and ${path.join(import.meta.dirname, 'migrations', source)} has no fby_action column`);
         return true;
       });
     });
 
-    it('should reject a frame action when the csv has an action column', async (t) => {
+    it('should reject a frame action when the csv has an fby_action column in another case', async (t) => {
+      const source = await writeCsvText(t.name, 'FBY_ACTION,type,rate\nSET,standard,0.10\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', source }]);
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
+        eq(err.message, `Frame for entity 'VAT Rate v1' specifies action 'SET' but ${path.join(import.meta.dirname, 'migrations', source)} also has an fby_action column`);
+        return true;
+      });
+    });
+
+    it('should reject a frame action when the csv has an fby_action column', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', source: '../dsl/datafiles/vat-rate-v1-2020-set.csv' }]);
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Frame for entity 'VAT Rate v1' specifies action 'SET' but ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-set.csv')} also has an action column`);
+        eq(err.message, `Frame for entity 'VAT Rate v1' specifies action 'SET' but ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-set.csv')} also has an fby_action column`);
         return true;
       });
     });
 
-    it('should require a frame action when the csv has no action column', async (t) => {
+    it('should require a frame action when the csv has no fby_action column', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020-no-action.csv' }]);
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Frame for entity 'VAT Rate v1' does not specify an action and ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-no-action.csv')} has no action column`);
+        eq(err.message, `Frame for entity 'VAT Rate v1' does not specify an action and ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-no-action.csv')} has no fby_action column`);
         return true;
       });
     });
@@ -7204,6 +7256,37 @@ describe('DSL', () => {
         eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-empty-action.csv')}:3 - Missing action`);
         return true;
       });
+    });
+
+    it('should load a csv with an fby_action column into an entity that has a field named action', async (t) => {
+      const source = await writeCsvText(t.name, 'action,type,fby_action\nreview,standard,SET\n,reduced,DELETE\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, yaml);
+
+      deq(await getActionFrames(), [{ fby_action: 'DELETE', type: 'reduced', action: null }, { fby_action: 'SET', type: 'standard', action: 'review' }]);
+    });
+
+    it('should load a csv column headed action as a field when the frame gives the action', async (t) => {
+      const source = await writeCsvText(t.name, 'action,type\nreview,standard\nSET,reduced\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', source }]);
+      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, yaml);
+
+      deq(await getActionFrames(), [{ fby_action: 'SET', type: 'reduced', action: 'SET' }, { fby_action: 'SET', type: 'standard', action: 'review' }]);
+    });
+
+    it('should write the delta of an entity that has a field named action as csv that a change set loads', async (t) => {
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', action: 'review' }] }, { entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'reduced' }] }];
+      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', frames));
+      const loaded = await getActionFrames();
+
+      const response = await filby.fetchAdmin(new Request(`http://localhost/entities/VAT%20Rate/v1/delta?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_format=csv`));
+      const csv = await response.text();
+      eq(csv, 'fby_action,type,action\r\nDELETE,reduced,\r\nSET,standard,review\r\n');
+
+      await filby.wipe();
+      const source = await writeCsvText(t.name, csv);
+      await filby.applyYaml(t.name, ADD_ACTION_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
+      deq(await getActionFrames(), loaded);
     });
 
     it('should escape data frames in csv files', async (t) => {
@@ -7356,7 +7439,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row after a blank line', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,standard,0.2\n\nSET,reduced,five\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2\n\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7366,7 +7449,7 @@ describe('DSL', () => {
     });
 
     it('should report a csv row with a multi-line cell as one row', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,"stan\ndard",0.2\nSET,reduced,five\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,"stan\ndard",0.2\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7376,7 +7459,7 @@ describe('DSL', () => {
     });
 
     it('should count blank lines before the csv header as rows', async (t) => {
-      const source = await writeCsvText(t.name, '\n\naction,type,rate\nSET,reduced,five\n');
+      const source = await writeCsvText(t.name, '\n\nfby_action,type,rate\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7386,7 +7469,7 @@ describe('DSL', () => {
     });
 
     it('should count a csv record holding only an empty quoted cell as a blank row', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\n""\nSET,standard,0.2\n\n""\n\nSET,reduced,five\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\n""\nSET,standard,0.2\n\n""\n\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7396,7 +7479,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of a final row with no trailing newline', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\n\nSET,standard,0.2\n\nSET,reduced,five');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\n\nSET,standard,0.2\n\nSET,reduced,five');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7406,7 +7489,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row in a file with crlf line endings', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\r\nSET,"stan\r\ndard",0.2\r\n\r\nSET,reduced,five\r\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\r\nSET,"stan\r\ndard",0.2\r\n\r\nSET,reduced,five\r\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7427,7 +7510,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of a missing action after a blank line', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,standard,0.2\n\n,reduced,0.05\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2\n\n,reduced,0.05\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7437,7 +7520,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of a parse error after a blank line', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,standard,0.2\n\nSET,reduced\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2\n\nSET,reduced\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7447,7 +7530,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of a parse error after a multi-line cell', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,"stan\ndard",0.2\nSET,reduced\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,"stan\ndard",0.2\nSET,reduced\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7457,7 +7540,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of too many fields', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,standard,0.2,1\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2,1\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7467,7 +7550,7 @@ describe('DSL', () => {
     });
 
     it('should report the csv row of an unterminated quote after a blank line and a multi-line cell', async (t) => {
-      const source = await writeCsvText(t.name, 'action,type,rate\nSET,"stan\ndard",0.2\n\nSET,"reduced,0.05\n');
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,"stan\ndard",0.2\n\nSET,"reduced,0.05\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7477,7 +7560,7 @@ describe('DSL', () => {
     });
 
     it('should reject a csv header that repeats a column', async (t) => {
-      const source = await writeCsvText(t.name, '\naction,type,type\nSET,standard,0.2\n');
+      const source = await writeCsvText(t.name, '\nfby_action,type,type\nSET,standard,0.2\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
@@ -7556,7 +7639,7 @@ describe('DSL', () => {
       deq(frames[0].surfaces, ['Sandy', 'Rocky']);
     });
 
-    it('should take frame actions from a tsv action column', async (t) => {
+    it('should take frame actions from a tsv fby_action column', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020-action.tsv' }]);
       await filby.applyYaml(t.name, ADD_ENTITY, yaml);
 
@@ -7806,10 +7889,15 @@ describe('DSL', () => {
     });
   }
 
+  async function getActionFrames() {
+    const { rows } = await filby.withTransaction((tx) => tx.query('SELECT fby_action, type, action FROM vat_rate_v1 ORDER BY type'));
+    return rows;
+  }
+
   async function writeCsv(name, size, ...extraTypes) {
     const filename = `001.${name.replace(/ /g, '-')}.csv`.toLowerCase();
     const types = Array.from({ length: size }, (_, i) => `type-${String(i + 1).padStart(5, '0')}`).concat(extraTypes);
-    const lines = ['action,type,rate'].concat(types.map((type, i) => `SET,${type},${(i % 100) / 100}`));
+    const lines = ['fby_action,type,rate'].concat(types.map((type, i) => `SET,${type},${(i % 100) / 100}`));
     await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', filename), lines.join('\n'), { encoding: 'utf-8' });
     return `./${filename}`;
   }

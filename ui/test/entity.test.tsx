@@ -31,7 +31,6 @@ const SEASON_V2 = entity({
 });
 
 const SEASON = '/servers/production/admin/entities/Park%20Season/v2';
-const MIGRATIONS_URL = 'https://github.com/acme/refdata/blob/main/migrations';
 
 const PARKS = touching({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: 'Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: migration('0002.parks.yaml'), set: 20 });
 const SEASON_2021 = touching({ id: 3, effective: '2021-01-01T00:00:00.000Z', description: '2021 season', lastModified: '2020-12-01T09:00:00.000Z', migration: migration('0004.season-2021.yaml'), set: 1 });
@@ -308,17 +307,7 @@ describe('Entity', () => {
       expect(asked(requests, `${SEASON}/change-sets`)).toEqual(['']);
     });
 
-    it('links a file to the migrations URL of the server, outside the link to the change set', async () => {
-      stubApi({ ...production(), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } });
-      renderAt('/production/entities/Park%20Season/v2');
-      await history();
-      const link = main().getByRole('link', { name: '0009.greenacres-sold.yaml' });
-      expect(link.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0009.greenacres-sold.yaml`);
-      expect(link.getAttribute('target')).toBe('_blank');
-      expect(link.parentElement?.closest('a')).toBeNull();
-    });
-
-    it('links a file to the address Filby gives for it, outside the link to the change set', async () => {
+    it('links a file to the address Filby gives for it, in a new tab and outside the link to the change set', async () => {
       const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0004.season-2021.yaml';
       stubApi(production({ touched: { 'Park Season v2': [PARKS, { ...SEASON_2021, migration: migration('0004.season-2021.yaml', url) }] } }));
       renderAt('/production/entities/Park%20Season/v2');
@@ -330,7 +319,7 @@ describe('Entity', () => {
       expect(main().queryByRole('link', { name: '0002.parks.yaml' })).toBeNull();
     });
 
-    it('shows a file name as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {
+    it('shows a file name as text when Filby gives no address for it, and no file when Filby does not know it', async () => {
       stubApi(production({ touched: { 'Park Season v2': [PARKS, { ...SEASON_2021, migration: null }] } }));
       renderAt('/production/entities/Park%20Season/v2');
       expect((await history()).map(({ meta }) => meta)).toEqual(['1 record set · applied Dec 1, 2020, 9:00 AM', '20 records set · applied Dec 1, 2019, 10:30 AM · 0002.parks.yaml']);

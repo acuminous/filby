@@ -127,7 +127,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
             <div>
               <dt>File</dt>
               <dd>
-                <MigrationFile migrationsUrl={server.migrationsUrl} migration={shown.migration} />
+                <MigrationFile migration={shown.migration} />
               </dd>
             </div>
           )}

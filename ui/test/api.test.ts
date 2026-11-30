@@ -24,14 +24,6 @@ describe('api', () => {
     expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name']);
   });
 
-  it('keeps where the migrations of a server live when it is told', async () => {
-    const migrationsUrl = 'https://github.com/acme/refdata/blob/main/migrations';
-    stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl, url: 'https://example.com' }, SERVERS[1]] } } });
-    const servers = await getServers();
-    expect(servers).toEqual([{ ...SERVERS[0], migrationsUrl }, SERVERS[1]]);
-    expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name']);
-  });
-
   it('lists the projections of a server from its admin handler', async () => {
     const requests = stubApi({ '/servers/staging/admin/projections': { body: [projection()] } });
     expect(await listProjections('staging')).toEqual([projection()]);

@@ -104,7 +104,7 @@ function Changes({ server, entity, changeSets }: ChangesProps) {
       </div>
       {matching.status === 'loading' && <Loading />}
       {matching.status === 'error' && <ErrorMessage error={matching.error} />}
-      {matching.status === 'ready' && <Timeline changeSets={matching.data} live={resolveChangeSet(changeSets, new Date())?.id} migrationsUrl={server.migrationsUrl} href={(id) => entityDataPath(server.id, name, version, id, filters)} detail={touched} />}
+      {matching.status === 'ready' && <Timeline changeSets={matching.data} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => entityDataPath(server.id, name, version, id, filters)} detail={touched} />}
     </>
   );
 }
