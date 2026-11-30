@@ -219,7 +219,7 @@ Design shows how the migrations declared this version of the entity. Used by lis
 
 The picker is the one on the documents page, and it steps through the change sets that touched the entity. Under it, one line says when the change set took effect, when it was applied and the migration file that added it. Moving to another change set keeps the filters, the table, its view and the page size, and goes back to the first page.
 
-A switch chooses one of two tables, Delta and Aggregate, and the page opens on Delta. Both have a column for each field the entity has at the change set, with the fields of the key marked. A field that `ALTER_ENTITY` added is therefore missing at earlier change sets. Aggregate has a row for every record as it stands at the change set. Delta has the records the change set set or deleted, and shows what happened to each by the rows it draws.
+A switch chooses one of two tables, Delta and Aggregate, and the page opens on Aggregate. Both have a column for each field the entity has at the change set, with the fields of the key marked. A field that `ALTER_ENTITY` added is therefore missing at earlier change sets. Aggregate has a row for every record as it stands at the change set. Delta has the records the change set set or deleted, and shows what happened to each by the rows it draws.
 
 | The change set | Delta shows |
 |----------------|-------------|
@@ -234,13 +234,13 @@ The key filters work as they do on the timeline, and narrow both tables to the m
 
 Beside the switch, Aggregate has the views of the documents page, which are Table, JSON and CSV. JSON and CSV show the page of records on screen as Filby returns it, with the filters applied, and JSON is indented for reading. The two buttons in the top right corner of the response save it as a file and copy it, as on the documents page. Delta is a table alone, and cannot be downloaded or copied. The page shows no request for either, because clients read projections and not an entity's data.
 
-The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_part=aggregate`.
+The address is the page's path followed by a query string, such as `/production/entities/Park%20Season/v2/change-sets/6?park_code=DC&fby_part=delta`.
 
 | In the query string | Meaning |
 |---------------------|---------|
 | A field of the key | A filter on that field |
 | `fby_page`, `fby_page_size` | The page and the page size |
-| `fby_part` | `aggregate`. Without it, the table is the delta |
+| `fby_part` | `delta`. Without it, the table is the aggregate |
 | `fby_view` | `json` or `csv`, for the aggregate. Without it, the view is the table |
 
 `fby_part` and `fby_view` belong to the UI and are not sent to Filby. The change set comes from the path and the format from the view, so `fby_change_set_id`, `fby_format` and any other `fby_` parameter in the query string are ignored. Every other parameter is sent to Filby, so an address with a field outside the key shows Filby's error.

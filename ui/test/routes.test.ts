@@ -24,7 +24,7 @@ describe('routes', () => {
 
   it("builds the path of an entity's data at a change set", () => {
     expect(entityDataPath('production', 'Park Season', 2, 7)).toBe('/production/entities/Park%20Season/v2/change-sets/7');
-    expect(entityDataPath('staging', 'Park', 1, 7, new URLSearchParams([['code', 'DC'], ['fby_part', 'aggregate']]))).toBe('/staging/entities/Park/v1/change-sets/7?code=DC&fby_part=aggregate');
+    expect(entityDataPath('staging', 'Park', 1, 7, new URLSearchParams([['code', 'DC'], ['fby_part', 'delta']]))).toBe('/staging/entities/Park/v1/change-sets/7?code=DC&fby_part=delta');
     expect(entityDataPath('staging', 'Park', 1, 7, new URLSearchParams())).toBe('/staging/entities/Park/v1/change-sets/7');
   });
 

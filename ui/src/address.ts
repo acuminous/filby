@@ -19,7 +19,7 @@ export function viewIn(query: URLSearchParams): View {
 }
 
 export function partIn(query: URLSearchParams): Part {
-  return PARTS.find((part) => part === query.get('fby_part')) ?? 'delta';
+  return PARTS.find((part) => part === query.get('fby_part')) ?? 'aggregate';
 }
 
 export function withView(query: URLSearchParams, view: View) {
@@ -31,7 +31,7 @@ export function withView(query: URLSearchParams, view: View) {
 
 export function withPart(query: URLSearchParams, part: Part) {
   const next = new URLSearchParams(query);
-  if (part === 'delta') next.delete('fby_part');
+  if (part === 'aggregate') next.delete('fby_part');
   else next.set('fby_part', part);
   return next;
 }
