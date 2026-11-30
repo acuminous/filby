@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ok, strictEqual as eq, deepEqual as deq, match, rejects } from 'node:assert';
+import { ok, strictEqual as eq, deepEqual as deq, deepStrictEqual, match, rejects } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
 import YAML from 'yaml';
 import op from 'object-path-immutable';
@@ -44,6 +44,9 @@ const ADD_SAMPLE_ENTITY = loadYaml('ADD_SAMPLE_ENTITY');
 const ADD_SAMPLE_PROJECTION = loadYaml('ADD_SAMPLE_PROJECTION');
 const ADD_SAMPLE_CHANGE_SET = loadYaml('ADD_SAMPLE_CHANGE_SET');
 const DROP_PROJECTION = loadYaml('DROP_PROJECTION');
+const ADD_JSON_ENTITIES = loadYaml('ADD_JSON_ENTITIES');
+const ADD_JSON_PROJECTION = loadYaml('ADD_JSON_PROJECTION');
+const ADD_JSON_CHANGE_SET = loadYaml('ADD_JSON_CHANGE_SET');
 
 const RFC_1123 = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
@@ -636,6 +639,28 @@ describe('HTTP', () => {
       ]);
     });
 
+    it('should serve each field as a string or a number as its entity declares, at the root, in a nest, in a lookup and inside an array', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_PROJECTION, ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const response = await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}`);
+      eq(response.status, 200);
+      deepStrictEqual(await response.json(), [
+        {
+          code: 'DC',
+          rating: 4.5,
+          visitors: '9007199254740993',
+          scores: [1.5, null, 20],
+          ledger: ['12345678901234567890.10', '0.50'],
+          counts: [1, 9007199254740991],
+          ids: ['9007199254740993'],
+          seasons: [{ type: 'Guests', capacity: 250, turnover: '12345678901234567890.10' }],
+          rate: { percent: 20, amount: '1000.00' },
+        },
+        { code: 'PV', rating: null, visitors: null, scores: null, ledger: null, counts: null, ids: null, seasons: [], rate: null },
+      ]);
+    });
+
     it('should rethrow errors the handler does not expect', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
@@ -956,6 +981,19 @@ describe('HTTP', () => {
         'id,big,amount,ratio,flag,day,occurred,code,ref,extra,tags,category,span,categories',
         '1,9007199254740993,12.34,0.5,true,2020-01-01,2020-01-01T12:34:56.789Z,ABC,0b3a0f0e-7c1d-4b2a-9f1e-8d7c6b5a4f3e,"{""nested"":true}","[""x"",""y""]",standard,"{""days"":1}","[""standard"",""zero""]"',
         '2,2,0.00,,false,2020-01-02,2020-01-02T00:00:00.000Z,DEF,1b3a0f0e-7c1d-4b2a-9f1e-8d7c6b5a4f3e,,,,"{""hours"":2}",',
+        '',
+      ].join('\r\n'));
+    });
+
+    it('should write a field served as a number as the number, and a field served as a string as stored', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, transform(ADD_JSON_PROJECTION).del('0.nest'), ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const response = await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(await response.text(), [
+        'code,rating,visitors,scores,ledger,counts,ids,rate.percent,rate.amount',
+        'DC,4.5,9007199254740993,"[1.5,null,20]","[""12345678901234567890.10"",""0.50""]","[1,9007199254740991]","[""9007199254740993""]",20,1000.00',
+        'PV,,,,,,,,',
         '',
       ].join('\r\n'));
     });
@@ -1600,6 +1638,50 @@ describe('HTTP', () => {
       eq(documents[1].category, null);
       const validate = ajv.compile(schema);
       eq(validate(documents), true, JSON.stringify(validate.errors));
+    });
+
+    it('should describe each field as the string or number its entity declares', async (t) => {
+      const parameters = { rated: { field: 'rating', match: 'gte' }, visitors: { field: 'visitors' }, capacity: { field: 'seasons.capacity', match: 'range' }, counts: { field: 'counts', match: 'in' }, percent: { field: 'rate.percent' } };
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, transform(ADD_JSON_PROJECTION).set('0.parameters', parameters), transform(ADD_JSON_CHANGE_SET).set('0.changes.0.data.0.scores', '{1.50,20.00}'));
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const { paths } = await getDocument();
+      const { parameters: published, responses } = paths['/projections/Parks/v1'].get;
+      const { schema } = responses['200'].content['application/json'];
+      deq(schema.items.properties, {
+        code: { type: 'string' },
+        rating: { type: ['number', 'null'] },
+        visitors: { type: ['string', 'null'] },
+        scores: { type: ['array', 'null'], items: { type: 'number' } },
+        ledger: { type: ['array', 'null'], items: { type: 'string' } },
+        counts: { type: ['array', 'null'], items: { type: 'integer' } },
+        ids: { type: ['array', 'null'], items: { type: 'string' } },
+        seasons: {
+          type: 'array',
+          items: { type: 'object', properties: { type: { type: 'string' }, capacity: { type: ['integer', 'null'] }, turnover: { type: ['string', 'null'] } }, required: ['type'], additionalProperties: false },
+        },
+        rate: {
+          anyOf: [
+            { type: 'object', properties: { percent: { type: ['number', 'null'] }, amount: { type: ['string', 'null'] } }, required: [], additionalProperties: false },
+            { type: 'null' },
+          ],
+        },
+      });
+      deq(published.slice(1, 7), [
+        { name: 'rated', in: 'query', schema: { type: 'number' } },
+        { name: 'visitors', in: 'query', schema: { type: 'string' } },
+        { name: 'capacity_from', in: 'query', schema: { type: 'integer' } },
+        { name: 'capacity_to', in: 'query', schema: { type: 'integer' } },
+        { name: 'counts', in: 'query', schema: { type: 'array', items: { type: 'integer' } }, style: 'form', explode: true },
+        { name: 'percent', in: 'query', schema: { type: 'number' } },
+      ]);
+
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}`)).json();
+      const validate = ajv.compile(schema);
+      eq(validate(documents), true, JSON.stringify(validate.errors));
+      eq(validate([{ ...documents[0], rating: '4.5' }]), false);
+      eq(validate([{ ...documents[0], visitors: 1 }]), false);
+      eq(validate([{ ...documents[0], counts: [1.5] }]), false);
     });
 
     it('should describe a projection declared with dependencies', async (t) => {

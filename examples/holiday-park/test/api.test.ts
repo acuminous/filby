@@ -175,7 +175,7 @@ describe('API', () => {
           {
             model: { code: 'RIO', name: 'Willerby Rio' },
             offers: [
-              { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: '15.00', discount_amount: null },
+              { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: 15, discount_amount: null },
               { year: 2026, offer_type: 'Amount Off', offer_price: null, discount_percent: null, discount_amount: '1000.00' },
             ],
           },
@@ -201,10 +201,10 @@ describe('API', () => {
       const [summer2025] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=4&code=DC')).json();
       const [season2026] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=DC')).json();
       deq(summer2025.models.find((model: any) => model.model.code === 'RIO').offers, [
-        { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: '10.00', discount_amount: null },
+        { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: 10, discount_amount: null },
       ]);
       deq(season2026.models.find((model: any) => model.model.code === 'RIO').offers, [
-        { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: '15.00', discount_amount: null },
+        { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: 15, discount_amount: null },
         { year: 2026, offer_type: 'Amount Off', offer_price: null, discount_percent: null, discount_amount: '1000.00' },
       ]);
     });
@@ -401,12 +401,12 @@ describe('API', () => {
       const during = await (await get('/api/projections/VAT%20Rates/v1?fby_change_set_id=7')).json();
       const after = await (await get('/api/projections/VAT%20Rates/v1?fby_change_set_id=9')).json();
       deq(during, [
-        { code: 'Standard', name: 'Standard rate', rate: '20.00' },
-        { code: 'Holiday Caravan', name: 'Reduced rate for static holiday caravans', rate: '5.00' },
-        { code: 'Residential Caravan', name: 'Zero rate for caravans built to BS 3632', rate: '0.00' },
-        { code: 'Family Attraction', name: "Children's meals and family attractions", rate: '5.00' },
+        { code: 'Standard', name: 'Standard rate', rate: 20 },
+        { code: 'Holiday Caravan', name: 'Reduced rate for static holiday caravans', rate: 5 },
+        { code: 'Residential Caravan', name: 'Zero rate for caravans built to BS 3632', rate: 0 },
+        { code: 'Family Attraction', name: "Children's meals and family attractions", rate: 5 },
       ]);
-      deq(after, during.map((rate: any) => (rate.code === 'Family Attraction' ? { ...rate, rate: '20.00' } : rate)));
+      deq(after, during.map((rate: any) => (rate.code === 'Family Attraction' ? { ...rate, rate: 20 } : rate)));
     });
 
     it('should serve the rates as CSV', async () => {
@@ -415,10 +415,10 @@ describe('API', () => {
       eq(response.headers.get('Content-Type'), 'text/csv; charset=utf-8');
       eq(await response.text(), [
         'code,name,rate',
-        'Standard,Standard rate,20.00',
-        'Holiday Caravan,Reduced rate for static holiday caravans,5.00',
-        'Residential Caravan,Zero rate for caravans built to BS 3632,0.00',
-        "Family Attraction,Children's meals and family attractions,5.00",
+        'Standard,Standard rate,20',
+        'Holiday Caravan,Reduced rate for static holiday caravans,5',
+        'Residential Caravan,Zero rate for caravans built to BS 3632,0',
+        "Family Attraction,Children's meals and family attractions,5",
         '',
       ].join('\r\n'));
     });
@@ -471,7 +471,7 @@ describe('API', () => {
 
     it('should report since for the field that ALTER_ENTITY added', async () => {
       const entity = await (await get('/admin/entities/Park/v1')).json();
-      deq(entity.fields.at(-1), { name: 'opened', type: 'DATE', key: false, nullable: true, since: 11 });
+      deq(entity.fields.at(-1), { name: 'opened', type: 'DATE', json: null, key: false, nullable: true, since: 11 });
     });
 
     it('should carry the fields that ALTER_PROJECTION added to a lookup from the same change set', async () => {
@@ -535,7 +535,7 @@ describe('API', () => {
       deq(models.map((model: any) => model.name), ['Swift Challenger 580', 'Swift Loire']);
       deq(models.map((model: any) => model.manufacturer), [{ code: 'SWI', name: 'Swift' }, { code: 'SWI', name: 'Swift' }]);
       eq(models[0].berths, 4);
-      eq(models[0].length, '24.5');
+      eq(models[0].length, 24.5);
       eq(models[0].double_glazed, true);
       eq(models[0].vat_code, 'Standard');
     });
@@ -607,7 +607,8 @@ describe('API', () => {
       deq(Object.keys(offers.items.properties), ['year', 'offer_type', 'offer_price', 'discount_percent', 'discount_amount']);
       deq(offers.items.required, ['year', 'offer_type']);
       deq(offers.items.properties.offer_type, { type: 'string', enum: ['Offer Price', 'Percent Off', 'Amount Off'] });
-      deq(offers.items.properties.discount_percent, { type: ['string', 'null'] });
+      deq(offers.items.properties.offer_price, { type: ['string', 'null'] });
+      deq(offers.items.properties.discount_percent, { type: ['number', 'null'] });
 
       const seasons = schema(document, 'Parks (Detailed)', 2).properties.seasons.items;
       deq(Object.keys(seasons.properties), ['customer_type', 'year', 'opens', 'closes']);
@@ -631,7 +632,7 @@ describe('API', () => {
 
       const models = schema(document, 'Models');
       deq(models.properties.berths, { type: 'integer' });
-      deq(models.properties.length, { type: 'string' });
+      deq(models.properties.length, { type: 'number' });
       deq(models.properties.double_glazed, { type: 'boolean' });
       deq(models.required, ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'prices', 'accessories', 'manufacturer']);
       deq(Object.keys(models.properties.manufacturer.anyOf[0].properties), ['code', 'name']);

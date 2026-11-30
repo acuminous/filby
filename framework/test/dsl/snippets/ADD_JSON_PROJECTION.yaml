@@ -1,0 +1,14 @@
+- operation: ADD_PROJECTION
+  name: Parks
+  version: 1
+  root: park@1
+  nest:
+    seasons:
+      entity: season@1
+      on:
+        park_code: code
+  lookup:
+    rate:
+      entity: rate@1
+      on:
+        park_code: code

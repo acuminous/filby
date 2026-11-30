@@ -27,7 +27,9 @@
     park_code: TEXT
     season_type: TEXT
     band: TEXT
-    amount: NUMERIC(10,2)
+    amount:
+      type: NUMERIC(10,2)
+      json: string
   key:
     - park_code
     - season_type

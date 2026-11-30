@@ -4,6 +4,7 @@ import { table, aggregate } from '../../naming.js';
 import { HttpError, decode } from '../handler.js';
 import { STRING, INTEGER, errorResponse } from '../openapi.js';
 import { findEntity } from '../declarations/entities.js';
+import { toNumber } from '../../database/type-parsers.js';
 import { sql } from '../../database/sql.js';
 
 const ENTITY_PARAMETERS = [
@@ -36,11 +37,16 @@ async function loadEntity(tx, [, name, version]) {
     aggregate: escapeIdentifier(aggregate(entity.name, entity.version)),
     fields,
     key: fields.filter(({ key }) => key).map(({ name: field }) => field),
+    numbers: new Set(fields.filter(({ json }) => json === 'number').map(({ name: field }) => field)),
   };
 }
 
 function fieldsAt(entity, changeSetId) {
   return entity.fields.filter(({ since }) => since === null || since <= changeSetId).map(({ name }) => name);
+}
+
+function fieldValue(entity, field, value) {
+  return entity.numbers.has(field) ? toNumber(value) : value;
 }
 
 function getFilters(url, entity, own = []) {
@@ -61,4 +67,4 @@ function keyOrder(alias, entity) {
   return entity.key.map((field) => `${alias}.${escapeIdentifier(field)}`).join(', ');
 }
 
-export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, getFilters, predicates, keyOrder };
+export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, keyOrder };

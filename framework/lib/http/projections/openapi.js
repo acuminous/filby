@@ -41,6 +41,13 @@ const TYPES = {
   jsonb: {},
 };
 
+const NUMBER_TYPES = {
+  bigint: INTEGER,
+  int8: INTEGER,
+  numeric: NUMBER,
+  decimal: NUMBER,
+};
+
 const PROJECTION = object({
   name: STRING,
   version: INTEGER,
@@ -156,8 +163,8 @@ function declaredParameters(projection, enums) {
     .flatMap((parameter) => projectionArguments(parameter).map(({ name, array }) => ({ name, array, parameter })))
     .map(({ name, array, parameter: { field } }) => {
       const { container, name: leaf } = documentPath(projection, field);
-      const { type } = container.fields.find((candidate) => candidate.name === leaf);
-      const schema = typeSchema(type, enums);
+      const { type, json } = container.fields.find((candidate) => candidate.name === leaf);
+      const schema = typeSchema(type, enums, json);
       const element = schema.type === 'array' ? schema.items : schema;
       return array ? queryParameter(name, { type: 'array', items: element }, { style: 'form', explode: true }) : queryParameter(name, element);
     });
@@ -188,8 +195,8 @@ function objectSchema(fields, enums) {
   };
 }
 
-function fieldSchema({ type, nullable, since }, enums) {
-  const schema = nullableSchema(typeSchema(type, enums), nullable);
+function fieldSchema({ type, json, nullable, since }, enums) {
+  const schema = nullableSchema(typeSchema(type, enums, json), nullable);
   return since === null ? schema : { ...schema, 'x-filby-since': since };
 }
 
@@ -200,10 +207,11 @@ function nullableSchema(schema, nullable) {
   return schema;
 }
 
-function typeSchema(type, enums) {
+function typeSchema(type, enums, json) {
   const normalised = type.toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
-  if (normalised.endsWith('[]')) return { type: 'array', items: typeSchema(normalised.slice(0, -2), enums) };
+  if (normalised.endsWith('[]')) return { type: 'array', items: typeSchema(normalised.slice(0, -2), enums, json) };
   if (enums[normalised]) return { type: 'string', enum: enums[normalised] };
+  if (json === 'number') return NUMBER_TYPES[normalised];
   return TYPES[normalised] ?? {};
 }
 

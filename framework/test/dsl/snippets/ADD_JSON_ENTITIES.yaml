@@ -1,0 +1,55 @@
+- operation: ADD_ENTITY
+  name: park
+  version: 1
+  fields:
+    code: TEXT
+    rating:
+      type: NUMERIC(3,1)
+      json: number
+    visitors:
+      type: BIGINT
+      json: string
+    scores:
+      type: NUMERIC(4,2)[]
+      json: number
+    ledger:
+      type: NUMERIC(22,2)[]
+      json: string
+    counts:
+      type: BIGINT[]
+      json: number
+    ids:
+      type: INT8[]
+      json: string
+  key:
+    - code
+
+- operation: ADD_ENTITY
+  name: season
+  version: 1
+  fields:
+    park_code: TEXT
+    type: TEXT
+    capacity:
+      type: BIGINT
+      json: number
+    turnover:
+      type: NUMERIC(22,2)
+      json: string
+  key:
+    - park_code
+    - type
+
+- operation: ADD_ENTITY
+  name: rate
+  version: 1
+  fields:
+    park_code: TEXT
+    percent:
+      type: DECIMAL(5,2)
+      json: number
+    amount:
+      type: DECIMAL(10,2)
+      json: string
+  key:
+    - park_code
