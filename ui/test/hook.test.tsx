@@ -172,10 +172,10 @@ describe('Hook', () => {
     expect(found.getAllByRole('img')).toHaveLength(2);
   });
 
-  it('says when no handler is subscribed for a delivery that is failing', async () => {
+  it('says when the handler is missing for a delivery that has failed', async () => {
     stubApi(production([hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...GAVE_UP })], 0)], [ONE]));
     renderAt(ONE_PATH);
-    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.']]);
+    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler']]);
   });
 
   it('says when the server last polled, and points to its logs while a delivery is failing', async () => {

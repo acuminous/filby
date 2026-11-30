@@ -63,7 +63,7 @@ describe('Hooks', () => {
     expect(await table()).toEqual({
       headers: ['', 'Hook', 'Event', 'Projections', 'Scheduled', 'Last attempt', 'Status'],
       rows: [
-        ['Failed', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)No handler is subscribed on the instance that answered.'],
+        ['Failed', '', 'sns/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler'],
         ['Failing', '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', '*', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'],
         [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', '*', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
         [undefined, '', 'slack/commence-change-set/parks-detailed', 'COMMENCE_CHANGE_SET', 'Parks (Detailed)', 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'],

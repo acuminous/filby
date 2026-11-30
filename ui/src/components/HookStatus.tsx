@@ -48,7 +48,7 @@ function Delivery({ state, notification, subscribers, maxAttempts }: HookReport)
         <div class={state}>
           {state === 'gave-up' ? 'Failed' : 'Failing'} ({notification.attempts}/{maxAttempts})
         </div>
-        {subscribers === 0 && <div class="detail">No handler is subscribed on the instance that answered.</div>}
+        {subscribers === 0 && <div class="detail">Missing handler</div>}
       </>
     );
   }
