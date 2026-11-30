@@ -45,13 +45,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-INSERT INTO fby_entity_field (entity_id, position, name, given_name, type, identity, nullable)
-SELECT e.id, f.position, f.name, f.given_name, f.type, f.identity, f.nullable
+INSERT INTO fby_entity_field (entity_id, position, name, given_name, type, json, identity, nullable)
+SELECT e.id, f.position, f.name, f.given_name, f.type, f.json, f.identity, f.nullable
 FROM fby_entity e, (VALUES
   {{#fields}}
-  ({{ordinal}}, {{literal (canonical name)}}, {{literal name}}, {{fieldType ../name ../version name type}}, {{#if (includes ../identified_by this)}}TRUE{{else}}FALSE{{/if}}, {{#if nullable}}TRUE{{else}}FALSE{{/if}}){{#unless @last}},{{/unless}}
+  ({{ordinal}}, {{literal (canonical name)}}, {{literal name}}, {{fieldType ../name ../version name type}}, {{literal json}}, {{#if (includes ../identified_by this)}}TRUE{{else}}FALSE{{/if}}, {{#if nullable}}TRUE{{else}}FALSE{{/if}}){{#unless @last}},{{/unless}}
   {{/fields}}
-) AS f (position, name, given_name, type, identity, nullable)
+) AS f (position, name, given_name, type, json, identity, nullable)
 WHERE e.name = {{literal name}}
   AND e.version = {{literal version}};
 
@@ -88,7 +88,7 @@ BEGIN
     fby_action fby_action_type NOT NULL,
     $table$ || v_columns || $table$,
     {{frameReference this}},
-    {{unique this}}{{notNull this}}{{#if checks}},{{/if}}
+    {{unique this}}{{notNull this}}{{integerRanges this}}{{#if checks}},{{/if}}
     {{#each checks}}
     {{check @key this}}{{#unless @last}},{{/unless}}
     {{/each}}

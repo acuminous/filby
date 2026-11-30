@@ -29,6 +29,7 @@ const VAT_RATES = `
       type: TEXT
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - type
 - operation: ADD_PROJECTION

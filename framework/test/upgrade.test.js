@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { strictEqual as eq, deepEqual as deq, rejects } from 'node:assert';
+import { strictEqual as eq, deepEqual as deq, deepStrictEqual, rejects } from 'node:assert';
 import { describe, it, beforeEach, after } from 'node:test';
 import marv from 'marv/api/promise.js';
 import { Client } from 'pg';
@@ -62,6 +62,54 @@ describe('Upgrade', () => {
       { name: 'region', nullable: false },
       { name: 'rate', nullable: true },
     ]);
+  });
+
+  it('should serve the bigint and numeric fields of an upgraded database as strings', async () => {
+    await query(`
+      INSERT INTO fby_entity (name, version) VALUES ('Price', 1);
+
+      CREATE TABLE price_v1 (
+        fby_frame_id INTEGER PRIMARY KEY REFERENCES fby_data_frame (id),
+        code TEXT,
+        amount NUMERIC(10,2),
+        rate NUMERIC,
+        units BIGINT,
+        tiers NUMERIC(10,2)[],
+        ids BIGINT[],
+        CONSTRAINT uniq_price_v1_fby_frame_id_code UNIQUE (fby_frame_id, code)
+      );
+
+      INSERT INTO fby_change_set (id, effective, description) VALUES (1, '2020-01-01T00:00:00.000Z', '2020 Prices');
+      INSERT INTO fby_data_frame (id, change_set_id, entity_id, action) VALUES (1, 1, (SELECT id FROM fby_entity), 'POST');
+      INSERT INTO price_v1 (fby_frame_id, code, amount, rate, units, tiers, ids) VALUES (1, 'A', 20.00, 0.20, 9007199254740993, '{1.50,20.00}', '{9007199254740993}');
+
+      SELECT setval(pg_get_serial_sequence('fby_change_set', 'id'), 1);
+      SELECT setval(pg_get_serial_sequence('fby_data_frame', 'id'), 1);
+    `);
+
+    await applyYaml(`
+- operation: ADD_PROJECTION
+  name: Prices
+  root: Price@1
+`);
+
+    const price = { code: 'A', amount: '20.00', rate: '0.20', units: '9007199254740993', tiers: ['1.50', '20.00'], ids: ['9007199254740993'] };
+    const filby = new Filby({ database, migrations: [] });
+    try {
+      deepStrictEqual(await filby.getAggregates(1, 'Price', 1), [price]);
+      deepStrictEqual((await filby.getDocuments(await filby.getProjection('Prices', 1), 1)).documents, [price]);
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/Price/v1'))).json();
+      deq(fields.map(({ name, json }) => ({ name, json })), [
+        { name: 'code', json: null },
+        { name: 'amount', json: 'string' },
+        { name: 'rate', json: 'string' },
+        { name: 'units', json: 'string' },
+        { name: 'tiers', json: 'string' },
+        { name: 'ids', json: 'string' },
+      ]);
+    } finally {
+      await filby.stop();
+    }
   });
 
   it('should list backfilled fields by their canonical names in hints', async () => {
@@ -507,6 +555,7 @@ describe('Upgrade', () => {
       type: TEXT
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - tax_rate
     - region

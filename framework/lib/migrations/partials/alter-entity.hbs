@@ -67,8 +67,8 @@ BEGIN
     RAISE EXCEPTION 'Entity ''%'' field ''%'' has the same name as % ''%'' of projection ''%''', {{literal ../name (v ../version)}}, {{literal name}}, v_kind, v_path, v_projection;
   END IF;
 
-  INSERT INTO fby_entity_field (entity_id, position, name, given_name, type, identity, nullable, since)
-  SELECT v_entity_id, max(position) + 1, {{literal (canonical name)}}, {{literal name}}, {{fieldType ../name ../version name type}}, FALSE, {{#if nullable}}TRUE{{else}}FALSE{{/if}}, v_since
+  INSERT INTO fby_entity_field (entity_id, position, name, given_name, type, json, identity, nullable, since)
+  SELECT v_entity_id, max(position) + 1, {{literal (canonical name)}}, {{literal name}}, {{fieldType ../name ../version name type}}, {{literal json}}, FALSE, {{#if nullable}}TRUE{{else}}FALSE{{/if}}, v_since
   FROM fby_entity_field
   WHERE entity_id = v_entity_id
   RETURNING type INTO v_type;
@@ -78,6 +78,10 @@ BEGIN
 
   EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (fby_action = ''DELETE'' OR %I IS NOT NULL)', {{literal (table ../name ../version)}}, 'not_null_' || {{literal (canonical name)}}, {{literal (canonical name)}});
   {{/unless}}
+  {{#if integerRange}}
+
+  EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%s)', {{literal (table ../name ../version)}}, 'json_number_' || {{literal (canonical name)}}, {{literal (integerRangeCheck this)}});
+  {{/if}}
   {{/add}}
 
   DROP FUNCTION {{identifier (aggregate name version)}};

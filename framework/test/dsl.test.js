@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { ok, strictEqual as eq, deepEqual as deq, rejects, doesNotThrow } from 'node:assert';
+import { ok, strictEqual as eq, deepEqual as deq, deepStrictEqual, rejects, doesNotThrow } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
 import YAML from 'yaml';
 import op from 'object-path-immutable';
@@ -69,6 +69,9 @@ const ADD_SEASON_CHANGE_SET = loadYaml('ADD_SEASON_CHANGE_SET');
 const ADD_RATE_CHANGE_SET = loadYaml('ADD_RATE_CHANGE_SET');
 const ADD_OPERATOR_ENTITY = loadYaml('ADD_OPERATOR_ENTITY');
 const ADD_OPERATOR_CHANGE_SET = loadYaml('ADD_OPERATOR_CHANGE_SET');
+const ADD_JSON_ENTITIES = loadYaml('ADD_JSON_ENTITIES');
+const ADD_JSON_PROJECTION = loadYaml('ADD_JSON_PROJECTION');
+const ADD_JSON_CHANGE_SET = loadYaml('ADD_JSON_CHANGE_SET');
 const DROP_PROJECTION = loadYaml('DROP_PROJECTION');
 const ADD_CHANGE_SET_1 = loadYaml('ADD_CHANGE_SET_1');
 const ADD_HOOK_ADD_PROJECTION = loadYaml('ADD_HOOK_ADD_PROJECTION');
@@ -249,7 +252,7 @@ describe('DSL', () => {
       await filby.applyYaml(
         t.name,
         transform(ADD_ENUM).set('0.values', ['standard', 'reduced', 'zero rated']),
-        transform(ADD_ENTITY).set('0.fields.1.type', 'vat_tax_rate[]'),
+        transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'vat_tax_rate[]' }),
         ADD_VAT_RATES,
         transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'food', rate: '{"reduced","zero rated"}' }, { type: 'books', rate: null }] }]),
       );
@@ -276,6 +279,7 @@ describe('DSL', () => {
       type: vat_tax_rate
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - type
 `;
@@ -817,7 +821,7 @@ describe('DSL', () => {
     });
 
     it('should accept fields as a map', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: 'NUMERIC' }), ADD_CHANGE_SET_1);
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', json: 'string' } }), ADD_CHANGE_SET_1);
 
       deq(await getEntityFields(), [
         { position: 1, name: 'type', type: 'TEXT', identity: true },
@@ -827,7 +831,7 @@ describe('DSL', () => {
     });
 
     it('should accept the long field form', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: { type: 'TEXT' }, rate: { type: 'NUMERIC', nullable: false } }), ADD_CHANGE_SET_1);
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: { type: 'TEXT' }, rate: { type: 'NUMERIC', json: 'string', nullable: false } }), ADD_CHANGE_SET_1);
 
       deq(await getEntityFields(), [
         { position: 1, name: 'type', type: 'TEXT', identity: true },
@@ -837,7 +841,7 @@ describe('DSL', () => {
     });
 
     it('should record nullable fields', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', nullable: false }, notes: { type: 'TEXT', nullable: true }, source: 'TEXT' }));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', json: 'string', nullable: false }, notes: { type: 'TEXT', nullable: true }, source: 'TEXT' }));
 
       deq(await getEntityNullability(), [
         { name: 'type', nullable: false },
@@ -909,7 +913,7 @@ describe('DSL', () => {
     it('should accept a SET frame that omits a nullable field', async (t) => {
       await filby.applyYaml(
         t.name,
-        transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', nullable: true } }),
+        transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', json: 'string', nullable: true } }),
         transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0', { type: 'reduced' }),
       );
 
@@ -1069,12 +1073,12 @@ describe('DSL', () => {
         return true;
       });
 
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT; DROP TABLE x')), (err) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT; DROP TABLE x' })), (err) => {
         eq(err.message, "Invalid PostgreSQL TYPE 'TEXT; DROP TABLE x' for field 'rate' of entity 'VAT Rate v1'");
         return true;
       });
 
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', "TEXT'")), (err) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: "TEXT'" })), (err) => {
         eq(err.message, "Invalid PostgreSQL TYPE 'TEXT'' for field 'rate' of entity 'VAT Rate v1'");
         return true;
       });
@@ -1093,19 +1097,19 @@ describe('DSL', () => {
     });
 
     it('should accept array field types', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), setRate('{"standard","default"}'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), setRate('{"standard","default"}'));
 
       deq(await getRate(), ['standard', 'default']);
     });
 
     it('should accept multi word field types', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TIMESTAMP WITH TIME ZONE'), setRate('2020-04-05T00:00:00.000Z'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TIMESTAMP WITH TIME ZONE' }), setRate('2020-04-05T00:00:00.000Z'));
 
       eq((await getRate()).toISOString(), '2020-04-05T00:00:00.000Z');
     });
 
     it('should accept double precision field types', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'DOUBLE PRECISION'), setRate(1.5));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'DOUBLE PRECISION' }), setRate(1.5));
 
       eq(await getRate(), 1.5);
     });
@@ -1113,13 +1117,13 @@ describe('DSL', () => {
     it('should accept schema qualified field types', async (t) => {
       await filby.withTransaction((tx) => tx.query("CREATE SCHEMA other; CREATE TYPE other.vat_rate_band AS ENUM ('low', 'high')"));
 
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'other.vat_rate_band'), setRate('low'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'other.vat_rate_band' }), setRate('low'));
 
       eq(await getRate(), 'low');
     });
 
     it('should accept an enum field type written as declared', async (t) => {
-      await filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1.type', 'Amenity Category'), setRate('Pool'));
+      await filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'Amenity Category' }), setRate('Pool'));
 
       eq(await getRate(), 'Pool');
       eq(await getAggregatedRate(), 'Pool');
@@ -1127,14 +1131,14 @@ describe('DSL', () => {
     });
 
     it('should constrain an enum field type written as declared to the enum values', async (t) => {
-      await rejects(() => filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1.type', 'Amenity Category'), setRate('Spa')), (err) => {
+      await rejects(() => filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'Amenity Category' }), setRate('Spa')), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
         return true;
       });
     });
 
     it('should accept an enum array field type written as declared', async (t) => {
-      await filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1.type', 'Amenity Category[]'), setRate('{"Pool","Entertainment"}'));
+      await filby.applyYaml(t.name, ADD_AMENITY_CATEGORY, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'Amenity Category[]' }), setRate('{"Pool","Entertainment"}'));
 
       deq(await getRate(), ['Pool', 'Entertainment']);
       deq(await getAggregatedRate(), ['Pool', 'Entertainment']);
@@ -1143,17 +1147,131 @@ describe('DSL', () => {
 
     it('should accept an enum field type declared in an earlier migration', async (t) => {
       await filby.applyYaml(t.name, ADD_AMENITY_CATEGORY);
-      await applyLaterYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'Amenity Category'), setRate('Pool'));
+      await applyLaterYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'Amenity Category' }), setRate('Pool'));
 
       eq(await getRate(), 'Pool');
       eq((await getEntityFields())[1].type, 'amenity_category');
     });
 
     it('should leave built in field types as written', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: 'double precision', band: 'Numeric(5,2)' }), setRate(1.5));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: 'double precision', band: { type: 'Numeric(5,2)', json: 'string' } }), setRate(1.5));
 
       eq(await getRate(), 1.5);
       deq((await getEntityFields()).map(({ type }) => type), ['TEXT', 'double precision', 'Numeric(5,2)']);
+    });
+
+    it('should reject a field served as a string or a number that does not say which', async (t) => {
+      for (const type of ['BIGINT', 'INT8', 'NUMERIC', 'DECIMAL', 'NUMERIC(5,2)', 'DECIMAL(5)', 'numeric (5, 2)', 'BIGINT[]', 'NUMERIC(5,2)[]', 'Decimal[][]']) {
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'Rate', type })), (err) => {
+          eq(err.message, `Entity 'VAT Rate v1' field 'Rate' has type '${type}', so it must specify 'json' as 'string' or 'number'`);
+          return true;
+        });
+      }
+    });
+
+    it('should reject the short form of a field served as a string or a number', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', Rate: 'NUMERIC(5,2)' })), (err) => {
+        eq(err.message, "Entity 'VAT Rate v1' field 'Rate' has type 'NUMERIC(5,2)', so it must specify 'json' as 'string' or 'number'");
+        return true;
+      });
+    });
+
+    it('should reject json on a field of any other type', async (t) => {
+      for (const type of ['TEXT', 'INTEGER', 'DOUBLE PRECISION', 'TEXT[]', 'JSONB', 'vat_tax_rate']) {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1', { name: 'Rate', type, json: 'string' })), (err) => {
+          eq(err.message, "Entity 'VAT Rate v1' field 'Rate' must not specify 'json', which applies only to BIGINT, INT8, NUMERIC and DECIMAL fields and arrays of them");
+          return true;
+        });
+      }
+    });
+
+    it('should require json to be string or number', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.json', 'float')), (err) => {
+        eq(err.message, "001.should-require-json-to-be-string-or-number.yaml: /0/fields/1/json must be equal to one of the allowed values 'string' or 'number'");
+        return true;
+      });
+
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'NUMERIC', json: 'float' } })), (err) => {
+        eq(err.message, "001.should-require-json-to-be-string-or-number.yaml: /0/fields/rate/json must be equal to one of the allowed values 'string' or 'number'");
+        return true;
+      });
+    });
+
+    it('should reject a numeric field served as a number whose precision is above 15', async (t) => {
+      for (const type of ['NUMERIC(16,2)', 'DECIMAL(30)', 'NUMERIC(16,2)[]']) {
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'Rate', type, json: 'number' })), (err) => {
+          eq(err.message, `Entity 'VAT Rate v1' field 'Rate' cannot specify 'json' as 'number', because '${type}' has a precision above 15`);
+          return true;
+        });
+      }
+    });
+
+    it('should reject a numeric field served as a number that has no precision', async (t) => {
+      for (const type of ['NUMERIC', 'DECIMAL', 'NUMERIC[]']) {
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'Rate', type, json: 'number' })), (err) => {
+          eq(err.message, `Entity 'VAT Rate v1' field 'Rate' cannot specify 'json' as 'number', because '${type}' has no precision`);
+          return true;
+        });
+      }
+    });
+
+    it('should record how each field is served', async (t) => {
+      const fields = { type: 'TEXT', rate: { type: 'NUMERIC(15,2)', json: 'number' }, amount: { type: 'DECIMAL', json: 'string' }, count: { type: 'BIGINT', json: 'number' }, ids: { type: 'INT8[]', json: 'string' } };
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', fields));
+
+      const { fields: declared } = await (await filby.fetchAdmin(new Request('http://localhost/entities/VAT%20Rate/v1'))).json();
+      deq(declared.map(({ name, json }) => ({ name, json })), [
+        { name: 'type', json: null },
+        { name: 'rate', json: 'number' },
+        { name: 'amount', json: 'string' },
+        { name: 'count', json: 'number' },
+        { name: 'ids', json: 'string' },
+      ]);
+    });
+
+    it('should reject a change set that gives a bigint field served as a number a value a number cannot hold', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'BIGINT', json: 'number' });
+
+      for (const rate of ['9007199254740992', '-9007199254740992']) {
+        await rejects(() => filby.applyYaml(t.name, entity, setRate(rate)), (err) => {
+          eq(err.code, CHECK_VIOLATION);
+          eq(err.message, '001.should-reject-a-change-set-that-gives-a-bigint-field-served-as-a-number-a-value-a-number-cannot-hold.yaml: /1/frames/0/data/0 - new row for relation "vat_rate_v1" violates check constraint "json_number_rate"');
+          return true;
+        });
+
+        const { rows: entities } = await filby.withTransaction((tx) => tx.query('SELECT name FROM fby_entity'));
+        deq(entities, []);
+      }
+    });
+
+    it('should accept the largest and smallest values a number can hold in a bigint field served as a number', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', { type: 'TEXT', rate: { type: 'BIGINT', json: 'number' } });
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate@1', action: 'SET', data: [{ type: 'largest', rate: '9007199254740991' }, { type: 'smallest', rate: '-9007199254740991' }, { type: 'none' }] }]);
+      await filby.applyYaml(t.name, entity, changeSet);
+
+      deepStrictEqual(await filby.getAggregates(await getChangeSetId('2020 VAT Rates'), 'VAT Rate', 1), [
+        { type: 'largest', rate: 9007199254740991 },
+        { type: 'none', rate: null },
+        { type: 'smallest', rate: -9007199254740991 },
+      ]);
+    });
+
+    it('should reject a value a number cannot hold in a bigint array field served as a number', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'BIGINT[]', json: 'number' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, setRate('{1,9007199254740992}')), (err) => {
+        eq(err.code, CHECK_VIOLATION);
+        return true;
+      });
+
+      await filby.applyYaml(t.name, entity, setRate('{1,NULL,9007199254740991}'));
+      deepStrictEqual(await getAggregatedRate(), [1, null, 9007199254740991]);
+    });
+
+    it('should accept any value in a bigint field served as a string', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'BIGINT', json: 'string' }), setRate('9007199254740993'));
+
+      eq(await getAggregatedRate(), '9007199254740993');
     });
 
     it('should require at least one identifier column', async (t) => {
@@ -1327,6 +1445,7 @@ describe('DSL', () => {
     type: TEXT
   - name: rate
     type: DECIMAL
+    json: string
   identified_by:
   - type
 `;
@@ -1586,9 +1705,9 @@ describe('DSL', () => {
 
       const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields, [
-        { name: 'code', type: 'TEXT', key: true, nullable: false, since: null },
-        { name: 'name', type: 'TEXT', key: false, nullable: true, since: null },
-        { name: 'opened', type: 'DATE', key: false, nullable: true, since },
+        { name: 'code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
+        { name: 'name', type: 'TEXT', json: null, key: false, nullable: true, since: null },
+        { name: 'opened', type: 'DATE', json: null, key: false, nullable: true, since },
       ]);
     });
 
@@ -1640,14 +1759,14 @@ describe('DSL', () => {
 
       const withTransaction = filby.withTransaction;
       let altered = false;
-      const query = (tx) => async (text, values) => {
-        if (!altered && text.includes('get_season_v1_aggregate')) {
+      const query = (tx) => async (config, values) => {
+        if (!altered && (config.text ?? config).includes('get_season_v1_aggregate')) {
           altered = true;
           await filby.applyYaml(t.name, ALTER_SEASON, ADD_SEASON_CHANGE_SET);
         }
-        return tx.query(text, values);
+        return tx.query(config, values);
       };
-      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx) }));
+      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx), getTypeParser: (oid, format) => tx.getTypeParser(oid, format) }));
       const { documents: [before] } = await filby.getDocuments(projection, changeSetId, { parameters: { code: 'DC' } }).finally(() => { filby.withTransaction = withTransaction; });
 
       ok(altered);
@@ -1900,6 +2019,78 @@ describe('DSL', () => {
         eq(err.message, '001.should-require-at-least-one-field.yaml: /0/add must NOT have fewer than 1 properties');
         return true;
       });
+    });
+
+    it('should reject an added field served as a string or a number that does not say which', async (t) => {
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { Visitors: 'BIGINT' })), (err) => {
+        eq(err.message, "Entity 'park v1' field 'Visitors' has type 'BIGINT', so it must specify 'json' as 'string' or 'number'");
+        return true;
+      });
+
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', [{ name: 'Rating', type: 'NUMERIC(3,1)[]' }])), (err) => {
+        eq(err.message, "Entity 'park v1' field 'Rating' has type 'NUMERIC(3,1)[]', so it must specify 'json' as 'string' or 'number'");
+        return true;
+      });
+    });
+
+    it('should reject json on an added field of any other type', async (t) => {
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { Opened: { type: 'DATE', json: 'number' } })), (err) => {
+        eq(err.message, "Entity 'park v1' field 'Opened' must not specify 'json', which applies only to BIGINT, INT8, NUMERIC and DECIMAL fields and arrays of them");
+        return true;
+      });
+    });
+
+    it('should reject an added numeric field served as a number without a precision of 15 or less', async (t) => {
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { Rating: { type: 'NUMERIC(16,1)', json: 'number' } })), (err) => {
+        eq(err.message, "Entity 'park v1' field 'Rating' cannot specify 'json' as 'number', because 'NUMERIC(16,1)' has a precision above 15");
+        return true;
+      });
+
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { Rating: { type: 'NUMERIC', json: 'number' } })), (err) => {
+        eq(err.message, "Entity 'park v1' field 'Rating' cannot specify 'json' as 'number', because 'NUMERIC' has no precision");
+        return true;
+      });
+    });
+
+    it('should record how an added field is served', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ALTER_PARK).set('0.add', { opened: 'DATE', rating: { type: 'NUMERIC(3,1)', json: 'number' }, visitors: { type: 'BIGINT', json: 'string' } }));
+
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
+      deq(fields.slice(2).map(({ name, json }) => ({ name, json })), [
+        { name: 'opened', json: null },
+        { name: 'rating', json: 'number' },
+        { name: 'visitors', json: 'string' },
+      ]);
+    });
+
+    it('should serve an added field as a number from since in a projection that carries every field', async (t) => {
+      const alter = transform(ALTER_PARK).set('0.add', { rating: { type: 'NUMERIC(3,1)', json: 'number' }, visitors: { type: 'BIGINT', json: 'string' } });
+      const rated = transform(ADD_2020_PARKS).merge('0.changes.0.data.0', { rating: '4.50', visitors: '9007199254740993' });
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_PARK_CHANGE_SET, alter, rated);
+
+      const before = await getDocuments('2019 Parks');
+      deq(before.map(Object.keys), [['code', 'name', 'seasons'], ['code', 'name', 'seasons'], ['code', 'name', 'seasons']]);
+
+      const after = await getDocuments('2020 Parks');
+      deepStrictEqual(after.map(({ code, rating, visitors }) => ({ code, rating, visitors })), [
+        { code: 'DC', rating: 4.5, visitors: '9007199254740993' },
+        { code: 'GA', rating: null, visitors: null },
+        { code: 'PV', rating: null, visitors: null },
+      ]);
+    });
+
+    it('should reject a value a number cannot hold in an added bigint field served as a number', async (t) => {
+      const alter = transform(ALTER_PARK).set('0.add', { visitors: { type: 'BIGINT', json: 'number' } });
+
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, alter, transform(ADD_2020_PARKS).set('0.changes.0.data.0.visitors', '9007199254740992')), (err) => {
+        eq(err.code, CHECK_VIOLATION);
+        eq(err.message, '001.should-reject-a-value-a-number-cannot-hold-in-an-added-bigint-field-served-as-a-number.yaml: /4/changes/0/data/0 - new row for relation "park_v1" violates check constraint "json_number_visitors"');
+        return true;
+      });
+
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, alter, transform(ADD_2020_PARKS).set('0.changes.0.data.0.visitors', '9007199254740991'));
+      const aggregates = await filby.getAggregates(await getChangeSetId('2020 Parks'), 'park', 1);
+      deepStrictEqual(aggregates, [{ code: 'DC', name: 'Devon Cliffs Holiday Park', visitors: 9007199254740991 }]);
     });
 
     it('should describe an added field in the OpenAPI document', async (t) => {
@@ -2575,41 +2766,41 @@ describe('DSL', () => {
     });
 
     it('should filter by a value a text array contains', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq(await getArrayDocuments({ rate: 'zero' }), [{ type: 'books', rate: ['zero'] }, { type: 'food', rate: ['reduced', 'zero'] }]);
       deq(await getArrayDocuments({ rate: 'wombat' }), []);
     });
 
     it('should filter by a value an enum array contains', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1.type', 'vat_tax_rate[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'vat_tax_rate[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq(await getArrayDocuments({ rate: 'zero' }), [{ type: 'books', rate: ['zero'] }, { type: 'food', rate: ['reduced', 'zero'] }]);
       deq(await getArrayDocuments({ rate: 'standard' }), [{ type: 'fuel', rate: ['standard'] }]);
     });
 
     it('should filter by overlap with a text array', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq(await getArrayDocuments({ rates: ['standard', 'reduced'] }), [{ type: 'food', rate: ['reduced', 'zero'] }, { type: 'fuel', rate: ['standard'] }]);
       deq(await getArrayDocuments({ rates: ['wombat'] }), []);
     });
 
     it('should filter by overlap with an enum array', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1.type', 'vat_tax_rate[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'vat_tax_rate[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq(await getArrayDocuments({ rates: ['standard', 'reduced'] }), [{ type: 'food', rate: ['reduced', 'zero'] }, { type: 'fuel', rate: ['standard'] }]);
     });
 
     it('should filter by membership of a scalar field alongside an array field', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq(await getArrayDocuments({ types: ['books', 'empty', 'unknown'] }), [{ type: 'books', rate: ['zero'] }, { type: 'empty', rate: [] }, { type: 'unknown', rate: null }]);
       deq(await getArrayDocuments({ types: ['books', 'food'], rates: ['reduced'] }), [{ type: 'food', rate: ['reduced', 'zero'] }]);
     });
 
     it('should never match an empty or null array', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), ADD_ARRAY_PROJECTION, setRates(ARRAY_RATES));
 
       deq((await getArrayDocuments({ rates: ['standard', 'reduced', 'zero'] })).map(({ type }) => type), ['books', 'food', 'fuel']);
       deq(await getArrayDocuments({ rates: [] }), []);
@@ -2625,7 +2816,7 @@ describe('DSL', () => {
 
     it('should reject scalar matches on an array field', async (t) => {
       for (const match of ['equals', 'prefix', 'range', 'gt', 'gte', 'lt', 'lte']) {
-        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'TEXT[]'), transform(ADD_ROOT_PROJECTION).set('0.parameters', { band: { field: 'Rate', match } })), (err) => {
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'TEXT[]' }), transform(ADD_ROOT_PROJECTION).set('0.parameters', { band: { field: 'Rate', match } })), (err) => {
           eq(err.message, `Projection 'VAT Rates v1' parameter 'band' cannot use match '${match}' on field 'Rate' because it is an array`);
           return true;
         });
@@ -2633,14 +2824,14 @@ describe('DSL', () => {
     });
 
     it('should reject a prefix match on a field that is not text', async (t) => {
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'INTEGER'), transform(ADD_ROOT_PROJECTION).set('0.parameters', { code: { field: 'Rate', match: 'prefix' } })), (err) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'INTEGER' }), transform(ADD_ROOT_PROJECTION).set('0.parameters', { code: { field: 'Rate', match: 'prefix' } })), (err) => {
         eq(err.message, "Projection 'VAT Rates v1' parameter 'code' cannot use match 'prefix' on field 'Rate' because its type integer is not text");
         return true;
       });
     });
 
     it('should reject a prefix match on an enum field', async (t) => {
-      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1.type', 'vat_tax_rate'), transform(ADD_ROOT_PROJECTION).set('0.parameters', { band: { field: 'rate', match: 'prefix' } })), (err) => {
+      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'vat_tax_rate' }), transform(ADD_ROOT_PROJECTION).set('0.parameters', { band: { field: 'rate', match: 'prefix' } })), (err) => {
         eq(err.message, "Projection 'VAT Rates v1' parameter 'band' cannot use match 'prefix' on field 'rate' because its type vat_tax_rate is not text");
         return true;
       });
@@ -2654,7 +2845,7 @@ describe('DSL', () => {
     });
 
     it('should describe array parameters by their element type', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1.type', 'vat_tax_rate[]'), ADD_ARRAY_PROJECTION);
+      await filby.applyYaml(t.name, ADD_ENUM, transform(ADD_ENTITY).set('0.fields.1', { name: 'rate', type: 'vat_tax_rate[]' }), ADD_ARRAY_PROJECTION);
 
       const document = await (await filby.fetchProjections(new Request('http://localhost/openapi.json'))).json();
       const values = { type: 'string', enum: ['standard', 'reduced', 'zero'] };
@@ -2830,7 +3021,7 @@ describe('DSL', () => {
     });
 
     it('should return nested and root values of the same type identically', async (t) => {
-      const entities = transform(transform(ADD_PARK_ENTITIES).set('0.fields.opened', 'TIMESTAMP WITH TIME ZONE')).set('0.fields.deposit', 'NUMERIC(10,2)');
+      const entities = transform(transform(ADD_PARK_ENTITIES).set('0.fields.opened', 'TIMESTAMP WITH TIME ZONE')).set('0.fields.deposit', { type: 'NUMERIC(10,2)', json: 'string' });
       const changeSet = transform(transform(ADD_PARK_CHANGE_SET).set('0.changes.0.data.0.opened', '2019-03-15T00:00:00Z')).set('0.changes.0.data.0.deposit', 120);
       await filby.applyYaml(t.name, entities, ADD_NESTED_PROJECTION, changeSet);
 
@@ -3096,7 +3287,7 @@ describe('DSL', () => {
     });
 
     it('should reject a nest join on fields of different types', async (t) => {
-      const entities = transform(transform(ADD_PARK_ENTITIES).set('0.fields.code', 'INTEGER')).set('1.fields.park_code', 'BIGINT');
+      const entities = transform(transform(ADD_PARK_ENTITIES).set('0.fields.code', 'INTEGER')).set('1.fields.park_code', { type: 'BIGINT', json: 'string' });
       await rejects(() => filby.applyYaml(t.name, entities, transform(ADD_NESTED_PROJECTION).set('0.nest', { seasons: { entity: 'season@1', on: { park_code: 'code' } } })), (err) => {
         eq(err.message, "Projection 'Parks v1' nest 'seasons' joins field 'code' of entity 'park v1' (integer) to field 'park_code' of entity 'season v1' (bigint), which have different types");
         return true;
@@ -3332,7 +3523,7 @@ describe('DSL', () => {
     it('should reject a lookup join on comparable fields of different types', async (t) => {
       const lookup = { operator: { entity: 'operator@1', on: { code: 'operator_code' } } };
       const entities = transform(ADD_PARK_ENTITIES).set('0.fields.operator_code', 'INTEGER');
-      await rejects(() => filby.applyYaml(t.name, entities, transform(ADD_OPERATOR_ENTITY).set('0.fields.code', 'NUMERIC'), transform(ADD_NESTED_PROJECTION).set('0.lookup', lookup)), (err) => {
+      await rejects(() => filby.applyYaml(t.name, entities, transform(ADD_OPERATOR_ENTITY).set('0.fields.code', { type: 'NUMERIC', json: 'string' }), transform(ADD_NESTED_PROJECTION).set('0.lookup', lookup)), (err) => {
         eq(err.message, "Projection 'Parks v1' lookup 'operator' joins field 'operator_code' of entity 'park v1' (integer) to field 'code' of entity 'operator v1' (numeric), which have different types");
         return true;
       });
@@ -3900,6 +4091,137 @@ describe('DSL', () => {
       ]);
     });
 
+    it('should carry each field as a string or a number as its entity declares, at the root, in a nest, in a lookup and inside an array', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_PROJECTION, ADD_JSON_CHANGE_SET);
+
+      const { documents } = await filby.getDocuments(await filby.getProjection('Parks', 1), await getChangeSetId('2020 Parks'));
+      deepStrictEqual(documents, [
+        {
+          code: 'DC',
+          rating: 4.5,
+          visitors: '9007199254740993',
+          scores: [1.5, null, 20],
+          ledger: ['12345678901234567890.10', '0.50'],
+          counts: [1, 9007199254740991],
+          ids: ['9007199254740993'],
+          seasons: [{ type: 'Guests', capacity: 250, turnover: '12345678901234567890.10' }],
+          rate: { percent: 20, amount: '1000.00' },
+        },
+        { code: 'PV', rating: null, visitors: null, scores: null, ledger: null, counts: null, ids: null, seasons: [], rate: null },
+      ]);
+    });
+
+    it('should carry a field under an alias as a string or a number as its entity declares', async (t) => {
+      const projection = transform(transform(ADD_JSON_PROJECTION).set('0.fields', ['code', { field: 'rating', as: 'stars' }, { field: 'visitors', as: 'rating' }])).set('0.nest.seasons.fields', [{ field: 'capacity', as: 'turnover' }]);
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, projection, ADD_JSON_CHANGE_SET);
+
+      const { documents: [document] } = await filby.getDocuments(await filby.getProjection('Parks', 1), await getChangeSetId('2020 Parks'));
+      deepStrictEqual(document, { code: 'DC', stars: 4.5, rating: '9007199254740993', seasons: [{ turnover: 250 }], rate: { percent: 20, amount: '1000.00' } });
+    });
+
+    it('should join a nest and a lookup on fields served as numbers', async (t) => {
+      const entities = `
+- operation: ADD_ENTITY
+  name: park
+  fields:
+    id:
+      type: BIGINT
+      json: number
+    name: TEXT
+  key:
+    - id
+- operation: ADD_ENTITY
+  name: season
+  fields:
+    park_id:
+      type: BIGINT
+      json: string
+    type: TEXT
+  key:
+    - park_id
+    - type
+- operation: ADD_ENTITY
+  name: rate
+  fields:
+    park_id:
+      type: BIGINT
+      json: number
+    amount:
+      type: NUMERIC(10,2)
+      json: string
+  key:
+    - park_id
+- operation: ADD_PROJECTION
+  name: Parks
+  root: park@1
+  nest:
+    seasons:
+      entity: season@1
+      on:
+        park_id: id
+      fields:
+        - park_id
+        - type
+  lookup:
+    rate:
+      entity: rate@1
+      on:
+        park_id: id
+      fields:
+        - park_id
+        - amount
+- operation: ADD_CHANGE_SET
+  description: 2020 Parks
+  effective: 2020-01-01T00:00:00.000Z
+  changes:
+    - entity: park@1
+      action: SET
+      data:
+        - id: 10
+          name: Devon Cliffs
+    - entity: season@1
+      action: SET
+      data:
+        - park_id: 10
+          type: Guests
+    - entity: rate@1
+      action: SET
+      data:
+        - park_id: 10
+          amount: 80.00
+`;
+      await filby.applyYaml(t.name, entities);
+
+      const { documents } = await filby.getDocuments(await filby.getProjection('Parks', 1), await getChangeSetId('2020 Parks'));
+      deepStrictEqual(documents, [{ id: 10, name: 'Devon Cliffs', seasons: [{ park_id: '10', type: 'Guests' }], rate: { park_id: 10, amount: '80.00' } }]);
+    });
+
+    it('should carry each field in an exported bundle as documents do', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_PROJECTION, ADD_JSON_CHANGE_SET);
+      const projection = await filby.getProjection('Parks', 1);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const { schema, documents } = await filby.export(projection);
+      deepStrictEqual(documents[changeSetId], (await filby.getDocuments(projection, changeSetId)).documents);
+      deepStrictEqual(documents[changeSetId][0].ledger, ['12345678901234567890.10', '0.50']);
+      deq(schema.properties.rating, { type: ['number', 'null'] });
+      deq(schema.properties.visitors, { type: ['string', 'null'] });
+    });
+
+    it('should serve what the function of a custom SQL projection returns', async (t) => {
+      const projection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }] });
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, projection, ADD_JSON_CHANGE_SET);
+      await filby.withTransaction((tx) => tx.query(`
+        CREATE FUNCTION get_parks_v1(p_change_set_id INTEGER)
+        RETURNS TABLE (code TEXT, rating NUMERIC(3,1), stars DOUBLE PRECISION, scores NUMERIC(4,2)[])
+        AS $$
+          SELECT code, rating, rating::DOUBLE PRECISION, scores FROM get_park_v1_aggregate(p_change_set_id) WHERE code = 'DC'
+        $$ LANGUAGE sql STABLE`));
+
+      const { documents } = await filby.getDocuments(await filby.getProjection('Parks', 1), await getChangeSetId('2020 Parks'));
+      deepStrictEqual(documents, [{ code: 'DC', rating: '4.5', stars: 4.5, scores: [1.5, null, 20] }]);
+    });
+
     describe('Names as written', () => {
       const ADD_GIVEN_PARK_ENTITIES = `
 - operation: ADD_ENTITY
@@ -4293,14 +4615,14 @@ describe('DSL', () => {
       const alteration = transform(ALTER_PARKS).set('0.add', { fields: ['opened'], nest: { seasons: { lookup: { park } } } });
       const withTransaction = filby.withTransaction;
       let altered = false;
-      const query = (tx) => async (text, values) => {
-        if (!altered && text.includes('get_parks_v1')) {
+      const query = (tx) => async (config, values) => {
+        if (!altered && (config.text ?? config).includes('get_parks_v1')) {
           altered = true;
           await filby.applyYaml(t.name, alteration, ADD_SEASON_CHANGE_SET);
         }
-        return tx.query(text, values);
+        return tx.query(config, values);
       };
-      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx) }));
+      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx), getTypeParser: (oid, format) => tx.getTypeParser(oid, format) }));
       const { documents: [before] } = await filby.getDocuments(projection, changeSetId, { parameters: { code: 'DC' } }).finally(() => { filby.withTransaction = withTransaction; });
 
       ok(altered);
@@ -4320,14 +4642,14 @@ describe('DSL', () => {
 
       const withTransaction = filby.withTransaction;
       let altered = false;
-      const query = (tx) => async (text, values) => {
-        if (!altered && text.includes('get_parks_v1')) {
+      const query = (tx) => async (config, values) => {
+        if (!altered && (config.text ?? config).includes('get_parks_v1')) {
           altered = true;
           await filby.applyYaml(t.name, transform(ALTER_PARKS).set('0.add', { parameters: { name: { field: 'name', match: 'prefix' } } }));
         }
-        return tx.query(text, values);
+        return tx.query(config, values);
       };
-      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx) }));
+      filby.withTransaction = (callback) => withTransaction.call(filby, (tx) => callback({ query: query(tx), getTypeParser: (oid, format) => tx.getTypeParser(oid, format) }));
       const { documents, total } = await filby.getDocuments(projection, changeSetId, { pageOffset: 1, pageSize: 1 }).finally(() => { filby.withTransaction = withTransaction; });
 
       ok(altered);
@@ -5351,7 +5673,7 @@ describe('DSL', () => {
     });
 
     it('should quote data fields and key fields as written', async (t) => {
-      const ADD_GIVEN_ENTITY = transform(transform(ADD_ENTITY).set('0.fields', [{ name: 'Tax Type', type: 'TEXT' }, { name: 'Rate', type: 'NUMERIC' }])).set('0.identified_by', ['Tax Type']);
+      const ADD_GIVEN_ENTITY = transform(transform(ADD_ENTITY).set('0.fields', [{ name: 'Tax Type', type: 'TEXT' }, { name: 'Rate', type: 'NUMERIC', json: 'string' }])).set('0.identified_by', ['Tax Type']);
       const ADD_GIVEN_CHANGE_SET = transform(ADD_CHANGE_SET_1).del('0.frames.1');
       await rejects(() => filby.applyYaml(t.name, ADD_GIVEN_ENTITY, transform(ADD_GIVEN_CHANGE_SET).set('0.frames.0.data', [{ 'Tax Type': 'standard', Rate: 0.2 }, { 'Tax Type': 'standard', Rate: 0.1 }])), (err) => {
         eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (Tax Type=standard) in change set '2020 VAT Rates'");
@@ -5454,7 +5776,7 @@ describe('DSL', () => {
     it('should report the file and row of an unknown enum value', async (t) => {
       const entity = transform(ADD_ENTITY).set('0.fields', [
         { name: 'type', type: 'vat_tax_rate' },
-        { name: 'rate', type: 'NUMERIC' },
+        { name: 'rate', type: 'NUMERIC', json: 'string' },
       ]);
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.type', 'wombat');
 
@@ -5869,8 +6191,12 @@ describe('DSL', () => {
   name: Thing
   fields:
     Code: TEXT
-    Big: BIGINT
-    Amount: NUMERIC
+    Big:
+      type: BIGINT
+      json: string
+    Amount:
+      type: NUMERIC
+      json: string
     Label: TEXT
   key:
     - Code
@@ -5903,7 +6229,7 @@ describe('DSL', () => {
           {
             "operation": "ADD_ENTITY",
             "name": "Thing",
-            "fields": { "Code": "TEXT", "Big": "BIGINT", "Amount": "NUMERIC", "Label": "TEXT" },
+            "fields": { "Code": "TEXT", "Big": { "type": "BIGINT", "json": "string" }, "Amount": { "type": "NUMERIC", "json": "string" }, "Label": "TEXT" },
             "key": ["Code"]
           },
           {
@@ -5935,7 +6261,7 @@ describe('DSL', () => {
             "operation": "ADD_ENTITY",
             "name": "VAT Rate",
             "version": 2,
-            "fields": { "type": "TEXT", "rate": "NUMERIC" },
+            "fields": { "type": "TEXT", "rate": { "type": "NUMERIC", "json": "string" } },
             "key": ["type"]
           },
           {
@@ -5999,7 +6325,7 @@ describe('DSL', () => {
     });
 
     it('should store bare inline yaml numbers and booleans in json columns as json values', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', [{ name: 'type', type: 'TEXT' }, { name: 'rate', type: 'NUMERIC' }, { name: 'count', type: 'JSONB' }, { name: 'open', type: 'JSONB' }, { name: 'closed', type: 'JSONB' }]), vatRateWith('count: 1.50\n          open: true\n          closed: false'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields', [{ name: 'type', type: 'TEXT' }, { name: 'rate', type: 'NUMERIC', json: 'string' }, { name: 'count', type: 'JSONB' }, { name: 'open', type: 'JSONB' }, { name: 'closed', type: 'JSONB' }]), vatRateWith('count: 1.50\n          open: true\n          closed: false'));
 
       const frames = await getDataFrames('2020 VAT Rates');
       eq(frames.length, 1);
@@ -6647,6 +6973,17 @@ describe('DSL', () => {
       });
     });
 
+    it('should return each field as a string or a number as its entity declares', async (t) => {
+      await filby.applyYaml(t.name, ADD_JSON_ENTITIES, ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      deepStrictEqual(await filby.getAggregates(changeSetId, 'park', 1), [
+        { code: 'DC', rating: 4.5, visitors: '9007199254740993', scores: [1.5, null, 20], ledger: ['12345678901234567890.10', '0.50'], counts: [1, 9007199254740991], ids: ['9007199254740993'] },
+        { code: 'PV', rating: null, visitors: null, scores: null, ledger: null, counts: null, ids: null },
+      ]);
+      deepStrictEqual(await filby.getAggregates(changeSetId, 'season', 1), [{ park_code: 'DC', type: 'Guests', capacity: 250, turnover: '12345678901234567890.10' }]);
+    });
+
     it('should ignore lower change sets with a later effective date', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, ADD_CHANGE_SET_3, ADD_CHANGE_SET_4, ADD_CHANGE_SET_5);
 
@@ -6961,8 +7298,8 @@ describe('DSL', () => {
       const entity = transform(ADD_ENTITY).set('0.fields', [
         { name: 'type', type: 'TEXT' },
         { name: 'padded', type: 'INTEGER' },
-        { name: 'exponent', type: 'NUMERIC' },
-        { name: 'decimal', type: 'NUMERIC' },
+        { name: 'exponent', type: 'NUMERIC', json: 'string' },
+        { name: 'decimal', type: 'NUMERIC', json: 'string' },
         { name: 'flag', type: 'BOOLEAN' },
       ]);
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/typed-values.csv' }]);
@@ -7334,7 +7671,8 @@ describe('DSL', () => {
                 },
                 {
                   "name": "rate",
-                  "type": "NUMERIC"
+                  "type": "NUMERIC",
+                  "json": "string"
                 }
               ],
               "identified_by": [

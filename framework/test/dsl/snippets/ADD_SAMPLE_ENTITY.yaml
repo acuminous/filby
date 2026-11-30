@@ -6,9 +6,11 @@
       type: INTEGER
     - name: big
       type: BIGINT
+      json: string
       nullable: false
     - name: amount
       type: NUMERIC(10,2)
+      json: string
       nullable: false
     - name: ratio
       type: DOUBLE PRECISION

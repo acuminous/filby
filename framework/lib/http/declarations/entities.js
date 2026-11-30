@@ -51,7 +51,7 @@ const schemas = {
     checks: { type: 'array', items: { $ref: '#/components/schemas/EntityCheck' } },
     projections: { type: 'array', items: { $ref: '#/components/schemas/ProjectionReference' } },
   }),
-  EntityField: object({ name: STRING, type: STRING, key: BOOLEAN, nullable: BOOLEAN, since: { type: ['integer', 'null'] } }),
+  EntityField: object({ name: STRING, type: STRING, json: { enum: ['string', 'number', null] }, key: BOOLEAN, nullable: BOOLEAN, since: { type: ['integer', 'null'] } }),
   EntityCheck: object({ name: STRING, expression: STRING }),
   ProjectionReference: PROJECTION_REFERENCE,
 };

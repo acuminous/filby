@@ -1,0 +1,28 @@
+- operation: ADD_CHANGE_SET
+  description: 2020 Parks
+  effective: 2020-01-01T00:00:00.000Z
+  changes:
+    - entity: park@1
+      action: SET
+      data:
+        - code: DC
+          rating: '4.50'
+          visitors: '9007199254740993'
+          scores: '{1.50,NULL,20.00}'
+          ledger: '{12345678901234567890.10,0.50}'
+          counts: '{1,9007199254740991}'
+          ids: '{9007199254740993}'
+        - code: PV
+    - entity: season@1
+      action: SET
+      data:
+        - park_code: DC
+          type: Guests
+          capacity: '250'
+          turnover: '12345678901234567890.10'
+    - entity: rate@1
+      action: SET
+      data:
+        - park_code: DC
+          percent: '20.00'
+          amount: '1000.00'

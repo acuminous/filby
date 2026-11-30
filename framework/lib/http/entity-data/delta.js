@@ -2,7 +2,8 @@ import { escapeIdentifier } from 'pg';
 
 import { object } from '../openapi.js';
 import { sql } from '../../database/sql.js';
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, predicates, keyOrder } from './entity.js';
+import { fieldReader } from '../../database/type-parsers.js';
+import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
 import { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, respond } from './pages.js';
 
 const routes = [
@@ -47,7 +48,7 @@ async function getDelta(filby, match, _, url) {
       `WHERE ${['x.fby_change_set_id = $1', ...predicates('x', request.filters, 2)].join(' AND ')}`,
       `ORDER BY ${keyOrder('x', entity)}`,
     ].join(' ');
-    const { rows, total } = await loadPage(tx, text, [request.changeSetId, previousId, ...request.filters.map(({ value }) => value)], request);
+    const { rows, total } = await loadPage(fieldReader(tx), text, [request.changeSetId, previousId, ...request.filters.map(({ value }) => value)], request);
     const entries = rows.map((row) => toEntry(row, entity, fields, previousFields));
     return respond(url, request, entries, total, [{ name: 'action', path: ['action'] }, ...fields.map((name) => ({ name, path: ['record', name] }))]);
   });
@@ -55,8 +56,8 @@ async function getDelta(filby, match, _, url) {
 
 function toEntry(row, entity, fields, previousFields) {
   const held = row.fby_action === 'DELETE' ? entity.key : fields;
-  const record = Object.fromEntries(held.map((field) => [field, row[`r${fields.indexOf(field)}`]]));
-  const previous = row.fby_existed ? Object.fromEntries(previousFields.map((field, index) => [field, row[`p${index}`]])) : null;
+  const record = Object.fromEntries(held.map((field) => [field, fieldValue(entity, field, row[`r${fields.indexOf(field)}`])]));
+  const previous = row.fby_existed ? Object.fromEntries(previousFields.map((field, index) => [field, fieldValue(entity, field, row[`p${index}`])])) : null;
   return { action: row.fby_action, record, previous };
 }
 

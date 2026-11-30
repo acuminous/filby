@@ -300,6 +300,7 @@ describe('API', () => {
       type: TEXT
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - type
 - operation: ADD_PROJECTION
@@ -382,6 +383,7 @@ describe('API', () => {
       type: TEXT
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - type
 - operation: ADD_PROJECTION
@@ -448,6 +450,7 @@ describe('API', () => {
       type: TEXT
     - name: rate
       type: NUMERIC
+      json: string
   identified_by:
     - type`);
 
