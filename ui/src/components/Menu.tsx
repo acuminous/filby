@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, Table2, Webhook } from 'lucide-preact';
+import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, PhoneOutgoing, Table2 } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { timeZone } from '../format';
@@ -9,7 +9,7 @@ import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
 import type { Server } from '../types';
 import { Warning } from './Warning';
 
-const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: Webhook };
+const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: PhoneOutgoing };
 
 type Props = { servers: Server[]; viewed: Server | undefined; kind: Kind | undefined };
 
