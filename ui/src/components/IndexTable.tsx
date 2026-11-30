@@ -45,7 +45,7 @@ export function Name({ name, version, versions, href }: NameProps) {
       ) : (
         <span class="name">{versioned}</span>
       )}
-      {versions > 1 && <span class="version"> · {plural(versions, 'version')}</span>}
+      {versions > 1 && <div class="detail">{plural(versions, 'version')}</div>}
     </>
   );
 }

@@ -28,7 +28,7 @@ async function table() {
     headers: within(found)
       .getAllByRole('columnheader')
       .map((th) => th.textContent),
-    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent)),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.innerText)),
   };
 }
 
@@ -89,7 +89,7 @@ describe('Projections', () => {
     );
     renderAt('/production/projections');
     expect((await table()).rows).toEqual([
-      ['Parks v2 · 2 versions', 'The second', 'Park v2', '2'],
+      ['Parks v2\n2 versions', 'The second', 'Park v2', '2'],
       ['VAT Rates v1', '', 'VAT Rate v1', '0'],
     ]);
     expect(requests.filter(({ pathname }) => pathname.endsWith('/changelog')).map(({ search }) => search)).toEqual(['?projection=Parks&version=2', '?projection=VAT+Rates&version=1']);
@@ -154,7 +154,7 @@ describe('Projections', () => {
     expect(requests.filter(({ pathname }) => pathname.endsWith('/changelog')).map(({ search }) => search)).toContain('?projection=Parks&version=1');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Latest versions only' }));
     await waitFor(() => expect(location.search).toBe(''));
-    await waitFor(async () => expect((await table()).rows.map(([name]) => name)).toEqual(['Parks v2 · 2 versions', 'VAT Rates v1']));
+    await waitFor(async () => expect((await table()).rows.map(([name]) => name)).toEqual(['Parks v2\n2 versions', 'VAT Rates v1']));
   });
 
   it('shows 25 projections to a page, and keeps the page and the page size in the address', async () => {

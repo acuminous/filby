@@ -23,7 +23,7 @@ async function table() {
     headers: within(found)
       .getAllByRole('columnheader')
       .map((th) => th.textContent),
-    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent)),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => td.innerText)),
   };
 }
 
@@ -36,7 +36,7 @@ describe('Entities', () => {
       rows: [
         ['Park v1', 'code', '2', 'Parks, Parks (Detailed)'],
         ['Park Photo v1', 'park_code, position', '4', 'None'],
-        ['Park Season v2 · 2 versions', 'park_code, customer_type', '3', 'Parks (Detailed)'],
+        ['Park Season v2\n2 versions', 'park_code, customer_type', '3', 'Parks (Detailed)'],
       ],
     });
     expect(screen.getByRole('heading').textContent).toBe('Entities');
