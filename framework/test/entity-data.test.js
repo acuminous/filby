@@ -642,6 +642,25 @@ describe('Entity data', () => {
       eq(await getHeader(before), 'action,code,name');
       eq(await getHeader(from), 'action,code,name,opened');
     });
+
+    it('should serve a field that ALTER_ENTITY added as a string or a number as it declares, from its since', async (t) => {
+      const alter = YAML.stringify([{ operation: 'ALTER_ENTITY', name: 'park', version: 1, add: { rating: { type: 'NUMERIC(3,1)', json: 'number' }, visitors: { type: 'BIGINT', json: 'string' } } }]);
+      const rate = (description, effective, rating) => addChangeSet(description, effective, [{ entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs', rating, visitors: '9007199254740993' }] }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET, alter, rate('2020 Parks', '2020-01-01T00:00:00.000Z', '4.50'), rate('2021 Parks', '2021-01-01T00:00:00.000Z', '5.00'));
+      const first = await getChangeSetId('2020 Parks');
+      const second = await getChangeSetId('2021 Parks');
+
+      const records = await (await get(`/entities/park/v1/aggregate?fby_change_set_id=${first}&code=DC`)).json();
+      deepStrictEqual(records, [{ code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' }]);
+
+      deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${first}`)).json(), [
+        { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs' } },
+      ]);
+      deepStrictEqual(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}`)).json(), [
+        { action: 'SET', record: { code: 'DC', name: 'Devon Cliffs', rating: 5, visitors: '9007199254740993' }, previous: { code: 'DC', name: 'Devon Cliffs', rating: 4.5, visitors: '9007199254740993' } },
+      ]);
+      eq(await (await get(`/entities/park/v1/delta?fby_change_set_id=${second}&fby_format=csv`)).text(), 'action,code,name,rating,visitors\r\nSET,DC,Devon Cliffs,5,9007199254740993\r\n');
+    });
   });
 
   describe('Errors', () => {
