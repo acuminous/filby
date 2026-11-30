@@ -5,6 +5,7 @@ import { changeSetsPath } from '../../routes';
 import type { EntityDeclaration } from '../../types';
 
 export function Design({ server, entity }: { server: string; entity: EntityDeclaration }) {
+  const served = entity.fields.some(({ json }) => json);
   return (
     <div class="entity-design">
       <section aria-labelledby="used-by">
@@ -25,15 +26,16 @@ export function Design({ server, entity }: { server: string; entity: EntityDecla
           </ul>
         )}
       </section>
-      <section class="fields" aria-labelledby="fields">
+      <section class={served ? 'fields served' : 'fields'} aria-labelledby="fields">
         <h2 id="fields">Fields</h2>
-        <IndexTable columns={['Field', 'Type', 'Key', 'Nullable', 'Since']}>
-          {entity.fields.map(({ name, type, key, nullable, since }) => (
+        <IndexTable columns={['Field', 'Type', ...(served ? ['JSON'] : []), 'Key', 'Nullable', 'Since']}>
+          {entity.fields.map(({ name, type, json, key, nullable, since }) => (
             <tr key={name}>
               <td class="mono">{name}</td>
               <td class="mono">
                 <FieldType server={server} type={type} />
               </td>
+              {served && <td>{json}</td>}
               <td>{key && <span class="key">KEY</span>}</td>
               <td>{nullable && 'nullable'}</td>
               <td>{since !== null && `change set ${since}`}</td>

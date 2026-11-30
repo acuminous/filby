@@ -520,6 +520,10 @@ main {
   width: 16%;
 }
 
+.entity-design .fields.served th:nth-child(n + 3) {
+  width: 12%;
+}
+
 .entity-design .key {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
@@ -1092,7 +1096,8 @@ table.index .detail {
   font-weight: 500;
 }
 
-.structure .fields .nullable {
+.structure .fields .nullable,
+.structure .fields .json {
   font-family: var(--font-sans);
   font-size: 0.65625rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);

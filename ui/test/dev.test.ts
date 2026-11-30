@@ -26,7 +26,7 @@ describe('the development server', () => {
     address = `http://localhost:${listening.port}`;
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-ui-'));
     const file = path.join(directory, 'filby-ui.json');
-    const server = { name: 'Example', url: address, apiPath: '/reference', migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' };
+    const server = { name: 'Example', url: address, apiPath: '/reference' };
     fs.writeFileSync(file, JSON.stringify({ basePath: '/filby', servers: [server] }));
     vite = await start({ FILBY_UI_CONFIG: file });
     http = createHttpServer(vite.middlewares).listen(0);
@@ -41,7 +41,7 @@ describe('the development server', () => {
   it('serves the servers listed in the file that FILBY_UI_CONFIG names, at the root whatever its base path', async () => {
     const response = await fetch(`${base}/config.json`);
     expect(response.headers.get('Content-Type')).toBe('application/json');
-    expect(await response.json()).toEqual({ servers: [{ id, name: 'Example', apiUrl: `${address}/reference`, adminUrl: `${address}/admin`, migrationsUrl: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+    expect(await response.json()).toEqual({ servers: [{ id, name: 'Example', apiUrl: `${address}/reference`, adminUrl: `${address}/admin` }] });
   });
 
   it('serves each server under the same routes as the launcher', async () => {
