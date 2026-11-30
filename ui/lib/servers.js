@@ -18,14 +18,14 @@ export function rewritePrefix(value, origin, from, to) {
 }
 
 function createServer(server, index) {
-  const { name, url, filby, migrationsUrl } = server ?? {};
+  const { name, url, filby } = server ?? {};
   if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
   const id = toId(name);
   if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id, name, apiUrl: urls?.api, adminUrl: urls?.admin, migrationsUrl: migrations(name, migrationsUrl), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  return { id, name, apiUrl: urls?.api, adminUrl: urls?.admin, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 function toId(name) {
@@ -71,12 +71,6 @@ function parse(name, url) {
   const parsed = web(url);
   if (!parsed) throw new Error(`Server '${name}' has an invalid url '${url}'; it must start with http:// or https://`);
   return { origin: parsed.origin, pathname: trim(parsed.pathname) };
-}
-
-function migrations(name, migrationsUrl) {
-  if (migrationsUrl === undefined) return undefined;
-  if (typeof migrationsUrl !== 'string' || !web(migrationsUrl)) throw new Error(`Server '${name}' has an invalid migrationsUrl '${migrationsUrl}'; it must start with http:// or https://`);
-  return trim(migrationsUrl);
 }
 
 function web(url) {

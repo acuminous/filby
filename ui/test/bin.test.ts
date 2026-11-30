@@ -29,7 +29,6 @@ const REMOVED = {
   FILBY_API_PATH: '/reference',
   FILBY_ADMIN_PATH: '/manage',
   FILBY_SERVER_NAME: 'Removed',
-  FILBY_MIGRATIONS_URL: 'https://github.com/acme/refdata/blob/main/migrations',
 };
 
 describe('config', () => {
@@ -205,7 +204,7 @@ describe('bin', () => {
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example$/);
       expect(match, line).not.toBeNull();
-      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', adminUrl: 'http://localhost:3000/admin', migrationsUrl: 'https://github.com/acuminous/filby/blob/main/examples/migrations' };
+      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', adminUrl: 'http://localhost:3000/admin' };
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server] });
     });
   });
