@@ -18,7 +18,11 @@ export type PendingNotification = { status: 'PENDING' | 'CLAIMED'; scheduledFor:
 
 export type HookDelivery = { projection: Reference; lastDelivered: string | null; pending: PendingNotification[] };
 
-export type HookStatus = { name: string; event: string; projection: Reference | null; subscribers: number; deliveries: HookDelivery[] };
+export type HookStatus = { name: string; event: string; projection: Reference | null; subscribers: number; maxAttempts: number; deliveries: HookDelivery[] };
+
+export type Polling = { started: boolean; lastSuccessfulPollAt: string | null; failuresSinceLastSuccess: number; lastError: { at: string; message: string } | null };
+
+export type Status = { hooks: HookStatus[]; polling: Polling; readAt: number };
 
 export type ChangeSet = { id: number; effective: string; description: string; lastModified: string; entityTag: string; reissuedFrom?: number };
 

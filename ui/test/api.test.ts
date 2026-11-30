@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { getServers } from '../src/api/config';
 import { getEntity, listEntities } from '../src/api/entities';
 import { getEnum, listEnums } from '../src/api/enums';
-import { getHook, getHookStatus, getStatus, listHooks } from '../src/api/hooks';
+import { getHook, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
 import { documentsUrl, getChangeLog, getChangeSets, getDocuments, getProjection, listProjections } from '../src/api/projections';
-import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, park, projection, stubApi } from './fixtures';
+import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, park, polling, projection, stubApi } from './fixtures';
 import { applied, declaration } from './projectionFixtures';
 
 describe('api', () => {
@@ -50,19 +50,24 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/enums/customer_type']);
   });
 
-  it('fetches the declaration and the delivery status of a hook, with its name encoded as one path segment', async () => {
+  it('fetches the declaration of a hook, with its name encoded as one path segment', async () => {
     const declared = hook({ name: 'httpbin/add-change-set/*' });
-    const requests = stubApi({ '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*': { body: declared }, '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status': { body: hookStatus(declared) } });
+    const requests = stubApi({ '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*': { body: declared } });
     expect(await getHook('production', 'httpbin/add-change-set/*')).toEqual(declared);
-    expect(await getHookStatus('production', 'httpbin/add-change-set/*')).toEqual(hookStatus(declared));
-    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*', 'http://localhost/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 
-  it('lists the hooks and the delivery status of each', async () => {
-    const requests = stubApi({ '/servers/production/admin/hooks': { body: [hook()] }, '/servers/production/admin/status': { body: { hooks: [hookStatus()] } } });
-    expect(await listHooks('production')).toEqual([hook()]);
-    expect(await getStatus('production')).toEqual([hookStatus()]);
-    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks', 'http://localhost/servers/production/admin/status']);
+  it('lists the hooks, and reads the delivery status of each with the polling of the instance that answered and the time it was read', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-01T01:00:30.000Z'), toFake: ['Date'] });
+    try {
+      const notifications = { counts: { pending: 0, claimed: 0, overdue: 0, exhausted: 0 }, instance: polling() };
+      const requests = stubApi({ '/servers/production/admin/hooks': { body: [hook()] }, '/servers/production/admin/status': { body: { hooks: [hookStatus()], notifications } } });
+      expect(await listHooks('production')).toEqual([hook()]);
+      expect(await getStatus('production')).toEqual({ hooks: [hookStatus()], polling: polling(), readAt: Date.parse('2026-07-01T01:00:30.000Z') });
+      expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/hooks', 'http://localhost/servers/production/admin/status']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fetches the change log of a projection', async () => {

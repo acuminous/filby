@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reset } from '../src/store';
 import type { HookDeclaration, HookDelivery, HookStatus } from '../src/types';
-import { type Routes, SERVERS, delivery, hook, hookStatus, mountUnder, pending, projection, serverRoutes, stubApi } from './fixtures';
+import { type Routes, SERVERS, delivery, hook, hookStatus, mountUnder, pending, polling, projection, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
 
 const AMENITIES = { name: 'Amenities', version: 1 };
@@ -23,10 +23,13 @@ const FAILING = { lastDelivered: '2026-11-20T08:00:00.000Z', pending: [pending({
 const SCHEDULED = { lastDelivered: '2026-07-01T01:00:00.000Z', pending: [pending({ scheduledFor: '2027-01-01T00:00:00.000Z' })] };
 const IDLE = { lastDelivered: '2026-11-28T08:23:00.000Z', pending: [] };
 
-const GAVE_UP_CELLS = ['Gave up', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.'];
-const FAILING_CELLS = ['Failing', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'];
-const SCHEDULED_CELLS = [undefined, 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'];
-const IDLE_CELLS = [undefined, 'Nov 28, 2026, 8:23 AM', 'OK'];
+const GAVE_UP_CELLS = ['Failed', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'];
+const FAILING_CELLS = ['Failing', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'];
+const SCHEDULED_CELLS = [undefined, 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'];
+const IDLE_CELLS = [undefined, '', 'Nov 28, 2026, 8:23 AM', 'OK'];
+
+const POLLED = 'Last polled Jul 1, 2026, 12:59:30 AM';
+const LOGS = 'See Filby Production server logs for more details.';
 
 const EVERY_STATUS = hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...FAILING }), delivery({ projection: VAT_RATES, ...GAVE_UP })]);
 const ONE_STATUS = hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...SCHEDULED })]);
@@ -65,7 +68,19 @@ function hookRequests(requests: URL[]) {
   return requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/hooks/'));
 }
 
+function line() {
+  return screen.getByRole('main').querySelector('p.logs')?.textContent;
+}
+
 describe('Hook', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-07-01T01:00:30.000Z'), toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows a loading state', () => {
     stubApi(production());
     renderAt(EVERY_PATH);
@@ -95,8 +110,8 @@ describe('Hook', () => {
     stubApi(production());
     renderAt(ONE_PATH);
     expect(await deliveries()).toEqual({
-      headers: ['', 'Projection', 'Last success', 'Status'],
-      rows: [[undefined, '', 'Parks (Detailed) v3', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM']],
+      headers: ['', 'Projection', 'Scheduled', 'Last attempt', 'Status'],
+      rows: [[undefined, '', 'Parks (Detailed) v3', 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending']],
     });
   });
 
@@ -104,13 +119,13 @@ describe('Hook', () => {
     stubApi(production());
     renderAt(EVERY_PATH);
     expect(await deliveries()).toEqual({
-      headers: ['', 'Projection', 'Last success', 'Status'],
+      headers: ['', 'Projection', 'Scheduled', 'Last attempt', 'Status'],
       rows: [
-        ['Gave up', '', 'VAT Rates v1', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.'],
-        ['Failing', '', 'Parks (Detailed) v3', 'Nov 20, 2026, 8:00 AM', 'Failing, 3 attempts so farLast tried Nov 28, 2026, 11:14 PM. Next attempt Nov 28, 2026, 11:15 PM.'],
-        [undefined, '', 'Amenities v1', 'Never', 'OK'],
-        [undefined, '', 'Parks v1', 'Nov 28, 2026, 8:23 AM', 'OK'],
-        [undefined, '', 'Parks v2', 'Jul 1, 2026, 1:00 AM', 'Scheduled for Jan 1, 2027, 12:00 AM'],
+        ['Failed', '', 'VAT Rates v1', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'],
+        ['Failing', '', 'Parks (Detailed) v3', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14 PM', 'Failing (3/10)'],
+        [undefined, '', 'Amenities v1', '', '', 'OK'],
+        [undefined, '', 'Parks v1', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
+        [undefined, '', 'Parks v2', 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'],
       ],
     });
   });
@@ -139,49 +154,49 @@ describe('Hook', () => {
     const status = states.map(([, state], index) => hookStatus(hooks[index], [delivery({ projection: PARKS_V1, ...state })]));
     stubApi(serverRoutes('production', { projections: PROJECTIONS, hooks, status }));
     const { unmount } = renderAt('/production/hooks');
-    const index = (await indexRows()).map(([mark, , , , , lastSuccess, state]) => [mark, lastSuccess, state]);
+    const index = (await indexRows()).map(([mark, , , , , scheduled, attempted, state]) => [mark, scheduled, attempted, state]);
     unmount();
     reset();
 
     const everywhere = hookStatus(EVERY, [delivery({ projection: AMENITIES, ...GAVE_UP }), delivery({ projection: PARKS_V1, ...FAILING }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...IDLE })]);
     stubApi(production([everywhere], [EVERY]));
     renderAt(EVERY_PATH);
-    const page = (await deliveries()).rows.slice(0, 4).map(([mark, , , lastSuccess, state]) => [mark, lastSuccess, state]);
+    const page = (await deliveries()).rows.slice(0, 4).map(([mark, , , scheduled, attempted, state]) => [mark, scheduled, attempted, state]);
 
     expect(page).toEqual([GAVE_UP_CELLS, FAILING_CELLS, SCHEDULED_CELLS, IDLE_CELLS]);
     expect(page).toEqual(index);
     const found = within(main().getByRole('region', { name: 'Deliveries' }));
     expect(found.getAllByRole('row').map((row) => row.className)).toEqual(['', 'gave-up', 'failing', '', '', '']);
-    expect(found.getByRole('img', { name: 'Gave up' }).className).toBe('warning gave-up');
+    expect(found.getByRole('img', { name: 'Failed' }).className).toBe('warning gave-up');
     expect(found.getByRole('img', { name: 'Failing' }).className).toBe('warning failing');
     expect(found.getAllByRole('img')).toHaveLength(2);
   });
 
-  it('says when no handler is subscribed for a delivery that is failing', async () => {
+  it('says when the handler is missing for a delivery that has failed', async () => {
     stubApi(production([hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...GAVE_UP })], 0)], [ONE]));
     renderAt(ONE_PATH);
-    expect((await deliveries()).rows).toEqual([['Gave up', '', 'Parks (Detailed) v3', 'Never', 'Gave up after 10 attemptsDue Jul 1, 2026, 1:00 AM. Last tried Jul 1, 2026, 1:17 AM.No handler is subscribed on the instance that answered.']]);
+    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler']]);
   });
 
-  it('points to the error logs of the server while a delivery is failing', async () => {
+  it('says when the server last polled, and points to its logs while a delivery is failing', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], [EVERY]));
     renderAt(EVERY_PATH);
     await deliveries();
-    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
-  it('points to the error logs of the server while a delivery has given up', async () => {
+  it('points to the logs of the server while a delivery has failed', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...GAVE_UP })])], [EVERY]));
     renderAt(EVERY_PATH);
     await deliveries();
-    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
-  it('does not mention the error logs while every delivery is working', async () => {
+  it('does not mention the logs while every delivery is working', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED })])], [EVERY]));
     renderAt(EVERY_PATH);
     expect((await deliveries()).rows.map(([mark]) => mark)).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(main().queryByText(/error logs/)).toBeNull();
+    expect(line()).toBe(POLLED);
   });
 
   it('shows a delivery to a projection that is no longer on the server, as text, so that the page shows the trouble the hooks index shows', async () => {
@@ -202,14 +217,26 @@ describe('Hook', () => {
     ]);
     const found = within(main().getByRole('region', { name: 'Deliveries' }));
     expect(found.queryByRole('link', { name: 'Seasons' })).toBeNull();
-    expect(main().getByText('Please see the Filby Production error logs for more details.')).toBeTruthy();
+    expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
-  it('reads the declaration and the status with the name encoded as one path segment', async () => {
+  it('reads the declaration with the name encoded as one path segment', async () => {
     const requests = stubApi(production());
     renderAt(EVERY_PATH);
     await deliveries();
-    expect(hookRequests(requests).sort()).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*', '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
+    expect(hookRequests(requests)).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
+  });
+
+  it('reads the status again each time it opens, so its rows and the last poll come from the same moment', async () => {
+    let served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE })])], notifications: { instance: polling() } };
+    const requests = stubApi({ ...production([], [EVERY]), '/servers/production/admin/status': () => ({ body: served }) });
+    renderAt('/production/hooks');
+    expect((await indexRows()).map(([mark]) => mark)).toEqual([undefined]);
+    served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], notifications: { instance: polling({ lastSuccessfulPollAt: '2026-07-01T01:00:20.000Z' }) } };
+    fireEvent.click(main().getByRole('link', { name: 'httpbin/add-change-set/*' }));
+    expect((await deliveries()).rows[0]?.slice(0, 3)).toEqual(['Failing', '', 'Parks v1']);
+    expect(line()).toBe(`Last polled Jul 1, 2026, 1:00:20 AM. ${LOGS}`);
+    expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
   });
 
   it('opens a hook whose name has / and * in it from its link on the hooks index', async () => {
@@ -221,7 +248,7 @@ describe('Hook', () => {
     await waitFor(() => expect(location.pathname).toBe(EVERY_PATH));
     expect((await deliveries()).rows).toHaveLength(5);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('httpbin/add-change-set/*');
-    expect(hookRequests(requests).sort()).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*', '/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
+    expect(hookRequests(requests)).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 
   it('opens a hook whose name has / and * in it from its address, as a reload does', async () => {
@@ -243,10 +270,10 @@ describe('Hook', () => {
   it('reads the hook from the server in the address', async () => {
     const requests = stubApi({ ...production(), ...serverRoutes('staging', { projections: [projection(VAT_RATES)], hooks: [EVERY] }) });
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
-    expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', 'Never', 'OK']]);
+    expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
-    expect(main().queryByText(/error logs/)).toBeNull();
-    expect(hookRequests(requests).sort()).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*', '/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*/status']);
+    expect(main().queryByText(/server logs/)).toBeNull();
+    expect(hookRequests(requests)).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 
   it('requests the hook and links every page under a base path', async () => {
@@ -260,7 +287,7 @@ describe('Hook', () => {
     await deliveries();
     expect(main().getAllByRole('link', { name: 'Parks (Detailed) v3' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3']);
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Hooks' }).getAttribute('href')).toBe('/filby/production/hooks');
-    expect(hookRequests(requests).sort()).toEqual(['/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed', '/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed/status']);
+    expect(hookRequests(requests)).toEqual(['/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed']);
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
   });
 
@@ -273,7 +300,7 @@ describe('Hook', () => {
   });
 
   it('shows the API error for a hook that does not exist', async () => {
-    stubApi({ ...production(), '/servers/production/admin/hooks/sns%2Fmissing': { status: 404, body: { error: "Hook 'sns/missing' does not exist" } }, '/servers/production/admin/hooks/sns%2Fmissing/status': { status: 404, body: { error: "Hook 'sns/missing' does not exist" } } });
+    stubApi({ ...production(), '/servers/production/admin/hooks/sns%2Fmissing': { status: 404, body: { error: "Hook 'sns/missing' does not exist" } } });
     renderAt('/production/hooks/sns%2Fmissing');
     expect((await screen.findByRole('alert')).textContent).toBe("Error 404 Hook 'sns/missing' does not exist");
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('sns/missing');

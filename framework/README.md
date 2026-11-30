@@ -1068,6 +1068,7 @@ The counts from `getNotificationStatus()` cover every hook together. `filby.fetc
   "event": "ADD_CHANGE_SET",
   "projection": null,
   "subscribers": 1,
+  "maxAttempts": 10,
   "deliveries": [
     {
       "projection": { "name": "Parks", "version": 1 },
@@ -1088,7 +1089,7 @@ The counts from `getNotificationStatus()` cover every hook together. `filby.fetc
 
 Each entry in `deliveries` covers one projection the hook has notified. `lastDelivered` is when the last successful delivery started, and `pending` lists the notifications that have not yet been delivered, in the order they are due. A `COMMENCE_CHANGE_SET` hook has a pending notification for each future change set. `exhausted` becomes `true` when a notification has used all `notifications.maxAttempts` attempts and will not be retried. The error from the last attempt is not served, because handler errors may contain secrets. Subscribe to `Filby.NOTIFICATION_ERROR` to see it, as described under [Monitoring failures](#monitoring-failures).
 
-`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. Behind a load balancer, this value describes whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value in a hook's status is read from the database, so it is the same whichever instance answers.
+`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. `maxAttempts` is that instance's `notifications.maxAttempts`, so a tool can show the notification above as on its fourth attempt of ten. Behind a load balancer, these two values describe whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value in a hook's status is read from the database, so it is the same whichever instance answers.
 
 `GET /admin/status` returns `{ "hooks": [...], "notifications": {...} }`. `hooks` has an entry like the one above for every hook, ordered by name. `notifications` holds the figures that `getNotificationStatus()` returns, in two parts. Suppose the notification above is the only one outstanding, and its retry is not yet due. `notifications` is then:
 
@@ -2558,6 +2559,7 @@ Each hook has these properties. Times are ISO 8601 strings in UTC.
 | `event` | The event the hook fires on. |
 | `projection` | The projection the hook is limited to, as `{ name, version }`, or `null` for a hook that covers every projection. |
 | `subscribers` | The number of handlers subscribed to the hook on the instance that answered the request. |
+| `maxAttempts` | The attempts a notification gets before it is exhausted, which is `notifications.maxAttempts` on the instance that answered the request. |
 | `deliveries` | One entry for each projection that has a notification for the hook, ordered by projection name then version. Empty when the hook has no notifications. |
 
 Each entry in `deliveries` has:
