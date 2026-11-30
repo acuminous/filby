@@ -5,6 +5,7 @@ import { deepEqual as deq } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
 
 import { Filby } from '../index.js';
+import { table, aggregate } from '../lib/naming.js';
 import TestFilby from './TestFilby.js';
 
 const database = { user: 'fby_test', password: 'fby_test' };
@@ -178,5 +179,5 @@ function marvrc(namespace) {
 }
 
 function addEntity(name) {
-  return `INSERT INTO fby_entity (name, version) VALUES ('${name}', 1);`;
+  return `INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('${name}', 1, '${table(name, 1)}', '${aggregate(name, 1)}');`;
 }

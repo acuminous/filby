@@ -4,18 +4,15 @@ CREATE FUNCTION fby_create_aggregate_function(p_entity_id INTEGER) RETURNS VOID
 AS $$
 DECLARE
   v_entity RECORD;
-  v_table TEXT;
   v_columns TEXT;
   v_fields TEXT;
   v_outputs TEXT;
   v_keys TEXT;
   v_key_order TEXT;
 BEGIN
-  SELECT id, name, version INTO v_entity
+  SELECT id, name, version, table_name, aggregate_function INTO v_entity
   FROM fby_entity
   WHERE id = p_entity_id;
-
-  v_table := lower(regexp_replace(v_entity.name || ' v' || v_entity.version, '\s', '_', 'g'));
 
   SELECT
     string_agg(format('%I %s', name, type), ', ' ORDER BY position),
@@ -64,7 +61,7 @@ BEGIN
       FROM aggregated a
       WHERE a.fby_action <> 'DELETE';
     $body$ LANGUAGE sql STABLE
-  $function$, 'get_' || v_table || '_aggregate', v_columns, v_keys, v_fields, v_table, v_entity.name, v_entity.version, v_key_order, v_outputs);
+  $function$, v_entity.aggregate_function, v_columns, v_keys, v_fields, v_entity.table_name, v_entity.name, v_entity.version, v_key_order, v_outputs);
 END;
 $$ LANGUAGE plpgsql;
 

@@ -89,14 +89,14 @@ BEGIN
   PERFORM fby_create_aggregate_function(v_entity_id);
 
   FOR v_root IN
-    SELECT id, name, version
+    SELECT id, function_name
     FROM fby_projection
     WHERE root_entity_id = v_entity_id
       AND fields IS NULL
       AND dropped_at IS NULL
     ORDER BY id
   LOOP
-    EXECUTE format('DROP FUNCTION %I', 'get_' || lower(regexp_replace(v_root.name || ' v' || v_root.version, '\s', '_', 'g')));
+    EXECUTE format('DROP FUNCTION %I', v_root.function_name);
 
     PERFORM fby_create_projection_function(v_root.id);
   END LOOP;

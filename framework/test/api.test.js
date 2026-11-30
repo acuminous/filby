@@ -36,10 +36,10 @@ describe('API', () => {
 
     it('should list projections', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection VALUES
-          (1, 'VAT Rates', 1),
-          (2, 'VAT Rates', 2),
-          (3, 'CGT Rates', 1)`);
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+          (2, 'VAT Rates', 2, 'get_vat_rates_v2'),
+          (3, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
       });
 
       const projections = await filby.getProjections();
@@ -51,10 +51,10 @@ describe('API', () => {
 
     it('should get projection by name and version', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection VALUES
-          (1, 'VAT Rates', 1),
-          (2, 'VAT Rates', 2),
-          (3, 'CGT Rates', 1)`);
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+          (2, 'VAT Rates', 2, 'get_vat_rates_v2'),
+          (3, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
       });
 
       const projection = await filby.getProjection('VAT Rates', 2);
@@ -70,12 +70,12 @@ describe('API', () => {
       const nextYear = currentYear + 1;
 
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-            (1, 'VAT Rates', 1),
-            (2, 'CGT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-            (1, 'VAT Rate', 1),
-            (2, 'CGT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+            (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+            (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+            (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+            (2, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')
           `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
             (1, 1),
@@ -107,12 +107,12 @@ describe('API', () => {
       const nextYear = currentYear + 1;
 
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-            (1, 'VAT Rates', 1),
-            (2, 'CGT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-            (1, 'VAT Rate', 1),
-            (2, 'CGT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+            (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+            (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+            (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+            (2, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')
           `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
             (1, 1),
@@ -143,12 +143,12 @@ describe('API', () => {
       const nextYear = currentYear + 1;
 
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-            (1, 'VAT Rates', 1),
-            (2, 'CGT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-            (1, 'VAT Rate', 1),
-            (2, 'CGT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+            (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+            (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+            (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+            (2, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')
           `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
             (1, 1),
@@ -168,13 +168,13 @@ describe('API', () => {
 
     it('should list change sets for the given projection', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-          (1, 'VAT Rates', 1),
-          (2, 'CGT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-          (1, 'Country', 1),
-          (2, 'VAT Rate', 1),
-          (3, 'CGT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+          (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+          (1, 'Country', 1, 'country_v1', 'get_country_v1_aggregate'),
+          (2, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+          (3, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')
         `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
           (1, 1),
@@ -206,11 +206,11 @@ describe('API', () => {
 
     it('should dedupe change sets', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-          (1, 'VAT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-          (1, 'Country', 1),
-          (2, 'VAT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+          (1, 'Country', 1, 'country_v1', 'get_country_v1_aggregate'),
+          (2, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate')
         `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
           (1, 1),
@@ -231,10 +231,10 @@ describe('API', () => {
 
     it('should exclude superseded change sets from the change log', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-          (1, 'VAT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-          (1, 'VAT Rate', 1)`);
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+          (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate')`);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
           (1, 1)`);
         await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
@@ -268,10 +268,10 @@ describe('API', () => {
       const nextYear = currentYear + 1;
 
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-          (1, 'VAT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-          (1, 'VAT Rate', 1)`);
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+          (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate')`);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
           (1, 1)`);
         await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
@@ -332,13 +332,13 @@ describe('API', () => {
 
     it('should list change sets since a change set id', async () => {
       await filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-          (1, 'VAT Rates', 1),
-          (2, 'CGT Rates', 1)`);
-        await tx.query(`INSERT INTO fby_entity (id, name, version) VALUES
-          (1, 'Country', 1),
-          (2, 'VAT Rate', 1),
-          (3, 'CGT Rate', 1)
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+          (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+          (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+        await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+          (1, 'Country', 1, 'country_v1', 'get_country_v1_aggregate'),
+          (2, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+          (3, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')
         `);
         await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
           (1, 1),
@@ -462,7 +462,7 @@ describe('API', () => {
 
     it('should roll back when the callback throws', async () => {
       await rejects(filby.withTransaction(async (tx) => {
-        await tx.query(`INSERT INTO fby_projection VALUES (1, 'VAT Rates', 1)`);
+        await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES (1, 'VAT Rates', 1, 'get_vat_rates_v1')`);
         throw new Error('Oh Noes!');
       }), { message: 'Oh Noes!' });
 

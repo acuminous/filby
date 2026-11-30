@@ -131,6 +131,67 @@ describe('Upgrade', () => {
     });
   });
 
+  it('should keep finding an entity whose object names PostgreSQL truncated', async () => {
+    await query(`
+      INSERT INTO fby_entity (name, version) VALUES ('Holiday Park Accommodation Grade Attribute Value Override Reason', 1);
+
+      CREATE TABLE holiday_park_accommodation_grade_attribute_value_override_reason_v1 (
+        fby_frame_id INTEGER PRIMARY KEY REFERENCES fby_data_frame (id),
+        code TEXT,
+        CONSTRAINT uniq_holiday_park_accommodation_grade_attribute_value_override_reason_v1_fby_frame_id_code UNIQUE (fby_frame_id, code)
+      );
+
+      INSERT INTO fby_change_set (id, effective, description) VALUES (1, '2020-01-01T00:00:00.000Z', '2020 Reasons');
+      INSERT INTO fby_data_frame (id, change_set_id, entity_id, action) VALUES (1, 1, (SELECT id FROM fby_entity), 'POST');
+      INSERT INTO holiday_park_accommodation_grade_attribute_value_override_reason_v1 (fby_frame_id, code) VALUES (1, 'A');
+
+      SELECT setval(pg_get_serial_sequence('fby_change_set', 'id'), 1);
+      SELECT setval(pg_get_serial_sequence('fby_data_frame', 'id'), 1);
+    `);
+
+    await upgrade();
+
+    const filby = new Filby({ database, migrations: [] });
+    try {
+      deepStrictEqual(await filby.getAggregates(1, 'Holiday Park Accommodation Grade Attribute Value Override Reason', 1), [{ code: 'A' }]);
+    } finally {
+      await filby.stop();
+    }
+
+    const entity = `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Override Reasons
+  fields:
+    Code: TEXT
+  key:
+    - Code
+`;
+    await rejects(() => applyYaml(entity), (err) => {
+      eq(err.message, "Entity 'Holiday Park Accommodation Grade Attribute Value Override Reasons v1' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of entity 'Holiday Park Accommodation Grade Attribute Value Override Reason v1'. Use a name that is unique when truncated to 63 characters.");
+      return true;
+    });
+  });
+
+  it('should reject a projection that becomes the same name as one in the upgraded database', async () => {
+    await createVatRateEntity();
+    await createVatRatesProjection();
+
+    await upgrade();
+
+    const projection = `
+- operation: ADD_PROJECTION
+  name: vat rates
+  version: 1
+  dependencies:
+    - entity: VAT Rate
+      version: 1
+`;
+    await rejects(() => applyYaml(projection), (err) => {
+      eq(err.message, "Projection 'vat rates v1' cannot be added because projection 'VAT Rates v1' already exists, and both become 'vat_rates_v1'");
+      return true;
+    });
+  });
+
   it('should upgrade entity tables to one frame per key per change set', async () => {
     await createVatRateEntity();
     await query(`

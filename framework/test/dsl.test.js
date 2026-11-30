@@ -40,6 +40,10 @@ const config = {
     await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_override_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS holiday_park_accommodation_grade_attribute_value_exception_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_exception_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS holiday_park_accommodation_grade_attribute_value_override_reason_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_override_reason_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS holiday_park_accommodation_grade_attribute_value_default_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_default_v1_aggregate');
     await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_overrides_v1');
     await tx.query('DROP TYPE IF EXISTS holiday_park_accommodation_grade_attribute_value_override_category');
     await tx.query(`DROP TYPE IF EXISTS "${'é'.repeat(32)}a"`);
@@ -699,6 +703,47 @@ describe('DSL', () => {
   key:
     - Code`), (err) => {
         eq(err.message, "Entity 'Holiday Park Accommodation Grade Attribute Value Override v2' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of entity 'Holiday Park Accommodation Grade Attribute Value Override v1'. Use a name that is unique when truncated to 63 characters.");
+        return true;
+      });
+    });
+
+    it('should name both entities when PostgreSQL truncates their table names to the same name', async (t) => {
+      await filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Override Reason
+  fields:
+    Code: TEXT
+  key:
+    - Code`);
+      await rejects(() => filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Override Reasons
+  fields:
+    Code: TEXT
+  key:
+    - Code`), (err) => {
+        eq(err.message, "Entity 'Holiday Park Accommodation Grade Attribute Value Override Reasons v1' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of entity 'Holiday Park Accommodation Grade Attribute Value Override Reason v1'. Use a name that is unique when truncated to 63 characters.");
+        return true;
+      });
+    });
+
+    it('should name both entities when PostgreSQL truncates only their unique constraint names to the same name', async (t) => {
+      await filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Default
+  fields:
+    Code: TEXT
+  key:
+    - Code`);
+      await rejects(() => filby.applyYaml(t.name, `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Default
+  version: 2
+  fields:
+    Code: TEXT
+  key:
+    - Code`), (err) => {
+        eq(err.message, "Entity 'Holiday Park Accommodation Grade Attribute Value Default v2' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of entity 'Holiday Park Accommodation Grade Attribute Value Default v1'. Use a name that is unique when truncated to 63 characters.");
         return true;
       });
     });
@@ -7688,8 +7733,8 @@ describe('DSL', () => {
 
     it('supports SQL', async (t) => {
       await filby.applySql(t.name, `
-        INSERT INTO fby_entity(id, name, version) VALUES
-          (1, 'VAT Rate', 1);
+        INSERT INTO fby_entity(id, name, version, table_name, aggregate_function) VALUES
+          (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate');
         `);
 
       const { rows: entities } = await filby.withTransaction((tx) => tx.query('SELECT name, version FROM fby_entity'));

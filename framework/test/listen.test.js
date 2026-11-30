@@ -79,8 +79,8 @@ describe('Listen', () => {
 
   async function setup() {
     await filby.withTransaction(async (tx) => {
-      await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-        (1, 'VAT Rates', 1)`);
+      await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+        (1, 'VAT Rates', 1, 'get_vat_rates_v1')`);
       await tx.query(`INSERT INTO fby_hook (id, name, event, projection_id) VALUES
         (1, 'VAT Rate Changed', 'ADD_CHANGE_SET', 1)`);
     });

@@ -29,10 +29,10 @@ describe('Status', () => {
     filby.unsubscribeAll();
     await filby.wipe();
     await filby.withTransaction(async (tx) => {
-      await tx.query(`INSERT INTO fby_projection (id, name, version) VALUES
-        (1, 'Parks', 1),
-        (2, 'Parks', 2),
-        (3, 'VAT Rates', 1)`);
+      await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+        (1, 'Parks', 1, 'get_parks_v1'),
+        (2, 'Parks', 2, 'get_parks_v2'),
+        (3, 'VAT Rates', 1, 'get_vat_rates_v1')`);
     });
   });
 
