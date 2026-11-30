@@ -75,7 +75,7 @@ describe('Projection hooks', () => {
     });
   });
 
-  it('shows a red triangle for a hook that has failed, an orange one for a hook that is failing and no mark for the others', async () => {
+  it('marks a hook that has failed and a hook that is failing, each with a triangle, and leaves the others unmarked', async () => {
     stubApi(production());
     renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
     const found = await main().findByRole('table');

@@ -135,7 +135,7 @@ In the hooks table, Projections names the projection a hook is restricted to, or
 | Pending | A notification is waiting and has not failed | |
 | Running | A notification is being delivered and has not failed before | |
 | Overdue | A notification that has not failed is more than a minute late | Orange |
-| Failing (3/10) | A notification has failed and will be tried again. The figures are its attempts and the maximum the server allows | Orange |
+| Failing (3/10) | A notification has failed and will be tried again. The figures are its attempts and the maximum the server allows | Red |
 | Error | A notification that has not failed was due when the server's last poll failed | Red |
 | Failed (10/10) | A notification has used all of its attempts | Red |
 

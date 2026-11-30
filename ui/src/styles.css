@@ -107,12 +107,12 @@ code,
 }
 
 :root {
-  --color-failing: #d98a00;
+  --color-overdue: #d98a00;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-failing: #f0b74a;
+    --color-overdue: #f0b74a;
   }
 }
 
@@ -225,13 +225,13 @@ code,
 }
 
 .warning.gave-up,
-.warning.error {
+.warning.error,
+.warning.failing {
   color: var(--color-error);
 }
 
-.warning.failing,
 .warning.overdue {
-  color: var(--color-failing);
+  color: var(--color-overdue);
 }
 
 .page {
@@ -695,22 +695,22 @@ table.index td.mark {
 }
 
 table.index tr.gave-up td,
-table.index tr.error td {
+table.index tr.error td,
+table.index tr.failing td {
   background: color-mix(in oklab, var(--color-error) 6%, transparent);
 }
 
-table.index tr.failing td,
 table.index tr.overdue td {
-  background: color-mix(in oklab, var(--color-failing) 8%, transparent);
+  background: color-mix(in oklab, var(--color-overdue) 8%, transparent);
 }
 
 table.index div.gave-up,
-table.index div.error {
+table.index div.error,
+table.index div.failing {
   font-weight: 600;
   color: var(--color-error);
 }
 
-table.index div.failing,
 table.index div.overdue,
 table.index .unused {
   font-weight: 600;

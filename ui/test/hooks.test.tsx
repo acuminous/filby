@@ -74,7 +74,7 @@ describe('Hooks', () => {
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
   });
 
-  it('shows a red triangle for a hook that has failed and an orange one for a hook that is failing', async () => {
+  it('marks a hook that has failed and a hook that is failing, each with a triangle', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await table();
