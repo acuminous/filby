@@ -87,6 +87,15 @@ describe('API', () => {
     });
   });
 
+  describe('GET /admin/projections/:name/v:version/change-sets', () => {
+    it('should link each change set to its migration file on GitHub', async () => {
+      const response = await get('/admin/projections/Parks%20(Minimal)/v1/change-sets');
+      eq(response.status, 200);
+      const [{ migration }] = await response.json();
+      deq(migration, { name: '0002.parks.yaml', url: 'https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml' });
+    });
+  });
+
   describe('GET /admin/status', () => {
     it('should report the delivery status of each hook to other origins', async () => {
       const response = await application.app.request('/admin/status', { headers: { Origin: 'https://example.com' } });

@@ -1,6 +1,6 @@
 import { toChangeSet } from '../../mappers.js';
 import { INTEGER, CACHE_CONTROL_HEADERS, response } from '../openapi.js';
-import { schemas as projectionSchemas } from '../declarations/projections.js';
+import { schemas as projectionSchemas, toMigration } from '../declarations/projections.js';
 import { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, getFilters, predicates } from './entity.js';
 
 const { ProjectionChangeSet } = projectionSchemas;
@@ -14,7 +14,7 @@ const paths = {
     get: {
       operationId: 'listEntityChangeSets',
       summary: 'Entity change sets',
-      description: 'The change sets that hold a frame for the entity, oldest first, each with the number of records it set and deleted and the migration file that added it',
+      description: 'The change sets that hold a frame for the entity, oldest first, each with the number of records it set and deleted, the migration file that added it and the address the file can be read at',
       parameters: [...ENTITY_PARAMETERS, KEY_PARAMETER],
       responses: {
         200: response('The change sets of the entity', { type: 'array', items: { $ref: '#/components/schemas/EntityChangeSet' } }, CACHE_CONTROL_HEADERS),
@@ -32,7 +32,7 @@ const schemas = {
   },
 };
 
-async function listChangeSets(filby, match, _, url) {
+async function listChangeSets(filby, match, { migrationUrl }, url) {
   return filby.withTransaction(async (tx) => {
     const entity = await loadEntity(tx, match);
     const filters = getFilters(url, entity);
@@ -50,7 +50,7 @@ async function listChangeSets(filby, match, _, url) {
       'ORDER BY c.id',
     ].join(' ');
     const { rows } = await tx.query(text, filters.map(({ value }) => value));
-    return rows.map((row) => ({ ...toChangeSet(row), migration: row.migration, set: row.set_count, deleted: row.deleted_count }));
+    return rows.map((row) => ({ ...toChangeSet(row), migration: toMigration(row.migration, migrationUrl), set: row.set_count, deleted: row.deleted_count }));
   });
 }
 

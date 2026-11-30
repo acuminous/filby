@@ -368,8 +368,8 @@ describe('Declarations', () => {
       eq(response.status, 200);
       eq(response.headers.get('Cache-Control'), 'no-cache');
       deq(await response.json(), [
-        { id: first.id, effective: '2020-04-05T00:00:00.000Z', description: '2020 VAT Rates', lastModified: first.lastModified.toISOString(), entityTag: first.entityTag, migration: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml' },
-        { id: second.id, effective: '2021-04-05T00:00:00.000Z', description: '2021 VAT Rates', lastModified: second.lastModified.toISOString(), entityTag: second.entityTag, migration: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml' },
+        { id: first.id, effective: '2020-04-05T00:00:00.000Z', description: '2020 VAT Rates', lastModified: first.lastModified.toISOString(), entityTag: first.entityTag, migration: { name: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml', url: null } },
+        { id: second.id, effective: '2021-04-05T00:00:00.000Z', description: '2021 VAT Rates', lastModified: second.lastModified.toISOString(), entityTag: second.entityTag, migration: { name: '001.should-list-the-change-sets-of-a-projection-with-their-migration-files.yaml', url: null } },
       ]);
     });
 
@@ -378,7 +378,7 @@ describe('Declarations', () => {
 
       const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
       deq(changeSets.map(({ description, migration }) => ({ description, migration })), [
-        { description: '2020 VAT Rates', migration: '001.should-report-the-migration-file-of-a-change-set-added-by-a-json-migration.json' },
+        { description: '2020 VAT Rates', migration: { name: '001.should-report-the-migration-file-of-a-change-set-added-by-a-json-migration.json', url: null } },
       ]);
     });
 
@@ -389,8 +389,8 @@ describe('Declarations', () => {
 
       const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
       deq(changeSets.map(({ id, description, reissuedFrom, migration }) => ({ id, description, reissuedFrom, migration })), [
-        { id: original.id + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: '002.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml' },
-        { id: original.id + 2, description: '2021 VAT Rates', reissuedFrom: original.id, migration: '001.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml' },
+        { id: original.id + 1, description: '2020 VAT Rates', reissuedFrom: undefined, migration: { name: '002.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml', url: null } },
+        { id: original.id + 2, description: '2021 VAT Rates', reissuedFrom: original.id, migration: { name: '001.should-report-the-original-migration-file-of-a-re-issued-change-set-under-its-new-id.yaml', url: null } },
       ]);
     });
 
@@ -503,6 +503,10 @@ describe('Declarations', () => {
       deq(changeSets.map(({ reissuedFrom }) => reissuedFrom !== undefined), [false, true]);
       eq(list(changeSets), true, JSON.stringify(list.errors));
       eq(list([{ ...changeSets[0], migration: null }]), true, JSON.stringify(list.errors));
+      eq(list([{ ...changeSets[0], migration: { name: '0002.parks.yaml', url: 'https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml' } }]), true, JSON.stringify(list.errors));
+      eq(list([{ ...changeSets[0], migration: '0002.parks.yaml' }]), false);
+      eq(list([{ ...changeSets[0], migration: { name: '0002.parks.yaml' } }]), false);
+      eq(list([{ ...changeSets[0], migration: { name: '0002.parks.yaml', url: null, directory: 'migrations' } }]), false);
       eq(list([{ ...changeSets[0], extra: true }]), false);
     });
   });

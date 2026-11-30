@@ -6,7 +6,7 @@ const database: PoolConfig = { host: 'localhost', port: 5432 };
 const config: Config = {
   database,
   localDateTypes: 'string',
-  migrations: ['migrations'],
+  migrations: ['migrations', { path: 'data', url: 'https://github.com/acme/refdata/blob/main/data' }],
   notifications: {
     interval: '1m',
     initialDelay: '10s',

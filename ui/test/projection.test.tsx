@@ -1,14 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Model, type Routes, SERVERS, changeSet, delivery, hook, hookStatus, pending, projection, serverRoutes, stubApi } from './fixtures';
+import { type Model, type Routes, SERVERS, changeSet, delivery, hook, hookStatus, migration, pending, projection, serverRoutes, stubApi } from './fixtures';
 import { applied, declaration, declarationRoutes } from './projectionFixtures';
 import { renderAt } from './render';
 
 const CHANGE_SETS = [
-  applied({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: '0002.parks-2020.yaml' }),
-  applied({ id: 2, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', lastModified: '2020-12-01T09:00:00.000Z', migration: '0003.parks-2021.yaml', entityTag: 'ffff0000' }),
-  applied({ id: 3, effective: '2022-01-01T00:00:00.000Z', description: '2022 Parks', lastModified: '2021-05-01T16:45:00.000Z', migration: '0004.parks-2022.yaml' }),
+  applied({ id: 1, effective: '2020-01-01T00:00:00.000Z', description: '2020 Parks', lastModified: '2019-12-01T10:30:00.000Z', migration: migration('0002.parks-2020.yaml') }),
+  applied({ id: 2, effective: '2021-01-01T00:00:00.000Z', description: '2021 Parks', lastModified: '2020-12-01T09:00:00.000Z', migration: migration('0003.parks-2021.yaml'), entityTag: 'ffff0000' }),
+  applied({ id: 3, effective: '2022-01-01T00:00:00.000Z', description: '2022 Parks', lastModified: '2021-05-01T16:45:00.000Z', migration: migration('0004.parks-2022.yaml') }),
 ];
 
 const MIGRATIONS_URL = 'https://github.com/acme/refdata/blob/main/migrations';
@@ -198,17 +198,45 @@ describe('Projection', () => {
       stubApi({ ...production(), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } });
       renderAt('/production/projections/Parks/v1');
       await history();
-      const links = [3, 2, 1].map((id) => main().getByRole('link', { name: CHANGE_SETS[id - 1]?.migration ?? '' }));
+      const links = [3, 2, 1].map((id) => main().getByRole('link', { name: CHANGE_SETS[id - 1]?.migration?.name ?? '' }));
       expect(links.map((link) => link.getAttribute('href'))).toEqual([`${MIGRATIONS_URL}/0004.parks-2022.yaml`, `${MIGRATIONS_URL}/0003.parks-2021.yaml`, `${MIGRATIONS_URL}/0002.parks-2020.yaml`]);
       expect(links.map((link) => link.getAttribute('target'))).toEqual(['_blank', '_blank', '_blank']);
       expect(links.map((link) => link.parentElement?.closest('a'))).toEqual([null, null, null]);
     });
 
     it('encodes a file name in its link', async () => {
-      stubApi({ ...production({ changeLogs: { 'Parks v1': [applied({ migration: '0002 parks#1.yaml' })] } }), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }] } } });
+      stubApi({ ...production({ changeLogs: { 'Parks v1': [applied({ migration: migration('0002 parks#1.yaml') })] } }), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }] } } });
       renderAt('/production/projections/Parks/v1');
       await history();
       expect(main().getByRole('link', { name: '0002 parks#1.yaml' }).getAttribute('href')).toBe(`${MIGRATIONS_URL}/0002%20parks%231.yaml`);
+    });
+
+    it('links a file to the address Filby gives for it, when the server has not been told where its migrations live', async () => {
+      const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0002%20parks%231.yaml';
+      stubApi(production({ changeLogs: { 'Parks v1': [applied({ migration: migration('0002 parks#1.yaml', url) })] } }));
+      renderAt('/production/projections/Parks/v1');
+      await history();
+      const link = main().getByRole('link', { name: '0002 parks#1.yaml' });
+      expect(link.getAttribute('href')).toBe(url);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.parentElement?.closest('a')).toBeNull();
+    });
+
+    it('links a file to the address Filby gives for it rather than to the migrations URL of the server, which links the files Filby gives no address for', async () => {
+      const url = 'https://git.example.com/schema/tree/4f2a9c1/migrations/0003.parks-2021.yaml';
+      const changeSets = CHANGE_SETS.slice(0, 2).map((changeSet) => (changeSet.id === 2 ? { ...changeSet, migration: migration('0003.parks-2021.yaml', url) } : changeSet));
+      stubApi({ ...production({ changeLogs: { 'Parks v1': changeSets } }), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }] } } });
+      renderAt('/production/projections/Parks/v1');
+      await history();
+      const links = main().getAllByRole('link', { name: /\.yaml$/ });
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([url, `${MIGRATIONS_URL}/0002.parks-2020.yaml`]);
+    });
+
+    it('shows a file name as text when the address Filby gives for it is not an http or https address', async () => {
+      stubApi(production({ changeLogs: { 'Parks v1': [applied({ migration: migration('0002.parks-2020.yaml', 'javascript:alert(1)') })] } }));
+      renderAt('/production/projections/Parks/v1');
+      expect((await history()).map(({ meta }) => meta)).toEqual(['applied Dec 1, 2019, 10:30 AM · 0002.parks-2020.yaml']);
+      expect(main().queryByRole('link', { name: /\.yaml$/ })).toBeNull();
     });
 
     it('shows a file name as text when the server has not been told where its migrations live', async () => {
@@ -219,7 +247,7 @@ describe('Projection', () => {
     });
 
     it('shows no file for a change set whose migration is not known', async () => {
-      stubApi({ ...production({ changeLogs: { 'Parks v1': [changeSet({ id: 1 }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z', migration: '0003.parks-2021.yaml' })] } }), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }] } } });
+      stubApi({ ...production({ changeLogs: { 'Parks v1': [changeSet({ id: 1 }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z', migration: migration('0003.parks-2021.yaml') })] } }), '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }] } } });
       renderAt('/production/projections/Parks/v1');
       expect((await history()).map(({ meta }) => meta)).toEqual(['applied Dec 1, 2019, 10:30 AM · 0003.parks-2021.yaml', 'applied Dec 1, 2019, 10:30 AM']);
       expect(main().getAllByRole('link', { name: /\.yaml$/ })).toHaveLength(1);

@@ -108,6 +108,19 @@ describe('Migrate', () => {
       await withFilby((filby) => filby.init({ migrate: false }));
     });
 
+    it('applies migrations from a directory configured with the address its files can be read at', async () => {
+      writeMigration('001.add-park.sql', addEntity('Park'));
+      await run(process.execPath, [cli, 'migrate', '--config', writeConfig({ migrations: [{ path: migrations, url: 'https://github.com/acme/refdata/blob/main/migrations' }] })]);
+
+      deq(await getEntityNames(), ['Park']);
+    });
+
+    it('exits 1 and reports a migrations address that is not http or https', async () => {
+      const { code, stderr } = await fails(['migrate', '--config', writeConfig({ migrations: [{ path: migrations, url: 'migrations' }] })]);
+      eq(code, 1);
+      match(stderr, /^Invalid config: \/migrations\/0\/url must be an http:\/\/ or https:\/\/ address$/m);
+    });
+
     it('exits 1 and reports a migration that fails', async () => {
       writeMigration('001.broken.sql', 'SELECT * FROM wombat;');
       const { code, stderr } = await fails(['migrate', '--config', writeConfig()]);
@@ -133,9 +146,9 @@ describe('Migrate', () => {
     fs.writeFileSync(path.join(migrations, filename), script);
   }
 
-  function writeConfig() {
+  function writeConfig(config = {}) {
     const file = path.join(directory, 'filby.json');
-    fs.writeFileSync(file, JSON.stringify({ database, migrations: [migrations] }));
+    fs.writeFileSync(file, JSON.stringify({ database, migrations: [migrations], ...config }));
     return file;
   }
 
