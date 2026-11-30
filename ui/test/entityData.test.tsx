@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DeltaEntry, Document, EntityChangeSet, EntityDeclaration } from '../src/types';
-import { type Routes, SERVERS, type Stub, entity, field, mountUnder, serverRoutes, stubApi, stubClipboard, touching } from './fixtures';
+import { type Routes, SERVERS, type Stub, entity, field, migration, mountUnder, serverRoutes, stubApi, stubClipboard, touching } from './fixtures';
 import { renderAt } from './render';
 
 const ADMIN = '/servers/production/admin/entities/VAT%20Rate/v1';
@@ -18,9 +18,9 @@ const STANDARD = { code: 'Standard', name: 'Standard rate', rate: '20.00' };
 const ZERO = { code: 'Zero', name: 'Zero rate', rate: '0.00' };
 
 const CHANGE_SETS = [
-  touching({ id: 2, effective: '2020-01-01T00:00:00.000Z', description: 'VAT rates', lastModified: '2019-12-01T10:30:00.000Z', migration: '0003.vat-rates.yaml' }),
+  touching({ id: 2, effective: '2020-01-01T00:00:00.000Z', description: 'VAT rates', lastModified: '2019-12-01T10:30:00.000Z', migration: migration('0003.vat-rates.yaml') }),
   touching({ id: 5, effective: '2021-01-01T00:00:00.000Z', description: 'Reduced rate rise', lastModified: '2020-12-01T09:00:00.000Z', migration: null }),
-  touching({ id: 7, effective: '2022-01-01T00:00:00.000Z', description: 'Temporary rates', lastModified: '2021-05-01T16:45:00.000Z', migration: '0008.temporary-rates.yaml' }),
+  touching({ id: 7, effective: '2022-01-01T00:00:00.000Z', description: 'Temporary rates', lastModified: '2021-05-01T16:45:00.000Z', migration: migration('0008.temporary-rates.yaml') }),
 ];
 
 // Change set 7 sets a new record, updates one, sets one again with the values it had and deletes one.
@@ -203,6 +203,16 @@ describe('Entity data', () => {
       expect(file.getAttribute('href')).toBe(`${MIGRATIONS_URL}/0008.temporary-rates.yaml`);
       expect(file.getAttribute('target')).toBe('_blank');
       expect(screen.getByRole('main').textContent).not.toMatch(/authored|applied by/i);
+    });
+
+    it('links the file to the address Filby gives for it', async () => {
+      const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0008.temporary-rates.yaml';
+      stub({ '/config.json': { body: { servers: [{ ...SERVERS[0], migrationsUrl: MIGRATIONS_URL }, SERVERS[1]] } } }, { changeSets: CHANGE_SETS.map((changeSet) => (changeSet.id === 7 ? { ...changeSet, migration: migration('0008.temporary-rates.yaml', url) } : changeSet)) });
+      renderAt(`${AT}/7`);
+      await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
+      const file = screen.getByRole('link', { name: '0008.temporary-rates.yaml' });
+      expect(file.getAttribute('href')).toBe(url);
+      expect(file.getAttribute('target')).toBe('_blank');
     });
 
     it('shows the file as text when the server has not been told where its migrations live, and no file when Filby does not know it', async () => {

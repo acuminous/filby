@@ -139,6 +139,19 @@ describe('Export', () => {
     deq(Object.keys(bundle.documents).map(Number).toSorted((a, b) => a - b), bundle.changeSets.map(({ id }) => id).toSorted((a, b) => a - b));
   });
 
+  it('exports from a migrations directory configured with the address its files can be read at', async () => {
+    const bundle = await exportWithCli('Parks@1', { migrations: [{ path: 'test/export/migrations', url: 'https://github.com/acme/refdata/blob/main/migrations' }] });
+
+    validateBundle(bundle);
+    deq(bundle.changeSets.map(({ description }) => description), ['2020 Parks', '2021 Parks', '2099 Parks']);
+  });
+
+  it('rejects a config whose migrations address is not http or https', async () => {
+    const { code, stderr } = await exportFails('Parks@1', { migrations: [{ path: 'test/export/migrations', url: 'migrations' }] });
+    eq(code, 1);
+    match(stderr, /^Invalid config: \/migrations\/0\/url must be an http:\/\/ or https:\/\/ address$/m);
+  });
+
   it('rejects an unknown projection', async () => {
     const { code, stderr } = await exportFails('Wombats@1');
     eq(code, 1);
