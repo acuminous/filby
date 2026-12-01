@@ -1,3 +1,6 @@
+[![Node version](https://img.shields.io/node/v/@filby/ui.svg?style=flat-square)](https://www.npmjs.com/package/@filby/ui)
+[![Licence](https://img.shields.io/npm/l/@filby/ui.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/ui/LICENSE.txt)
+
 # Filby UI
 
 Use Filby UI to see what data is live, what changed and what is due to change next. It provides read-only access to applications running [Filby Framework](https://github.com/acuminous/filby/tree/main/framework) 1.0 or later. To change a value, add a migration to the application.

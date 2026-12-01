@@ -43,4 +43,5 @@ jobs:
         if: matrix.node-version == '24.x'
         with:
           files: framework/coverage/lcov.info
+          flags: framework
           use_oidc: true

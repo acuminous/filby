@@ -1,4 +1,8 @@
 [![NPM version](https://img.shields.io/npm/v/@filby/framework.svg?style=flat-square)](https://www.npmjs.com/package/@filby/framework)
+[![Node.js CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/node-js-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/node-js-ci.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=framework&style=flat-square)](https://codecov.io/gh/acuminous/filby)
+[![Node version](https://img.shields.io/node/v/@filby/framework.svg?style=flat-square)](https://www.npmjs.com/package/@filby/framework)
+[![Licence](https://img.shields.io/npm/l/@filby/framework.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/framework/LICENSE.txt)
 
 # Filby Framework
 
@@ -6,42 +10,123 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 ## Contents
 
-| Start here | Find the details |
-| --- | --- |
-| [Core concepts](#core-concepts) | [Configuration](#configuration) and [migration DSL](#dsl) |
-| [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) | [JavaScript API](#api), [HTTP API](#http) and [OpenAPI](#openapi-document) |
-| [Model, load and serve data](#guide) | [Administrative routes](#administrative-routes) and [command line](#command-line) |
-| [Upgrade from 0.14.0](#upgrading-from-0140-to-100) | [Projection bundle](#projection-bundle) and [database objects](#database-objects) |
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Guide](#guide)
+  - [Entities](#entities)
+  - [Enums](#enums)
+  - [Loading data](#loading-data)
+  - [Projections](#projections)
+  - [Hooks and notifications](#hooks-and-notifications)
+  - [Correcting and re-issuing data](#correcting-and-re-issuing-data)
+  - [Evolving the schema](#evolving-the-schema)
+  - [Serving over HTTP](#serving-over-http)
+  - [Serving administrative routes over HTTP](#serving-administrative-routes-over-http)
+  - [Deploying](#deploying)
+  - [Shipping a projection with an application](#shipping-a-projection-with-an-application)
+- [Upgrading from 0.14.0 to 1.0.0](#upgrading-from-0140-to-100)
+- [Reference](#reference)
+  - [Configuration](#configuration)
+  - [DSL](#dsl)
+  - [API](#api)
+  - [HTTP](#http)
+  - [OpenAPI document](#openapi-document)
+  - [Administrative routes](#administrative-routes)
+  - [Command line](#command-line)
+  - [Projection bundle](#projection-bundle)
+  - [Database objects](#database-objects)
+  - [Migrations](#migrations-1)
+  - [Schema and search path](#schema-and-search-path)
 
-For a larger working project, see the [holiday park example](https://github.com/acuminous/filby/tree/main/examples/holiday-park). Its migrations cover nested projections, CSV imports, hooks and changes to a live schema.
+## How it works
 
-## Core concepts
+The best way to understand Filby is to think of it as source control for reference data. In git, a commit bundles related changes to source code, and the commit log gives it a hash. In Filby, a change set bundles related changes to reference data, and the change log gives it an id. An application requests the data at a change set id, much as you would check out a commit, and gets the same data every time.
 
-Suppose you need to publish VAT rates. Each rate has a code, a name and a percentage. In Filby you describe that type of record as an entity and use the code as its key.
+Reference data is added as change sets in CSV, YAML, JSON or SQL migration files. Filby applies them to a PostgreSQL database, and your application mounts Filby's HTTP handler. A client reads a projection's change log, picks a change set and asks for the data at it, and a webhook or any other handler hears when something changes.
 
-When new rates are announced, group the affected records in a change set and give it the date the rates take effect. Filby assigns the change set an id as soon as you load it. A client can use that id to preview the new rates before they take effect. Services can share a change set id to read the same snapshot during an operation that spans several requests.
+<pre>
+                         Change
+                      Notification                             Webhook
+                      ┌─────────┐   ┌──────────────────────────────────────────────────────────┐
+                      │         │   │                                                          │
+                      │         ▼   │                                                          ▼
+┌────────┐      ┌───────────┬──────────┐ GET /api/changelog?projection=$p&version=$v      ┌──────────┐
+│        │      │           │          │◀─────────────────────────────────────────────────│          │
+│        │      │           │ Example  │                                                  │          │
+│   DB   │◀────▶│   Filby   │   App    │                                                  │  Client  │
+│        │      │           │          │ GET /api/projections/$p/v$v?fby_change_set_id=$c │          │
+│        │      │           │          │◀─────────────────────────────────────────────────│          │
+└────────┘      └───────────┴──────────┘                                                  └──────────┘
+                      ▲
+                      │
+                      │
+┌─────────────────────────────────────────────┐
+│                                             │
+│               Reference Data                │
+│                 Change Sets                 │
+│                                             │
+└─────────────────────────────────────────────┘
+     ▲           ▲           ▲           ▲
+     │           │           │           │
+     │           │           │           │
+┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐
+│         │ │         │ │         │ │         │
+│   CSV   │ │  YAML   │ │  JSON   │ │   SQL   │
+│         │ │         │ │         │ │         │
+└─────────┘ └─────────┘ └─────────┘ └─────────┘
+</pre>
 
-A projection defines the data a client can read. A VAT rates projection might list every rate by code. A price list might combine products, prices and their VAT rates in one document per product. Each projection version has a change log with the ids and effective dates of the change sets that affect it. For example, a client can keep using version 1 of a price list as each new set of prices takes effect.
+Inside Filby, the pieces relate like this.
 
-Declare entities, change sets and projections in migration files using Filby's domain-specific language (DSL). Write the declarations in YAML or JSON and include rows inline or load them from CSV or TSV. Migrations can also contain SQL. If another system needs to hear about a change, declare a [hook](#hooks-and-notifications) and register a handler in your application.
+<pre>
+┌─────────────────┐
+│                 │
+│                 │ announces changes via
+│   Projection    │───────────────────────────┐
+│                 │                           │
+│                 │                           │
+└─────────────────┘                           │
+         │ depends on                         │
+         │                                    │
+         │                                    │
+        ╱│╲                                  ╱│╲
+┌─────────────────┐                  ┌─────────────────┐                   ┌─────────────────┐
+│                 │                  │                 │                   │                 │
+│                 │                  │                 │╲ delivered via    │                 │
+│     Entity      │                  │  Notification   │───────────────────│      Hook       │
+│                 │                  │                 │╱                  │                 │
+│                 │                  │                 │                   │                 │
+└─────────────────┘                  └─────────────────┘                   └─────────────────┘
+         │ aggregates                        ╲│╱ is raised by
+         │                                    │
+         │                                    │
+        ╱│╲                                   │
+┌─────────────────┐                  ┌─────────────────┐
+│                 │                  │                 │
+│                 │╲ is grouped by   │                 │
+│   Data Frame    │──────────────────│   Change Set    │
+│                 │╱                 │                 │
+│                 │                  │                 │
+└─────────────────┘                  └─────────────────┘
+</pre>
+
+An **entity** is a type of reference data: a park, a VAT rate, a caravan model. It is declared with a name, a version, the key fields that determine a unique record, the regular data fields, and optionally some checks, which become PostgreSQL check constraints. A field may be of any PostgreSQL type, including an enum declared in the same DSL. An entity can gain fields in place, but any other change to its shape is a new version alongside the old one.
+
+A **data frame** is a record of an entity as it was at a specific point in time: a `SET` frame carries the record's values, a `DELETE` frame says the record is gone. Frames are only ever added, so the history of a record is the sequence of its frames.
+
+A **change set** groups data frames, for one entity or many, under one effective date, which is the date from which its frames are in force.
+
+An **aggregate** is the collapsed state of an entity at a change set, built from the frames, with deleted records omitted. Filby creates an aggregate function for every entity version, and everything else reads through it.
+
+A **projection** is a versioned view over one or more aggregates, and the unit a client consumes. Most are declared by naming a root entity, with optional parameters, ordering and paging; related entities can be nested under the root, and the fields each level carries can be chosen. A projection can gain fields, nests, lookups and parameters in place, but any other change is a new version. A projection the DSL cannot express may be written as a SQL function. Either way Filby knows which entities the projection depends on, so it can notify clients when the data behind the projection changes.
+
+A **hook** names an event your application wants to hear about: a projection added or dropped, a change set added or change set taking effect. A **notification** is raised for a hook whenever its event happens, and delivered to the handler your application registered, with retries, so downstream copies of the data can stay current without polling.
 
 ## Getting started
 
 Install `@filby/framework` in a Node.js project, configure a PostgreSQL database and add your schema and data migrations to a `migrations` directory. Call `filby.init()` at startup to apply them. The [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) takes you from an empty project to a working HTTP service and demonstrates how to read two versions of the same rate.
 
 Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. The framework is an ES module. CommonJS applications can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
-
-### Build on this project
-
-| Task | Where to look |
-| --- | --- |
-| Add more kinds of records and import data | [Entities](#entities), [enums](#enums) and [loading data](#loading-data) |
-| Join entities, select fields and declare filters | [Projections](#projections) |
-| Serve an API or query the library directly | [Serving over HTTP](#serving-over-http) and [reading data](#reading-data) |
-| Connect Filby UI | [Serve administrative routes](#serving-administrative-routes-over-http), then follow the [UI setup](https://github.com/acuminous/filby/tree/main/ui) |
-| Notify downstream systems | [Hooks and notifications](#hooks-and-notifications) |
-| Correct old data or change a schema | [Correcting and re-issuing data](#correcting-and-re-issuing-data) and [evolving the schema](#evolving-the-schema) |
-| Apply migrations in CI or ship data with an app | [Deploying](#deploying) and [shipping a projection with an application](#shipping-a-projection-with-an-application) |
 
 ## Guide
 

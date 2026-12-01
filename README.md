@@ -1,5 +1,4 @@
 [![Node.js CI](https://github.com/acuminous/filby/workflows/Node.js%20CI/badge.svg)](https://github.com/acuminous/filby/actions?query=workflow%3A%22Node.js+CI%22)
-[![Codecov](https://codecov.io/gh/acuminous/filby/graph/badge.svg)](https://codecov.io/gh/acuminous/filby)
 
 # Filby
 
@@ -62,6 +61,10 @@ npm run lint
 
 To try the suite locally, run `npm run example:holiday-park` from the repository root. In another terminal, run `npm run example:ui` and open [Filby UI](http://localhost:4000). Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
 
+## Licence
+
+[ISC](LICENSE.txt)
+
 ## Who is Filby?
 Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs. 
 
@@ -69,7 +72,3 @@ I named this library after him of the irony in naming a framework that lets refe
 
 *There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
 <p align="right">-<a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
-
-## Licence
-
-[ISC](LICENSE.txt)
