@@ -3,6 +3,7 @@ import { LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { ApiError } from './api/http';
 import { Menu } from './components/Menu';
 import { Search } from './components/Search';
+import { TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { useServers } from './model';
 import { kindIn, pattern, serverIn } from './routes';
@@ -51,6 +52,7 @@ function Shell() {
           )}
         </main>
       </div>
+      {server && <TourOffer server={server} />}
     </div>
   );
 }

@@ -1,0 +1,2479 @@
+{
+  "/servers/example/admin/entities": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "name": "Accessory",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Amenity",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Beach",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Beach Route",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Grade",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Grade Attribute",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Grade Model",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Manufacturer",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Model",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Amenity",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Model",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Offer",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Season",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Season",
+        "version": 2,
+        "description": null
+      },
+      {
+        "name": "Price",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "VAT Rate",
+        "version": 1,
+        "description": null
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Accessory/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Accessory",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "model_code",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "price",
+          "type": "NUMERIC(10,2)",
+          "json": "string",
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Catalogue",
+          "version": 1
+        },
+        {
+          "name": "Models",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Amenity/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Amenity",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "category",
+          "type": "amenity_category",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "age_group",
+          "type": "age_group",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "charge",
+          "type": "charge",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "vat_code",
+          "type": "vat_code",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Amenities",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Beach%20Route/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Beach Route",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "beach_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "distance_metres",
+          "type": "INTEGER",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "accessibility",
+          "type": "route_accessibility",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Beach/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Beach",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "surfaces",
+          "type": "beach_surface[]",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Beaches",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Grade%20Attribute/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Grade Attribute",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "grade_code",
+          "type": "grade_code",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "attribute",
+          "type": "attribute",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Grades",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Grade%20Model/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Grade Model",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "grade_code",
+          "type": "grade_code",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "model_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "year",
+          "type": "INTEGER",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Grades",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Grade/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Grade",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "grade_code",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Grades",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Manufacturer/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Manufacturer",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Catalogue",
+          "version": 1
+        },
+        {
+          "name": "Models",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Model/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Model",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "manufacturer_code",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "berths",
+          "type": "INTEGER",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "bedrooms",
+          "type": "INTEGER",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "length",
+          "type": "NUMERIC(4,1)",
+          "json": "number",
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "width",
+          "type": "NUMERIC(4,1)",
+          "json": "number",
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "heating",
+          "type": "heating",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "double_glazed",
+          "type": "BOOLEAN",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "vat_code",
+          "type": "vat_code",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Catalogue",
+          "version": 1
+        },
+        {
+          "name": "Grades",
+          "version": 1
+        },
+        {
+          "name": "Models",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Amenity/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park Amenity",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "amenity_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Model/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park Model",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "model_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Offer/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park Offer",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "model_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "year",
+          "type": "INTEGER",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "offer_type",
+          "type": "offer_type",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "offer_price",
+          "type": "NUMERIC(10,2)",
+          "json": "string",
+          "key": false,
+          "nullable": true,
+          "since": null
+        },
+        {
+          "name": "discount_percent",
+          "type": "NUMERIC(5,2)",
+          "json": "number",
+          "key": false,
+          "nullable": true,
+          "since": null
+        },
+        {
+          "name": "discount_amount",
+          "type": "NUMERIC(10,2)",
+          "json": "string",
+          "key": false,
+          "nullable": true,
+          "since": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "park_offer_value",
+          "expression": "(offer_type = 'Offer Price' AND offer_price IS NOT NULL AND discount_percent IS NULL AND discount_amount IS NULL) OR (offer_type = 'Percent Off' AND discount_percent IS NOT NULL AND offer_price IS NULL AND discount_amount IS NULL) OR (offer_type = 'Amount Off' AND discount_amount IS NOT NULL AND offer_price IS NULL AND discount_percent IS NULL)"
+        }
+      ],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Season/v2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park Season",
+      "version": 2,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "customer_type",
+          "type": "customer_type",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "year",
+          "type": "INTEGER",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "opens",
+          "type": "DATE",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "closes",
+          "type": "DATE",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "park_season_order",
+          "expression": "(opens < closes)"
+        }
+      ],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Season/v2/change-sets": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 14,
+        "effective": "2027-03-01T00:00:00.000Z",
+        "description": "Seasons by year",
+        "lastModified": "2026-12-01T20:55:09.350Z",
+        "entityTag": "41d30460192a4b7f9ba9",
+        "migration": {
+          "name": "0013.seasons-by-year.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0013.seasons-by-year.yaml"
+        },
+        "set": 34,
+        "deleted": 0
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Park/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "address",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "town",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "county",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "postcode",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "region",
+          "type": "park_region",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "opened",
+          "type": "DATE",
+          "json": null,
+          "key": false,
+          "nullable": true,
+          "since": 13
+        }
+      ],
+      "checks": [
+        {
+          "name": "park_code_len",
+          "expression": "(LENGTH(code) = 2)"
+        }
+      ],
+      "projections": [
+        {
+          "name": "Parks (Detailed)",
+          "version": 1
+        },
+        {
+          "name": "Parks (Detailed)",
+          "version": 2
+        },
+        {
+          "name": "Parks (Minimal)",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park/v1/aggregate?fby_change_set_id=8&code=RI": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-total-count": "1"
+    },
+    "body": [
+      {
+        "code": "RI",
+        "name": "Skegness",
+        "address": "Richmond Drive",
+        "town": "Skegness",
+        "county": "Lincolnshire",
+        "postcode": "PE25 2SE",
+        "region": "Midlands"
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Park/v1/change-sets": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38",
+        "migration": {
+          "name": "0002.parks.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml"
+        },
+        "set": 10,
+        "deleted": 0
+      },
+      {
+        "id": 8,
+        "effective": "2026-03-01T00:00:00.000Z",
+        "description": "2026 season and Richmond becomes Skegness",
+        "lastModified": "2026-12-01T20:55:09.317Z",
+        "entityTag": "487e247f24ee457c88fb",
+        "migration": {
+          "name": "0007.season-2026.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0007.season-2026.yaml"
+        },
+        "set": 1,
+        "deleted": 0
+      },
+      {
+        "id": 10,
+        "effective": "2026-07-01T00:00:00.000Z",
+        "description": "Greenacres sold",
+        "lastModified": "2026-12-01T20:55:09.323Z",
+        "entityTag": "2a6e43b92cb54b238f78",
+        "migration": {
+          "name": "0009.greenacres-sold.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0009.greenacres-sold.yaml"
+        },
+        "set": 0,
+        "deleted": 1
+      },
+      {
+        "id": 13,
+        "effective": "2027-02-01T00:00:00.000Z",
+        "description": "Park opening dates",
+        "lastModified": "2026-12-01T20:55:09.340Z",
+        "entityTag": "f8b4b4a6221b49d1b1eb",
+        "migration": {
+          "name": "0012.park-opening-dates.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0012.park-opening-dates.yaml"
+        },
+        "set": 7,
+        "deleted": 0
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Park/v1/change-sets?code=RI": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38",
+        "migration": {
+          "name": "0002.parks.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml"
+        },
+        "set": 1,
+        "deleted": 0
+      },
+      {
+        "id": 8,
+        "effective": "2026-03-01T00:00:00.000Z",
+        "description": "2026 season and Richmond becomes Skegness",
+        "lastModified": "2026-12-01T20:55:09.317Z",
+        "entityTag": "487e247f24ee457c88fb",
+        "migration": {
+          "name": "0007.season-2026.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0007.season-2026.yaml"
+        },
+        "set": 1,
+        "deleted": 0
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Park/v1/delta?fby_change_set_id=10": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-total-count": "1"
+    },
+    "body": [
+      {
+        "action": "DELETE",
+        "record": {
+          "code": "GA"
+        },
+        "previous": {
+          "code": "GA",
+          "name": "Greenacres",
+          "address": "Black Rock Sands",
+          "town": "Porthmadog",
+          "county": "Gwynedd",
+          "postcode": "LL49 9YF",
+          "region": "Wales"
+        }
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Park/v1/delta?fby_change_set_id=8&code=RI": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-total-count": "1"
+    },
+    "body": [
+      {
+        "action": "SET",
+        "record": {
+          "code": "RI",
+          "name": "Skegness",
+          "address": "Richmond Drive",
+          "town": "Skegness",
+          "county": "Lincolnshire",
+          "postcode": "PE25 2SE",
+          "region": "Midlands"
+        },
+        "previous": {
+          "code": "RI",
+          "name": "Richmond",
+          "address": "Richmond Drive",
+          "town": "Skegness",
+          "county": "Lincolnshire",
+          "postcode": "PE25 2SE",
+          "region": "Midlands"
+        }
+      }
+    ]
+  },
+  "/servers/example/admin/entities/Price/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Price",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "model_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "year",
+          "type": "INTEGER",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "list_price",
+          "type": "NUMERIC(10,2)",
+          "json": "string",
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Catalogue",
+          "version": 1
+        },
+        {
+          "name": "Models",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/VAT%20Rate/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "VAT Rate",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "rate",
+          "type": "NUMERIC(5,2)",
+          "json": "number",
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "VAT Rates",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/enums": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "name": "age_group",
+        "declaredName": "Age Group",
+        "values": [
+          {
+            "value": "All Ages",
+            "since": null
+          },
+          {
+            "value": "Children",
+            "since": null
+          },
+          {
+            "value": "Adults",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "amenity_category",
+        "declaredName": "Amenity Category",
+        "values": [
+          {
+            "value": "Pool",
+            "since": null
+          },
+          {
+            "value": "Entertainment",
+            "since": null
+          },
+          {
+            "value": "Sport",
+            "since": null
+          },
+          {
+            "value": "Food",
+            "since": null
+          },
+          {
+            "value": "Nature",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "attribute",
+        "declaredName": "Attribute",
+        "values": [
+          {
+            "value": "Double Glazing",
+            "since": null
+          },
+          {
+            "value": "Central Heating",
+            "since": null
+          },
+          {
+            "value": "Decking",
+            "since": null
+          },
+          {
+            "value": "Dishwasher",
+            "since": null
+          },
+          {
+            "value": "En Suite",
+            "since": null
+          },
+          {
+            "value": "Patio Doors",
+            "since": null
+          },
+          {
+            "value": "Integrated Appliances",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "beach_surface",
+        "declaredName": "Beach Surface",
+        "values": [
+          {
+            "value": "Sandy",
+            "since": null
+          },
+          {
+            "value": "Shingle",
+            "since": null
+          },
+          {
+            "value": "Pebbles",
+            "since": null
+          },
+          {
+            "value": "Rocky",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "charge",
+        "declaredName": "Charge",
+        "values": [
+          {
+            "value": "Free",
+            "since": null
+          },
+          {
+            "value": "Paid",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "customer_type",
+        "declaredName": "Customer Type",
+        "values": [
+          {
+            "value": "Guest",
+            "since": null
+          },
+          {
+            "value": "Owner",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "grade_code",
+        "declaredName": "Grade Code",
+        "values": [
+          {
+            "value": "Platinum",
+            "since": null
+          },
+          {
+            "value": "Gold",
+            "since": null
+          },
+          {
+            "value": "Silver",
+            "since": null
+          },
+          {
+            "value": "Bronze",
+            "since": null
+          },
+          {
+            "value": "Saver",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "heating",
+        "declaredName": "Heating",
+        "values": [
+          {
+            "value": "Gas",
+            "since": null
+          },
+          {
+            "value": "Electric",
+            "since": null
+          },
+          {
+            "value": "None",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "offer_type",
+        "declaredName": "Offer Type",
+        "values": [
+          {
+            "value": "Offer Price",
+            "since": null
+          },
+          {
+            "value": "Percent Off",
+            "since": null
+          },
+          {
+            "value": "Amount Off",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "park_region",
+        "declaredName": "Park Region",
+        "values": [
+          {
+            "value": "Scotland",
+            "since": null
+          },
+          {
+            "value": "North East",
+            "since": null
+          },
+          {
+            "value": "Yorkshire",
+            "since": null
+          },
+          {
+            "value": "North West",
+            "since": null
+          },
+          {
+            "value": "Wales",
+            "since": null
+          },
+          {
+            "value": "Midlands",
+            "since": null
+          },
+          {
+            "value": "East",
+            "since": null
+          },
+          {
+            "value": "South East",
+            "since": null
+          },
+          {
+            "value": "South West",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "route_accessibility",
+        "declaredName": "Route Accessibility",
+        "values": [
+          {
+            "value": "Step Free",
+            "since": null
+          },
+          {
+            "value": "Steps",
+            "since": null
+          },
+          {
+            "value": "Steep Steps",
+            "since": null
+          }
+        ]
+      },
+      {
+        "name": "vat_code",
+        "declaredName": "VAT Code",
+        "values": [
+          {
+            "value": "Standard",
+            "since": null
+          },
+          {
+            "value": "Holiday Caravan",
+            "since": null
+          },
+          {
+            "value": "Residential Caravan",
+            "since": null
+          },
+          {
+            "value": "Family Attraction",
+            "since": null
+          }
+        ]
+      }
+    ]
+  },
+  "/servers/example/admin/enums/customer_type": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "customer_type",
+      "declaredName": "Customer Type",
+      "values": [
+        {
+          "value": "Guest",
+          "since": null
+        },
+        {
+          "value": "Owner",
+          "since": null
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/hooks": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "name": "httpbin/add-change-set/*",
+        "description": null,
+        "event": "ADD_CHANGE_SET",
+        "projection": null
+      },
+      {
+        "name": "httpbin/add-change-set/parks-minimal-v1",
+        "description": null,
+        "event": "ADD_CHANGE_SET",
+        "projection": {
+          "name": "Parks (Minimal)",
+          "version": 1
+        }
+      },
+      {
+        "name": "httpbin/add-projection",
+        "description": null,
+        "event": "ADD_PROJECTION",
+        "projection": null
+      }
+    ]
+  },
+  "/servers/example/admin/hooks/httpbin%2Fadd-change-set%2Fparks-minimal-v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "httpbin/add-change-set/parks-minimal-v1",
+      "description": null,
+      "event": "ADD_CHANGE_SET",
+      "projection": {
+        "name": "Parks (Minimal)",
+        "version": 1
+      }
+    }
+  },
+  "/servers/example/admin/projections": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "name": "Amenities",
+        "version": 1,
+        "description": "The amenities a park can offer, with their category, age group, charge and VAT code",
+        "root": {
+          "name": "Amenity",
+          "version": 1
+        }
+      },
+      {
+        "name": "Beaches",
+        "version": 1,
+        "description": "The beaches the parks reach, with their surfaces",
+        "root": {
+          "name": "Beach",
+          "version": 1
+        }
+      },
+      {
+        "name": "Catalogue",
+        "version": 1,
+        "description": "The whole product range, from manufacturer to model to each model's prices and accessories",
+        "root": {
+          "name": "Manufacturer",
+          "version": 1
+        }
+      },
+      {
+        "name": "Grades",
+        "version": 1,
+        "description": "The grades a model can hold, with the attributes each grade requires and the models that hold it each year",
+        "root": {
+          "name": "Grade",
+          "version": 1
+        }
+      },
+      {
+        "name": "Models",
+        "version": 1,
+        "description": "Models with their list prices and accessories, for a search page",
+        "root": {
+          "name": "Model",
+          "version": 1
+        }
+      },
+      {
+        "name": "Parks (Detailed)",
+        "version": 1,
+        "description": "Parks with their amenities and beach routes in full, seasons, and the models they sell with each model's offers",
+        "root": {
+          "name": "Park",
+          "version": 1
+        }
+      },
+      {
+        "name": "Parks (Detailed)",
+        "version": 2,
+        "description": "Parks with their amenities and beach routes in full, a season for each year, and the models they sell with each model's offers",
+        "root": {
+          "name": "Park",
+          "version": 1
+        }
+      },
+      {
+        "name": "Parks (Minimal)",
+        "version": 1,
+        "description": "Parks alone, for a list or a picker",
+        "root": {
+          "name": "Park",
+          "version": 1
+        }
+      },
+      {
+        "name": "VAT Rates",
+        "version": 1,
+        "description": "Standard, reduced and temporary family attraction VAT rates",
+        "root": {
+          "name": "VAT Rate",
+          "version": 1
+        }
+      }
+    ]
+  },
+  "/servers/example/admin/projections/Catalogue/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Catalogue",
+      "version": 1,
+      "description": "The whole product range, from manufacturer to model to each model's prices and accessories",
+      "root": {
+        "name": "Manufacturer",
+        "version": 1
+      },
+      "dependencies": [
+        {
+          "name": "Accessory",
+          "version": 1
+        },
+        {
+          "name": "Manufacturer",
+          "version": 1
+        },
+        {
+          "name": "Model",
+          "version": 1
+        },
+        {
+          "name": "Price",
+          "version": 1
+        }
+      ],
+      "fields": null,
+      "order": [
+        {
+          "field": "name",
+          "direction": "ASC",
+          "nulls": null
+        }
+      ],
+      "parameters": [
+        {
+          "name": "code",
+          "field": "code",
+          "match": "equals",
+          "property": [
+            "code"
+          ],
+          "since": null
+        }
+      ],
+      "paging": null,
+      "nests": [
+        {
+          "name": "models",
+          "lookup": false,
+          "entity": {
+            "name": "Model",
+            "version": 1
+          },
+          "on": [
+            {
+              "field": "manufacturer_code",
+              "parentField": "code"
+            }
+          ],
+          "fields": null,
+          "order": [
+            {
+              "field": "name",
+              "direction": "ASC",
+              "nulls": null
+            }
+          ],
+          "nests": [
+            {
+              "name": "prices",
+              "lookup": false,
+              "entity": {
+                "name": "Price",
+                "version": 1
+              },
+              "on": [
+                {
+                  "field": "model_code",
+                  "parentField": "code"
+                }
+              ],
+              "fields": null,
+              "order": [
+                {
+                  "field": "year",
+                  "direction": "ASC",
+                  "nulls": null
+                }
+              ],
+              "nests": [],
+              "since": null
+            },
+            {
+              "name": "accessories",
+              "lookup": false,
+              "entity": {
+                "name": "Accessory",
+                "version": 1
+              },
+              "on": [
+                {
+                  "field": "model_code",
+                  "parentField": "code"
+                }
+              ],
+              "fields": null,
+              "order": [
+                {
+                  "field": "name",
+                  "direction": "ASC",
+                  "nulls": null
+                }
+              ],
+              "nests": [],
+              "since": null
+            }
+          ],
+          "since": null
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/projections/Catalogue/v1/change-sets": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2",
+        "migration": {
+          "name": "0003.catalogue-2025.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0003.catalogue-2025.yaml"
+        }
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32",
+        "migration": {
+          "name": "0006.catalogue-2026.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0006.catalogue-2026.yaml"
+        }
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d",
+        "migration": {
+          "name": "0011.catalogue-2027.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0011.catalogue-2027.yaml"
+        }
+      }
+    ]
+  },
+  "/servers/example/admin/projections/Grades/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Grades",
+      "version": 1,
+      "description": "The grades a model can hold, with the attributes each grade requires and the models that hold it each year",
+      "root": {
+        "name": "Grade",
+        "version": 1
+      },
+      "dependencies": [
+        {
+          "name": "Grade",
+          "version": 1
+        },
+        {
+          "name": "Grade Attribute",
+          "version": 1
+        },
+        {
+          "name": "Grade Model",
+          "version": 1
+        },
+        {
+          "name": "Model",
+          "version": 1
+        }
+      ],
+      "fields": null,
+      "order": [
+        {
+          "field": "code",
+          "direction": "ASC",
+          "nulls": null
+        }
+      ],
+      "parameters": [
+        {
+          "name": "code",
+          "field": "code",
+          "match": "equals",
+          "property": [
+            "code"
+          ],
+          "since": null
+        }
+      ],
+      "paging": null,
+      "nests": [
+        {
+          "name": "models",
+          "lookup": false,
+          "entity": {
+            "name": "Grade Model",
+            "version": 1
+          },
+          "on": [
+            {
+              "field": "grade_code",
+              "parentField": "code"
+            }
+          ],
+          "fields": [
+            {
+              "field": "year",
+              "as": "year",
+              "since": null
+            }
+          ],
+          "order": [
+            {
+              "field": "model_code",
+              "direction": "ASC",
+              "nulls": null
+            },
+            {
+              "field": "year",
+              "direction": "ASC",
+              "nulls": null
+            }
+          ],
+          "nests": [
+            {
+              "name": "model",
+              "lookup": true,
+              "entity": {
+                "name": "Model",
+                "version": 1
+              },
+              "on": [
+                {
+                  "field": "code",
+                  "parentField": "model_code"
+                }
+              ],
+              "fields": [
+                {
+                  "field": "code",
+                  "as": "code",
+                  "since": null
+                },
+                {
+                  "field": "name",
+                  "as": "name",
+                  "since": null
+                }
+              ],
+              "order": [],
+              "nests": [],
+              "since": null
+            }
+          ],
+          "since": null
+        },
+        {
+          "name": "attributes",
+          "lookup": false,
+          "entity": {
+            "name": "Grade Attribute",
+            "version": 1
+          },
+          "on": [
+            {
+              "field": "grade_code",
+              "parentField": "code"
+            }
+          ],
+          "fields": null,
+          "order": [
+            {
+              "field": "attribute",
+              "direction": "ASC",
+              "nulls": null
+            }
+          ],
+          "nests": [],
+          "since": null
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/projections/Grades/v1/change-sets": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2",
+        "migration": {
+          "name": "0003.catalogue-2025.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0003.catalogue-2025.yaml"
+        }
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32",
+        "migration": {
+          "name": "0006.catalogue-2026.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0006.catalogue-2026.yaml"
+        }
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d",
+        "migration": {
+          "name": "0011.catalogue-2027.yaml",
+          "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0011.catalogue-2027.yaml"
+        }
+      }
+    ]
+  },
+  "/servers/example/admin/status": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "hooks": [
+        {
+          "name": "httpbin/add-change-set/*",
+          "event": "ADD_CHANGE_SET",
+          "projection": null,
+          "subscribers": 1,
+          "maxAttempts": 20,
+          "deliveries": [
+            {
+              "projection": {
+                "name": "Amenities",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:12.794Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Beaches",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.191Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Catalogue",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.598Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Grades",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.429Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Models",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.718Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Parks (Detailed)",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:14.139Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Parks (Detailed)",
+                "version": 2
+              },
+              "lastDelivered": "2026-12-01T20:55:14.371Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "Parks (Minimal)",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:14.022Z",
+              "pending": []
+            },
+            {
+              "projection": {
+                "name": "VAT Rates",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.310Z",
+              "pending": []
+            }
+          ]
+        },
+        {
+          "name": "httpbin/add-change-set/parks-minimal-v1",
+          "event": "ADD_CHANGE_SET",
+          "projection": {
+            "name": "Parks (Minimal)",
+            "version": 1
+          },
+          "subscribers": 1,
+          "maxAttempts": 20,
+          "deliveries": [
+            {
+              "projection": {
+                "name": "Parks (Minimal)",
+                "version": 1
+              },
+              "lastDelivered": "2026-12-01T20:55:13.903Z",
+              "pending": []
+            }
+          ]
+        },
+        {
+          "name": "httpbin/add-projection",
+          "event": "ADD_PROJECTION",
+          "projection": null,
+          "subscribers": 1,
+          "maxAttempts": 20,
+          "deliveries": [
+            {
+              "projection": {
+                "name": "Parks (Detailed)",
+                "version": 2
+              },
+              "lastDelivered": "2026-12-01T20:55:14.256Z",
+              "pending": []
+            }
+          ]
+        }
+      ],
+      "notifications": {
+        "counts": {
+          "pending": 0,
+          "claimed": 0,
+          "overdue": 0,
+          "exhausted": 0
+        },
+        "instance": {
+          "started": true,
+          "poller": "idle",
+          "lastSuccessfulPollAt": "2026-12-01T23:04:22.340Z",
+          "failuresSinceLastSuccess": 0,
+          "lastError": {
+            "at": "2026-12-01T20:55:07.793Z",
+            "message": "relation \"fby_enum\" does not exist"
+          }
+        }
+      }
+    }
+  },
+  "/servers/example/api/changelog?projection=Amenities&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Beaches&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Catalogue&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2"
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32"
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Grades&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2"
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32"
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Models&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2"
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32"
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Parks+%28Detailed%29&version=2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38"
+      },
+      {
+        "id": 4,
+        "effective": "2025-01-01T00:00:00.000Z",
+        "description": "2025 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.296Z",
+        "entityTag": "4b7ceefb40b84d2286a2"
+      },
+      {
+        "id": 6,
+        "effective": "2025-06-01T00:00:00.000Z",
+        "description": "Summer offers",
+        "lastModified": "2026-12-01T20:55:09.309Z",
+        "entityTag": "42e04b9d515a4899a730"
+      },
+      {
+        "id": 7,
+        "effective": "2026-01-01T00:00:00.000Z",
+        "description": "2026 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.312Z",
+        "entityTag": "ae7961cd67994993ab32"
+      },
+      {
+        "id": 8,
+        "effective": "2026-03-01T00:00:00.000Z",
+        "description": "2026 season and Richmond becomes Skegness",
+        "lastModified": "2026-12-01T20:55:09.317Z",
+        "entityTag": "487e247f24ee457c88fb"
+      },
+      {
+        "id": 10,
+        "effective": "2026-07-01T00:00:00.000Z",
+        "description": "Greenacres sold",
+        "lastModified": "2026-12-01T20:55:09.323Z",
+        "entityTag": "2a6e43b92cb54b238f78"
+      },
+      {
+        "id": 12,
+        "effective": "2027-01-01T00:00:00.000Z",
+        "description": "2027 catalogue and price list",
+        "lastModified": "2026-12-01T20:55:09.330Z",
+        "entityTag": "1dba4385a0714fef8b7d"
+      },
+      {
+        "id": 13,
+        "effective": "2027-02-01T00:00:00.000Z",
+        "description": "Park opening dates",
+        "lastModified": "2026-12-01T20:55:09.340Z",
+        "entityTag": "f8b4b4a6221b49d1b1eb"
+      },
+      {
+        "id": 14,
+        "effective": "2027-03-01T00:00:00.000Z",
+        "description": "Seasons by year",
+        "lastModified": "2026-12-01T20:55:09.350Z",
+        "entityTag": "41d30460192a4b7f9ba9"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=Parks+%28Minimal%29&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 3,
+        "effective": "2024-10-01T00:00:00.000Z",
+        "description": "Parks",
+        "lastModified": "2026-12-01T20:55:09.285Z",
+        "entityTag": "3fc97b8f33fc491e8d38"
+      },
+      {
+        "id": 8,
+        "effective": "2026-03-01T00:00:00.000Z",
+        "description": "2026 season and Richmond becomes Skegness",
+        "lastModified": "2026-12-01T20:55:09.317Z",
+        "entityTag": "487e247f24ee457c88fb"
+      },
+      {
+        "id": 10,
+        "effective": "2026-07-01T00:00:00.000Z",
+        "description": "Greenacres sold",
+        "lastModified": "2026-12-01T20:55:09.323Z",
+        "entityTag": "2a6e43b92cb54b238f78"
+      },
+      {
+        "id": 13,
+        "effective": "2027-02-01T00:00:00.000Z",
+        "description": "Park opening dates",
+        "lastModified": "2026-12-01T20:55:09.340Z",
+        "entityTag": "f8b4b4a6221b49d1b1eb"
+      }
+    ]
+  },
+  "/servers/example/api/changelog?projection=VAT+Rates&version=1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": [
+      {
+        "id": 1,
+        "effective": "2010-01-01T00:00:00.000Z",
+        "description": "VAT rates at the start of 2010",
+        "lastModified": "2026-12-01T20:55:09.278Z",
+        "entityTag": "375122b5fd8648328d1d"
+      },
+      {
+        "id": 2,
+        "effective": "2011-01-04T00:00:00.000Z",
+        "description": "Standard rate rises to 20%",
+        "lastModified": "2026-12-01T20:55:09.278Z",
+        "entityTag": "8fea6386f87747a0b6b1"
+      },
+      {
+        "id": 9,
+        "effective": "2026-06-24T23:00:00.000Z",
+        "description": "Add family attraction rate",
+        "lastModified": "2026-12-01T20:55:09.321Z",
+        "entityTag": "d038ae9b51e3422a9591"
+      },
+      {
+        "id": 11,
+        "effective": "2026-09-01T23:00:00.000Z",
+        "description": "Temporary attraction rate ends",
+        "lastModified": "2026-12-01T20:55:09.327Z",
+        "entityTag": "d7dc891a7cf94387bedc"
+      }
+    ]
+  },
+  "/servers/example/api/projections/Grades/v1?fby_change_set_id=7&code=Gold": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-total-count": "1"
+    },
+    "body": [
+      {
+        "code": "Gold",
+        "models": [
+          {
+            "year": 2025,
+            "model": {
+              "code": "AVO",
+              "name": "Willerby Avonmore"
+            }
+          },
+          {
+            "year": 2026,
+            "model": {
+              "code": "AVO",
+              "name": "Willerby Avonmore"
+            }
+          },
+          {
+            "year": 2025,
+            "model": {
+              "code": "CAS",
+              "name": "Carnaby Cascade"
+            }
+          },
+          {
+            "year": 2026,
+            "model": {
+              "code": "CAS",
+              "name": "Carnaby Cascade"
+            }
+          },
+          {
+            "year": 2025,
+            "model": {
+              "code": "RIO",
+              "name": "Willerby Rio"
+            }
+          },
+          {
+            "year": 2026,
+            "model": {
+              "code": "RIO",
+              "name": "Willerby Rio"
+            }
+          }
+        ],
+        "attributes": [
+          {
+            "attribute": "Double Glazing"
+          },
+          {
+            "attribute": "Central Heating"
+          },
+          {
+            "attribute": "Decking"
+          },
+          {
+            "attribute": "En Suite"
+          },
+          {
+            "attribute": "Patio Doors"
+          }
+        ]
+      }
+    ]
+  }
+}

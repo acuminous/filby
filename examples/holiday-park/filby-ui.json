@@ -2,7 +2,119 @@
   "servers": [
     {
       "name": "Example",
-      "url": "http://localhost:3000"
+      "url": "http://localhost:3000",
+      "tour": {
+        "steps": [
+          {
+            "path": "/projections",
+            "target": ".sidebar nav",
+            "title": "A Filby service",
+            "text": "Example is a running Filby service. The menu lists what it holds: projections, entities, enums and hooks."
+          },
+          {
+            "path": "/projections",
+            "target": "table.index",
+            "title": "Projections",
+            "text": "A projection is a view of the data that an application can request. Each row is one projection."
+          },
+          {
+            "path": "/projections/Catalogue/v1",
+            "target": ".history",
+            "title": "Change sets",
+            "text": "Data is loaded in change sets, and each one takes effect on a date. The timeline lists the change sets that altered the catalogue, newest first."
+          },
+          {
+            "path": "/projections/Catalogue/v1",
+            "target": ".history li.live",
+            "title": "The live change set",
+            "text": "A request for the current catalogue returns this change set. It is the latest one in effect."
+          },
+          {
+            "path": "/projections/Catalogue/v1",
+            "target": ".history li:first-child",
+            "title": "Loaded ahead",
+            "text": "The 2027 catalogue was loaded before 1 January 2027, the date it takes effect. A change set can be read by its id as soon as it is loaded. Requests for the current catalogue change over on the effective date."
+          },
+          {
+            "path": "/projections/Grades/v1/change-sets/7?code=Gold&fby_open=0",
+            "target": "table.documents",
+            "title": "Documents",
+            "text": "These are the Grades documents at change set 7, filtered to Gold. The row is open to show the models and attributes nested inside it."
+          },
+          {
+            "path": "/projections/Grades/v1/change-sets/7?code=Gold&fby_open=0",
+            "target": ".change-set-picker",
+            "title": "Earlier and later data",
+            "text": "The arrows move to the newer and older change sets. Each change set is a complete snapshot, so earlier data stays available."
+          },
+          {
+            "path": "/projections/Grades/v1/change-sets/7?code=Gold&fby_view=json",
+            "target": ".request",
+            "title": "What applications read",
+            "text": "Applications read a projection over HTTP. This is the request for the document below. A request that names a change set always returns the same response, so it can be cached."
+          },
+          {
+            "path": "/projections/Grades/v1/design",
+            "target": ".structure",
+            "title": "Design",
+            "text": "A projection is built from entities. Grade supplies one document for each grade. A nest adds a list of related records. A lookup adds a single related record."
+          },
+          {
+            "path": "/entities/Park/v1?code=RI",
+            "target": ".history",
+            "title": "Entities",
+            "text": "An entity holds the records that projections are built from. This timeline is filtered to the park with code RI. Two change sets wrote to it."
+          },
+          {
+            "path": "/entities/Park/v1/change-sets/8?code=RI&fby_part=delta",
+            "target": "table.records",
+            "title": "Delta",
+            "text": "The delta is what one change set wrote. Change set 8 renamed Richmond to Skegness. The old name is beneath the new one."
+          },
+          {
+            "path": "/entities/Park/v1/change-sets/8?code=RI",
+            "target": "table.records",
+            "title": "Aggregate",
+            "text": "The aggregate is the complete record at a change set. It combines every change up to and including this one."
+          },
+          {
+            "path": "/entities/Park/v1/change-sets/10?fby_part=delta",
+            "target": "table.records",
+            "title": "Deletes",
+            "text": "Change set 10 deleted Greenacres when the park was sold. The park is still there at earlier change sets."
+          },
+          {
+            "path": "/entities/Park/v1/design",
+            "target": "section.fields",
+            "title": "Adding a field",
+            "text": "The opened field was added at change set 13, as the Since column shows. Earlier change sets leave it out, so applications that already read parks are unaffected."
+          },
+          {
+            "path": "/entities/Park%20Season/v2/design",
+            "target": "nav.versions",
+            "title": "Versions",
+            "text": "A change that would break applications is published as a new version. Park Season v2 has a different key from v1. Both versions stay available."
+          },
+          {
+            "path": "/enums/customer_type",
+            "target": ".enum-page",
+            "title": "Enums",
+            "text": "An enum lists the values a field can take, in the order they sort. The second table lists the fields that use it."
+          },
+          {
+            "path": "/hooks/httpbin%2Fadd-change-set%2Fparks-minimal-v1",
+            "target": ".hook-page",
+            "title": "Hooks",
+            "text": "A hook tells another system that data has changed. This one sends a webhook when a change set that affects Parks (Minimal) v1 is loaded. The table shows the state of its notifications."
+          },
+          {
+            "path": "/projections",
+            "target": ".tour-start",
+            "title": "Tour",
+            "text": "Start the tour again from here at any time."
+          }
+        ]
+      }
     }
   ]
 }

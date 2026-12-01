@@ -7,6 +7,7 @@ import { worstOf } from '../hookStatus';
 import { latest, useLists, useStatus } from '../model';
 import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
 import type { Server } from '../types';
+import { TourButton } from './Tour';
 import { Warning } from './Warning';
 
 const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: PhoneOutgoing };
@@ -37,7 +38,10 @@ export function Menu({ servers, viewed, kind }: Props) {
           </div>
         ))}
       </nav>
-      <div class="foot">Times are shown in {timeZone()}</div>
+      <div class="foot">
+        {viewed?.tour && <TourButton server={viewed} />}
+        <p>Times are shown in {timeZone()}</p>
+      </div>
     </aside>
   );
 }

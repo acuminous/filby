@@ -75,6 +75,7 @@ Each server entry takes a `name` and either `filby` or `url`.
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
 | adminPath | /admin | For a URL entry, where the application mounts fetchAdmin. |
 | headers | | For a URL entry, headers sent with every upstream request. |
+| tour | | A [guided tour](#guided-tour) of the service. |
 
 ### Multiple services and credentials
 
@@ -100,6 +101,48 @@ export default {
 ```bash
 npx @filby/ui --config filby-ui.config.mjs
 ```
+
+### Guided tour
+
+A tour leads a newcomer through a service one step at a time. Each step opens a page of the UI, highlights one part of it and shows a title with a sentence or two of text. The reader moves with the Next and Back buttons or the arrow keys, and leaves with Escape.
+
+Add a `tour` to a server entry to give that service a tour. The UI offers it the first time someone opens the service in their browser, and a Tour button at the foot of the menu starts it at any time. A service without a `tour` shows neither.
+
+```json
+{
+  "servers": [
+    {
+      "name": "Example",
+      "url": "http://localhost:3000",
+      "tour": {
+        "steps": [
+          {
+            "path": "/projections",
+            "target": "table.index",
+            "title": "Projections",
+            "text": "A projection is a view of the data that an application can request."
+          },
+          {
+            "path": "/projections/Catalogue/v1",
+            "target": ".history",
+            "title": "Change sets",
+            "text": "Data is loaded in change sets, and each one takes effect on a date."
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| path | Required | Page to open, as the part of its address after the server id. It can carry the query string of a filter, a view or an open row. |
+| target | | CSS selector of the element to highlight. Without one, the step appears in the middle of the page. |
+| title | Required | Heading of the step. |
+| text | Required | Body of the step, shown as plain text. |
+
+A step waits up to five seconds for its target to appear, then shows without a highlight. Targets are selectors into the UI's own markup, which can change between releases, so check a tour after upgrading. The [holiday park example](https://github.com/acuminous/filby/blob/main/examples/holiday-park/filby-ui.json) has a full tour.
 
 ## Development
 

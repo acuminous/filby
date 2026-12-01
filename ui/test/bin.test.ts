@@ -198,13 +198,15 @@ describe('bin', () => {
     });
   });
 
-  it('serves the example application under the name Example, as npm run example:ui starts it', async () => {
+  it('serves the example application under the name Example with its tour, as npm run example:ui starts it', async () => {
     const { scripts } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'package.json'), 'utf8'));
     expect(scripts['example:ui']).toMatch(/ node ui\/bin\/filby-ui\.js --config examples\/holiday-park\/filby-ui\.json$/);
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example$/);
       expect(match, line).not.toBeNull();
-      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api' };
+      const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
+      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour };
+      expect(server.tour.steps.length).toBeGreaterThan(0);
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server] });
     });
   });

@@ -49,6 +49,8 @@ Leave the API running. In a second terminal at the repository root, start Filby 
 npm run example:ui
 ```
 
+The first time it opens, the UI offers a guided tour of the example. Choose Not now to follow this tutorial first. The Tour button at the foot of the menu starts the tour whenever you want it.
+
 Each row is a projection, a view of the data that an application can request. Parks (Minimal) serves records for a list or picker. Parks (Detailed) also includes amenities, beach routes, seasons and models.
 
 ![Projection catalogue showing each projection’s description, root entity and change set count](../docs/images/projections.jpg)

@@ -91,6 +91,49 @@ describe('createUi', () => {
     });
   });
 
+  describe('a tour', () => {
+    const steps = [
+      { path: '/projections', target: 'table.index', title: 'Projections', text: 'Each row is one projection.' },
+      { path: '/entities', title: 'Entities', text: 'Entities hold the records.' },
+    ];
+
+    it("tells the browser a server's tour, and nothing about a tour for a server without one", async () => {
+      const servers = [
+        { name: 'Example', url: 'http://localhost:3000', tour: { steps } },
+        { name: 'Local', filby: instance(), tour: { steps: steps.slice(1) } },
+        { name: 'Production', url: 'http://production.internal:3000' },
+      ];
+      const response = await get(createUi({ servers, dist: DIST }), '/config.json');
+      expect(await response.json()).toEqual({
+        servers: [
+          { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: { steps } },
+          { id: 'local', name: 'Local', tour: { steps: steps.slice(1) } },
+          { id: 'production', name: 'Production', apiUrl: 'http://production.internal:3000/api' },
+        ],
+      });
+    });
+
+    it('passes on only the properties of a step that the tour reads', async () => {
+      const servers = [{ name: 'Example', url: 'http://localhost:3000', tour: { steps: [{ ...steps[0], onNextClick: 'alert(1)' }], secret: 'hunter2' } }];
+      const response = await get(createUi({ servers, dist: DIST } as never), '/config.json');
+      expect((await response.json()).servers[0].tour).toEqual({ steps: [steps[0]] });
+    });
+
+    it('rejects a tour that could not be shown', () => {
+      const toured = (tour: unknown) => () => createUi({ servers: [{ name: 'Example', url: 'http://localhost:3000', tour }] } as never);
+      expect(toured({})).toThrow("The tour of server 'Example' needs a list of steps");
+      expect(toured({ steps: [] })).toThrow("The tour of server 'Example' needs a list of steps");
+      expect(toured(steps)).toThrow("The tour of server 'Example' needs a list of steps");
+      expect(toured({ steps: [steps[0], { ...steps[1], path: 'entities' }] })).toThrow("Step 2 of the tour of server 'Example' needs a path that starts with /");
+      expect(toured({ steps: [{ ...steps[0], path: undefined }] })).toThrow("Step 1 of the tour of server 'Example' needs a path that starts with /");
+      expect(toured({ steps: [{ ...steps[0], target: '' }] })).toThrow("Step 1 of the tour of server 'Example' has a target that is not a CSS selector");
+      expect(toured({ steps: [{ ...steps[0], target: 7 }] })).toThrow("Step 1 of the tour of server 'Example' has a target that is not a CSS selector");
+      expect(toured({ steps: [{ ...steps[0], title: '' }] })).toThrow("Step 1 of the tour of server 'Example' has no title");
+      expect(toured({ steps: [{ ...steps[0], text: undefined }] })).toThrow("Step 1 of the tour of server 'Example' has no text");
+      expect(toured({ steps: [null] })).toThrow("Step 1 of the tour of server 'Example' needs a path that starts with /");
+    });
+  });
+
   describe('a server given as a url', () => {
     const seen: Seen[] = [];
     let upstream: Server;

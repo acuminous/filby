@@ -6,6 +6,7 @@ import { describe, it, before, after } from 'node:test';
 
 import { Filby } from '@filby/framework';
 import config from '../config';
+import ui from '../filby-ui.json';
 import Application from '../lib/Application';
 
 const earlierThan = (date: string) => Date.now() < Date.parse(date);
@@ -666,6 +667,21 @@ describe('API', () => {
       match(response.headers.get('Content-Type') ?? '', /text\/html/);
       match(await response.text(), /\/api\/openapi\.json/);
     });
+  });
+
+  describe('The Filby UI tour', () => {
+    const [{ tour }] = ui.servers;
+
+    for (const [index, step] of tour.steps.entries()) {
+      it(`step ${index + 1}, ${step.title}, opens something the service holds`, async () => {
+        const [resource, changeSetId] = new URL(step.path, 'http://localhost').pathname.split('/change-sets/');
+        const declaration = resource.replace(/\/(design|hooks)$/, '');
+        eq((await get(`/admin${declaration}`)).status, 200, declaration);
+        if (changeSetId === undefined) return;
+        const changeSets = await (await get(`/admin${declaration}/change-sets`)).json();
+        ok(changeSets.some(({ id }: { id: number }) => id === Number(changeSetId)), `${declaration} has no change set ${changeSetId}`);
+      });
+    }
   });
 
   function schema(document: any, projection: string, version = 1) {

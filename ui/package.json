@@ -43,6 +43,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@hono/node-server": "^2.1.5",
     "@preact/signals": "^2.11.3",
+    "driver.js": "^1.14.0",
     "hono": "^4.13.13",
     "lucide-preact": "^1.61.0",
     "preact": "^11.0.1",

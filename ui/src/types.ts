@@ -1,4 +1,8 @@
-export type Server = { id: string; name: string; apiUrl?: string };
+export type TourStep = { path: string; target?: string; title: string; text: string };
+
+export type Tour = { steps: TourStep[] };
+
+export type Server = { id: string; name: string; apiUrl?: string; tour?: Tour };
 
 export type Reference = { name: string; version: number };
 

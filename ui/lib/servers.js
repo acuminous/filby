@@ -18,14 +18,29 @@ export function rewritePrefix(value, origin, from, to) {
 }
 
 function createServer(server, index) {
-  const { name, url, filby } = server ?? {};
+  const { name, url, filby, tour } = server ?? {};
   if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
   const id = toId(name);
   if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id, name, apiUrl: urls?.api, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  return { id, name, apiUrl: urls?.api, tour: tour === undefined ? undefined : createTour(name, tour), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+}
+
+function createTour(name, tour) {
+  if (!Array.isArray(tour?.steps) || tour.steps.length === 0) throw new Error(`The tour of server '${name}' needs a list of steps`);
+  return { steps: tour.steps.map((step, index) => createStep(name, step, index)) };
+}
+
+function createStep(name, step, index) {
+  const { path, target, title, text } = step ?? {};
+  const fail = (problem) => new Error(`Step ${index + 1} of the tour of server '${name}' ${problem}`);
+  if (typeof path !== 'string' || !path.startsWith('/')) throw fail('needs a path that starts with /');
+  if (target !== undefined && (typeof target !== 'string' || !target)) throw fail('has a target that is not a CSS selector');
+  if (typeof title !== 'string' || !title) throw fail('has no title');
+  if (typeof text !== 'string' || !text) throw fail('has no text');
+  return { path, target, title, text };
 }
 
 function toId(name) {
