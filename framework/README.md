@@ -124,9 +124,10 @@ A **hook** names an event your application wants to hear about: a projection add
 
 ## Getting started
 
-Install `@filby/framework` in a Node.js project, configure a PostgreSQL database and add your schema and data migrations to a `migrations` directory. Call `filby.init()` at startup to apply them. The [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) takes you from an empty project to a working HTTP service and demonstrates how to read two versions of the same rate.
+The best way to get started with Filby is to step through tutorials
 
-Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. The framework is an ES module. CommonJS applications can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
+- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
+- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
 ## Guide
 
@@ -1678,6 +1679,8 @@ The forms in each row mean the same thing, all of them are permanent, and they c
 | projection: Parks@1 in a hook | projection: Parks with version: 1 |
 
 ### API
+
+The framework is an ES module. CommonJS applications can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
 
 Methods that read the database return promises and run in their own transactions.
 

@@ -114,7 +114,7 @@ To roll back, restore the backup and redeploy the 0.14.0 application.
 | withTransaction runs its callback in a transaction, which is rolled back if the callback throws. In 0.14.0 each statement was committed as it ran. | Check any code that relied on earlier statements being kept after a later one failed. |
 | Deleting a change set with SQL also deletes its rows from the entity tables. | Delete a superseded change set and its re-issue in the same statement. See [Correcting and re-issuing data](../framework/README.md#correcting-and-re-issuing-data). |
 | In TypeScript, getProjection, getChangeSet and getCurrentChangeSet can return undefined. | Handle the undefined case. |
-| The scoped package exports only its public entry point. | Replace imports of internal files such as filby/lib/helpers.js. CommonJS can use require('@filby/framework'). See the [TypeScript settings](../framework/README.md#getting-started). |
+| The scoped package exports only its public entry point. | Replace imports of internal files such as filby/lib/helpers.js. CommonJS can use require('@filby/framework'). See the [TypeScript settings](../framework/README.md#api). |
 | DATE and TIMESTAMP WITHOUT TIME ZONE now return strings. For example, under TZ=UTC the HTTP representation of a date changes from 2026-07-01T00:00:00.000Z to 2026-07-01. | Read dates and local timestamps as strings, or set localDateTypes to 'pg' for node-pg’s previous conversion. See [Configuration](../framework/README.md#configuration). |
 | getAggregates returns the elements of a NUMERIC\[\] or DECIMAL\[\] field as strings, as it returns a single NUMERIC value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
 
