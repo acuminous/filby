@@ -10,6 +10,11 @@ export default defineConfig({
   base: './',
   plugins: [preact(), tailwindcss(), devServers(process.env)],
   test: {
+    coverage: {
+      provider: 'v8',
+      include: ['bin/**', 'lib/**', 'src/**'],
+      reporter: ['text-summary', 'lcov'],
+    },
     projects: [
       {
         extends: true,

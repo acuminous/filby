@@ -19,6 +19,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       matrix:
         node-version: [22.15.0, 22.x, 24.x]
@@ -29,4 +32,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
       - run: npm run lint
-      - run: npm test --workspace ui
+      - run: npm run coverage --workspace ui
+      - run: sed -i 's|^SF:|SF:ui/|' ui/coverage/lcov.info
+      - uses: codecov/codecov-action@v7
+        if: matrix.node-version == '24.x'
+        with:
+          files: ui/coverage/lcov.info
+          flags: ui
+          use_oidc: true

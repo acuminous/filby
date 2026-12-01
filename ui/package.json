@@ -33,6 +33,8 @@
     "build": "tsc --noEmit && vite build",
     "pretest": "npm run build",
     "test": "vitest run",
+    "precoverage": "npm run build",
+    "coverage": "vitest run --coverage",
     "start": "node bin/filby-ui.js",
     "prepack": "npm run build"
   },
@@ -50,6 +52,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/preact": "^3.2.4",
+    "@vitest/coverage-v8": "^5.0.5",
     "daisyui": "^5.7.50",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.3",

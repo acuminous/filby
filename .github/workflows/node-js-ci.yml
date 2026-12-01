@@ -39,6 +39,7 @@ jobs:
       - run: npm test --workspace examples/holiday-park
       - run: npm run lint
       - run: npm run coverage
+      - run: sed -i 's|^SF:|SF:framework/|' framework/coverage/lcov.info
       - uses: codecov/codecov-action@v7
         if: matrix.node-version == '24.x'
         with:

@@ -1,3 +1,10 @@
 comment: false
-fixes:
-  - "::framework/"
+flags:
+  framework:
+    paths:
+      - framework/
+    carryforward: true
+  ui:
+    paths:
+      - ui/
+    carryforward: true
