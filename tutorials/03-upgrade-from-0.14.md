@@ -1,61 +1,108 @@
 # Upgrade a Filby 0.14.0 project to 1.0.0
 
-Filby 1.0.0 moves to the `@filby/framework` package and updates the database schema when the application calls `init()`. Check the existing data, update your application and verify both the upgrade and a fresh install before deploying. See the [framework changelog](../framework/CHANGELOG.md) for the full list of changes.
-
-## 1. Prepare the database
+Filby 1.0.0 moves to the `@filby/framework` package. It upgrades the database schema the first time the application calls `init()`.
 
 Filby 1.0.0 requires Node.js 22.15 or later and PostgreSQL 15 or later.
 
-1. Back up the 0.14.0 database and restore it to a separate database. Use the copy to check for duplicate frames and test the upgrade.
-2. Save a response from the 0.14.0 service, along with the projection name, version and change set id. You’ll request the same snapshot after upgrading.
+## 1. Take a copy and a reference response
 
-### More than one frame for the same key
+1. Back up the 0.14.0 database and restore it to a separate database, the copy.
+2. Create an empty database on the same server.
+3. Request a projection from the 0.14.0 service and save the response. Note the projection name, version and change set id.
 
-In 0.14.0, a change set could write several frames for the same entity key. The frame with the highest id supplied the record’s values. Version 1.0.0 requires one frame per key in each change set. If `init()` finds a duplicate, it stops and reports the entity, key and change set.
+## 2. Update the application
 
-```
-Entity 'VAT Rate v1' has more than one frame with key (type=standard) in change set '2021 VAT Rates'
-```
+1. Replace the package.
 
-Run this query against the restored database to find duplicates. Replace `vat_rate_v1` with the table for the entity you’re checking and `type` with its key fields.
+   ```bash
+   npm uninstall filby
+   npm install @filby/framework@^1.0.0
+   ```
 
-```sql
-SELECT cs.id AS change_set_id, cs.description, x.type, COUNT(*) AS frames, MAX(x.fby_frame_id) AS frame_id_to_keep
-FROM vat_rate_v1 x
-INNER JOIN fby_data_frame f ON f.id = x.fby_frame_id
-INNER JOIN fby_change_set cs ON cs.id = f.change_set_id
-GROUP BY cs.id, cs.description, x.type
-HAVING COUNT(*) > 1
-ORDER BY cs.id;
-```
+2. Change imports to `import { Filby } from '@filby/framework'`.
+3. Apply each row of [Application changes](#application-changes) that affects your code.
 
-For each duplicate key in a change set, keep the frame identified by `frame_id_to_keep`. For each other frame, delete its row from the entity table first, then its row from `fby_data_frame`. If `init()` already stopped on a duplicate, run it again after correcting the data. It resumes at the failed migration.
+## 3. Update the migration files
 
-## 2. Adapt your SQL
+1. Run the validator.
 
-Replace the literal `'POST'` with `'SET'` in SQL functions and views that read or write frame actions. Existing YAML, JSON and CSV migrations still accept `POST`.
+   ```bash
+   npx filby validate migrations
+   ```
 
-If your SQL inserts directly into an entity table, supply the two new columns, `fby_change_set_id` and `fby_action`. If it calls `fby_notify_add_change_set`, pass the change set id as the first argument.
+2. Fix any problems it reports and run it again. It reports one problem per file, so repeat until it exits with code 0.
 
-When inserting a change set directly, obtain the id from `fby_next_change_set_id()`. This uses Filby’s counter. The `id` column no longer has a sequence default.
+   | Message | Fix |
+   | ------- | --- |
+   | must specify 'json' as 'string' or 'number' | Add `json: string` to the field. The upgrade records the same setting for the existing database. See [ADD_ENTITY](../framework/README.md#add_entity). |
+   | must have required property 'operation' | Add `operation: DROP_ENTITY` to the entry. |
+   | checks must NOT have an empty property name | Give the check a name. |
+   | event must be equal to one of the allowed values 'ADD_CHANGE_SET' or 'COMMENCE_CHANGE_SET' | Remove `projection` from the `ADD_PROJECTION` or `DROP_PROJECTION` hook. Version 0.14.0 ignored it. |
 
-```sql
-INSERT INTO fby_change_set (id, effective, description)
-VALUES (fby_next_change_set_id(), '2025-04-01T00:00:00Z', '2025 Prices');
-```
+3. If you have SQL migrations, change them as described in [SQL migrations](#sql-migrations). The validator does not check them.
 
-Put updates to existing functions and views in a new SQL migration. Filby upgrades its own schema before running that migration, so the new columns, action and id function are available. Also test the original SQL files by [replaying the migrations on an empty database](#6-replay-the-migrations-on-an-empty-database).
+## 4. Upgrade the copy
 
-Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL therefore has a `migration` of `null` in its projection's [change sets](../framework/README.md#projection-change-sets).
+1. Point the application at the copy and set its notification handlers to test destinations.
+2. Start the application. `init()` applies migrations by default, unless your code passes `migrate: false`.
+3. Request the projection, version and change set id you saved in step 1. The response should match, apart from the date and numeric formats listed in [Application changes](#application-changes).
+4. List the hooks. Check that the application subscribes to each one, or drop it.
 
-## 3. Update the application
+   ```sql
+   SELECT DISTINCT name FROM fby_hook ORDER BY name;
+   ```
 
-Replace the old package in your application, then update imports to use `import { Filby } from '@filby/framework'`.
+## 5. Build an empty database from the migration files
 
-```bash
-npm uninstall filby
-npm install @filby/framework@^1.0.0
-```
+1. Point the application at the empty database and start it.
+2. If a migration fails, fix the file and start the application again.
+
+   | Failure | Fix |
+   | ------- | --- |
+   | More than one frame with the same key in a change set | Remove the extra frames from the file. Keep the values the copy holds. |
+   | A SQL migration fails | Change it as described in [SQL migrations](#sql-migrations). |
+
+3. Compare the data in the two databases.
+
+   1. List the aggregate function of each entity.
+   2. Call each function at the latest change set in both databases, and save the records.
+   3. Compare the two sets of records.
+
+   This script does so with `psql` and `diff`. It prints nothing when the data matches.
+
+   ```bash
+   #!/bin/sh
+   COPY=postgres://user:password@localhost:5432/refdata_copy
+   EMPTY=postgres://user:password@localhost:5432/refdata_empty
+
+   psql "$COPY" -At -c "SELECT 'get_' || table_name || '_aggregate' FROM fby_entity ORDER BY 1" > aggregates.txt
+
+   dump() {
+     while read -r aggregate; do
+       echo "-- $aggregate"
+       psql "$1" -At -c "SELECT t::TEXT FROM $aggregate((SELECT max(id) FROM fby_change_set)) t ORDER BY 1" < /dev/null
+     done < aggregates.txt
+   }
+
+   dump "$COPY" > copy.txt
+   dump "$EMPTY" > empty.txt
+   diff copy.txt empty.txt
+   ```
+
+4. Where a value differs, change it in the migration file to the value in `copy.txt`. Version 0.14.0 converted some values as it loaded them. Version 1.0.0 passes values from CSV and inline YAML and JSON to PostgreSQL as written. For example, `007` keeps its leading zeroes in a `TEXT` column, `1.50` keeps its decimal places in a `NUMERIC` column, and a YAML field with no value becomes `NULL`.
+
+Do not replace production with a newly built database. Its change set ids, `ETag` and `Last-Modified` headers differ from the ones clients hold.
+
+## 6. Upgrade production
+
+1. Back up the production database.
+2. Stop every instance of the 0.14.0 application.
+3. Deploy the updated application.
+4. Repeat check 3 from step 4. The upgrade sends `ADD_CHANGE_SET` notifications for each re-issued change set to your real handlers.
+
+To roll back, restore the backup and redeploy the 0.14.0 application.
+
+## Application changes
 
 | Change | What to do |
 | ------ | ---------- |
@@ -71,39 +118,39 @@ npm install @filby/framework@^1.0.0
 | DATE and TIMESTAMP WITHOUT TIME ZONE now return strings. For example, under TZ=UTC the HTTP representation of a date changes from 2026-07-01T00:00:00.000Z to 2026-07-01. | Read dates and local timestamps as strings, or set localDateTypes to 'pg' for node-pg’s previous conversion. See [Configuration](../framework/README.md#configuration). |
 | getAggregates returns the elements of a NUMERIC\[\] or DECIMAL\[\] field as strings, as it returns a single NUMERIC value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
 
-## 4. Start the application against the copy
+See the [framework changelog](../framework/CHANGELOG.md) for the full list of changes.
 
-Point the updated application at the restored database and configure its notification handlers to use test destinations. Start the application with migrations enabled.
+## SQL migrations
 
-The first `init()` records your entity definitions in metadata tables and recreates their aggregate functions. It renames `POST` frames to `SET` and rebuilds each entity check with its original name and expression. The checks now apply only to `SET` frames.
+| SQL that | Change |
+| -------- | ------ |
+| Reads or writes the frame action 'POST' | Use 'SET'. YAML, JSON and CSV migrations still accept `POST`. |
+| Inserts into an entity table | Supply the two new columns, `fby_change_set_id` and `fby_action`. |
+| Calls `fby_notify_add_change_set` | Pass the change set id as the first argument. |
+| Inserts a change set | Supply the id from `fby_next_change_set_id()`. The `id` column no longer has a sequence default. |
 
-In 0.14.0, a backdated change set could have a higher id than a change set that took effect later. The upgrade re-issues out-of-order change sets with new ids and their original descriptions, effective dates and frames. The change log lists the re-issued ids, and Filby schedules `ADD_CHANGE_SET` notifications for them. Clients can still read the original snapshots by id. See [Correcting and re-issuing data](../framework/README.md#correcting-and-re-issuing-data).
+```sql
+INSERT INTO fby_change_set (id, effective, description)
+VALUES (fby_next_change_set_id(), '2025-04-01T00:00:00Z', '2025 Prices');
+```
 
-Filby no longer uses the pgcrypto extension. The upgrade leaves it installed, so drop it if nothing else in the database needs it.
+Make each change in two places.
 
-The upgrade sets `json: string` on existing `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL` fields, including arrays. For clients reading `NUMERIC[]`, the array elements now arrive as strings. See the [application changes](#3-update-the-application) and [field declaration](../framework/README.md#add_entity).
+1. Edit the original SQL migration, so that it runs on an empty database in step 5.
+2. Add a new SQL migration that replaces any function or view the original created, so that the copy and production receive the change. Filby upgrades its own schema before running the new migration, so the new columns, action and id function are available to it.
 
-New error messages use the spelling from the migration for fields and enums. For definitions created by 0.14.0, messages use lower-case names because that version did not store the original spelling.
+Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL has a `migration` of `null` in its projection's [change sets](../framework/README.md#projection-change-sets).
 
-## 5. Verify the upgraded database
+## Database changes
 
-1. After `init()` completes, request the projection version and change set id you recorded before the upgrade. Compare the response with the original, taking the date and numeric format changes in step 3 into account.
-2. Read the change log of each projection. Re-issued change sets have `reissuedFrom` set to the id of the change set they replace.
-3. Once notifications start, call `filby.getNotificationStatus()`. Investigate rising overdue or exhausted counts. If `Filby.NOTIFICATION_ERROR` reports `No subscribers for hook`, check that the application subscribes to that hook. See [Health checks](../framework/README.md#health-checks).
+The first `init()` makes these changes to a 0.14.0 database.
 
-## 6. Replay the migrations on an empty database
+- It records your entity definitions in metadata tables and recreates their aggregate functions.
+- It renames `POST` frames to `SET`.
+- It deletes superseded frames. In 0.14.0 a change set could write several frames for the same key, and the frame with the highest id supplied the record's values. The upgrade keeps that frame and deletes the others, so no aggregate changes. Version 1.0.0 requires one frame per key in each change set.
+- It rebuilds each entity check with its original name and expression. The checks now apply only to `SET` frames.
+- It sets `json: string` on existing `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL` fields, including arrays.
+- It re-issues out-of-order change sets. In 0.14.0, a backdated change set could have a higher id than a change set that took effect later. Each re-issue has a new id and the original description, effective date and frames. The change log lists the new ids, and Filby schedules `ADD_CHANGE_SET` notifications for them. Clients can still read the original snapshots by id. See [Correcting and re-issuing data](../framework/README.md#correcting-and-re-issuing-data).
+- It leaves the pgcrypto extension installed, although Filby no longer uses it. Drop the extension if nothing else in the database needs it.
 
-Start the updated application against an empty database using the same migration files. Filby runs every migration, including the ones it skipped against the restored database because they had already been applied.
-
-Check older migrations for the following.
-
-- A change set with more than one frame for the same key fails. Remove the extra frames from the file, as you did in the database.
-- An `ADD_HOOK` with a `projection` must use the `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET` event. In 0.14.0, a projection on an `ADD_PROJECTION` or `DROP_PROJECTION` hook was ignored, so remove it.
-- A SQL migration that inserts `'POST'` frames, inserts a change set without an id, or inserts rows into an entity table without `fby_change_set_id` and `fby_action`, fails. Change it as described in [Adapt your SQL](#2-adapt-your-sql).
-- A `DROP_ENTITY` must include `operation: DROP_ENTITY`, like every other operation.
-- Give every `ADD_ENTITY` check a name and an expression. Version 0.14.0 accepted an empty name and created a constraint called `chk_`.
-- An `ADD_ENTITY` field of type `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL`, or an array of one, must declare `json`, as described in [ADD_ENTITY](../framework/README.md#add_entity). Add `json: string`, which is what the upgrade records for the existing database.
-
-Edits to old migration files take effect on a fresh install. Use a new migration for any changes an existing database needs.
-
-Check values that Filby 0.14.0 may have converted when loading the data. In 1.0.0, Filby passes values from CSV and inline YAML and JSON to PostgreSQL as written. For example, `007` keeps its leading zeroes in a `TEXT` column, `1.50` keeps its decimal places in a `NUMERIC` column, and a YAML field with no value becomes `NULL`.
+Error messages for definitions created by 0.14.0 use lower-case field and enum names, because that version did not store the original spelling. Definitions added afterwards use the spelling from the migration.

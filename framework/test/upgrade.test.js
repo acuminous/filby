@@ -192,7 +192,7 @@ describe('Upgrade', () => {
     });
   });
 
-  it('should upgrade entity tables to one frame per key per change set', async () => {
+  it('should keep the frame with the highest id for each key in a change set', async () => {
     await createVatRateEntity();
     await query(`
       INSERT INTO fby_change_set (id, effective, description) VALUES
@@ -212,14 +212,6 @@ describe('Upgrade', () => {
         (4, 'standard', 'uk', 0.21);
     `);
 
-    await rejects(() => upgrade(), (err) => {
-      eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (tax_rate=standard, region=uk) in change set '2021 VAT Rates'");
-      eq(err.hint, 'Keep one frame per key in each change set. See Upgrading from 0.14.0 to 1.0.0 in the README for a query that lists every duplicate.');
-      return true;
-    });
-
-    await query('DELETE FROM vat_rate_v1 WHERE fby_frame_id = 3; DELETE FROM fby_data_frame WHERE id = 3');
-
     await upgrade();
 
     const { rows: frames } = await query('SELECT fby_frame_id, fby_change_set_id FROM vat_rate_v1 ORDER BY fby_frame_id');
@@ -228,6 +220,9 @@ describe('Upgrade', () => {
       { fby_frame_id: 2, fby_change_set_id: 1 },
       { fby_frame_id: 4, fby_change_set_id: 2 },
     ]);
+
+    const { rows: dataFrames } = await query('SELECT id FROM fby_data_frame ORDER BY id');
+    deq(dataFrames, [{ id: 1 }, { id: 2 }, { id: 4 }]);
 
     const { rows: constraints } = await query(`
       SELECT c.contype AS type, array_agg(a.attname::TEXT ORDER BY k.ordinality) AS columns, c.confdeltype AS on_delete
