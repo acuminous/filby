@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'ui/**'
+      - 'examples/holiday-park/filby-ui.json'
       - 'package.json'
       - 'package-lock.json'
       - 'biome.json'
@@ -11,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'ui/**'
+      - 'examples/holiday-park/filby-ui.json'
       - 'package.json'
       - 'package-lock.json'
       - 'biome.json'
