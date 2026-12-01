@@ -41,17 +41,6 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 ## Overview
 
-Filby works a bit like source control for reference data. Whereas a Git commit groups changes to source code and has a hash, a Filby change set groups changes to reference data and has an id and an effective date. Requesting a projection by change set id returns the same snapshot each time, much like checking out a Git commit by its hash.
-
-To use Filby:
-
-1. Define the schema and projections in migration files. YAML is recommended. JSON and SQL are also supported.
-2. Add your reference data in change sets, each with an explicit effective date.
-3. Create a simple web application which uses Filby's API to apply the migrations on startup and serves projections using Filby's HTTP handler.
-4. Other applications can request the projections in force at a particular time by fetching the projection’s change log, and requesting the projection using the correct change set id.
-
-You can also configure Filby to notify applications when a change set is loaded or takes effect.
-
 <pre>
                          Change
                       Notification                             Webhook
@@ -83,6 +72,17 @@ You can also configure Filby to notify applications when a change set is loaded 
 │         │ │         │ │         │ │         │
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 </pre>
+
+Filby works a bit like source control for reference data. Whereas a Git commit groups changes to source code and has a hash, a Filby change set groups changes to reference data and has an id and an effective date. Requesting a projection by change set id returns the same snapshot each time, much like checking out a Git commit by its hash.
+
+To use Filby:
+
+1. Define the schema and projections in migration files. YAML is recommended. JSON and SQL are also supported.
+2. Add your reference data in change sets, each with an explicit effective date.
+3. Create a simple web application which uses Filby's API to apply the migrations on startup and serves projections using Filby's HTTP handler.
+4. Other applications can request the projections in force at a particular time by fetching the projection’s change log, and requesting the projection using the correct change set id.
+
+You can also configure Filby to notify applications when a change set is loaded or takes effect.
 
 ## Tutorials
 
