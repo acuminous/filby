@@ -97,8 +97,6 @@ export default {
 npx @filby/ui --config filby-ui.config.mjs
 ```
 
-To link change sets to files in source control, configure a migration directory's `url` on the [Filby service](https://github.com/acuminous/filby/tree/main/framework#configuration). The same UI can then open the right migration in each service's repository.
-
 ## Tutorial
 
 Run the example service and learn to inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
