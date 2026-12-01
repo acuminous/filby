@@ -5,6 +5,7 @@ import { Menu } from './components/Menu';
 import { Search } from './components/Search';
 import { TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
+import { timeZone } from './format';
 import { useServers } from './model';
 import { kindIn, pattern, serverIn } from './routes';
 import { EntityData } from './screens/entities/Data';
@@ -51,6 +52,7 @@ function Shell() {
             </ServerContext.Provider>
           )}
         </main>
+        <footer class="page-foot">Times are shown in {timeZone()}</footer>
       </div>
       {server && <TourOffer server={server} />}
     </div>

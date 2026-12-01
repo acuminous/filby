@@ -160,10 +160,11 @@ describe('Menu', () => {
     expect(menu().getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/production/projections');
   });
 
-  it('notes the time zone the dates are shown in', async () => {
+  it('leaves the time zone the dates are shown in to the foot of the page', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/production/projections');
-    expect(await menu().findByText('Times are shown in UTC')).toBeTruthy();
+    expect((await screen.findByRole('contentinfo')).textContent).toBe('Times are shown in UTC');
+    expect(menu().queryByText('Times are shown in UTC')).toBeNull();
   });
 
   it('shows the kinds without counts when the server cannot be read', async () => {

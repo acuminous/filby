@@ -2,7 +2,6 @@ import { useSignal } from '@preact/signals';
 import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, PhoneOutgoing, Table2 } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
-import { timeZone } from '../format';
 import { worstOf } from '../hookStatus';
 import { latest, useLists, useStatus } from '../model';
 import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
@@ -38,10 +37,11 @@ export function Menu({ servers, viewed, kind }: Props) {
           </div>
         ))}
       </nav>
-      <div class="foot">
-        {viewed?.tour && <TourButton server={viewed} />}
-        <p>Times are shown in {timeZone()}</p>
-      </div>
+      {viewed?.tour && (
+        <div class="foot">
+          <TourButton server={viewed} />
+        </div>
+      )}
     </aside>
   );
 }
