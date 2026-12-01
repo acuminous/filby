@@ -13,6 +13,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 - [Overview](#overview)
 - [Tutorials](#tutorils)
 - [How Filby works](#how-filby-works)
+  - [Concepts](#concepts)
 - [Guide](#guide)
   - [Entities](#entities)
   - [Enums](#enums)
@@ -91,6 +92,8 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 │         │ │         │ │         │ │         │
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 </pre>
+
+### Concepts
 
 Filby relies heavily on the following key concepts:
 
