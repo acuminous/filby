@@ -10,8 +10,8 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 ## Contents
 
-- [How it works](#how-it-works)
 - [Getting started](#getting-started)
+- [How it works](#how-it-works)
 - [Guide](#guide)
   - [Entities](#entities)
   - [Enums](#enums)
@@ -37,6 +37,13 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Database objects](#database-objects)
   - [Migrations](#migrations-1)
   - [Schema and search path](#schema-and-search-path)
+
+## Getting started
+
+The best way to get started with Filby is to step through tutorials
+
+- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
+- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
 ## How it works
 
@@ -121,13 +128,6 @@ An **aggregate** is the collapsed state of an entity at a change set, built from
 A **projection** is a versioned view over one or more aggregates, and the unit a client consumes. Most are declared by naming a root entity, with optional parameters, ordering and paging; related entities can be nested under the root, and the fields each level carries can be chosen. A projection can gain fields, nests, lookups and parameters in place, but any other change is a new version. A projection the DSL cannot express may be written as a SQL function. Either way Filby knows which entities the projection depends on, so it can notify clients when the data behind the projection changes.
 
 A **hook** names an event your application wants to hear about: a projection added or dropped, a change set added or change set taking effect. A **notification** is raised for a hook whenever its event happens, and delivered to the handler your application registered, with retries, so downstream copies of the data can stay current without polling.
-
-## Getting started
-
-The best way to get started with Filby is to step through tutorials
-
-- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
-- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
 ## Guide
 
