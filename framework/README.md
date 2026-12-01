@@ -12,7 +12,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 - [Overview](#overview)
 - [Tutorials](#tutorils)
-- [How it works](#how-it-works)
+- [How Filby works](#how-filby-works)
 - [Guide](#guide)
   - [Entities](#entities)
   - [Enums](#enums)
@@ -59,7 +59,7 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 - [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
 - [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
-## How it works
+## How Filby works
 <pre>
                          Change
                       Notification                             Webhook
