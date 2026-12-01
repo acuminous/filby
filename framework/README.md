@@ -45,7 +45,7 @@ Filby works a bit like source control for reference data. Whereas a Git commit g
 To use Filby:
 
 1. Define the schema and projections in migration files. YAML is recommended. JSON and SQL are also supported.
-2. Add your reference data in change sets, each with an explicit effective date. YAML and JSON change sets can reference external CSVs.
+2. Add your reference data in change sets, each with an explicit effective date.
 3. Create a simple web application which uses Filby's API to apply the migrations on startup and serves projections using Filby's HTTP handler.
 4. Other applications can request the projections in force at a particular time by fetching the projection’s change log, and requesting the projection using the correct change set id.
 
