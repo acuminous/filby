@@ -40,16 +40,20 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 ## Getting started
 
-The best way to get started with Filby is to step through tutorials
+The quickest way to get started with Filby is to step through tutorials
 
 - [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
 - [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
 ## How it works
 
-The best way to understand Filby is to think of it as source control for reference data. In git, a commit bundles related changes to source code, and the commit log gives it a hash. In Filby, a change set bundles related changes to reference data, and the change log gives it an id. An application requests the data at a change set id, much as you would check out a commit, and gets the same data every time.
+Filby works a bit like source control for reference data. Whereas a Git commit groups changes to source code and has a hash, a Filby change set groups changes to reference data and has an id and an effective date. Requesting a projection by change set id returns the same snapshot each time, much like checking out a Git commit by its hash.
 
-Reference data is added as change sets in CSV, YAML, JSON or SQL migration files. Filby applies them to a PostgreSQL database, and your application mounts Filby's HTTP handler. A client reads a projection's change log, picks a change set and asks for the data at it, and a webhook or any other handler hears when something changes.
+You define change sets in YAML, JSON or SQL migration files. YAML and JSON migrations can load rows from CSV. Filby applies the migrations to PostgreSQL, and your application serves projections through Filby’s HTTP handler.
+
+To look up the data in force at a particular time, read the projection’s change log. Find the latest change set that took effect at or before that time, then request the projection by that id.
+
+You can also configure Filby to notify applications when a change set is loaded or takes effect.
 
 <pre>
                          Change
