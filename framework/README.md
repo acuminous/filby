@@ -1,310 +1,55 @@
 [![NPM version](https://img.shields.io/npm/v/@filby/framework.svg?style=flat-square)](https://www.npmjs.com/package/@filby/framework)
-[![Node.js CI](https://github.com/acuminous/filby/workflows/Node.js%20CI/badge.svg)](https://github.com/acuminous/filby/actions?query=workflow%3A%22Node.js+CI%22)
-[![Codecov](https://codecov.io/gh/acuminous/filby/graph/badge.svg)](https://codecov.io/gh/acuminous/filby)
 
-# Filby - A framework for managing reference data that changes over time
+# Filby Framework
 
-*There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
-<p align="right">-<a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
+Use `@filby/framework` to build a Node.js service for reference data that changes over time. You describe the data in migration files. Filby loads it into PostgreSQL. Clients can request the values in force today, retrieve an earlier snapshot or preview a scheduled change.
 
 ## Contents
 
-- [Introduction](#introduction)
-- [User interfaces](#user-interfaces)
-- [Benefits](#benefits)
-- [How it works](#how-it-works)
-- [Getting started](#getting-started)
-- [Guide](#guide)
-- [Upgrading from 0.14.0 to 1.0.0](#upgrading-from-0140-to-100)
-- [Reference](#reference)
-- [Example application](#example-application)
+| Start here | Find the details |
+| --- | --- |
+| [Core concepts](#core-concepts) | [Configuration](#configuration) and [migration DSL](#dsl) |
+| [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) | [JavaScript API](#api), [HTTP API](#http) and [OpenAPI](#openapi-document) |
+| [Model, load and serve data](#guide) | [Administrative routes](#administrative-routes) and [command line](#command-line) |
+| [Upgrade from 0.14.0](#upgrading-from-0140-to-100) | [Projection bundle](#projection-bundle) and [database objects](#database-objects) |
 
-## Introduction
+For a larger working project, see the [holiday park example](https://github.com/acuminous/filby/tree/main/examples/holiday-park). Its migrations cover nested projections, CSV imports, hooks and changes to a live schema.
 
-Filby is a framework for managing reference data that changes over time, such as product catalogues, price lists, tax rates and calendars. Like a time series database, it stores successive values over time and lets applications query them by date. However, rather than storing high volumes of measurements such as sensor readings, Filby focuses on data that changes infrequently. Each change takes effect on a specified date and can be scheduled in advance. Previous values are retained after they are replaced, so an application can read the data as it stood, stands or will stand at any point in time, past, present or future.
+## Core concepts
 
-Two typical uses are:
+Suppose you need to publish VAT rates. Each rate has a code, a name and a percentage. In Filby you describe that type of record as an entity and use the code as its key.
 
-- **A developer-first product information management (PIM) system.** Product catalogues and price lists are kept in your repository, published on a date and served to every channel. A hook sends each change to a CMS as soon as it is loaded into Filby, and schedules it for publication on its effective date.
-- **External reference data.** Data is decided and published by someone outside the organisation, such as tax rates, regulatory limits, bank holidays or a supplier's price list. It is often published only as a web page, a PDF or an announcement, with no feed to subscribe to. Load each change when it is announced, with the date it takes effect. Applications can then retrieve the values that apply on any given date.
+When new rates are announced, group the affected records in a change set and give it the date the rates take effect. Filby assigns the change set an id as soon as you load it. A client can use that id to preview the new rates before they take effect. After the change, an order that recorded the previous id can still retrieve its original rates.
 
-In both cases, you describe your data and how it is served in migration files, using a small domain-specific language (DSL). The example below walks through this process step by step, using YAML migrations and data imported from CSV.
+A projection defines the data a client can read. A VAT rates projection might list every rate by code. A price list might combine products, prices and their VAT rates in one document per product. Each projection version has a change log with the ids and effective dates of the change sets that affect it. For example, a client can keep using version 1 of a price list as each new set of prices takes effect.
 
-**Step 1. Define an entity and a projection**
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0001.define-schema.yaml
-- operation: ADD_ENTITY
-  name: VAT Rate
-  fields:
-    Code: TEXT
-    Name: TEXT
-    Rate:
-      type: NUMERIC(5,2)
-      json: number
-  key:
-    - Code
-
-- operation: ADD_PROJECTION
-  name: VAT Rates
-  root: VAT Rate@1
-  order:
-    - field: Code
-```
-
-`json: number` serves each rate as a JSON number. [ADD_ENTITY](#add_entity) explains the choice.
-
-**Step 2. Load CSV data with an effective date**
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0002.rates-2025.yaml
-- operation: ADD_CHANGE_SET
-  description: 2025 rates
-  effective: 2025-01-01T00:00:00Z
-  changes:
-    - entity: VAT Rate@1
-      action: SET
-      source: ./csv/rates-2025.csv
-```
-
-```
-Code,Name,Rate
-Standard,Standard rate,20.00
-Reduced,Reduced rate,5.00
-```
-
-**Step 3. Serve the data over HTTP**
-
-```js
-const filby = new Filby({ database: { user: 'filby', database: 'filby' } });
-await filby.init();
-app.all('/api/*', (c) => filby.fetchProjections(c.req.raw, { basePath: '/api' }));
-```
-
-The example above uses [Hono](https://hono.dev/). `filby.fetchProjections` takes a web standard Request and returns a Response, so it works with most popular HTTP servers. Express needs a short adapter; see [Serving over HTTP](#serving-over-http).
-
-**Step 4. Read the change log and query the data at a chosen change set**
-
-```
-GET /api/changelog?projection=VAT%20Rates&version=1
-```
-
-```json
-[
-  { "id": 1, "effective": "2025-01-01T00:00:00.000Z", "description": "2025 rates", "lastModified": "2024-12-02T09:14:51.120Z", "entityTag": "6a8f467b146c4695a674" }
-]
-```
-
-```
-GET /api/projections/VAT%20Rates/v1?fby_change_set_id=1
-```
-
-```json
-[
-  { "code": "Reduced", "name": "Reduced rate", "rate": 5 },
-  { "code": "Standard", "name": "Standard rate", "rate": 20 }
-]
-```
-
-If you omit the change set id, Filby redirects the request to the change set currently in force.
-
-You can load next year's rates today with an effective date of 1 January. Filby assigns a change set id immediately, so clients can fetch the rates before they take effect. Data a client has already retrieved remains unchanged.
-
-The [example application](#example-application) uses Filby to manage data for a holiday park business. It includes parks, beaches, amenities, a caravan catalogue, prices and VAT rates, loaded from CSV through twelve change sets. Its [example queries](#example-queries) show how to retrieve everything from a park's current product range to next year's price list.
-
-## User interfaces
-
-[Filby UI](https://github.com/acuminous/filby/tree/main/ui), in the `ui` folder of the Filby repository, provides a read-only web interface to any application that serves Filby's API and its [administrative routes](#serving-administrative-routes-over-http). You can browse projections, entities, enums and hooks, and see how each one is declared. A projection's timeline lists its change sets and marks the one in force, and each change set opens its documents with their nests and lookups displayed as tables. An entity's timeline opens the records that each change set changed. The UI also shows whether each hook's notifications are being delivered. It is published as `@filby/ui`. To start it against a running application, name the application and give its address in a file such as `filby-ui.json`:
-
-```json
-{
-  "servers": [{ "name": "Example", "url": "http://localhost:3000" }]
-}
-```
-
-Then start the UI with that file:
-
-```bash
-npx @filby/ui --config filby-ui.json
-```
-
-Filby UI is read-only. This may sound like a significant limitation, but it is a deliberate design choice. Supporting edits would require authentication, authorisation, review and promotion workflows. Your existing source control management (SCM) system and deployment tooling can provide these capabilities without Filby having to implement and maintain them.
-
-Schema design also requires more modelling expertise than may initially be apparent. Consider the beaches in the holiday park example application. Suppose marketing asks for each park's distance to the beach. That sounds like a single field, but a park might have a short route down steep steps and a longer, step-free route. Each route has its own distance and accessibility. Capturing this accurately means modelling beach routes, rather than adding a "distance to beach" field.
-
-Software engineers are well placed to make these modelling decisions. Defining the model in migration files lets them use familiar source control tools to review and release changes to both the model and its data.
-
-## Benefits
-
-Most systems depend on reference data: rates, codes, catalogues, calendars and other slow-moving facts. These values get copied into caches, client bundles, application databases and data lakes. The copies may be correct when they are made, but they can go stale.
-
-When values change, the old ones may still be needed. Analytics needs historical data, and a transaction that started before a change may need the original values until it finishes. Future changes need to be prepared and checked before they take effect, sometimes at midnight across several systems. The shape of the data also evolves, and clients need time to adapt.
-
-Filby groups related changes, such as a new price list, and gives each group an effective date and an id. Applications can request the data that applies on a particular date, or use an id to keep requesting exactly the same version. Loading new changes does not alter the data returned by existing ids.
-
-This provides several benefits:
-
-- **Consistency.** Clients can check for updates, receive change notifications or fetch future data before it takes effect. A transaction can keep using the same id throughout, even when newer data becomes current.
-- **Performance.** Data requested using a particular id never changes, so Filby sends caching headers that allow responses to be cached indefinitely. Larger data sets can be exported and bundled with an application, or held locally and refreshed when updates are available.
-- **History.** Earlier versions of the data remain available. A report can be re-run using the same id it originally used, and a price from 2025 can still be looked up in 2027.
-- **Timing.** Future changes can be loaded, checked and cached in advance. Filby makes them current automatically at the specified time and sends a notification, without requiring a deployment at that moment.
-- **Schema versioning.** When the shape of the data changes, the new shape can be published alongside the old one. Each client moves across when it is ready.
-- **Right-sized responses.** You define views of the data for different clients. A product list page can request a summary, while a product details page requests the full details. These views are defined on the server, where their structure and cost can be reviewed.
-- **Local testing.** The files that define and populate the data live in your repository, so developers can load the same data into a local Postgres database. A test can request a particular id and receive the same data every run.
-
-Changes can also be inserted earlier in the timeline, for example to correct or backfill data, without altering the data returned by existing ids. See [Correcting and re-issuing data](#correcting-and-re-issuing-data).
-
-## How it works
-
-The best way to understand Filby is to think of it as source control for reference data. In git, a commit bundles related changes to source code, and the commit log gives it a hash. In Filby, a change set bundles related changes to reference data, and the change log gives it an id. An application requests the data at a change set id, much as you would check out a commit, and gets the same data every time.
-
-Reference data is added as change sets in CSV, YAML, JSON or SQL migration files. Filby applies them to a PostgreSQL database, and your application mounts Filby's HTTP handler. A client reads a projection's change log, picks a change set and asks for the data at it, and a webhook or any other handler hears when something changes.
-
-<pre>
-                         Change
-                      Notification                             Webhook
-                      ┌─────────┐   ┌──────────────────────────────────────────────────────────┐
-                      │         │   │                                                          │
-                      │         ▼   │                                                          ▼
-┌────────┐      ┌───────────┬──────────┐ GET /api/changelog?projection=$p&version=$v      ┌──────────┐
-│        │      │           │          │◀─────────────────────────────────────────────────│          │
-│        │      │           │ Example  │                                                  │          │
-│   DB   │◀────▶│   Filby   │   App    │                                                  │  Client  │
-│        │      │           │          │ GET /api/projections/$p/v$v?fby_change_set_id=$c │          │
-│        │      │           │          │◀─────────────────────────────────────────────────│          │
-└────────┘      └───────────┴──────────┘                                                  └──────────┘
-                      ▲
-                      │
-                      │
-┌─────────────────────────────────────────────┐
-│                                             │
-│               Reference Data                │
-│                 Change Sets                 │
-│                                             │
-└─────────────────────────────────────────────┘
-     ▲           ▲           ▲           ▲
-     │           │           │           │
-     │           │           │           │
-┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐
-│         │ │         │ │         │ │         │
-│   CSV   │ │  YAML   │ │  JSON   │ │   SQL   │
-│         │ │         │ │         │ │         │
-└─────────┘ └─────────┘ └─────────┘ └─────────┘
-</pre>
-
-Inside Filby, the pieces relate like this.
-
-<pre>
-┌─────────────────┐
-│                 │
-│                 │ announces changes via
-│   Projection    │───────────────────────────┐
-│                 │                           │
-│                 │                           │
-└─────────────────┘                           │
-         │ depends on                         │
-         │                                    │
-         │                                    │
-        ╱│╲                                  ╱│╲
-┌─────────────────┐                  ┌─────────────────┐                   ┌─────────────────┐
-│                 │                  │                 │                   │                 │
-│                 │                  │                 │╲ delivered via    │                 │
-│     Entity      │                  │  Notification   │───────────────────│      Hook       │
-│                 │                  │                 │╱                  │                 │
-│                 │                  │                 │                   │                 │
-└─────────────────┘                  └─────────────────┘                   └─────────────────┘
-         │ aggregates                        ╲│╱ is raised by
-         │                                    │
-         │                                    │
-        ╱│╲                                   │
-┌─────────────────┐                  ┌─────────────────┐
-│                 │                  │                 │
-│                 │╲ is grouped by   │                 │
-│   Data Frame    │──────────────────│   Change Set    │
-│                 │╱                 │                 │
-│                 │                  │                 │
-└─────────────────┘                  └─────────────────┘
-</pre>
-
-An **entity** is a type of reference data: a park, a VAT rate, a caravan model. It is declared with a name, a version, the key fields that determine a unique record, the regular data fields, and optionally some checks, which become PostgreSQL check constraints. A field may be of any PostgreSQL type, including an enum declared in the same DSL. An entity can gain fields in place, but any other change to its shape is a new version alongside the old one.
-
-A **data frame** is a record of an entity as it was at a specific point in time: a `SET` frame carries the record's values, a `DELETE` frame says the record is gone. Frames are only ever added, so the history of a record is the sequence of its frames.
-
-A **change set** groups data frames, for one entity or many, under one effective date, which is the date from which its frames are in force.
-
-An **aggregate** is the collapsed state of an entity at a change set, built from the frames, with deleted records omitted. Filby creates an aggregate function for every entity version, and everything else reads through it.
-
-A **projection** is a versioned view over one or more aggregates, and the unit a client consumes. Most are declared by naming a root entity, with optional parameters, ordering and paging; related entities can be nested under the root, and the fields each level carries can be chosen. A projection can gain fields, nests, lookups and parameters in place, but any other change is a new version. A projection the DSL cannot express may be written as a SQL function. Either way Filby knows which entities the projection depends on, so it can notify clients when the data behind the projection changes.
-
-A **hook** names an event your application wants to hear about: a projection added or dropped, a change set added or change set taking effect. A **notification** is raised for a hook whenever its event happens, and delivered to the handler your application registered, with retries, so downstream copies of the data can stay current without polling.
+Declare entities, change sets and projections in migration files using Filby's domain-specific language (DSL). Write the declarations in YAML or JSON and include rows inline or load them from CSV or TSV. Migrations can also contain SQL. If another system needs to hear about a change, declare a [hook](#hooks-and-notifications) and register a handler in your application.
 
 ## Getting started
 
-Filby needs Node.js 22.15 or later and PostgreSQL 15 or later, and is tested against PostgreSQL 16.
+Install `@filby/framework` in a Node.js project, configure a PostgreSQL database and add your schema and data migrations to a `migrations` directory. Call `filby.init()` at startup to apply them. The [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) takes you from an empty project to a working HTTP service and demonstrates how to read two versions of the same rate.
 
-Filby is published as `@filby/framework`. It is an ES module, and a CommonJS application can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
+Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. The framework is an ES module. CommonJS applications can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
 
-```bash
-npm install @filby/framework
-```
+### Build on this project
 
-Construct Filby with the database connection details and the directory holding your migrations, and call `init()` once at startup. `init()` connects and applies the migrations that have not yet been applied.
-
-```js
-import { Filby } from '@filby/framework';
-
-const filby = new Filby({
-  database: { user: 'filby', database: 'filby', password: 'filby' },
-  migrations: ['migrations'],
-});
-
-await filby.init();
-```
-
-A migration is a YAML, JSON or SQL file named `<level>.<description>.<extension>`, such as `0001.define-schema.yaml`, applied once, in level order. Start with a file that declares entities and projections, as in the [Introduction](#introduction), and add a file per change set after it. `npx filby validate migrations` checks the files without a database; see [Command line](#command-line). The [Configuration](#configuration) reference lists every option and its default.
-
-Once `init()` has resolved, mount `filby.fetchProjections` to serve the data over HTTP, or call `getDocuments` and the other methods under [API](#api) directly. Subscribe to any hooks, then call `filby.startNotifications()`, and call `filby.stop()` on shutdown.
-
-```js
-import { Filby } from '@filby/framework';
-import { Hono } from 'hono';
-import { serve } from '@hono/node-server';
-
-const filby = new Filby({
-  database: { user: 'filby', database: 'refdata', password: 'secret' },
-  migrations: ['migrations'],
-});
-
-const app = new Hono();
-app.all('/api/*', (c) => filby.fetchProjections(c.req.raw, { basePath: '/api' }));
-
-filby.subscribe('webhook/vat-rates', async (notification, { signal }) => {
-  await fetch('https://example.com/hooks/vat-rates', { method: 'POST', body: JSON.stringify(notification), signal });
-});
-
-await filby.init();
-await filby.startNotifications();
-const server = serve({ fetch: app.fetch, port: 3000 });
-
-process.on('SIGTERM', async () => {
-  server.close();
-  await filby.stop();
-});
-```
+| Task | Where to look |
+| --- | --- |
+| Add more kinds of records and import data | [Entities](#entities), [enums](#enums) and [loading data](#loading-data) |
+| Join entities, select fields and declare filters | [Projections](#projections) |
+| Serve an API or query the library directly | [Serving over HTTP](#serving-over-http) and [reading data](#reading-data) |
+| Connect Filby UI | [Serve administrative routes](#serving-administrative-routes-over-http), then follow the [UI setup](https://github.com/acuminous/filby/tree/main/ui) |
+| Notify downstream systems | [Hooks and notifications](#hooks-and-notifications) |
+| Correct old data or change a schema | [Correcting and re-issuing data](#correcting-and-re-issuing-data) and [evolving the schema](#evolving-the-schema) |
+| Apply migrations in CI or ship data with an app | [Deploying](#deploying) and [shipping a projection with an application](#shipping-a-projection-with-an-application) |
 
 ## Guide
 
-#### ADD_ENTITY
+### Entities
 
-An entity describes a type of record, such as a park or a price. Declare one with `ADD_ENTITY`, specifying:
+Declare an entity with `ADD_ENTITY`. Give it a name, a set of fields and a key. For example, a park’s code identifies the park even if its name changes. For a composite key, list all the fields that together identify one record.
 
-- `name`: the entity's name.
-- `fields`: the field names and their types.
-- `key`: one or more fields that identify a record. When there are multiple key fields, their combined values identify the record.
-
-You can also provide a `version`, a `description` and named validation `checks`. The version defaults to 1.
+The version defaults to 1. You can also supply a description and named checks.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -325,9 +70,9 @@ You can also provide a `version`, a `description` and named validation `checks`.
 
 Fields use PostgreSQL types, including `TEXT`, `DATE`, `NUMERIC(5,2)`, `TIMESTAMP WITH TIME ZONE` and arrays such as `TEXT[]`. A field can use the shorthand form `Code: TEXT`, or specify its type and other properties explicitly, as shown for `Name`.
 
-Key fields cannot be null. Other fields are nullable by default. Declaring a non-key field with `nullable: false` makes it required in every `SET` frame, so the migration fails if a row omits the field, gives it a null value or leaves its CSV cell empty. The error names the file and row. Generated OpenAPI documentation also describes the field as required. `DELETE` frames only need their key fields, so the rule does not apply to them.
+Key fields are required. Other fields allow nulls unless you declare `nullable: false`. For a `SET`, Filby rejects an omitted or null required field, including an empty CSV cell, and reports the file and row. OpenAPI marks the field as required. A `DELETE` needs only the key.
 
-A `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL` field must also say whether its values are served as strings or as numbers. PostgreSQL holds more digits in these types than a JSON number reliably keeps, so neither answer suits every field. A rate or a measurement reads naturally as a number. An amount of money or an identifier is safer as a string, which keeps every digit and any trailing zeros. Declare the choice with `json`, which the shorthand form cannot carry:
+For `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL`, choose how clients receive the value. A JSON number works well for a percentage such as 20. Use a string when every digit or trailing zero matters, as it might for a price or an identifier. Set `json` alongside the field’s `type`.
 
 ```yaml
 - operation: ADD_ENTITY
@@ -355,17 +100,15 @@ A `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL` field must also say whether its value
 
 A rate stored as `20.00` is served as `20`, and a list price stored as `24995.00` is served as `"24995.00"`.
 
-A number drops trailing zeros, so choose `string` for a value whose scale matters. Filby accepts `json: number` only where a number holds every value exactly. With `json: number`, a `NUMERIC` or `DECIMAL` field must declare a precision of 15 or less, as `NUMERIC(5,2)` does. A `BIGINT` or `INT8` field with `json: number` may hold only values from -9007199254740991 to 9007199254740991, and a migration that loads a value outside that range fails. `json: string` has neither limit. The same rules apply to an array of one of these types, such as `NUMERIC(5,2)[]`, whose elements are served as the field declares. A field of any other type must not declare `json`.
+Use `json: string` to preserve scale or large integers. The [DSL reference](#add_entity) gives the precision and range limits for `json: number`, including arrays. This choice applies to projections, entity data and exports, and is reflected in OpenAPI. A [custom SQL projection](#custom-sql) serves the values its function returns.
 
-The choice applies wherever Filby returns the field: projection documents and [CSV feeds](#csv-feeds), `getDocuments` and `getAggregates`, the routes that [serve an entity's data](#reading-an-entitys-data), and [exported bundles](#distributing-projections-as-modules). The OpenAPI document describes the field to match. The choice belongs to the entity version, like the field's type, so changing it needs a new version. A [custom SQL](#custom-sql) projection is the exception, because it serves whatever its function returns.
-
-Checks are SQL expressions that validate field values. Keep the surrounding parentheses and use canonical field names: lowercase with spaces replaced by underscores. The example checks that `code` contains exactly two characters. Checks only apply to `SET` frames. A `DELETE` frame contains just the key of the record being removed, so its other fields are empty and are not checked.
+Write checks as parenthesised SQL expressions using canonical field names, such as `code`. The example requires a two-character code. Checks apply to `SET` frames.
 
 Entity and field names can use Title Case with spaces. Filby canonicalises these names, so a field declared as `Park Code` appears as `park_code` in served documents. See [Names and dependencies](#names-and-dependencies).
 
 To add fields to an existing entity, use `ALTER_ENTITY`. Any other change to its shape needs a new version. See [Evolving the schema](#evolving-the-schema).
 
-#### ADD_ENUM
+### Enums
 
 An enum defines a set of permitted values for a field. Declare it with `ADD_ENUM`, providing a `name` and a list of `values`. Declare the enum before an entity that uses it, then use its declared name as the field type.
 
@@ -404,7 +147,7 @@ To add values to an existing enum, use `ALTER_ENUM`. See [Evolving the schema](#
 
 ### Loading data
 
-A change set is added with `ADD_CHANGE_SET`: a description, an effective date and a list of changes, each naming an entity version, an action and the data. A `SET` frame records the values of a record from the effective date, and a `DELETE` frame records that the record is gone, so it needs only the key.
+Use `ADD_CHANGE_SET` to group the records that take effect together. Give the change set a description and an effective date. For each entity version, `SET` supplies the record’s values from that date and `DELETE` removes it by key. Filby calls each record written in this way a frame. The records in force at a given change set form the entity’s aggregate.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -429,7 +172,7 @@ A change set is added with `ADD_CHANGE_SET`: a description, an effective date an
         - Code: HF
 ```
 
-YAML gets long, so a frame may take its rows from a CSV file instead, with `source`, a path relative to the migration file. The CSV needs a header row of the entity's field names. Put the action on the frame to apply it to every row, in which case the file must not have an `fby_action` column, or leave it off the frame and give the file an `fby_action` column with every cell filled. No field name can begin with `fby_`, so the column cannot be mistaken for one of the entity's fields. A file whose name ends in `.tsv`, in any case, is read as tab-separated.
+To load a file, set `source` to its path relative to the migration. Use the entity’s field names as column headings. For one action across the whole file, set `action` in the migration and omit the action column. For mixed actions, omit `action` from the migration and fill in `fby_action` on every row. Filby reserves the `fby_` prefix. Files with a `.tsv` extension use tabs as separators, regardless of the extension’s case.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -458,9 +201,11 @@ set,RP,Rockley Park,South West
 DELETE,TP,,
 ```
 
-The effective date may be a calendar date, such as `2024-10-01`, or a timestamp with an explicit offset, such as `2024-10-01T00:00:00Z`. A calendar date is midnight in the change set's `timezone`, an IANA name, so the stored instant follows daylight saving time. A calendar date without a `timezone` is rejected, because Filby never uses the process time zone: the same file would otherwise render differently on different machines. A timestamp with an offset is stored as written, with or without a `timezone`. The effective date may be in the future, which is how data is released ahead of time; see [Benefits](#benefits).
+For a change that takes effect at local midnight, supply a calendar date and an IANA `timezone`, as in the parks example. For an exact instant, supply a timestamp with an offset, such as `2025-01-01T00:00:00Z`. The offset determines the instant even if you also supply a time zone. To [preview a change](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md#8-look-up-the-rates-for-a-sale), give it a future effective date and request its id.
 
-A field with no value, and an empty CSV cell, is stored as `NULL`. A nested map or list in YAML or JSON is stored as JSON, so it can be loaded into a `JSON` or `JSONB` column. Every other value, whether inline or in a CSV cell, is passed to Postgres as written and cast to the column type. Filby does not convert values that look like numbers, so `007` keeps its leading zeros in a `TEXT` column, `1.50` keeps its scale in a `NUMERIC` column and `9007199254740993` keeps every digit in a `BIGINT` column. A migration is all or nothing: if Postgres rejects any value, for any reason from a bad cast to a check violation, nothing from the migration is applied. A change set may hold only one frame per key for each entity.
+An empty field or CSV cell becomes `NULL`. Filby passes nested YAML or JSON maps and lists to PostgreSQL as JSON. It passes other values as written, so the column type determines how PostgreSQL stores them. For example, `007` keeps its leading zeros in `TEXT` and `1.50` keeps its scale in `NUMERIC`.
+
+Include at most one frame per key for each entity in a change set. If a value fails a cast or a check, PostgreSQL rolls back the whole migration.
 
 ### Projections
 
@@ -517,19 +262,19 @@ Each parameter names a field and a matching rule. The field usually belongs to t
 
 | Match | Behaviour |
 | ----- | --------- |
-| `equals` | Matches the supplied value exactly. This is the default. |
-| `prefix` | Matches values beginning with the supplied text. Applies only to a text field. |
-| `in` | Matches any of the supplied values. On an array field, matches arrays that share at least one value with the supplied values. |
-| `contains` | Matches arrays that include the supplied value. Applies only to an array field. |
-| `range` | Matches values between optional, inclusive lower and upper bounds. |
-| `gt` | Matches values greater than the supplied value. |
-| `gte` | Matches values greater than or equal to the supplied value. |
-| `lt` | Matches values less than the supplied value. |
-| `lte` | Matches values less than or equal to the supplied value. |
+| equals | Matches the supplied value exactly. This is the default. |
+| prefix | Matches values beginning with the supplied text. Applies only to a text field. |
+| in | Matches any of the supplied values. On an array field, matches arrays that share at least one value with the supplied values. |
+| contains | Matches arrays that include the supplied value. Applies only to an array field. |
+| range | Matches values between optional, inclusive lower and upper bounds. |
+| gt | Matches values greater than the supplied value. |
+| gte | Matches values greater than or equal to the supplied value. |
+| lt | Matches values less than the supplied value. |
+| lte | Matches values less than or equal to the supplied value. |
 
 An array field accepts only `in` and `contains`. An empty or null array never matches.
 
-Some parameter names are reserved. `change_set_id`, `page_offset` and `page_size` are the projection function's own arguments. Names that begin with `fby_` are kept for the query parameters Filby adds to a projection's HTTP route, such as `fby_page`. Names are compared after canonicalisation, so `Page Size` and `FBY Page` are reserved too. Applying a migration that declares a parameter with a reserved name fails.
+Filby reserves the parameter names `change_set_id`, `page_offset` and `page_size` for its projection functions, and the prefix `fby_` for its HTTP parameters. The migration checks names after canonicalisation, so it also rejects `Page Size` and `FBY Page`.
 
 `order` lists the fields to sort by. Each is ascending by default, or can use `DESC` for descending order. `nulls` can specify `FIRST` or `LAST`. Records with equal sort values are ordered by the entity's key. When no order is declared, the key determines the entire order.
 
@@ -700,13 +445,13 @@ The lookup's `on` map relates fields on the looked-up entity to fields on the cu
 }
 ```
 
-A lookup must join on every key field of the entity it looks up. This ensures that it finds at most one record. If no matching record exists at the requested change set, the lookup returns `null`.
+Join on the lookup entity’s complete key so that at most one record can match. The lookup returns `null` if there is no match at the requested change set.
 
 Lookups can appear on the root or under any nest. They have no sort order and cannot contain further nests or lookups. If the related entity needs children of its own, use a nest instead.
 
 ##### Filtering by nested fields
 
-A parameter can also select root records by the values of the records nested or looked up beneath them. Give the parameter's `field` as a path of names separated by dots. The path lists the nests and lookups to follow, using the names the projection declares, and ends with a field of the last entity. Here, `beach_surface` follows each park's `Beach Routes` nest to its `Beach` lookup and tests the beach's `Surfaces`:
+To filter parks by the surface of a nearby beach, declare a parameter that follows the joins to the beach. Use the nest and lookup names from the projection, separated by dots, followed by the field name. Here `beach_surface` follows `Beach Routes` to `Beach` and tests its `Surfaces` field.
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -730,7 +475,7 @@ A parameter can also select root records by the values of the records nested or 
             Code: Beach Code
 ```
 
-`?beach_surface=Sandy` returns the parks with at least one route to a sandy beach. The filter selects which parks are returned without changing their contents, so each park still includes all of its routes, including routes to beaches that are not sandy. When the parameter is supplied, parks with no beach routes are excluded.
+`?beach_surface=Sandy` returns a park if at least one of its routes leads to a sandy beach. A matching park still includes all its routes. A park without any routes cannot match.
 
 Each parameter is tested against one nested record at a time, so a `range` parameter matches only when a single route falls within both bounds. Different parameters are tested independently. `?beach_surface=Sandy&route_access=Step%20Free` returns the parks that have a route to a sandy beach and a step-free route, even when they are different routes.
 
@@ -788,7 +533,7 @@ Here, each park amenity link contributes only its `amenity` lookup:
 
 Parameters and sorting can still use fields that are omitted from the output.
 
-An entry in `fields` can also be a map with `field` and `as`. It carries the field under the name given by `as`. The alias belongs to this projection only. The entity, its data and its CSV files keep the original name. A field may be listed more than once to carry it under several names:
+To rename a field in the output, specify `{ field, as }`. The alias applies only to this projection. Migrations and CSV files still use the entity’s field name. To expose a field under two names, list it twice.
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -816,7 +561,7 @@ Parameters, `order` and `on` still use the entity's field names, not the aliases
 
 A nest or lookup name must not duplicate a field of its parent entity, or another nest or lookup name at the same level. Names beginning with `fby_` are reserved for Filby. A name cannot contain a dot, because dots separate the names in a parameter's path.
 
-PostgreSQL truncates object names to 63 bytes, which is 63 characters when a name uses only ASCII characters. Filby builds the names of the objects it creates from the canonical name and version of each definition, adding prefixes and suffixes. Version 1 of the `Park` entity has a table called `park_v1`, a unique constraint called `uniq_park_v1_fby_change_set_id_code` and an aggregate function called `get_park_v1_aggregate`. Version 1 of the `Parks` projection has a function called `get_parks_v1`, and an enum becomes a type with its canonical name. Two long names that differ only after the point at which they are truncated therefore produce the same object names, as do versions 1 and 2 of a name long enough for the version number to be truncated. When that happens, the migration fails with an error that names both definitions.
+PostgreSQL limits object names to 63 bytes. Filby’s generated names include prefixes, version numbers and, for some constraints, key fields. For example, `Park@1` produces the table `park_v1`, the constraint `uniq_park_v1_fby_change_set_id_code` and the function `get_park_v1_aggregate`. The projection `Parks@1` produces `get_parks_v1`. An enum uses its canonical name. If truncation makes two names identical, even across versions, the migration fails and identifies both definitions.
 
 The root, nested and looked-up entities are all dependencies of the projection. A change set affecting any of them appears in the projection's change log and notifies its hooks.
 
@@ -884,9 +629,9 @@ The parameter names declared in the projection become HTTP query parameter names
 
 | Query string | Result |
 | ------------ | ------ |
-| `?code=DC` | Parks whose code is `DC`. |
-| `?name=Dev` | Parks whose name begins with `Dev`. |
-| `?region=Scotland&region=Wales` | Parks in either Scotland or Wales. |
+| ?code=DC | Parks whose code is DC. |
+| ?name=Dev | Parks whose name begins with Dev. |
+| ?region=Scotland&amp;region=Wales | Parks in either Scotland or Wales. |
 
 For an `in` match, repeat the parameter for each permitted value.
 
@@ -896,38 +641,15 @@ The comparison modes `gt`, `gte`, `lt` and `lte` use the parameter name directly
 
 ##### Paging
 
-Every projection accepts two paging parameters:
+Use `fby_page` (starting at 1) and `fby_page_size` to page the results. For example, `?fby_page=2&fby_page_size=20` requests page 2 at 20 root documents per page. Nested rows travel with their parent documents.
 
-| Query parameter | Purpose |
-| --------------- | ------- |
-| `fby_page` | Selects the page to return. Page numbers start at 1. |
-| `fby_page_size` | Requests a page size, subject to any configured maximum. |
+| Request | Without a paging declaration | With a paging declaration |
+| --- | --- | --- |
+| No page size | All matching documents on page 1 | Use page\_size from the declaration |
+| Explicit page size | Use the requested size | Use the requested size, capped at page\_max |
+| No page number | Use page 1 | Use page 1 |
 
-For example, `?fby_page=2&fby_page_size=20` requests page 2 with 20 root records per page. On a projection's route, Filby's own query parameters begin with `fby_`, so they cannot clash with a parameter that the projection declares.
-
-The HTTP names `fby_page` and `fby_page_size` are separate from the YAML configuration properties `page_size` and `page_max`. A projection's `paging` supplies the default page size and the maximum. Without it, the parameters still work, but there is no default and no maximum:
-
-| `paging` declared | Parameters sent | Result |
-| ----------------- | --------------- | ------ |
-| No | none | All matching records. |
-| No | `fby_page` only | Page 1 is all matching records. A later page is past the last page. |
-| No | `fby_page_size` only | The first page of that size, with no maximum. |
-| No | both | That page, with no maximum. |
-| Yes | none | The first page, of `page_size` records. |
-| Yes | `fby_page` only | That page, of `page_size` records. |
-| Yes | `fby_page_size` only | The first page, with the size reduced to `page_max` if it is larger. |
-| Yes | both | That page, with the size reduced to `page_max` if it is larger. |
-
-A page past the last page returns `200` with an empty array, and its headers still give the total and a link to the previous page.
-
-Pages count root records. A page of ten parks includes all of their nested seasons; those seasons do not count towards the page size.
-
-The response includes:
-
-| Header | Contents |
-| ------ | -------- |
-| `X-Total-Count` | The total number of matching root records. |
-| `Link` | Links to the next and previous pages, where available. |
+A page beyond the end returns an empty array with status 200. Responses include `X-Total-Count` for the number of matching root documents and `Link` for previous and next pages where available.
 
 ### Hooks and notifications
 
@@ -939,10 +661,10 @@ Declare a hook with `ADD_HOOK`, giving it a name and one of these events:
 
 | Event | When it fires |
 | ----- | ------------- |
-| `ADD_PROJECTION` | A projection is added. |
-| `DROP_PROJECTION` | A projection is dropped. |
-| `ADD_CHANGE_SET` | A change set affecting a projection is added, regardless of its effective date. |
-| `COMMENCE_CHANGE_SET` | A projection's current change set changes. |
+| ADD\_PROJECTION | A projection is added. |
+| DROP\_PROJECTION | A projection is dropped. |
+| ADD\_CHANGE\_SET | A change set affecting a projection is added, regardless of its effective date. |
+| COMMENCE\_CHANGE\_SET | A projection's current change set changes. |
 
 For `ADD_CHANGE_SET` and `COMMENCE_CHANGE_SET`, set `projection` to restrict the hook to one projection, or omit it to receive notifications for every projection. `ADD_PROJECTION` and `DROP_PROJECTION` hooks always cover all projections.
 
@@ -980,9 +702,9 @@ Give handlers separate hooks if they need independent retries. When multiple han
 
 #### Delivery and retries
 
-Filby polls for due notifications at `notifications.interval`, starting after `notifications.initialDelay`, and delivers due notifications in the order they fell due. You can run several application instances: Filby coordinates delivery through the database so that each notification is claimed by one instance per attempt.
+After `notifications.initialDelay`, Filby polls at `notifications.interval` and processes notifications in due-time order. In a cluster, the database lets one instance claim each delivery attempt.
 
-Filby counts an attempt when it claims the notification, before the handlers run, and records the result once they finish. If a change set for the same projection is added while a hook's handlers are running, Filby delivers a new notification for it once the running delivery has finished. If the running delivery fails, it is not retried, because the new notification will deliver the later data. `COMMENCE_CHANGE_SET` notifications are the exception: each change set taking effect has its own notification, so different instances may deliver two of them for the same hook and projection at the same time.
+Filby counts the attempt when it claims the notification and records the outcome when the handlers finish. If a newer change set arrives for the same projection during an `ADD_CHANGE_SET` delivery, Filby delivers the newer notification next. It skips the retry if the older delivery fails. Each change set taking effect has its own `COMMENCE_CHANGE_SET` notification, so two instances can deliver different commencements for the same hook and projection concurrently.
 
 If a handler throws or times out, Filby retries the notification. The retry delay starts at two seconds and doubles up to `notifications.maxRescheduleDelay`. Attempts stop when `notifications.maxAttempts` is reached. A hook with no subscriber also fails and is retried. If you see an error such as `No subscribers for hook 'sns/commence-change-set/parks-v1'`, check that the name passed to `filby.subscribe` matches the declared hook name.
 
@@ -1005,8 +727,8 @@ Subscribe to these events to monitor notification failures:
 
 | Event | When it fires |
 | ----- | ------------- |
-| `Filby.NOTIFICATION_ERROR` | After a failed delivery attempt is recorded, or when polling or a database connection fails. |
-| `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` | After the final permitted delivery attempt fails. |
+| Filby.NOTIFICATION\_ERROR | After a failed delivery attempt is recorded, or when polling or a database connection fails. |
+| Filby.HOOK\_MAX\_ATTEMPTS\_EXHAUSTED | After the final permitted delivery attempt fails. |
 
 For delivery failures, the payload contains `error` and `notification`. The `error` is whatever the handler threw or rejected with, which need not be an `Error`. The final failed attempt emits both events, after the failure has been recorded.
 
@@ -1054,7 +776,7 @@ app.get('/health', async (c) => {
 });
 ```
 
-The `/health` route above belongs to your application, which chooses its path, its response and its rule for what counts as healthy. A tool that works with any Filby application cannot depend on a route like that. It can read the same figures from the `/status` route that `filby.fetchAdmin` serves, as described under [Delivery status](#delivery-status). `/status` reports the figures without deciding whether the application is healthy, so it does not replace a health route. Load balancers and orchestrators also usually call a health route without credentials, whereas the administrative routes are typically protected.
+Use the application’s `/health` route to decide what a load balancer should consider healthy. Administrative tools can read the underlying figures from Filby’s [`/status` route](#delivery-status), regardless of where the application exposes its health check. The two routes can have different access controls.
 
 #### Delivery status
 
@@ -1089,7 +811,7 @@ The counts from `getNotificationStatus()` cover every hook together. `filby.fetc
 
 Each entry in `deliveries` covers one projection the hook has notified. `lastDelivered` is when the last successful delivery started, and `pending` lists the notifications that have not yet been delivered, in the order they are due. A `COMMENCE_CHANGE_SET` hook has a pending notification for each future change set. `exhausted` becomes `true` when a notification has used all `notifications.maxAttempts` attempts and will not be retried. The error from the last attempt is not served, because handler errors may contain secrets. Subscribe to `Filby.NOTIFICATION_ERROR` to see it, as described under [Monitoring failures](#monitoring-failures).
 
-`subscribers` is the number of handlers subscribed to the hook on the instance that answered the request. A hook with no subscriber fails every attempt, so a `0` often explains a failing hook. `maxAttempts` is that instance's `notifications.maxAttempts`, so a tool can show the notification above as on its fourth attempt of ten. Behind a load balancer, these two values describe whichever instance answered, and other instances may differ, for example during a rolling deployment. Every other value in a hook's status is read from the database, so it is the same whichever instance answers.
+`subscribers` and `maxAttempts` describe the instance that answered the request. Zero subscribers means that instance has no handler for the hook. During a rolling deployment, another instance may have one. The database supplies the delivery history, so every instance sees the same attempts.
 
 `GET /admin/status` returns `{ "hooks": [...], "notifications": {...} }`. `hooks` has an entry like the one above for every hook, ordered by name. `notifications` holds the figures that `getNotificationStatus()` returns, in two parts. Suppose the notification above is the only one outstanding, and its retry is not yet due. `notifications` is then:
 
@@ -1118,13 +840,15 @@ Set `notifications.listen` to wake the notification poller when a notification i
 
 ### Correcting and re-issuing data
 
-The aggregates for a change set include the frames from every change set with a lower or equal id and an earlier or equal effective date. This only works while change set ids follow effective dates, which pre-releasing or backfilling data would break. Filby keeps them in order by re-issuing change sets.
+You can load a price list for January and then discover that a correction was due in December. Clients who have already fetched the January list by id must still be able to reproduce it. Filby gives the corrected January snapshot a new id. This is called re-issuing a change set.
 
-When a migration file adds a change set with an earlier effective date than existing ones, Filby re-issues the live change sets with later effective dates. It does this once, at the end of the file, rather than after each change set. A re-issued change set has a new id, the same description, effective date and data frames as the original, and `reissuedFrom` set to the original's id. The original is superseded: `getChangeLog` and `getCurrentChangeSet` no longer return it, but `getChangeSet` and `getAggregates` still do, with their original results, so anything cached by its id stays correct. A re-issued change set schedules `ADD_CHANGE_SET` and `COMMENCE_CHANGE_SET` notifications like any other.
+At the end of a migration file, Filby re-issues each affected, non-superseded change set with a later effective date. The new change set keeps the original description, effective date and frames. Its `reissuedFrom` field identifies the original. When Filby builds the aggregate, it includes frames up to both the requested id and the requested effective date. That lets the new id include the December correction while the old id still returns the original January data.
+
+`getChangeLog` and `getCurrentChangeSet` use the re-issued change set. Clients can still read the original with `getChangeSet` and `getAggregates`. Filby schedules `ADD_CHANGE_SET` and `COMMENCE_CHANGE_SET` notifications for a re-issue as it would for a new change set.
 
 Put a backfill in one migration file, so that each later change set is re-issued once however many change sets the backfill contains. Spread over several files, the later change sets are re-issued once for each file.
 
-Adding a change set with the same effective date as an existing one re-issues nothing. The new change set wins because it has the higher id, which is how data is corrected: add a change set with the same effective date and the corrected frames. The correction overrides the original from that date onwards, clients following the current change set see it at once, and the data at the original change set id is unchanged for anyone who cached it. Any pre-released change set with a later effective date is re-issued as usual. A correction in the same file as a backfill still wins.
+To correct a value from its original effective date, add a change set with that date and the corrected records. When two change sets have the same date, the higher id takes precedence. Clients following the current change set see the correction when it applies. A client using the original id can still read the original data. Only change sets with later effective dates need re-issuing. The same rule applies when a migration contains both a correction and a backfill.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -1156,7 +880,7 @@ END TRANSACTION;
 
 ### Evolving the schema
 
-An entity's shape can change in two ways. Adding fields does not break a client that ignores properties it does not recognise, so `ALTER_ENTITY` adds them to the existing entity version, as described in [Adding fields](#adding-fields). Any other change, such as removing, renaming or retyping a field, or changing the key or checks, needs a new entity version, as described in [New versions](#new-versions). A projection can grow in the same way: `ALTER_PROJECTION` adds fields, nests, lookups and parameters to an existing projection version, as described in [Adding to projections](#adding-to-projections).
+Use `ALTER_ENTITY` to [add fields](#adding-fields) to an existing entity version, and `ALTER_PROJECTION` to [add fields, nests, lookups or parameters](#adding-to-projections) to a projection. Clients that ignore additional properties can continue to use that version. Publish a [new entity version](#new-versions) to remove, rename or retype a field, or change a key or check.
 
 #### Adding fields
 
@@ -1174,22 +898,24 @@ Use `ALTER_ENTITY` to add fields to an existing entity version. Suppose `Park` v
 
 `add` takes fields in the same forms as the `fields` of `ADD_ENTITY`, and appends them after the existing fields in the order listed. Nothing else about the entity can change.
 
-Each added field records `since`, which is the id the next change set will take when the `ALTER_ENTITY` runs. Change set ids are assigned in the order the migrations add change sets, so `since` is the same in every database built from the same migrations. Documents at change set ids below `since` leave the field out, so a response that a client or cache already holds for one of those ids stays identical, including its `ETag` and `Last-Modified` headers. Documents at `since` and later ids carry the field, which is `null` until a change set gives it a value. If the next change set id is 12 when the migration above runs, a `Parks` document at change set 11 has no `opened` property, while at change set 12 it has `"opened": null`. The rule applies to `getDocuments`, `getAggregates`, `filby.export` and the HTTP routes.
+Suppose the next change set id is 12 when you add `Opened`. A park at id 11 has no `opened` property. At id 12 it has `"opened": null` until a change set supplies an opening date. Filby records 12 as the field’s `since` value. This applies to `getDocuments`, `getAggregates`, `filby.export` and the HTTP routes. Existing responses retain their `ETag` and `Last-Modified` headers. Databases built from the same migrations assign the same ids.
 
 `since` includes the change set it names. The `since` parameter of the change log works the other way, returning only the change sets after the one it names.
 
 Each level of a projection, whether the root, a nest or a lookup, is judged separately:
 
-| The level declares `fields` | Result |
+| The level declares fields | Result |
 | --------------------------- | ------ |
-| No | The level carries the added field from `since` onwards. A nest still leaves out the fields it joins on. |
-| Yes | The level is unchanged. To show the field, add it with `ALTER_PROJECTION`, as described in [Adding to projections](#adding-to-projections), or publish a new projection version that lists it. |
+| No | The level carries the added field from since onwards. A nest still leaves out the fields it joins on. |
+| Yes | The level is unchanged. To show the field, add it with ALTER\_PROJECTION, as described in [Adding to projections](#adding-to-projections), or publish a new projection version that lists it. |
 
 Neither case needs a new projection or hook version, and the alteration raises no notifications, because the documents at existing change set ids do not change. The field first appears in the next change set, which notifies hooks as usual. A custom SQL projection is not changed, so its function must select the field itself.
 
 An added field is nullable, and Filby does not fill existing records with a default value, because that would change data outside a change set. `nullable: false` is accepted only while the entity has no data, because existing frames have no value for the field. An added field must not have the canonical name of an existing field, or of a nest or lookup of a projection level that carries every field of the entity.
 
-To give existing records a value, add change sets with `SET` frames carrying whole rows. The aggregate takes each record's frame with the latest effective date, and of those the frame with the highest change set id. Frames added before the alteration hold `null` for the field. A backfill change set with an earlier effective date therefore gives a record its value only until that record's next frame. To give a record the value throughout its history, add a backfill for each change set that has a frame for the record, with the same effective date. Each backfill then wins over the original because its id is higher. Copying each existing change set and adding the column to its data does exactly this. A backfill with an earlier effective date than other change sets re-issues them, as described in [Correcting and re-issuing data](#correcting-and-re-issuing-data). The backfill can go in the same migration as the `ALTER_ENTITY`, because change sets added after it have ids of at least `since`.
+To populate the field, write a `SET` with the whole record. A value applies until the next frame for that key. If an old frame predates the alteration, its value for the new field is null.
+
+To backfill the field throughout a record’s history, copy each historical row into a new change set with the original effective date and the added value. At each date the newer id takes precedence. These backfills can follow `ALTER_ENTITY` in the same migration because their ids are at least `since`. See [Correcting and re-issuing data](#correcting-and-re-issuing-data) for what happens to later change sets.
 
 Some clients validate documents against a copy of the schema taken before the alteration. The OpenAPI document declares `additionalProperties: false`, so such a client rejects documents from `since` onwards. Whether to add fields in place or publish a new version depends on the clients that read the projection.
 
@@ -1220,11 +946,11 @@ Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existi
 
 `add` lists only the additions:
 
-| In `add` | Effect |
+| In add | Effect |
 | -------- | ------ |
-| `fields` | Appended to the root's `fields`, in the same forms as in `ADD_PROJECTION`, including `{ field, as }`. Refused when the root does not declare `fields`, because it already carries every field. |
-| `nest` and `lookup` | A name without `entity` refers to an existing nest or lookup at that level. An existing nest takes `fields`, `nest` and `lookup`, and an existing lookup takes `fields`. Its `fields` are refused when it does not declare `fields`. A name with `entity` adds a new nest or lookup after the existing ones, with the same keys and rules as in `ADD_PROJECTION`. |
-| `parameters` | Appended after the existing parameters, with the same rules as in `ADD_PROJECTION`. |
+| fields | Appended to the root's fields, in the same forms as in ADD\_PROJECTION, including { field, as }. Refused when the root does not declare fields, because it already carries every field. |
+| nest and lookup | A name without entity refers to an existing nest or lookup at that level. An existing nest takes fields, nest and lookup, and an existing lookup takes fields. Its fields are refused when it does not declare fields. A name with entity adds a new nest or lookup after the existing ones, with the same keys and rules as in ADD\_PROJECTION. |
+| parameters | Appended after the existing parameters, with the same rules as in ADD\_PROJECTION. |
 
 Nothing else about the projection can change. `order`, `paging`, joins, existing fields and aliases cannot be named, and a custom SQL projection or a dropped projection cannot be altered.
 
@@ -1338,32 +1064,13 @@ Each operation requires the object to exist. The following example shows the syn
 
 Use `filby.fetchProjections(request, options)` to serve projections, change logs and API documentation over HTTP. It accepts a standard [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request) and returns a standard [Response](https://developer.mozilla.org/en-US/docs/Web/API/Response), with no dependency on a particular web framework.
 
-#### Routes
+#### Mounting the API
 
-All routes are relative to `options.basePath`, which defaults to an empty string.
-
-| Method | Route | Returns |
-| ------ | ----- | ------- |
-| `GET` | `/projections` | A list of projections as `{ name, version, description }`, sorted by name and version. |
-| `GET` | `/changelog?projection=<name>&version=<n>` | A projection's change log, as returned by `getChangeLog`. Accepts an optional `since=<id>`. |
-| `GET` | `/projections/<name>/v<n>?fby_change_set_id=<id>` | The projection's documents at the specified change set, as a JSON array or as [CSV](#csv-feeds). |
-| `GET` | `/openapi.json` | The generated OpenAPI document. |
-
-Every route also answers `HEAD` requests, which some caches, link checkers and health checks use to read headers such as `ETag` without downloading the body. Filby responds with the status and headers a `GET` would receive, but no body. A `HEAD` request runs the same queries as a `GET`, so it costs as much. Any other method receives a `405`.
-
-URL-encode projection names in paths. For example, `VAT Rates` becomes `/projections/VAT%20Rates/v1`.
-
-If you omit `fby_change_set_id`, Filby returns a `307` redirect to the current change set, preserving the other query parameters. For example, `/projections/Parks/v1?code=DC` might redirect to `/projections/Parks/v1?code=DC&fby_change_set_id=8`.
+Mount the handler at a path such as `/api` and pass that path as `options.basePath`. See the [HTTP reference](#http) for routes, status codes and headers. URL-encode projection names such as `VAT%20Rates`. To follow the current data, allow the redirect to the active change set. To reproduce a previous result, include the change set id explicitly.
 
 #### Filtering and paging
 
-Pass a projection's declared parameters in the query string:
-
-- For a single value, use the parameter name: `?code=DC`.
-- For an `in` match, repeat the parameter: `?region=Scotland&region=Wales`.
-- For a `range` match, append `_from` and `_to` to the parameter name: `?berths_from=4&berths_to=6`. Either bound can be omitted.
-
-Use `fby_page` and `fby_page_size` to page any projection. Page numbers start at 1. Where the projection declares `paging`, `fby_page_size` defaults to its `page_size`, and values above `page_max` are reduced to that maximum. Without `paging`, there is no default and no maximum. [Paging](#paging) lists the result of each combination.
+[Filtering](#filtering) shows how to pass the projection's parameters in the query string. [Paging](#paging) covers the built-in paging parameters and their defaults.
 
 #### CSV feeds
 
@@ -1411,9 +1118,9 @@ Values are written as follows:
 
 | Value | Written as |
 | ----- | ---------- |
-| `null` | An empty cell. A lookup that finds no record leaves all of its cells empty. |
-| An array or an object, such as an enum array or a `JSONB` object | JSON text, such as `["Sandy","Shingle"]`. |
-| Anything else | The value as it appears in a JSON document. A `TIMESTAMP WITH TIME ZONE` is therefore ISO 8601 in UTC, such as `2026-07-01T10:00:00.000Z`. A field declared with `json: number` is written as the number, so a stored `20.00` is written as `20`. |
+| null | An empty cell. A lookup that finds no record leaves all of its cells empty. |
+| An array or an object, such as an enum array or a JSONB object | JSON text, such as \["Sandy","Shingle"\]. |
+| Anything else | The value as it appears in a JSON document. A TIMESTAMP WITH TIME ZONE is therefore ISO 8601 in UTC, such as 2026-07-01T10:00:00.000Z. A field declared with json: number is written as the number, so a stored 20.00 is written as 20. |
 
 A cell that contains a comma, a double quote or a line break is quoted as [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) requires. Filby does not otherwise escape a cell, so a system that reads the feed receives the value that is stored. A text value that begins with `=`, `+`, `-` or `@` is therefore written unchanged, and a spreadsheet may read it as a formula.
 
@@ -1429,19 +1136,17 @@ Data requested at a specific change set id never changes. Projection responses i
 
 | Header | Purpose |
 | ------ | ------- |
-| `Cache-Control: max-age=31536000, immutable` | Allows the response to remain fresh in a cache for one year without revalidation. |
-| `ETag` | Identifies the response using the change set's entity tag, in double quotes. |
-| `Last-Modified` | Provides the modification date from the change set. |
-| `X-Total-Count` | Gives the total number of matching root records. |
-| `Link` | Links to the next and previous pages, where available. |
+| Cache-Control: max-age=31536000, immutable | Allows the response to remain fresh in a cache for one year without revalidation. |
+| ETag | Identifies the response using the change set's entity tag, in double quotes. |
+| Last-Modified | Provides the modification date from the change set. |
+| X-Total-Count | Gives the total number of matching root records. |
+| Link | Links to the next and previous pages, where available. |
 
 A change log gains an entry whenever a change set is added, so change log responses include `Cache-Control: no-cache`. A browser or CDN may store the change log, but must check with Filby before using it again. A non-empty change log also includes `ETag` and `Last-Modified` headers based on its latest entry.
 
 Clients and caches can revalidate a response that has an `ETag` by sending its value in an `If-None-Match` request header. If the tag still matches, Filby replies `304 Not Modified` with no body, so the client keeps using its stored copy. Otherwise Filby sends the full response with its new `ETag`.
 
-Every other response also includes `Cache-Control: no-cache`: the redirect to the current change set, the projection list, the OpenAPI document and every error. Each of them can change. The redirect points to a change set as soon as it takes effect. A cache that reused an earlier redirect would keep sending clients to the previous change set. An error stops being true when its cause goes away. For example, `Change set 12 does not exist` is wrong once change set 12 has been added. The projection list and OpenAPI document change when projections are added or dropped.
-
-Without the header, a browser or CDN would apply its own default, which can be as long as a day. These responses have no `ETag`, so Filby sends them in full on every request.
+Redirects, the projection list, the OpenAPI document and errors use `Cache-Control: no-cache` and have no `ETag`, so Filby sends a fresh response on each request. This matters particularly for the current-data URL. As soon as a price change takes effect, the next request must redirect to the new change set.
 
 #### Error handling
 
@@ -1506,7 +1211,7 @@ See [OpenAPI document](#openapi-document) for details of the generated contents.
 
 ### Serving administrative routes over HTTP
 
-`filby.fetchProjections` serves the data that clients read. `filby.fetchAdmin(request, options)` serves the routes an administrative tool needs. They describe the model your migrations declared: how each projection is built, what each entity holds, which values each enum has and which event each hook fires on. A tool can use them to show the model without reading the migration files. They list each projection's change sets with the migration file that added each one. When the [configuration](#configuration) says where a migrations directory can be read on the web, each file comes with its address, so a tool can link a change set to its file in source control. They serve each entity's records, so that someone can check the data a migration loaded, as described in [Reading an entity's data](#reading-an-entitys-data). They also report the delivery status of each hook, as described under [Delivery status](#delivery-status).
+Use `filby.fetchAdmin(request, options)` to inspect the model and the data behind a projection. Its routes expose entity, enum, projection and hook declarations, the migration behind each change set, [entity records](#reading-an-entitys-data) and [hook delivery status](#delivery-status). Configure a [migration directory URL](#configuration) to link a change set to its file in source control.
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1544,11 +1249,11 @@ app.all('/admin/*', (c) =>
 }
 ```
 
-The handler describes your whole model to anyone who can reach it, including fields that projections leave out of their documents, the SQL of each entity check and every value of each enum. It serves every record of every entity, whether or not a projection publishes it. It also shows the name, description and event of each hook, and its delivery history. Applications typically mount it behind whatever protects their other administrative routes, rather than beside the public API. See [Administrative routes](#administrative-routes) for the routes and the full response shapes.
+Protect this handler with the same access controls as your other administrative routes. It exposes every entity record, including fields omitted from public projections, as well as SQL checks, enum values and hook delivery history. See [Administrative routes](#administrative-routes) for the response formats.
 
 #### Reading an entity's data
 
-Checking data through a projection is indirect. A projection can leave out some of an entity's fields and rename others. It also does not say which change set gave a record its value. Three routes therefore serve an entity's records as the migrations loaded them. Each is beneath the entity's own path, such as `/admin/entities/Park/v1`.
+Use the entity routes to inspect the records a migration actually wrote. A projection may omit or rename fields. These routes show the original fields and let you trace a change to a particular record. All three sit under the entity’s path, such as `/admin/entities/Park/v1`.
 
 - `/change-sets` lists the change sets that changed the entity, oldest first. Each entry counts the records that the change set set and deleted.
 - `/aggregate?fby_change_set_id=<id>` returns every record of the entity as it stands at that change set.
@@ -1579,9 +1284,9 @@ To give clients an entity's records, declare a projection with the entity as its
 
 ### Deploying
 
-Run Filby inside your application as a cluster of two or more instances, so that the API stays available while one instance restarts. Each instance calls `init()` at startup, which applies any migrations that have not yet been applied before the instance serves requests.
+If the API must stay available during restarts, run two or more application instances. Each calls `init()` to apply pending migrations before it starts serving requests.
 
-Deploy new migrations with a rolling deployment, replacing the instances one at a time. The first new instance applies the migrations, and the remaining instances find nothing left to apply. Instances that are still running continue to serve HTTP requests while the migrations are applied, and serve the new data and definitions once they have been applied, because Filby reads projection and enum definitions from the database for each request. Hook handlers are different. Your application subscribes to hooks when it starts, so only an instance running the new code can handle a hook that a migration adds. Replacing every instance ensures that each one has the current handlers.
+In a rolling deployment, the first new instance applies the migrations. The running instances continue serving requests and pick up the new data and definitions once the migrations complete. Filby reads those definitions from the database on each request. Hook handlers run in application code, so replace every instance when you deploy a new handler.
 
 Several instances can start at the same time. `init()` holds a database lock while it applies migrations, so one instance applies them while the others wait, and the waiting instances continue once it has finished. Notification delivery pauses across all instances while migrations are applied, as described under [Migrations](#migrations).
 
@@ -1601,13 +1306,15 @@ A rolling deployment for every migration is simpler, because every change takes 
 
 If you apply every migration with `filby migrate`, the instances can call `init({ migrate: false })`. This prepares the instance in the same way as `init()`, but checks that every migration has been applied instead of applying any. It does not take the migration lock, so starting an instance does not pause notification delivery, and the instances can connect as a database user without permission to change the schema. Run `filby migrate` before each deployment that includes migrations. An instance whose migrations have not been applied fails at startup with an error that names the first one.
 
-### Distributing projections as modules
+### Shipping a projection with an application
 
-An application can install a projection as an npm module instead of requesting it over HTTP. The module contains the projection's change log and the documents at every change set, including change sets that have not yet taken effect. An application deployed in November with a change set that takes effect on 1 January starts using the new data on 1 January without being redeployed. Modules suit reference data that is small enough to ship with an application. Read larger projections through the API.
+If a projection is small enough to ship with an application, you can export it as a JSON file. The file contains the change log and the documents at each change set, including scheduled changes. An application can use the effective dates to choose a change set, then read its documents from the file.
 
-Two tools build a module. `filby export` applies your migrations to a database and writes one projection's change sets and documents to a [bundle](#projection-bundle) file. [filby-pack](https://github.com/acuminous/filby-pack) turns the bundle into an npm package, which you then publish with `npm publish`. Neither needs a running application, so they usually run in the CI pipeline of the repository that holds your migrations, against an empty database. A tool that already runs Filby can call [`filby.export(projection)`](#reading-data) instead. It returns the same bundle as an object rather than writing it to a file. Change set ids are assigned in the order the migrations add change sets, and a migration that fails gives up the ids it took when it is rolled back. A module built from the same migrations as your production database therefore uses the same ids, even if a migration failed and was corrected along the way.
+Run [`filby export`](#export-a-projection) to apply your migrations and write the [bundle](#projection-bundle). To export from a running service, [`filby.export(projection)`](#reading-data) returns the same bundle as an object.
 
-A database created before 1.0.0 may not use the same ids as a module built from its migrations. Earlier versions lost an id each time a migration that added a change set failed, so every later change set has a higher id than a new database would give it. The ids can also differ if the upgrade from 0.14.0 re-issued change sets that were out of order. The upgrade gives the re-issued change sets ids after all the existing ones, whereas a new database re-issues each one when the change set that puts it out of order is added. To check a database, compare the change set ids in the `changeSets` of an exported [bundle](#projection-bundle) with the database's change log.
+Change set ids follow the order of the migrations. Rolling back a failed migration also rolls back its id allocation. A fresh database built from the same migrations as a database created with 1.0 therefore produces matching ids.
+
+A database created before 1.0.0 may not use the same ids as a fresh database built from its migrations. Earlier versions lost an id each time a migration that added a change set failed, so every later change set has a higher id than a new database would give it. The ids can also differ if the upgrade from 0.14.0 re-issued change sets that were out of order. The upgrade gives the re-issued change sets ids after all the existing ones, whereas a new database re-issues each one when the change set that puts it out of order is added. To check a database, compare the change set ids in the `changeSets` of an exported [bundle](#projection-bundle) with the database's change log.
 
 `filby export` reads the Filby [configuration](#configuration) from a JSON file. In CI, it points Filby at a Postgres service container and the repository's migrations:
 
@@ -1623,110 +1330,9 @@ A database created before 1.0.0 may not use the same ids as a module built from 
 }
 ```
 
-filby-pack is released separately from Filby, so you choose when to take changes to the modules it generates. Its README explains how packages are versioned and what a module exports.
-
 ## Upgrading from 0.14.0 to 1.0.0
 
-Most of the upgrade happens automatically. The first time `init()` runs with 1.0.0, Filby applies its own migrations, which convert the tables and data created by 0.14.0. A few things can stop those migrations or need changing by hand, so work through the steps below in order. The [CHANGELOG](CHANGELOG.md) lists every change in the release.
-
-### Before you upgrade
-
-1. Check your runtime. Filby 1.0.0 needs Node.js 22.15 or later and PostgreSQL 15 or later. 0.14.0 did not state a minimum PostgreSQL version, so check yours if it is older.
-2. Back up the database, so that you can return to 0.14.0 if you need to.
-3. Check for change sets that contain more than one frame for the same key, as described below.
-4. Find any of your own SQL that will need changing, as described in [Your own SQL](#your-own-sql). Make the changes when you deploy 1.0.0, not before.
-
-#### More than one frame for the same key
-
-A change set may now contain only one frame for each key of an entity. 0.14.0 allowed several, and the frame with the highest id won. If an existing change set breaks the new rule, the upgrade stops before converting the entity tables, `init()` rejects, and the error names the first duplicate:
-
-```
-Entity 'VAT Rate v1' has more than one frame with key (type=standard) in change set '2021 VAT Rates'
-```
-
-To list every duplicate for an entity, run a query like this one against your 0.14.0 database, replacing `vat_rate_v1` with the entity's table and `type` with its key fields:
-
-```sql
-SELECT cs.id AS change_set_id, cs.description, x.type, COUNT(*) AS frames, MAX(x.fby_frame_id) AS winning_frame_id
-FROM vat_rate_v1 x
-INNER JOIN fby_data_frame f ON f.id = x.fby_frame_id
-INNER JOIN fby_change_set cs ON cs.id = f.change_set_id
-GROUP BY cs.id, cs.description, x.type
-HAVING COUNT(*) > 1
-ORDER BY cs.id;
-```
-
-The frame in `winning_frame_id` is the one 0.14.0 served, so keep it and delete the others for that key and change set. Delete each frame's row from the entity table first, then its row from `fby_data_frame`. Filby does not delete data for you. If `init()` has already stopped on a duplicate, fix the data and call `init()` again, and the upgrade continues from the step that failed.
-
-### What happens when init() runs
-
-The first `init()` with 1.0.0 applies Filby's own migrations to the existing database. They record your entity definitions in new metadata tables, recreate the aggregate functions, relabel existing `POST` frames as `SET`, and recreate each entity check so that it applies only to `SET` frames, keeping its name and expression. Your reference data is not otherwise changed.
-
-The migrations also put change sets back in effective date order. 0.14.0 assigned ids in the order change sets were added, so a change set added with an earlier effective date than an existing one, for example to backfill data, could have a higher id. The upgrade re-issues each change set that is out of order as a new change set with the same description, effective date and data. The change log gains the re-issued change sets, the originals drop out of it, and `ADD_CHANGE_SET` notifications are scheduled for the re-issued ones. Anything that reads the original ids still gets the original data. See [Correcting and re-issuing data](#correcting-and-re-issuing-data).
-
-Filby no longer uses the pgcrypto extension. The upgrade leaves it installed, so drop it if nothing else in the database needs it.
-
-Each `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL` field now records whether its values are served as strings or as numbers, as described in [ADD_ENTITY](#add_entity). The upgrade records `string` for every existing field of these types and for every array of one. Their values are therefore returned as strings, as they were in 0.14.0, apart from the elements of a `NUMERIC[]` array, which [Application code](#application-code) describes.
-
-Error messages now quote fields and enums as they were written in your migrations. Fields and enums created by 0.14.0 are the exception. 0.14.0 did not record how they were written, so messages about them use their lower case names.
-
-### Your own SQL
-
-The `POST` action is now called `SET`. YAML, JSON and CSV migrations that say `POST` keep working, but SQL that uses the literal `'POST'` fails, because the database value has been renamed. Change it to `'SET'` in your functions and views.
-
-Entity tables gain two columns, `fby_change_set_id` and `fby_action`, which hold the change set and action of each row's frame. SQL that inserts rows into an entity table directly must supply both. `fby_notify_add_change_set` now takes the change set id as its first argument, so update any SQL that calls it.
-
-Change set ids no longer come from a sequence, so `fby_change_set.id` has no default and SQL that inserts a change set without an id fails. Take the id from `fby_next_change_set_id()`, which issues the next id from the same counter that Filby uses:
-
-```sql
-INSERT INTO fby_change_set (id, effective, description)
-VALUES (fby_next_change_set_id(), '2025-04-01T00:00:00Z', '2025 Prices');
-```
-
-None of this works on 0.14.0, because the `SET` value, the new columns and `fby_next_change_set_id` do not exist until the upgrade. Instead, recreate the affected functions and views in a new SQL migration that you deploy with 1.0.0. Filby applies its own migrations before yours, so your migration runs after the upgrade, during the same `init()`. SQL migrations that have already been applied do not need changing for the upgrade, but they may stop a new database from being created. See [Creating new databases from your migrations](#creating-new-databases-from-your-migrations).
-
-Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL therefore has a `migration` of `null` in its projection's [change sets](#projection-change-sets).
-
-### Application code
-
-Some of Filby's API behaves differently in 1.0.0. Check your application for the following:
-
-| Change | What to do |
-| ------ | ---------- |
-| A `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` listener receives `{ error, notification }` instead of the notification with an `err` property. The `ErrorNotification` type is removed. The event is named `'HOOK_MAX_ATTEMPTS_EXHAUSTED'` instead of `'HOOK_ATTEMPTS_EXHAUSTED'`. | Read `error` and `notification` from the payload. Subscribe with the `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` constant rather than the event name. |
-| `Filby.NOTIFICATION_ERROR` is emitted after every failed delivery attempt, and when polling or a database connection fails. | Expect more of these events. Check for `notification` to tell delivery failures from polling and connection failures. See [Monitoring failures](#monitoring-failures). |
-| A notification for a hook with no subscriber counts as a failed attempt and is retried. In 0.14.0 it was discarded. | Subscribe to every hook you declare, or drop the hooks you no longer use. |
-| `getChangeLog` returns change sets in id order, oldest first. | Remove any sorting you added to work around the previous order. |
-| `getAggregates` rejects when the change set does not exist, instead of returning an empty array. | Handle the rejection. |
-| `withTransaction` runs its callback in a transaction, which is rolled back if the callback throws. In 0.14.0 each statement was committed as it ran. | Check any code that relied on earlier statements being kept after a later one failed. |
-| Deleting a change set with SQL also deletes its rows from the entity tables. | Delete a superseded change set and its re-issue in the same statement. See [Correcting and re-issuing data](#correcting-and-re-issuing-data). |
-| In TypeScript, `getProjection`, `getChangeSet` and `getCurrentChangeSet` can return `undefined`. | Handle the `undefined` case. |
-| Filby is published as `@filby/framework` instead of `filby`. It is an ES module, and the package exports only itself, so files inside it, such as `filby/lib/helpers.js`, can no longer be loaded. | Replace the `filby` dependency with `@filby/framework`, and import Filby from `@filby/framework`. A CommonJS application can still `require('@filby/framework')`, with the TypeScript settings described in [Getting started](#getting-started). |
-| `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values are strings, such as `2026-07-01` and `2026-07-01T10:00:00`, instead of `Date` objects in the process time zone. Over HTTP, a date that was served as `2026-07-01T00:00:00.000Z` under `TZ=UTC` is now served as `2026-07-01`. | Read these values as strings, or set `localDateTypes` to `'pg'` to keep node-pg's conversion. See [Configuration](#configuration). |
-| `getAggregates` returns the elements of a `NUMERIC[]` or `DECIMAL[]` field as strings, as it returns a single `NUMERIC` value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
-
-### Creating new databases from your migrations
-
-Upgrading an existing database does not run your old migration files again, but creating a new one does, for example for local development or tests. 1.0.0 checks migrations more strictly than 0.14.0, so a file that was applied without complaint may now fail:
-
-- A change set with more than one frame for the same key fails. Remove the extra frames from the file, as you did in the database.
-- An `ADD_HOOK` with a `projection` must use the `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET` event. In 0.14.0, a projection on an `ADD_PROJECTION` or `DROP_PROJECTION` hook was ignored, so remove it.
-- A SQL migration that inserts `'POST'` frames, inserts a change set without an id, or inserts rows into an entity table without `fby_change_set_id` and `fby_action`, fails. Change it as described in [Your own SQL](#your-own-sql).
-- A `DROP_ENTITY` must include `operation: DROP_ENTITY`, like every other operation.
-- An `ADD_ENTITY` check with an empty name fails validation. 0.14.0 accepted it and created a constraint called `chk_`, so give the check a name. An empty expression also fails validation, but it failed in 0.14.0 too, so no applied file contains one.
-- An `ADD_ENTITY` field of type `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL`, or an array of one, must declare `json`, as described in [ADD_ENTITY](#add_entity). Add `json: string`, which is what the upgrade records for the existing database.
-
-Filby does not compare your migration files with the versions it has already applied, so you can correct old files without affecting existing databases.
-
-A new database may also hold slightly different values from one loaded by 0.14.0. CSV cells and inline YAML and JSON values are now passed to PostgreSQL as written, so `007` stays `007` in a `TEXT` column and `1.50` stays `1.50` in a `NUMERIC` column, and a YAML field with no value is stored as `NULL` rather than an empty string.
-
-### Checking the upgrade
-
-After the first `init()`:
-
-1. Read the change log of each projection. Re-issued change sets have `reissuedFrom` set to the id of the change set they replace.
-2. Call `filby.getNotificationStatus()` once notifications have started. A rising exhausted or overdue count, or `Filby.NOTIFICATION_ERROR` events reporting `No subscribers for hook`, point to a hook that needs a subscriber. See [Health checks](#health-checks).
-3. Request a projection at a change set id your clients already use, and confirm the documents are the ones they expect.
+Follow the [upgrade tutorial](https://github.com/acuminous/filby/blob/main/tutorials/03-upgrade-from-0.14.md) to prepare an existing database, adapt SQL and application code, and verify both an upgraded database and a clean installation.
 
 ## Reference
 
@@ -1734,17 +1340,19 @@ After the first `init()`:
 
 | Key | Type | Default | Notes |
 | --- | ---- | ------- | ----- |
-| `database` | object | | Passed through to node-pg's `Pool`, so any `PoolConfig` key works, and node-pg reads `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` from the environment for anything not given. A `types` entry is wrapped so Filby can add its own parsers |
-| `localDateTypes` | `'string'` or `'pg'` | `'string'` | How `DATE`, `TIMESTAMP WITHOUT TIME ZONE` and their arrays are returned, as described below |
-| `migrations` | list of paths or `{ path, url }` | `['migrations']` | Each path is relative to the working directory. `url` is the web address of the directory, as described below |
-| `notifications.interval` | duration | `1m` | How often Filby polls for notifications |
-| `notifications.initialDelay` | duration | `10s` | The delay before the first poll after `startNotifications` |
-| `notifications.maxAttempts` | integer | `10` | Attempts before a notification is exhausted. Must be at least 1 |
-| `notifications.maxRescheduleDelay` | duration | `1h` | The longest delay before a retry |
-| `notifications.handlerTimeout` | duration | `30s` | How long a handler may run before its signal is aborted and the attempt fails |
-| `notifications.listen` | boolean | `false` | Whether to hold a connection that listens for scheduled notifications and polls at once |
+| database | object | | Passed through to node-pg's Pool, so any PoolConfig key works, and node-pg reads PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE from the environment for anything not given. A types entry is wrapped so Filby can add its own parsers |
+| localDateTypes | 'string' or 'pg' | 'string' | How DATE, TIMESTAMP WITHOUT TIME ZONE and their arrays are returned, as described below |
+| migrations | list of paths or { path, url } | \['migrations'\] | Each path is relative to the working directory. url is the web address of the directory, as described below |
+| notifications.interval | duration | 1m | How often Filby polls for notifications |
+| notifications.initialDelay | duration | 10s | The delay before the first poll after startNotifications |
+| notifications.maxAttempts | integer | 10 | Attempts before a notification is exhausted. Must be at least 1 |
+| notifications.maxRescheduleDelay | duration | 1h | The longest delay before a retry |
+| notifications.handlerTimeout | duration | 30s | How long a handler may run before its signal is aborted and the attempt fails |
+| notifications.listen | boolean | false | Whether to hold a connection that listens for scheduled notifications and polls at once |
 
-Durations such as `30s`, `5m` and `1h` use [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, and a negative or unparseable value is rejected. `initialDelay` and `maxRescheduleDelay` may be zero, so the first poll happens as soon as notifications start and a failed notification is retried on the next poll. `interval` and `handlerTimeout` must be greater than zero, because a zero interval polls the database continuously and a zero handler timeout aborts every handler as soon as it starts. The config is validated when Filby is constructed, and an unknown key, an unsupported `localDateTypes`, a migrations `url` that is not an `http` or `https` address or a bad duration is rejected. Every schema problem is reported in one error, one per line, and the durations are checked once the schema passes, again all together.
+Write durations in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, such as `30s`, `5m` or `1h`. Set `initialDelay` to zero to poll as soon as notifications start, or `maxRescheduleDelay` to zero to retry at the next poll. Both `interval` and `handlerTimeout` must be positive. All four settings reject negative or unparseable values.
+
+The `Filby` constructor checks the configuration schema first, including unknown keys, `localDateTypes` and migration URLs. It reports all schema errors together, one per line. Once the schema passes, it checks all durations together.
 
 ```js
 const filby = new Filby({
@@ -1761,7 +1369,7 @@ const filby = new Filby({
 });
 ```
 
-An entry in `migrations` is a path, or `{ path, url }`. `url` says where the directory's files can be read on the web, which is usually a folder on a source control website. It must be an `http` or `https` address. The [administrative routes](#projection-change-sets) then return the address of the migration file that added each change set. That address is `url`, a slash and the URL-encoded file name. [Filby UI](#user-interfaces) links each change set to it. Filby works the address out for each request and stores nothing about it, so each instance links to wherever its own configuration says. A deployment can therefore put the commit it was built from in the address. The link then shows the file as it was in that build, rather than as it is on a branch today.
+For each migration directory, supply a path or `{ path, url }`. Set `url` to the directory’s HTTP or HTTPS address in source control. The [administrative routes](#projection-change-sets) append the URL-encoded file name so [Filby UI](https://github.com/acuminous/filby/tree/main/ui) can link directly to the migration. Each instance builds the link from its own configuration. Include the deployed commit in the URL to open the exact file used by that build.
 
 ```js
 const filby = new Filby({
@@ -1772,9 +1380,9 @@ const filby = new Filby({
 });
 ```
 
-PostgreSQL stores a `DATE` or a `TIMESTAMP WITHOUT TIME ZONE` without a time zone, so by default Filby returns these values as strings rather than converting them into JavaScript dates. A `DATE` is returned as PostgreSQL writes it, such as `2026-07-01`. A `TIMESTAMP WITHOUT TIME ZONE` is returned in ISO 8601 form without an offset, such as `2026-07-01T10:00:00`. Arrays of either type are arrays of these strings, and values such as `infinity` or a date with a `BC` suffix are returned as PostgreSQL writes them. This applies to every query Filby runs, including `getDocuments`, `getAggregates`, custom SQL projections and `withTransaction`, so the values your application reads and serves do not depend on the time zone of the process. The strings follow PostgreSQL's `DateStyle` setting, and Filby expects its default ISO output. Types with a time zone, such as `TIMESTAMP WITH TIME ZONE`, are still returned as `Date` objects, because they identify an instant whatever the process time zone.
+By default, Filby returns `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as strings, for example `2026-07-01` and `2026-07-01T10:00:00`. This preserves the calendar date or local time regardless of the process time zone. Arrays contain the same strings. Special values such as `infinity` and dates with a `BC` suffix retain their PostgreSQL spelling. Filby expects PostgreSQL’s default ISO `DateStyle`.
 
-A value without a time zone cannot be turned into an instant, because nothing says which zone its wall-clock time belongs to. If your application needs an instant, store the field as `TIMESTAMP WITH TIME ZONE`.
+This applies to every query, including custom SQL and `withTransaction`. For a value that identifies an instant, use `TIMESTAMP WITH TIME ZONE`. Filby returns it as a JavaScript `Date`.
 
 Set `localDateTypes` to `'pg'` to stop Filby registering its parsers for these types. node-pg's own parsers then apply, which return `Date` objects in the process time zone and `Infinity` for `infinity`, unless you register your own in `database.types`. The OpenAPI document still describes the strings Filby returns by default, so it may not match what you serve. For example, on a Node.js version that provides `Temporal`, you can read dates and local timestamps as Temporal values:
 
@@ -1797,9 +1405,9 @@ A migration is a YAML or JSON list of operations, each with an `operation` and t
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | Canonicalised for the type name and `fby_enum` |
-| `values` | list of strings, at least one | yes | Kept as written, in order |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | Canonicalised for the type name and fby\_enum |
+| values | list of strings, at least one | yes | Kept as written, in order |
+| description | string | no | Accepted but not stored |
 
 The enum must not already exist.
 
@@ -1807,9 +1415,9 @@ The enum must not already exist.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `add` | list of strings, at least one | yes | Appended after the existing values, in order |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| add | list of strings, at least one | yes | Appended after the existing values, in order |
+| description | string | no | Accepted but not stored |
 
 Each added value records `since`, the id the next change set will take. See [Adding enum values](#adding-enum-values).
 
@@ -1819,8 +1427,8 @@ The enum must exist, and must not already have the value. A change set that uses
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| description | string | no | Accepted but not stored |
 
 The enum must exist, and no column may still use the type.
 
@@ -1828,26 +1436,28 @@ The enum must exist, and no column may still use the type.
 
 | Key | Type | Required | Default | Notes |
 | --- | ---- | -------- | ------- | ----- |
-| `name` | string | yes | | |
-| `version` | integer | no | 1 | |
-| `description` | string | no | | Stored in `fby_entity` |
-| `fields` | map of name to type, or to `{ type, nullable, json }`; or list of `{ name, type, nullable, json }`; at least one | yes | | `nullable` defaults to `true`; key fields are never nullable; each other field declared `nullable: false` becomes a check constraint named `not_null_<field>`, applied to `SET` frames only; `json` is `string` or `number` |
-| `key` | list of field names, at least one | one of `key`, `identified_by` | | |
-| `identified_by` | list of field names, at least one | one of `key`, `identified_by` | | Equivalent to `key` |
-| `checks` | map of name to expression, at least one | no | | Each becomes a check constraint named `chk_<name>`, applied to `SET` frames only |
+| name | string | yes | | |
+| version | integer | no | 1 | |
+| description | string | no | | Stored in fby\_entity |
+| fields | map of name to type, or to { type, nullable, json }; or list of { name, type, nullable, json }; at least one | yes | | nullable defaults to true; key fields are never nullable; each other field declared nullable: false becomes a check constraint named not\_null\_&lt;field&gt;, applied to SET frames only; json is string or number |
+| key | list of field names, at least one | one of key, identified\_by | | |
+| identified\_by | list of field names, at least one | one of key, identified\_by | | Equivalent to key |
+| checks | map of name to expression, at least one | no | | Each becomes a check constraint named chk\_&lt;name&gt;, applied to SET frames only |
 
 The key fields must be fields of the entity, no field name may begin with `fby_`, each field type must be a valid PostgreSQL type, and the entity version must not already exist. Field names are compared after canonicalisation. Two fields must not share a canonical name, so an entity cannot declare both `Type` and `type`. The `fby_` rule also applies to canonical names, so `FBY Action` is reserved as well as `fby_action`.
 
-A field whose type is `BIGINT`, `INT8`, `NUMERIC` or `DECIMAL`, with or without a precision and in any case, or an array of one, must declare `json`, so it cannot be written as a name and a type alone. A field of any other type must not declare it. `json: number` on a `NUMERIC` or `DECIMAL` field needs the type to declare a precision of 15 or less. `json: number` on a `BIGINT` or `INT8` field becomes a check constraint named `json_number_<field>`, which keeps each value, or each element of an array, between -9007199254740991 and 9007199254740991. Unlike the other check constraints, it applies to `DELETE` frames too. See [ADD_ENTITY](#add_entity) in the guide.
+Declare `json` for `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL`, including arrays of those types. This rule applies regardless of case or precision. Other field types omit `json`.
+
+For `json: number`, `NUMERIC` and `DECIMAL` require a declared precision of at most 15. For `BIGINT` and `INT8`, the `json_number_<field>` check constrains each value or array element to the range -9007199254740991 to 9007199254740991, including in `DELETE` frames. See [Entities](#entities) for examples.
 
 #### ALTER_ENTITY
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `version` | integer | yes | |
-| `add` | fields in the same forms as the `fields` of `ADD_ENTITY`, at least one | yes | Appended after the existing fields, in order; `nullable` defaults to `true` |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| version | integer | yes | |
+| add | fields in the same forms as the fields of ADD\_ENTITY, at least one | yes | Appended after the existing fields, in order; nullable defaults to true |
+| description | string | no | Accepted but not stored |
 
 Adds a column to the entity's table for each field and recreates the entity's aggregate function. The generated function of each projection whose root is the entity and does not declare `fields` is recreated too. Each added field records `since`, the id the next change set will take. See [Adding fields](#adding-fields).
 
@@ -1857,9 +1467,9 @@ The entity must exist. The field names, types and `json` follow the rules of `AD
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `version` | integer | yes | |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| version | integer | yes | |
+| description | string | no | Accepted but not stored |
 
 Drops the metadata, the table and the aggregate function. The entity must exist, no projection may depend on it, and no change set may hold frames for it.
 
@@ -1867,41 +1477,48 @@ Drops the metadata, the table and the aggregate function. The entity must exist,
 
 | Key | Type | Required | Default | Notes |
 | --- | ---- | -------- | ------- | ----- |
-| `name` | string | yes | | Kept as written |
-| `version` | integer | no | 1 | |
-| `description` | string | no | | Served by `GET /projections` and the OpenAPI document |
-| `root` | `Entity@n` | one of `root`, `dependencies` | | Must name the version with `@n` |
-| `dependencies` | list of `{ entity, version }`, at least one | one of `root`, `dependencies` | | For a projection whose function you write |
-| `fields` | list of field names or `{ field, as }`, at least one | no | every field | Root only |
-| `parameters` | map of name to `{ field, match }`, at least one | no | | Root only; `match` defaults to `equals` |
-| `order` | list of `{ field, direction, nulls }`, at least one | no | the key | Root only; `direction` `ASC` or `DESC`, default `ASC`; `nulls` `FIRST` or `LAST` |
-| `paging` | `{ page_size, page_max }`, both integers of at least 1 | no | | Both required |
-| `nest` | map of name to nest | no | | Root only |
-| `lookup` | map of name to lookup | no | | Root only |
+| name | string | yes | | Kept as written |
+| version | integer | no | 1 | |
+| description | string | no | | Served by GET /projections and the OpenAPI document |
+| root | Entity@n | one of root, dependencies | | Must name the version with @n |
+| dependencies | list of { entity, version }, at least one | one of root, dependencies | | For a projection whose function you write |
+| fields | list of field names or { field, as }, at least one | no | every field | Root only |
+| parameters | map of name to { field, match }, at least one | no | | Root only; match defaults to equals |
+| order | list of { field, direction, nulls }, at least one | no | the key | Root only; direction ASC or DESC, default ASC; nulls FIRST or LAST |
+| paging | { page\_size, page\_max }, both integers of at least 1 | no | | Both required |
+| nest | map of name to nest | no | | Root only |
+| lookup | map of name to lookup | no | | Root only |
 
-A parameter's `match` is one of `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`, and its `field` must be a field of the root or a path. A path such as `Beach Routes.Beach.Surfaces` names a nest or lookup at each level, starting from the root, and ends with a field of the last one. A lookup can only be the last name in a path. Only `in` and `contains` can be used with an array field, and `contains` can only be used with an array field. `prefix` can only be used with a text field, such as `TEXT` or `VARCHAR`, and not with an enum field. The canonical parameter names `change_set_id`, `page_offset` and `page_size` are reserved, and so is any canonical name that begins with `fby_`. A `range` parameter cannot be named `fby`, because its query parameters would be `fby_from` and `fby_to`.
+A parameter’s `field` names a root field or a path such as `Beach Routes.Beach.Surfaces`. Follow nests from the root, optionally through a final lookup, then name the field to test. Supported matches are `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`. Array fields accept only `in` and `contains`. `contains` requires an array. `prefix` requires a text field such as `TEXT` or `VARCHAR` and excludes enums.
+
+Filby reserves the canonical parameter names `change_set_id`, `page_offset`, `page_size` and the prefix `fby_`. A range parameter also cannot be named `fby` because its bounds would use that prefix.
 
 A nest has these keys. A lookup has `entity`, `on` and `fields` only, and its `fields` must name at least one field.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `entity` | `Entity@n` | yes | Must name the version with `@n` |
-| `on` | map of child field to parent field, at least one | yes | Each pair must have the same type. A lookup's `on` must cover the whole key of its entity |
-| `fields` | list of field names or `{ field, as }` | no | May be empty on a nest |
-| `order` | list of `{ field, direction, nulls }`, at least one | no | The child's key is appended |
-| `nest` | map of name to nest | no | To any depth |
-| `lookup` | map of name to lookup | no | |
+| entity | Entity@n | yes | Must name the version with @n |
+| on | map of child field to parent field, at least one | yes | Each pair must have the same type. A lookup's on must cover the whole key of its entity |
+| fields | list of field names or { field, as } | no | May be empty on a nest |
+| order | list of { field, direction, nulls }, at least one | no | The child's key is appended |
+| nest | map of name to nest | no | To any depth |
+| lookup | map of name to lookup | no | |
 
-A projection must specify either `root` or `dependencies`, not both, and the keys that need a root cannot be used without one. The projection name and version must not have been used before, including by a projection that has since been dropped. Every entity it names must exist. Every field named by a parameter, an order, a `fields` list or an `on` map must be a field of the entity it applies to, and the two fields in each `on` pair must have the same type, ignoring any length or precision. A parameter may not use a reserved name. The `page_size` in `paging` may equal `page_max` but must not be greater. A nest or lookup name may not repeat a field of its parent entity, may not begin with `fby_`, may not contain a dot, and may not be used twice at one level. A lookup must join on the whole key of its entity. A `fields` entry `{ field, as }` carries `field` under the name `as`. Each property a `fields` list produces must not repeat another property or a nest or lookup name at its level, and must not begin with `fby_`. At the root, it must not take the name of a field that a nest or lookup joins on.
+Choose exactly one of `root` and `dependencies`. Use the root-only options above for a generated projection. A projection name and version can be used only once, even after the projection is dropped.
+
+- Reference existing entities and fields in `parameters`, `order`, `fields` and `on`. Join fields must have matching types, ignoring length and precision. A lookup must join on its entity’s entire key.
+- Set `page_size` no higher than `page_max`.
+- Give each nest or lookup a unique name at its level. Avoid names that match a parent field, contain a dot or start with `fby_`. Filby rejects them.
+- Use `{ field, as }` to give an output property an alias. Property names must be unique among fields, nests and lookups at their level and must not start with `fby_`. At the root, an alias must also differ from the name of any field used to join a nest or lookup.
 
 #### ALTER_PROJECTION
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `version` | integer | yes | |
-| `add` | map with at least one of `fields`, `nest`, `lookup` and `parameters` | yes | |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| version | integer | yes | |
+| add | map with at least one of fields, nest, lookup and parameters | yes | |
+| description | string | no | Accepted but not stored |
 
 `fields` and `parameters` take the same forms as in `ADD_PROJECTION`. Under `nest` and `lookup`, an entry with `entity` adds a nest or lookup with the keys of `ADD_PROJECTION`. An entry without `entity` names an existing nest, which takes `fields`, `nest` and `lookup`, or an existing lookup, which takes `fields` only. Its `fields` must name at least one field.
 
@@ -1913,9 +1530,9 @@ The projection must exist, must not have been dropped and must have a root. `fie
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `version` | integer | yes | |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| version | integer | yes | |
+| description | string | no | Accepted but not stored |
 
 Deletes the projection's definition, the hooks that name it, its notifications and its generated function, and schedules `DROP_PROJECTION` notifications. Filby keeps the projection's name, version and description, and `ADD_PROJECTION` rejects that name and version from then on. The projection must exist and must not already have been dropped.
 
@@ -1923,11 +1540,11 @@ Deletes the projection's definition, the hooks that name it, its notifications a
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | Unique; kept as written; the name to `subscribe` to |
-| `event` | `ADD_PROJECTION`, `DROP_PROJECTION`, `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET` | yes | |
-| `projection` | `Projection@n`, or a name with `version` | no | Only with `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET`; otherwise the hook is general |
-| `version` | integer | with a `projection` that has no `@n` | |
-| `description` | string | no | Stored in `fby_hook` |
+| name | string | yes | Unique; kept as written; the name to subscribe to |
+| event | ADD\_PROJECTION, DROP\_PROJECTION, ADD\_CHANGE\_SET or COMMENCE\_CHANGE\_SET | yes | |
+| projection | Projection@n, or a name with version | no | Only with ADD\_CHANGE\_SET or COMMENCE\_CHANGE\_SET; otherwise the hook is general |
+| version | integer | with a projection that has no @n | |
+| description | string | no | Stored in fby\_hook |
 
 The hook must not already exist, and a projection it names must exist.
 
@@ -1935,8 +1552,8 @@ The hook must not already exist, and a projection it names must exist.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `name` | string | yes | |
-| `description` | string | no | Accepted but not stored |
+| name | string | yes | |
+| description | string | no | Accepted but not stored |
 
 Deletes the hook and its notifications. The hook must exist.
 
@@ -1944,21 +1561,21 @@ Deletes the hook and its notifications. The hook must exist.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `description` | string | yes | |
-| `effective` | date (`2024-10-01`) or date-time with offset (`2024-10-01T00:00:00Z`) | yes | A date needs `timezone` |
-| `timezone` | string | with a date | An IANA name such as `Europe/London` |
-| `changes` | list of frames, at least one | one of `changes`, `frames` | |
-| `frames` | list of frames, at least one | one of `changes`, `frames` | Equivalent to `changes` |
+| description | string | yes | |
+| effective | date (2024-10-01) or date-time with offset (2024-10-01T00:00:00Z) | yes | A date needs timezone |
+| timezone | string | with a date | An IANA name such as Europe/London |
+| changes | list of frames, at least one | one of changes, frames | |
+| frames | list of frames, at least one | one of changes, frames | Equivalent to changes |
 
 Each frame has these keys.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
-| `entity` | `Entity@n`, or a name with `version` | yes | |
-| `version` | integer | with an `entity` that has no `@n` | |
-| `action` | `SET` or `DELETE`, in any case | without `source`, or with a `source` that has no `fby_action` column | |
-| `data` | list of objects, at least one | one of `data`, `source` | Keys are field names; a map or list value is stored as JSON |
-| `source` | path | one of `data`, `source` | A CSV file relative to the migration file, with a header row of field names. A `.tsv` extension, in any case, means tab-separated |
+| entity | Entity@n, or a name with version | yes | |
+| version | integer | with an entity that has no @n | |
+| action | SET or DELETE, in any case | without source, or with a source that has no fby\_action column | |
+| data | list of objects, at least one | one of data, source | Keys are field names; a map or list value is stored as JSON |
+| source | path | one of data, source | A CSV file relative to the migration file, with a header row of field names. A .tsv extension, in any case, means tab-separated |
 
 A change set must specify either `changes` or `frames`, not both, and a calendar effective date needs a `timezone`. Each CSV file must parse. A frame's action is given either on the frame or in an `fby_action` column with every cell filled, but not both. Every entity and field the change set names must exist, and it may hold only one frame per key for each entity. When Postgres rejects a row, the error names the file and the row, as `/0/changes/1/data/2` for inline data or `./csv/parks/park.csv:18` for a CSV row numbered as a spreadsheet shows it, with the header as row 1 and blank rows counted, and keeps Postgres's SQLSTATE.
 
@@ -1968,12 +1585,12 @@ The forms in each row mean the same thing, all of them are permanent, and they c
 
 | Form | Equivalent form |
 | ---- | --------------- |
-| `fields`, or `add` in `ALTER_ENTITY`, as a map of name to type, or to `type`, `nullable` and `json` | The same key as a list of `name`, `type` and optionally `nullable` and `json` |
-| `key` | `identified_by` |
-| `changes` | `frames` |
-| `action: SET` | `action: POST` |
-| `entity: Park@1` in a frame or a dependency | `entity: Park` with `version: 1` |
-| `projection: Parks@1` in a hook | `projection: Parks` with `version: 1` |
+| fields, or add in ALTER\_ENTITY, as a map of name to type, or to type, nullable and json | The same key as a list of name, type and optionally nullable and json |
+| key | identified\_by |
+| changes | frames |
+| action: SET | action: POST |
+| entity: Park@1 in a frame or a dependency | entity: Park with version: 1 |
+| projection: Parks@1 in a hook | projection: Parks with version: 1 |
 
 ### API
 
@@ -1983,11 +1600,11 @@ Methods that read the database return promises and run in their own transactions
 
 | Method | Behaviour |
 | ------ | --------- |
-| `new Filby(config)` | Validates the configuration and creates the connection pool. See [Configuration](#configuration). |
-| `filby.init(options?)` | Connects to the database and applies Filby's migrations, followed by your application's migrations. Pass `{ migrate: false }` to check that the migrations have been applied without applying them. |
-| `filby.startNotifications()` | Starts notification polling and, if `notifications.listen` is enabled, database listening. Does nothing if polling has already started. |
-| `filby.stopNotifications()` | Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded. |
-| `filby.stop()` | Stops notifications and closes the connection pool. |
+| new Filby(config) | Validates the configuration and creates the connection pool. See [Configuration](#configuration). |
+| filby.init(options?) | Connects to the database and applies Filby's migrations, followed by your application's migrations. Pass { migrate: false } to check that the migrations have been applied without applying them. |
+| filby.startNotifications() | Starts notification polling and, if notifications.listen is enabled, database listening. Does nothing if polling has already started. |
+| filby.stopNotifications() | Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded. |
+| filby.stop() | Stops notifications and closes the connection pool. |
 
 During `init()`, Filby holds the advisory lock identified by `Filby.MIGRATION_LOCK_KEY`. This pauses notification delivery across all instances. Handlers that are already running are not waited for, but their results are recorded only after the migrations have been applied.
 
@@ -1999,9 +1616,9 @@ During `init()`, Filby holds the advisory lock identified by `Filby.MIGRATION_LO
 
 | Method | Behaviour |
 | ------ | --------- |
-| `filby.subscribe(name, handler)` | Registers a handler for a named hook or a notification monitoring event. |
-| `filby.unsubscribe(name, handler?)` | Removes the specified handler. Omit `handler` to remove every handler registered for that name. |
-| `filby.unsubscribeAll(name?)` | Removes all handlers from all hooks and events. Given a name, removes only the handlers registered for that name, as `unsubscribe(name)` does. |
+| filby.subscribe(name, handler) | Registers a handler for a named hook or a notification monitoring event. |
+| filby.unsubscribe(name, handler?) | Removes the specified handler. Omit handler to remove every handler registered for that name. |
+| filby.unsubscribeAll(name?) | Removes all handlers from all hooks and events. Given a name, removes only the handlers registered for that name, as unsubscribe(name) does. |
 
 Hook handlers receive two arguments:
 
@@ -2032,15 +1649,15 @@ Call `filby.getNotificationStatus()` to inspect polling activity and notificatio
 
 | Field | Meaning |
 | ----- | ------- |
-| `started` | Whether notification polling has started. |
-| `poller` | `idle` between polls, `running` during a poll, briefly `stopped` during shutdown, or `undefined` when polling is not active. |
-| `lastSuccessfulPollAt` | When the last successful poll completed. |
-| `failuresSinceLastSuccess` | The number of failed polls since the last successful one. |
-| `lastError` | The most recent recorded error, as `{ at, message }`. |
-| `pending` | Notifications that have not yet been delivered. |
-| `claimed` | Notifications that have been claimed by the poller but not yet completed. |
-| `overdue` | Undelivered notifications whose scheduled time has passed and that will still be retried. |
-| `exhausted` | Notifications that have reached `maxAttempts` and will not be retried. |
+| started | Whether notification polling has started. |
+| poller | idle between polls, running during a poll, briefly stopped during shutdown, or undefined when polling is not active. |
+| lastSuccessfulPollAt | When the last successful poll completed. |
+| failuresSinceLastSuccess | The number of failed polls since the last successful one. |
+| lastError | The most recent recorded error, as { at, message }. |
+| pending | Notifications that have not yet been delivered. |
+| claimed | Notifications that have been claimed by the poller but not yet completed. |
+| overdue | Undelivered notifications whose scheduled time has passed and that will still be retried. |
+| exhausted | Notifications that have reached maxAttempts and will not be retried. |
 
 The polling history fields `lastSuccessfulPollAt`, `failuresSinceLastSuccess` and `lastError` are held in memory. They survive `stopNotifications()` but reset when the application restarts. A successful poll resets the failure count to zero but retains `lastError`.
 
@@ -2050,11 +1667,11 @@ The overdue and exhausted counts do not overlap. Once a notification has reached
 
 | Method | Behaviour |
 | ------ | --------- |
-| `filby.getProjections()` | Returns the live projections as `{ id, name, version, key }`, ordered by name then version. Dropped projections are left out. |
-| `filby.getProjection(name, version)` | Returns the matching projection, or `undefined` if it does not exist. |
-| `filby.getChangeLog(projection, { since })` | Returns change sets affecting the projection, in ascending id order. Superseded change sets are omitted. Only ids greater than `since` are returned; `since` defaults to 0. |
-| `filby.getCurrentChangeSet(projection)` | Returns the live change set with the latest effective date that is not after the database's current time, or `undefined` if none exists. |
-| `filby.getChangeSet(id)` | Returns a change set by id, including a superseded one, or `undefined` if it does not exist. |
+| filby.getProjections() | Returns the live projections as { id, name, version, key }, ordered by name then version. Dropped projections are left out. |
+| filby.getProjection(name, version) | Returns the matching projection, or undefined if it does not exist. |
+| filby.getChangeLog(projection, { since }) | Returns change sets affecting the projection, in ascending id order. Superseded change sets are omitted. Only ids greater than since are returned; since defaults to 0. |
+| filby.getCurrentChangeSet(projection) | Returns the live change set with the latest effective date that is not after the database's current time, or undefined if none exists. |
+| filby.getChangeSet(id) | Returns a change set by id, including a superseded one, or undefined if it does not exist. |
 
 Pass the projection object returned by `getProjection()` or `getProjections()` to methods that accept a `projection`.
 
@@ -2064,12 +1681,12 @@ Each entry returned by `getChangeLog()` contains:
 
 | Field | Meaning |
 | ----- | ------- |
-| `id` | The change set id. |
-| `effective` | When the change set takes effect. |
-| `description` | The change set's description. |
-| `lastModified` | When the change set was last modified. |
-| `entityTag` | The change set's entity tag. |
-| `reissuedFrom` | The original change set id, when this is a re-issued change set. |
+| id | The change set id. |
+| effective | When the change set takes effect. |
+| description | The change set's description. |
+| lastModified | When the change set was last modified. |
+| entityTag | The change set's entity tag. |
+| reissuedFrom | The original change set id, when this is a re-issued change set. |
 
 Remember the last change set id you successfully processed and pass it as `since` to resume from that point:
 
@@ -2092,9 +1709,9 @@ async function catchUp(projection, lastChangeSetId) {
 
 | Method | Behaviour |
 | ------ | --------- |
-| `filby.getAggregates(changeSetId, entityName, entityVersion)` | Returns the entity's aggregate rows at the specified change set. Fields added by `ALTER_ENTITY` are left out at ids below their `since`. Rejects if the entity version or change set does not exist. |
-| `filby.getDocuments(projection, changeSetId, { parameters, pageOffset, pageSize })` | Returns `{ documents, total }` for the projection at the specified change set. |
-| `filby.export(projection)` | Returns the projection's [bundle](#projection-bundle), the object that [`filby export`](#export-a-projection) writes to a file. `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values are always strings, whatever `localDateTypes` is set to. Rejects if the projection has been dropped. |
+| filby.getAggregates(changeSetId, entityName, entityVersion) | Returns the entity's aggregate rows at the specified change set. Fields added by ALTER\_ENTITY are left out at ids below their since. Rejects if the entity version or change set does not exist. |
+| filby.getDocuments(projection, changeSetId, { parameters, pageOffset, pageSize }) | Returns { documents, total } for the projection at the specified change set. |
+| filby.export(projection) | Returns the projection's [bundle](#projection-bundle), the object that [filby export](#export-a-projection) writes to a file. DATE and TIMESTAMP WITHOUT TIME ZONE values are always strings, whatever localDateTypes is set to. Rejects if the projection has been dropped. |
 
 ##### Reading projection documents
 
@@ -2170,15 +1787,17 @@ async function countParksByRegion(changeSetId) {
 
 See [Serving over HTTP](#serving-over-http) for framework integration and usage examples.
 
+<a id="routes-1"></a>
+
 #### Routes
 
 | Route | Successful response |
 | ----- | ------------------- |
-| `/projections` | `200` with the projection list. |
-| `/changelog?projection=<name>&version=<n>` | `200` with the projection's change log. |
-| `/projections/<name>/v<n>` | `307` redirect to the current change set. |
-| `/projections/<name>/v<n>?fby_change_set_id=<id>` | `200` with the projection's documents. |
-| `/openapi.json` | `200` with the generated OpenAPI document. |
+| /projections | 200 with the projection list. |
+| /changelog?projection=&lt;name&gt;&amp;version=&lt;n&gt; | 200 with the projection's change log. |
+| /projections/&lt;name&gt;/v&lt;n&gt; | 307 redirect to the current change set. |
+| /projections/&lt;name&gt;/v&lt;n&gt;?fby\_change\_set\_id=&lt;id&gt; | 200 with the projection's documents. |
+| /openapi.json | 200 with the generated OpenAPI document. |
 
 A `HEAD` request on any route receives the same status and headers as a `GET`, including `304` and error responses, but no body.
 
@@ -2190,9 +1809,9 @@ URL-encode projection names in paths. A name that cannot be URL-decoded produces
 
 | Parameter | Required | Validation |
 | --------- | -------- | ---------- |
-| `projection` | Yes | Must identify an existing projection together with `version`. |
-| `version` | Yes | Must be an integer. |
-| `since` | No | Must be an integer when supplied. |
+| projection | Yes | Must identify an existing projection together with version. |
+| version | Yes | Must be an integer. |
+| since | No | Must be an integer when supplied. |
 
 Missing required parameters or invalid integers produce a `400` response. An unknown projection produces a `404`, and a dropped projection produces a `410`.
 
@@ -2246,14 +1865,14 @@ Every error response includes `Cache-Control: no-cache`, so a cache does not kee
 
 | Header | Sent on | Value |
 | ------ | ------- | ----- |
-| `Content-Type` | Every response with a body, and `HEAD` responses to the same requests | `text/csv; charset=utf-8` on a projection served as CSV. `application/json` on every other response, including errors. |
-| `ETag` | Projection responses, non-empty change logs and their `304` responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example `"6a8f467b146c4695a674"`. |
-| `Last-Modified` | Projection responses, non-empty change logs and their `304` responses | The corresponding change set's `lastModified`, formatted as an RFC 1123 date. |
-| `Cache-Control` | Every response | `max-age=31536000, immutable` on projection responses and their `304` responses. `no-cache` on every other response: redirects, change logs and their `304` responses, the projection list, the OpenAPI document and errors. |
-| `X-Total-Count` | Projection responses | The total number of matching records, regardless of the requested page. |
-| `Link` | Paged projection responses | Links to the next and previous pages, where available. |
-| `Location` | Redirect responses | The path and query with `fby_change_set_id` set to the current change set. |
-| `Allow` | `405` responses | `GET, HEAD` |
+| Content-Type | Every response with a body, and HEAD responses to the same requests | text/csv; charset=utf-8 on a projection served as CSV. application/json on every other response, including errors. |
+| ETag | Projection responses, non-empty change logs and their 304 responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example "6a8f467b146c4695a674". |
+| Last-Modified | Projection responses, non-empty change logs and their 304 responses | The corresponding change set's lastModified, formatted as an RFC 1123 date. |
+| Cache-Control | Every response | max-age=31536000, immutable on projection responses and their 304 responses. no-cache on every other response: redirects, change logs and their 304 responses, the projection list, the OpenAPI document and errors. |
+| X-Total-Count | Projection responses | The total number of matching records, regardless of the requested page. |
+| Link | Paged projection responses | Links to the next and previous pages, where available. |
+| Location | Redirect responses | The path and query with fby\_change\_set\_id set to the current change set. |
+| Allow | 405 responses | GET, HEAD |
 
 A projection's `ETag` identifies the change set rather than being calculated from the response body. It is shared across pages, filter combinations and formats at that change set; the request URL distinguishes those responses.
 
@@ -2265,7 +1884,7 @@ Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all
 
 ### OpenAPI document
 
-`GET /openapi.json` returns an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) document generated from your projection definitions. It describes the API routes, filters, paging controls, response schemas and headers. It does not say how a projection is built, such as which field a parameter filters, how it matches, or which fields join a nest to its parent. A tool that needs those details can read the projection's declaration from [`filby.fetchAdmin`](#serving-administrative-routes-over-http), as described in [Projection declarations](#projection-declarations).
+`GET /openapi.json` generates an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) description of the projection API, including routes, filters, paging, response schemas and headers. To inspect how a filter matches or which fields join a nest to its parent, read the [projection declaration](#projection-declarations) through [`filby.fetchAdmin`](#serving-administrative-routes-over-http).
 
 Every projection's path lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
 
@@ -2280,7 +1899,9 @@ Every projection's path also lists `fby_format`. Its `enum` holds the formats th
 
 For projections with a root entity, Filby generates response schemas from the selected fields, nests and lookups. The schemas include enum values and field nullability. Non-nullable fields are required, nests are arrays, and lookups are objects that may be `null`.
 
-A field that [`ALTER_ENTITY`](#adding-fields) added, at a level that carries every field of its entity, has an `x-filby-since` property holding the field's `since`. It is never required, because documents at earlier change set ids leave it out. OpenAPI and JSON Schema have no keyword for when a property was introduced, so Filby uses an OpenAPI specification extension. A field, nest or lookup that [`ALTER_PROJECTION`](#adding-to-projections) added has `x-filby-since` holding its `since` in the same way, and is not required either. Parameters never have `x-filby-since`, because a parameter that `ALTER_PROJECTION` added works at every change set id. Fields declared by `ADD_ENTITY` and everything declared by `ADD_PROJECTION` have no `x-filby-since`, so a document with no alterations is plain OpenAPI. Ajv in strict mode rejects unknown keywords, so register the extension with `ajv.addKeyword('x-filby-since')` before compiling the response schemas.
+Filby uses the `x-filby-since` extension to identify the first change set whose documents include an added property. Earlier documents omit that property, so OpenAPI marks it optional. This applies to fields added by [`ALTER_ENTITY`](#adding-fields) at levels that include every field, and to fields, nests and lookups added by [`ALTER_PROJECTION`](#adding-to-projections).
+
+Original declarations omit the extension. Parameters also omit it because they can filter documents at every change set. When compiling these schemas with Ajv in strict mode, register the extension with `ajv.addKeyword('x-filby-since')`.
 
 For custom SQL projections declared with `dependencies`, the schema describes each response record as an object without listing its properties, because Filby cannot infer the function's output structure.
 
@@ -2290,12 +1911,12 @@ Schemas describe the values returned over HTTP, which may differ from their Post
 
 | PostgreSQL type | JSON representation |
 | --------------- | ------------------- |
-| `BIGINT`, `INT8` | Strings for a field that declares `json: string`, and integers for a field that declares `json: number`. |
-| `NUMERIC`, `DECIMAL` | Strings for a field that declares `json: string`, and numbers for a field that declares `json: number`. |
-| `DATE` | Strings with the `date` format, such as `2026-07-01`. |
-| `TIMESTAMP WITHOUT TIME ZONE` | Strings with no format, such as `2026-07-01T10:00:00`, because the `date-time` format requires an offset. |
-| `TIMESTAMP WITH TIME ZONE` | Strings with the `date-time` format. |
-| `JSON`, `JSONB` and unrecognised types | Unconstrained values. |
+| BIGINT, INT8 | Strings for a field that declares json: string, and integers for a field that declares json: number. |
+| NUMERIC, DECIMAL | Strings for a field that declares json: string, and numbers for a field that declares json: number. |
+| DATE | Strings with the date format, such as 2026-07-01. |
+| TIMESTAMP WITHOUT TIME ZONE | Strings with no format, such as 2026-07-01T10:00:00, because the date-time format requires an offset. |
+| TIMESTAMP WITH TIME ZONE | Strings with the date-time format. |
+| JSON, JSONB and unrecognised types | Unconstrained values. |
 
 Array fields use the corresponding element schema. Nullable fields also allow `null`.
 
@@ -2307,23 +1928,23 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 
 | Route | Successful response |
 | ----- | ------------------- |
-| `/projections` | `200` with the projections that have not been dropped, ordered by name then version. Each is `{ name, version, description, root }`, where `root` is the root entity as `{ name, version }`, or `null` for a custom SQL projection. |
-| `/projections/<name>/v<n>` | `200` with the projection's declaration. |
-| `/projections/<name>/v<n>/change-sets` | `200` with the projection's change sets, each with the migration file that added it. |
-| `/entities` | `200` with the entities, ordered by name then version. Each is `{ name, version, description }`. |
-| `/entities/<name>/v<n>` | `200` with the entity's declaration. |
-| `/entities/<name>/v<n>/change-sets` | `200` with the change sets that hold a frame for the entity, each with the number of records it set and deleted. |
-| `/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` | `200` with the entity's records as they stand at the change set. |
-| `/entities/<name>/v<n>/delta?fby_change_set_id=<id>` | `200` with what the change set changed in the entity. |
-| `/enums` | `200` with every enum, ordered by name. |
-| `/enums/<name>` | `200` with the enum's declaration. `<name>` is the enum's canonical name, such as `customer_type`. |
-| `/hooks` | `200` with every hook declaration, ordered by name. |
-| `/hooks/<name>` | `200` with the hook's declaration. |
-| `/hooks/<name>/status` | `200` with the delivery status of the hook. |
-| `/status` | `200` with the delivery status of every hook and the notification figures for all hooks together, as `{ hooks, notifications }`. |
-| `/openapi.json` | `200` with an OpenAPI 3.1 document describing these routes and their response schemas. |
+| /projections | 200 with the projections that have not been dropped, ordered by name then version. Each is { name, version, description, root }, where root is the root entity as { name, version }, or null for a custom SQL projection. |
+| /projections/&lt;name&gt;/v&lt;n&gt; | 200 with the projection's declaration. |
+| /projections/&lt;name&gt;/v&lt;n&gt;/change-sets | 200 with the projection's change sets, each with the migration file that added it. |
+| /entities | 200 with the entities, ordered by name then version. Each is { name, version, description }. |
+| /entities/&lt;name&gt;/v&lt;n&gt; | 200 with the entity's declaration. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/change-sets | 200 with the change sets that hold a frame for the entity, each with the number of records it set and deleted. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/aggregate?fby\_change\_set\_id=&lt;id&gt; | 200 with the entity's records as they stand at the change set. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/delta?fby\_change\_set\_id=&lt;id&gt; | 200 with what the change set changed in the entity. |
+| /enums | 200 with every enum, ordered by name. |
+| /enums/&lt;name&gt; | 200 with the enum's declaration. &lt;name&gt; is the enum's canonical name, such as customer\_type. |
+| /hooks | 200 with every hook declaration, ordered by name. |
+| /hooks/&lt;name&gt; | 200 with the hook's declaration. |
+| /hooks/&lt;name&gt;/status | 200 with the delivery status of the hook. |
+| /status | 200 with the delivery status of every hook and the notification figures for all hooks together, as { hooks, notifications }. |
+| /openapi.json | 200 with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-A migration can change the model or add a change set at any time, so every successful response from a declaration route or a change sets route carries `Cache-Control: no-cache`, as does the OpenAPI document. The aggregate and delta routes send it too, because they are for checking data and their responses are not meant to be kept. The delivery status changes with every delivery attempt, so every successful response from `/status` and `/hooks/<name>/status` carries `Cache-Control: no-store`, which tells browsers and caches not to keep a copy.
+Declaration, change set, aggregate, delta and OpenAPI responses use `Cache-Control: no-cache` so clients revalidate them before reuse. Delivery status can change on each attempt. Both `/status` and `/hooks/<name>/status` use `Cache-Control: no-store` on success.
 
 An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
@@ -2333,32 +1954,34 @@ A projection declaration mirrors its `ADD_PROJECTION` operation and any `ALTER_P
 
 | Property | Value |
 | -------- | ----- |
-| `name`, `version` | The projection's name and version. |
-| `description` | The declared description, or `null`. |
-| `root` | The root entity as `{ name, version }`, or `null` for a custom SQL projection. |
-| `dependencies` | Every entity the projection reads, as `{ name, version }`, ordered by name then version. For a projection with a root, this is the root and every nested or looked-up entity. For a custom SQL projection, it is the declared `dependencies`. |
-| `fields` | `null` when the projection does not declare `fields`. Otherwise the selection in declared order, followed by any entries that `ALTER_PROJECTION` added, with each entry as `{ field, as, since }`. `as` is the property name in documents, and equals `field` when the field has no alias. A field selected twice appears twice. `since` is the first change set id whose documents carry an entry that `ALTER_PROJECTION` added, as described in [Adding to projections](#adding-to-projections), and `null` for an entry declared by `ADD_PROJECTION`. |
-| `order` | The declared order, with each entry as `{ field, direction, nulls }`. `direction` is `ASC` or `DESC`, and `nulls` is `FIRST`, `LAST` or `null` when the order does not specify it. |
-| `parameters` | The declared parameters, followed by any that `ALTER_PROJECTION` added, with each entry as `{ name, field, match, property, since }`. |
-| `paging` | `{ pageSize, pageMax }`, or `null` when the projection does not declare `paging`. |
-| `nests` | The nests in declared order, followed by the lookups in declared order, and then any that `ALTER_PROJECTION` added. |
+| name, version | The projection's name and version. |
+| description | The declared description, or null. |
+| root | The root entity as { name, version }, or null for a custom SQL projection. |
+| dependencies | Every entity the projection reads, as { name, version }, ordered by name then version. For a projection with a root, this is the root and every nested or looked-up entity. For a custom SQL projection, it is the declared dependencies. |
+| fields | null when the projection does not declare fields. Otherwise the selection in declared order, followed by any entries that ALTER\_PROJECTION added, with each entry as { field, as, since }. as is the property name in documents, and equals field when the field has no alias. A field selected twice appears twice. since is the first change set id whose documents carry an entry that ALTER\_PROJECTION added, as described in [Adding to projections](#adding-to-projections), and null for an entry declared by ADD\_PROJECTION. |
+| order | The declared order, with each entry as { field, direction, nulls }. direction is ASC or DESC, and nulls is FIRST, LAST or null when the order does not specify it. |
+| parameters | The declared parameters, followed by any that ALTER\_PROJECTION added, with each entry as { name, field, match, property, since }. |
+| paging | { pageSize, pageMax }, or null when the projection does not declare paging. |
+| nests | The nests in declared order, followed by the lookups in declared order, and then any that ALTER\_PROJECTION added. |
 
 A custom SQL projection has a `null` root and `fields`, and empty `order`, `parameters` and `nests`. Its `dependencies` and `paging` are the only structure it declares.
 
-A parameter's `field` is the path of the field it filters, such as `seasons.customer_type`. `property` is the path of property names that leads to that value in a document, including any `as` alias, such as `["seasons", "customer_type"]`. When documents leave the field out but carry it through a lookup that joins on it, `property` leads to the lookup's field instead, because the join makes the two values equal. Otherwise, a field that documents leave out has a `property` of `null`. A `range` parameter appears once, although its query string uses `_from` and `_to`. A parameter that `ALTER_PROJECTION` added has the `since` of that alteration, and works at every change set id. A parameter declared by `ADD_PROJECTION` has a `since` of `null`.
+A parameter’s `field` identifies the source field, for example `seasons.customer_type`. Its `property` gives the corresponding path in the output as an array of names, including aliases. If the document omits the field but includes the matching key through a lookup, `property` points to that key. Otherwise an omitted field has `property: null`.
+
+A `range` appears once in the declaration even though it takes two query parameters. A parameter added by `ALTER_PROJECTION` records the alteration’s `since` id and can filter documents at every id. An original parameter has `since: null`.
 
 Each entry in `nests` describes a nest or lookup:
 
 | Property | Value |
 | -------- | ----- |
-| `name` | The nest or lookup name, which is also its property name in documents. |
-| `lookup` | `true` for a lookup and `false` for a nest. |
-| `entity` | The entity it reads, as `{ name, version }`. |
-| `on` | The join, with each pair as `{ field, parentField }`. `field` belongs to this entity and `parentField` to its parent. |
-| `fields` | As for the projection. When it is `null`, documents omit the join fields, as described in [Selecting fields](#selecting-fields). |
-| `order` | As for the projection. Always empty for a lookup. |
-| `nests` | The nests and lookups beneath it. Always empty for a lookup. |
-| `since` | The first change set id whose documents carry a nest or lookup that `ALTER_PROJECTION` added, and `null` for one declared by `ADD_PROJECTION`. The fields, nests and lookups inside an added nest or lookup arrive with it, so their own `since` is `null`. |
+| name | The nest or lookup name, which is also its property name in documents. |
+| lookup | true for a lookup and false for a nest. |
+| entity | The entity it reads, as { name, version }. |
+| on | The join, with each pair as { field, parentField }. field belongs to this entity and parentField to its parent. |
+| fields | As for the projection. When it is null, documents omit the join fields, as described in [Selecting fields](#selecting-fields). |
+| order | As for the projection. Always empty for a lookup. |
+| nests | The nests and lookups beneath it. Always empty for a lookup. |
+| since | The first change set id whose documents carry a nest or lookup that ALTER\_PROJECTION added, and null for one declared by ADD\_PROJECTION. The fields, nests and lookups inside an added nest or lookup arrive with it, so their own since is null. |
 
 #### Projection change sets
 
@@ -2380,13 +2003,13 @@ Each entry in `nests` describes a nest or lookup:
 
 | Property | Value |
 | -------- | ----- |
-| `id`, `effective`, `description`, `lastModified`, `entityTag` | As described under [Reading the change log](#reading-the-change-log). Times are ISO 8601 strings in UTC. |
-| `reissuedFrom` | The original change set id. Only a re-issued change set has this property. |
-| `migration` | The migration file that added the change set, as `{ name, url }`, or `null` when Filby does not know it. |
+| id, effective, description, lastModified, entityTag | As described under [Reading the change log](#reading-the-change-log). Times are ISO 8601 strings in UTC. |
+| reissuedFrom | The original change set id. Only a re-issued change set has this property. |
+| migration | The migration file that added the change set, as { name, url }, or null when Filby does not know it. |
 
 `name` is the name of the YAML or JSON file whose `ADD_CHANGE_SET` operation added the change set, without its directory. A re-issued change set keeps the file name of the change set it re-issues, because that file still holds its data.
 
-`url` is the web address of the file. A tool can link a change set to it, and in source control the file's history records who wrote the change and who approved it. The address is the `url` that the [configuration](#configuration) gives the file's directory, followed by a slash and the URL-encoded file name. Filby stores only the file name with a change set. It looks the name up among the files it found in the configured directories when `init()` ran, and works the address out for each request. Changing a directory's `url` therefore changes the address of every file in it, including the files of change sets that were applied long ago. `url` is `null` in three cases:
+To build `url`, Filby matches the stored file name against the directories scanned by `init()`, then appends the URL-encoded file name to the directory’s [configured address](#configuration). Each request uses the current instance’s configuration, including for change sets loaded years earlier. The following cases return `url: null`.
 
 - The file's directory is configured as a path alone.
 - None of the configured directories held the file when `init()` ran. This includes a file that another instance applied after this one started.
@@ -2396,7 +2019,7 @@ Each entry in `nests` describes a nest or lookup:
 
 #### Entity declarations
 
-An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY` operations, with the entity and projection names as declared and the field names in canonical form. `GET /entities/Park%20Season/v1`, for the entity in [ADD_ENUM](#add_enum), with the `Parks (Detailed)` projection from [Nests](#nests) declared, returns:
+An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY` operations, with the entity and projection names as declared and the field names in canonical form. `GET /entities/Park%20Season/v1`, for the entity in [Enums](#enums), with the `Parks (Detailed)` projection from [Nests](#nests) declared, returns:
 
 ```json
 {
@@ -2418,11 +2041,11 @@ An entity declaration describes its `ADD_ENTITY` operation and any `ALTER_ENTITY
 
 | Property | Value |
 | -------- | ----- |
-| `name`, `version` | The entity's name and version. |
-| `description` | The declared description, or `null`. |
-| `fields` | The fields in declared order, followed by any fields that `ALTER_ENTITY` added, with each entry as `{ name, type, json, key, nullable, since }`. `type` is the PostgreSQL type as written, such as `NUMERIC(5,2)`. For an enum, it is the enum's canonical name, such as `customer_type`, followed by `[]` for an array. `json` is `string` or `number` for a field that declares how it is served, as described in [ADD_ENTITY](#add_entity), and `null` for a field of any other type. `key` is `true` for the fields in `key`, and `nullable` is `false` for key fields and for fields declared `nullable: false`. `since` is the first change set id whose documents carry a field that `ALTER_ENTITY` added, as described in [Adding fields](#adding-fields), and `null` for a field declared by `ADD_ENTITY`. |
-| `checks` | The declared checks, ordered by name, with each entry as `{ name, expression }`. `expression` is the SQL as written in the migration. Fields declared `nullable: false` are described by `nullable`, not by a check. |
-| `projections` | The projections that read the entity and have not been dropped, as `{ name, version }`, ordered by name then version. A projection listed here prevents [`DROP_ENTITY`](#drop_entity). |
+| name, version | The entity's name and version. |
+| description | The declared description, or null. |
+| fields | The fields in declared order, followed by any fields that ALTER\_ENTITY added, with each entry as { name, type, json, key, nullable, since }. type is the PostgreSQL type as written, such as NUMERIC(5,2). For an enum, it is the enum's canonical name, such as customer\_type, followed by \[\] for an array. json is string or number for a field that declares how it is served, as described in [ADD_ENTITY](#add_entity), and null for a field of any other type. key is true for the fields in key, and nullable is false for key fields and for fields declared nullable: false. since is the first change set id whose documents carry a field that ALTER\_ENTITY added, as described in [Adding fields](#adding-fields), and null for a field declared by ADD\_ENTITY. |
+| checks | The declared checks, ordered by name, with each entry as { name, expression }. expression is the SQL as written in the migration. Fields declared nullable: false are described by nullable, not by a check. |
+| projections | The projections that read the entity and have not been dropped, as { name, version }, ordered by name then version. A projection listed here prevents [DROP\_ENTITY](#drop_entity). |
 
 An unknown entity produces a `404`. A dropped entity also produces a `404`, because `DROP_ENTITY` removes its declaration and its name and version can be declared again.
 
@@ -2432,9 +2055,9 @@ Three routes beneath an entity's declaration serve its records. They are for che
 
 | Route | Query parameters |
 | ----- | ---------------- |
-| `/entities/<name>/v<n>/change-sets` | The entity's key fields. |
-| `/entities/<name>/v<n>/aggregate` | `fby_change_set_id`, which is required, the entity's key fields, `fby_page`, `fby_page_size` and `fby_format`. |
-| `/entities/<name>/v<n>/delta` | The same as `aggregate`, without `fby_format`. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/change-sets | The entity's key fields. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/aggregate | fby\_change\_set\_id, which is required, the entity's key fields, fby\_page, fby\_page\_size and fby\_format. |
+| /entities/&lt;name&gt;/v&lt;n&gt;/delta | The same as aggregate, without fby\_format. |
 
 Each key field of the entity is a query parameter under its canonical name, such as `park_code`. A route keeps only the records whose key field equals the value. The value is compared as the field's PostgreSQL type, so `2025-03-01T01:00:00+01:00` matches a `TIMESTAMP WITH TIME ZONE` of midnight UTC on that day. An entity with several key fields accepts any of them, and a record must match every one that is given.
 
@@ -2471,8 +2094,8 @@ An unknown or dropped entity produces a `404`.
 
 | Property | Value |
 | -------- | ----- |
-| `set` | The number of the entity's records that the change set set. |
-| `deleted` | The number of the entity's records that the change set deleted. |
+| set | The number of the entity's records that the change set set. |
+| deleted | The number of the entity's records that the change set deleted. |
 
 With a key filter, the route lists only the change sets that hold a frame for a matching record, and counts only those frames. `/entities/Park/v1/change-sets?code=HF` returns the entry above with a `set` of 0 and a `deleted` of 1. The route is not paged, so it returns every entry in one response.
 
@@ -2486,9 +2109,9 @@ With a key filter, the route lists only the change sets that hold a frame for a 
 
 | Property | Value |
 | -------- | ----- |
-| `action` | `SET` or `DELETE`. |
-| `record` | What the frame holds, which is every field for a `SET` and the key fields alone for a `DELETE`. |
-| `previous` | The record as it stood before the change set, or `null` when it did not exist. |
+| action | SET or DELETE. |
+| record | What the frame holds, which is every field for a SET and the key fields alone for a DELETE. |
+| previous | The record as it stood before the change set, or null when it did not exist. |
 
 `previous` comes from the aggregate at the live change set with the next lower id, whether or not that change set holds a frame for the entity. It is `null` for a record that the aggregate does not hold, including one that an earlier change set deleted. When no live change set has a lower id, every `previous` is `null`. A record set again with the values it already had is still listed, with `previous` equal to `record`, so that a redundant change is visible.
 
@@ -2504,7 +2127,7 @@ The delta of a superseded change set is served, but its `previous` values can ch
 
 #### Enum declarations
 
-An enum declaration is `{ name, declaredName, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [ADD_ENUM](#add_enum) when the next change set id was 15. The declaration is then:
+An enum declaration is `{ name, declaredName, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [Enums](#enums) when the next change set id was 15. The declaration is then:
 
 ```json
 {
@@ -2541,10 +2164,10 @@ A hook declaration describes its `ADD_HOOK` operation. The name appears exactly 
 
 | Property | Value |
 | -------- | ----- |
-| `name` | The hook name. |
-| `description` | The declared description, or `null`. |
-| `event` | `ADD_PROJECTION`, `DROP_PROJECTION`, `ADD_CHANGE_SET` or `COMMENCE_CHANGE_SET`. |
-| `projection` | The projection the hook is restricted to, as `{ name, version }`, or `null` for a hook that covers every projection. |
+| name | The hook name. |
+| description | The declared description, or null. |
+| event | ADD\_PROJECTION, DROP\_PROJECTION, ADD\_CHANGE\_SET or COMMENCE\_CHANGE\_SET. |
+| projection | The projection the hook is restricted to, as { name, version }, or null for a hook that covers every projection. |
 
 An unknown hook produces a `404`. `DROP_HOOK` deletes the hook, and `DROP_PROJECTION` deletes the hooks restricted to the projection, so `/hooks` leaves them out afterwards and `/hooks/<name>` responds with `404`. Applications subscribe to hooks in their own code, so a declaration cannot say whether any instance handles the hook.
 
@@ -2556,37 +2179,37 @@ Each hook has these properties. Times are ISO 8601 strings in UTC.
 
 | Property | Value |
 | -------- | ----- |
-| `name` | The hook's name, as declared. |
-| `event` | The event the hook fires on. |
-| `projection` | The projection the hook is limited to, as `{ name, version }`, or `null` for a hook that covers every projection. |
-| `subscribers` | The number of handlers subscribed to the hook on the instance that answered the request. |
-| `maxAttempts` | The attempts a notification gets before it is exhausted, which is `notifications.maxAttempts` on the instance that answered the request. |
-| `deliveries` | One entry for each projection that has a notification for the hook, ordered by projection name then version. Empty when the hook has no notifications. |
+| name | The hook's name, as declared. |
+| event | The event the hook fires on. |
+| projection | The projection the hook is limited to, as { name, version }, or null for a hook that covers every projection. |
+| subscribers | The number of handlers subscribed to the hook on the instance that answered the request. |
+| maxAttempts | The attempts a notification gets before it is exhausted, which is notifications.maxAttempts on the instance that answered the request. |
+| deliveries | One entry for each projection that has a notification for the hook, ordered by projection name then version. Empty when the hook has no notifications. |
 
 Each entry in `deliveries` has:
 
 | Property | Value |
 | -------- | ----- |
-| `projection` | The projection, as `{ name, version }`. |
-| `lastDelivered` | When the last successful delivery attempt started, or `null` if no delivery has succeeded. Filby keeps only the latest success, so earlier deliveries are not listed. |
-| `pending` | The notifications that have not yet been delivered, ordered by `scheduledFor`. Empty when there are none. |
+| projection | The projection, as { name, version }. |
+| lastDelivered | When the last successful delivery attempt started, or null if no delivery has succeeded. Filby keeps only the latest success, so earlier deliveries are not listed. |
+| pending | The notifications that have not yet been delivered, ordered by scheduledFor. Empty when there are none. |
 
 Each entry in `pending` has:
 
 | Property | Value |
 | -------- | ----- |
-| `status` | `PENDING` while the notification waits for an attempt, or `CLAIMED` while an instance's handlers are running. |
-| `scheduledFor` | When the notification is due. After a failed attempt, this is when it will be retried. |
-| `attempts` | The attempts made so far, including one in progress. |
-| `lastAttempted` | When the last attempt started, or `null` before the first. |
-| `exhausted` | `true` when a `PENDING` notification has reached `notifications.maxAttempts` and will not be retried. This is the rule `getNotificationStatus()` uses for its `exhausted` count, so a `CLAIMED` notification is never exhausted. |
+| status | PENDING while the notification waits for an attempt, or CLAIMED while an instance's handlers are running. |
+| scheduledFor | When the notification is due. After a failed attempt, this is when it will be retried. |
+| attempts | The attempts made so far, including one in progress. |
+| lastAttempted | When the last attempt started, or null before the first. |
+| exhausted | true when a PENDING notification has reached notifications.maxAttempts and will not be retried. This is the rule getNotificationStatus() uses for its exhausted count, so a CLAIMED notification is never exhausted. |
 
 `notifications` holds the figures that `filby.getNotificationStatus()` returns, with the meanings given under [Notification status](#notification-status). They are split by where they come from:
 
 | Property | Value |
 | -------- | ----- |
-| `counts` | `{ pending, claimed, overdue, exhausted }`. The counts are read from the database and cover every hook together, so they are the same whichever instance answers. |
-| `instance` | `{ started, poller, lastSuccessfulPollAt, failuresSinceLastSuccess, lastError }`. These describe polling on the instance that answered the request, which holds them in memory. |
+| counts | { pending, claimed, overdue, exhausted }. The counts are read from the database and cover every hook together, so they are the same whichever instance answers. |
+| instance | { started, poller, lastSuccessfulPollAt, failuresSinceLastSuccess, lastError }. These describe polling on the instance that answered the request, which holds them in memory. |
 
 `poller`, `lastSuccessfulPollAt` and `lastError` are `null` where `getNotificationStatus()` leaves them undefined. `lastSuccessfulPollAt` and the `at` of `lastError` are ISO 8601 strings in UTC, like the other times. `lastError` is the error from the instance's most recent failed poll. A poll fails when Filby cannot read or record notifications in the database, so `lastError` is never an error that a handler threw.
 
@@ -2596,9 +2219,9 @@ Each entry in `pending` has:
 
 ### Command line
 
-Use Filby's command line tool to check migration files without a database, to apply migrations, and to export projections for distribution as npm modules.
+Use Filby's command line tool to check migration files without a database, to apply migrations, and to export a projection as JSON.
 
-`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Applying migrations separately](#applying-migrations-separately). `export` writes the bundles described in [Distributing projections as modules](#distributing-projections-as-modules).
+`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Applying migrations separately](#applying-migrations-separately). `export` writes the bundles described in [Shipping a projection with an application](#shipping-a-projection-with-an-application).
 
 #### Validate migrations
 
@@ -2639,7 +2262,7 @@ npx filby migrate --config filby.json
 
 | Option | Value |
 | ------ | ----- |
-| `--config` | A JSON file holding a Filby [configuration](#configuration). |
+| --config | A JSON file holding a Filby [configuration](#configuration). |
 
 The option is required. The command applies Filby's migrations and then yours, as `filby.init()` does, and exits with code 0. It does not start notifications. If the option is missing, the configuration cannot be read or a migration fails, the command reports the problem to stderr and exits with code 1.
 
@@ -2653,32 +2276,32 @@ npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
 
 | Option | Value |
 | ------ | ----- |
-| `--config` | A JSON file holding a Filby [configuration](#configuration). |
-| `--projection` | The projection, as `<name>@<version>`. |
-| `--out` | The bundle file to write. Missing directories are created. |
+| --config | A JSON file holding a Filby [configuration](#configuration). |
+| --projection | The projection, as &lt;name&gt;@&lt;version&gt;. |
+| --out | The bundle file to write. Missing directories are created. |
 
-All three options are required. The command applies any outstanding migrations to the configured database, as `filby.init()` does, so use a database it is allowed to change, such as a service container in CI. It does not start notifications. The bundle always holds `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values as the strings described under [Configuration](#configuration), even when the configuration sets `localDateTypes` to `'pg'`, so its contents depend only on the data and not on where it was exported. [`filby.export(projection)`](#reading-data) returns the same bundle in process, and holds these values as strings whatever `localDateTypes` is set to.
+Supply all three options. The command applies pending migrations, so choose a database the export job can update, such as a CI service container. Notifications stay stopped. Both the CLI and the in-process [`filby.export(projection)`](#reading-data) write `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as [strings](#configuration), including when `localDateTypes` is `'pg'`.
 
-A projection declared with `dependencies` is exported in the same way, using the rows its SQL function returns. Filby cannot describe those rows, so the bundle's schema describes each row as an object without listing its properties, and their dates remain strings in the module.
+A projection declared with `dependencies` is exported in the same way, using the rows its SQL function returns. Filby cannot describe those rows, so the bundle's schema describes each row as an object without listing its properties, and their dates remain strings in the bundle.
 
 If an option is missing, the configuration cannot be read or the projection does not exist, the command reports the problem to stderr and exits with code 1.
 
 ### Projection bundle
 
-A bundle is a JSON file holding one projection's change log and the documents at every change set. [filby-pack](https://github.com/acuminous/filby-pack) reads it to build an npm module. Other tools can read it too, for example to build a package for another language.
+A bundle is a JSON file holding one projection's change log and the documents at every change set.
 
 Bundles have their own format version, independent of Filby's version. This section describes format 1. Its JSON Schema is published at https://acuminous.github.io/filby/lib/export/bundle-schema.json.
 
 | Key | Contents |
 | --- | -------- |
-| `format` | The bundle format version, `1`. |
-| `filby` | The version of Filby that wrote the bundle. |
-| `name` | The projection's name. |
-| `version` | The projection's version. |
-| `description` | The projection's description, or `null`. |
-| `schema` | The JSON Schema of one document, as given in the [OpenAPI document](#openapi-document). |
-| `changeSets` | The change log, as returned by `getChangeLog`. |
-| `documents` | An object keyed by change set id. Each value is the array of every document at that change set, as `GET /projections/<name>/v<n>` returns them with no parameters. |
+| format | The bundle format version, 1. |
+| filby | The version of Filby that wrote the bundle. |
+| name | The projection's name. |
+| version | The projection's version. |
+| description | The projection's description, or null. |
+| schema | The JSON Schema of one document, as given in the [OpenAPI document](#openapi-document). |
+| changeSets | The change log, as returned by getChangeLog. |
+| documents | An object keyed by change set id. Each value is the array of every document at that change set, as GET /projections/&lt;name&gt;/v&lt;n&gt; returns them with no parameters. |
 
 Values are represented as described under [JSON types](#json-types). Timestamps with a time zone are ISO 8601 strings, and the schema marks them with `"format": "date-time"` so that a reader can convert them back into dates. The schema marks a `DATE` with `"format": "date"` and gives a `TIMESTAMP WITHOUT TIME ZONE` no format. Neither identifies an instant, so a reader should keep them as strings, or convert them into a calendar date or local date and time type rather than a JavaScript `Date`.
 
@@ -2722,57 +2345,3 @@ const filby = new Filby({
 The configuration applies to every connection Filby opens, including those used for migrations.
 
 Qualify references to types and functions in other schemas, such as `public`. Other connections, including your application's own pool, must use the same search path or schema-qualified names.
-
-## Example application
-
-The [holiday park example](https://github.com/acuminous/filby/tree/main/examples/holiday-park) demonstrates CSV imports, scheduled changes, projections, webhook notifications and a schema that changes after it is in use, in a [Hono](https://hono.dev/) application.
-
-### Running the example
-
-Docker is required for the PostgreSQL container.
-
-```bash
-git clone https://github.com/acuminous/filby.git
-cd filby
-npm install
-npm run example
-```
-
-The API is served under `/api`. Open [Swagger UI](http://localhost:3000/documentation) to try requests, or access the generated OpenAPI document at `/api/openapi.json`. The declarations and the delivery status of each hook are served under `/admin`, without the protection a real application would put in front of them. The `/health` endpoint reports notification status.
-
-### Exploring the data
-
-[Filby UI](https://github.com/acuminous/filby/tree/main/ui) is the best way to explore the example application's data. With the application running, start it in another terminal:
-
-```bash
-npm run example:ui
-```
-
-This builds the UI from the repository and serves it at http://localhost:4000, where the menu lists the application as Example. The settings it starts with are in [`examples/holiday-park/filby-ui.json`](https://github.com/acuminous/filby/blob/main/examples/holiday-park/filby-ui.json). Use it to browse projections, inspect their change logs and view the data at different change sets.
-
-See the [example migrations](https://github.com/acuminous/filby/tree/main/examples/migrations) for the schema and scheduled changes, and the [CSV files](https://github.com/acuminous/filby/tree/main/examples/migrations/csv) for the data they load.
-
-### Example queries
-
-All requests below use `GET`, with `http://localhost:3000/api` as the base URL.
-
-Omit `fby_change_set_id` to receive a `307` redirect to the current change set, preserving your filters. Supply an id to read a fixed version, including future data. Use the projection's change log to find the id for a particular date.
-
-| Example | Request |
-| ------- | ------- |
-| Current details for Devon Cliffs | `/projections/Parks%20(Detailed)/v1?code=DC` |
-| Current summary for Devon Cliffs | `/projections/Parks%20(Minimal)/v1?code=DC` |
-| Catalogue change history | `/changelog?projection=Catalogue&version=1` |
-| Catalogue on 1 June 2025 | `/projections/Catalogue/v1?fby_change_set_id=2&code=VIC` |
-| VAT rates in August 2026 | `/projections/VAT%20Rates/v1?fby_change_set_id=7` |
-| The same VAT rates as CSV | `/projections/VAT%20Rates/v1?fby_change_set_id=7&fby_format=csv` |
-| Preview the 2027 catalogue and prices | `/projections/Catalogue/v1?fby_change_set_id=10&code=VIC` |
-| A park after its rename | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=RI` |
-| A park after its deletion | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=GA` |
-| Parks with the opening date that was added in place | `/projections/Parks%20(Minimal)/v1?fby_change_set_id=11` |
-| Parks opened since 1960 | `/projections/Parks%20(Detailed)/v1?fby_change_set_id=11&opened_since=1960-01-01` |
-| A season for each year, from version 2 | `/projections/Parks%20(Detailed)/v2?fby_change_set_id=12&code=DC` |
-
-The deletion example returns an empty array. Query an earlier change set to retrieve the park before it was removed.
-
-The last three examples read the two migrations that change the schema, both of which take effect in 2027. [`0012.park-opening-dates.yaml`](https://github.com/acuminous/filby/blob/main/examples/migrations/0012.park-opening-dates.yaml) adds an opening date to version 1 of `Park` with `ALTER_ENTITY`. It also adds each model's berths and bedrooms, and the `opened_since` parameter, to version 1 of `Parks (Detailed)` with `ALTER_PROJECTION`. Documents carry the additions from change set 11, and the same requests at change set 10 leave them out, as described in [Adding fields](#adding-fields). [`0013.seasons-by-year.yaml`](https://github.com/acuminous/filby/blob/main/examples/migrations/0013.seasons-by-year.yaml) replaces the current and next season of `Park Season` with a season for each year. That changes the entity's key, so it declares version 2 of `Park Season`, and version 2 of `Parks (Detailed)` to serve it, as described in [New versions](#new-versions). Version 1 of each is still served, with the seasons it always had.

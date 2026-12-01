@@ -5,15 +5,19 @@ import YAML from 'yaml';
 
 import { validateMigration as validate } from '../lib/migrations/validate-migration.js';
 
-const readme = fs.readFileSync(path.join(import.meta.dirname, '..', 'README.md'), 'utf8');
+const root = path.resolve(import.meta.dirname, '../..');
+const tutorials = fs.readdirSync(path.join(root, 'tutorials')).filter((name) => name.endsWith('.md'));
 
-const blocks = [...readme.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)].map(({ index, 1: script }) => ({ line: readme.slice(0, index).split('\n').length, script }));
+for (const file of ['framework/README.md', ...tutorials.map((name) => `tutorials/${name}`)]) {
+  const markdown = fs.readFileSync(path.join(root, file), 'utf8');
 
-describe('README', () => {
-
-  for (const { line, script } of blocks.filter(({ script }) => !script.includes('# filby:skip-validation'))) {
-    it(`YAML example at line ${line} is a valid migration`, () => {
-      validate(`README.md:${line}`, YAML.parse(script, { schema: 'core' }));
-    });
-  }
-});
+  describe(file, () => {
+    for (const { index, 1: script } of markdown.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)) {
+      if (script.includes('# filby:skip-validation')) continue;
+      const line = markdown.slice(0, index).split('\n').length;
+      it(`YAML example at line ${line} is a valid migration`, () => {
+        validate(`${file}:${line}`, YAML.parse(script, { schema: 'core' }));
+      });
+    }
+  });
+}
