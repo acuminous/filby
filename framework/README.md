@@ -25,7 +25,6 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Serving administrative routes over HTTP](#serving-administrative-routes-over-http)
   - [Deploying](#deploying)
   - [Shipping a projection with an application](#shipping-a-projection-with-an-application)
-- [Upgrading from 0.14.0 to 1.0.0](#upgrading-from-0140-to-100)
 - [Reference](#reference)
   - [Configuration](#configuration)
   - [DSL](#dsl)
@@ -38,6 +37,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Database objects](#database-objects)
   - [Migrations](#migrations-1)
   - [Schema and search path](#schema-and-search-path)
+- [Upgrading from 0.14.0 to 1.0.0](#upgrading-from-0140-to-100)
 
 ## Overview
 
@@ -1426,10 +1426,6 @@ A database created before 1.0.0 may not use the same ids as a fresh database bui
 }
 ```
 
-## Upgrading from 0.14.0 to 1.0.0
-
-Follow the [upgrade tutorial](https://github.com/acuminous/filby/blob/main/tutorials/03-upgrade-from-0.14.md) to prepare an existing database, adapt SQL and application code, and verify both an upgraded database and a clean installation.
-
 ## Reference
 
 ### Configuration
@@ -2443,3 +2439,7 @@ const filby = new Filby({
 The configuration applies to every connection Filby opens, including those used for migrations.
 
 Qualify references to types and functions in other schemas, such as `public`. Other connections, including your application's own pool, must use the same search path or schema-qualified names.
+
+## Upgrading from 0.14.0 to 1.0.0
+
+Follow the [upgrade tutorial](https://github.com/acuminous/filby/blob/main/tutorials/03-upgrade-from-0.14.md) to prepare an existing database, adapt SQL and application code, and verify both an upgraded database and a clean installation.
