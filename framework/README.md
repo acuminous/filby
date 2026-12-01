@@ -92,7 +92,7 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 </pre>
 
-Filby relies heavily on the following concepts:
+Filby relies heavily on the following key concepts:
 
 | Concept          | Explanation |
 | ---------------- | ----------- |
