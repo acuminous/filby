@@ -12,8 +12,8 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 - [Overview](#overview)
 - [Tutorials](#tutorils)
-- [Concepts](#concepts)
 - [Guide](#guide)
+  - [Concepts](#concepts)
   - [Entities](#entities)
   - [Enums](#enums)
   - [Loading data](#loading-data)
@@ -91,7 +91,9 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 - [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
 - [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
-## Concepts
+## Guide
+
+### Concepts
 
 Filby relies heavily on the following key concepts:
 
@@ -138,8 +140,6 @@ The concepts relate like this:
 │                 │                  │                 │
 └─────────────────┘                  └─────────────────┘
 </pre>
-
-## Guide
 
 ### Entities
 
