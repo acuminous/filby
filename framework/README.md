@@ -12,8 +12,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 - [Overview](#overview)
 - [Tutorials](#tutorils)
-- [How Filby works](#how-filby-works)
-  - [Concepts](#concepts)
+- [Concepts](#concepts)
 - [Guide](#guide)
   - [Entities](#entities)
   - [Enums](#enums)
@@ -53,14 +52,6 @@ To use Filby:
 
 You can also configure Filby to notify applications when a change set is loaded or takes effect.
 
-## Tutorials
-
-The quickest way to learn how to use Filby in practice is to step through the tutorials
-
-- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
-- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
-
-## How Filby works
 <pre>
                          Change
                       Notification                             Webhook
@@ -69,8 +60,8 @@ The quickest way to learn how to use Filby in practice is to step through the tu
                       │         ▼   │                                                          ▼
 ┌────────┐      ┌───────────┬──────────┐ GET /api/changelog?projection=$p&version=$v      ┌──────────┐
 │        │      │           │          │◀─────────────────────────────────────────────────│          │
-│        │      │           │ Example  │                                                  │          │
-│   DB   │◀────▶│   Filby   │   App    │                                                  │  Client  │
+│        │      │           │          │                                                  │          │
+│   DB   │◀────▶│   Filby   │ Web App  │                                                  │  Client  │
 │        │      │           │          │ GET /api/projections/$p/v$v?fby_change_set_id=$c │          │
 │        │      │           │          │◀─────────────────────────────────────────────────│          │
 └────────┘      └───────────┴──────────┘                                                  └──────────┘
@@ -93,7 +84,14 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 </pre>
 
-### Concepts
+## Tutorials
+
+The quickest way to learn how to use Filby in practice is to step through the tutorials
+
+- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
+- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
+
+## Concepts
 
 Filby relies heavily on the following key concepts:
 
