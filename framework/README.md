@@ -126,17 +126,15 @@ Inside Filby, the pieces relate like this.
 └─────────────────┘                  └─────────────────┘
 </pre>
 
-An **entity** is a type of reference data: a park, a VAT rate, a caravan model. It is declared with a name, a version, the key fields that determine a unique record, the regular data fields, and optionally some checks, which become PostgreSQL check constraints. A field may be of any PostgreSQL type, including an enum declared in the same DSL. An entity can gain fields in place, but any other change to its shape is a new version alongside the old one.
-
-A **data frame** is a record of an entity as it was at a specific point in time: a `SET` frame carries the record's values, a `DELETE` frame says the record is gone. Frames are only ever added, so the history of a record is the sequence of its frames.
-
-A **change set** groups data frames, for one entity or many, under one effective date, which is the date from which its frames are in force.
-
-An **aggregate** is the collapsed state of an entity at a change set, built from the frames, with deleted records omitted. Filby creates an aggregate function for every entity version, and everything else reads through it.
-
-A **projection** is a versioned view over one or more aggregates, and the unit a client consumes. Most are declared by naming a root entity, with optional parameters, ordering and paging; related entities can be nested under the root, and the fields each level carries can be chosen. A projection can gain fields, nests, lookups and parameters in place, but any other change is a new version. A projection the DSL cannot express may be written as a SQL function. Either way Filby knows which entities the projection depends on, so it can notify clients when the data behind the projection changes.
-
-A **hook** names an event your application wants to hear about: a projection added or dropped, a change set added or change set taking effect. A **notification** is raised for a hook whenever its event happens, and delivered to the handler your application registered, with retries, so downstream copies of the data can stay current without polling.
+| Concept      | Explanation |
+| ------------ | ----------- |
+| Entity       | A type of reference data, such as a park, a VAT rate or a caravan model. An entity has a name, a version, data fields and one or more key fields that uniquely identify a record. Fields can use any PostgreSQL type, including enums declared in Filby’s DSL. Optional checks become PostgreSQL check constraints. You can add fields to an existing version. Other changes to the entity’s shape require a new version. |
+| Data frame   | Records what happened to an entity record. A SET frame supplies the record’s values. A DELETE frame records its removal. Filby keeps earlier frames, so the sequence of frames gives you the record’s history. |
+| Change set   | Groups data frames that take effect together on a specified date. A change set can include frames for several entities. |
+| Aggregate    | The records of an entity as they stood at a given change set, assembled from their frames. Deleted records are omitted. Filby creates an aggregate function for each entity version, which projections use to read the data. |
+| Projection   | A versioned view of one or more aggregates that clients can request. Most projections declare a root entity and can nest related records, select fields at each level, and specify parameters, ordering and paging. You can add fields, nests, lookups and parameters to an existing version. Other changes require a new version. You can write a projection as a SQL function when you need logic beyond what the DSL supports. In either case, Filby tracks which entities the projection depends on so it can notify clients when its data changes. |
+| Hook         | Defines an event your application wants to respond to, such as a projection being added or dropped, or a change set being added or taking effect. |
+| Notification | A message Filby raises when a hook’s event occurs. Filby delivers it to the handler your application registered and retries failed deliveries. This lets downstream applications keep their copies o
 
 ## Guide
 
