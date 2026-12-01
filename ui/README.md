@@ -8,12 +8,16 @@ Use Filby UI to see what data is live, what changed and what is due to change ne
 
 ## Contents
 
+- [Tutorial](#tutorial)
 - [Launching](#launching)
 - [Mounting and embedding](#mounting-and-embedding)
 - [Configuration](#configuration)
-- [Tutorial](#tutorial)
 - [Development](#development)
 - [License](#license)
+
+## Tutorial
+
+Run the example service and learn to inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
 
 ## Launching
 
@@ -96,10 +100,6 @@ export default {
 ```bash
 npx @filby/ui --config filby-ui.config.mjs
 ```
-
-## Tutorial
-
-Run the example service and learn to inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
 
 ## Development
 
