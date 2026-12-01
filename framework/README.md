@@ -92,7 +92,19 @@ The quickest way to learn how to use Filby in practice is to step through the tu
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 </pre>
 
-Inside Filby, the pieces relate like this.
+Filby relies heavily on the following concepts:
+
+| Concept          | Explanation |
+| ---------------- | ----------- |
+| **Entity**       | A type of reference data, such as a park, a VAT rate or a caravan model. An entity has a name, a version, data fields and one or more key fields that uniquely identify a record. Fields can use any PostgreSQL type, including enums declared in Filby’s DSL. Optional checks become PostgreSQL check constraints. You can add fields to an existing version. Other changes to the entity’s shape require a new version. |
+| **Data frame**   | Records what happened to an entity record. A SET frame supplies the record’s values. A DELETE frame records its removal. Filby keeps earlier frames, so the sequence of frames gives you the record’s history. |
+| **Change set**   | Groups data frames that take effect together on a specified date. A change set can include frames for several entities. |
+| **Aggregate**    | The records of an entity as they stood at a given change set, assembled from their frames. Deleted records are omitted. Filby creates an aggregate function for each entity version, which projections use to read the data. |
+| **Projection**   | A versioned view of one or more aggregates that clients can request. Most projections declare a root entity and can nest related records, select fields at each level, and specify parameters, ordering and paging. You can add fields, nests, lookups and parameters to an existing version. Other changes require a new version. You can write a projection as a SQL function when you need logic beyond what the DSL supports. In either case, Filby tracks which entities the projection depends on so it can notify clients when its data changes. |
+| **Hook**         | Defines an event your application wants to respond to, such as a projection being added or dropped, or a change set being added or taking effect. |
+| **Notification** | A message Filby raises when a hook’s event occurs. Filby delivers it to the handler your application registered and retries failed deliveries. This lets downstream applications keep their copies o
+
+The concepts relate like this:
 
 <pre>
 ┌─────────────────┐
@@ -125,16 +137,6 @@ Inside Filby, the pieces relate like this.
 │                 │                  │                 │
 └─────────────────┘                  └─────────────────┘
 </pre>
-
-| Concept      | Explanation |
-| ------------ | ----------- |
-| Entity       | A type of reference data, such as a park, a VAT rate or a caravan model. An entity has a name, a version, data fields and one or more key fields that uniquely identify a record. Fields can use any PostgreSQL type, including enums declared in Filby’s DSL. Optional checks become PostgreSQL check constraints. You can add fields to an existing version. Other changes to the entity’s shape require a new version. |
-| Data frame   | Records what happened to an entity record. A SET frame supplies the record’s values. A DELETE frame records its removal. Filby keeps earlier frames, so the sequence of frames gives you the record’s history. |
-| Change set   | Groups data frames that take effect together on a specified date. A change set can include frames for several entities. |
-| Aggregate    | The records of an entity as they stood at a given change set, assembled from their frames. Deleted records are omitted. Filby creates an aggregate function for each entity version, which projections use to read the data. |
-| Projection   | A versioned view of one or more aggregates that clients can request. Most projections declare a root entity and can nest related records, select fields at each level, and specify parameters, ordering and paging. You can add fields, nests, lookups and parameters to an existing version. Other changes require a new version. You can write a projection as a SQL function when you need logic beyond what the DSL supports. In either case, Filby tracks which entities the projection depends on so it can notify clients when its data changes. |
-| Hook         | Defines an event your application wants to respond to, such as a projection being added or dropped, or a change set being added or taking effect. |
-| Notification | A message Filby raises when a hook’s event occurs. Filby delivers it to the handler your application registered and retries failed deliveries. This lets downstream applications keep their copies o
 
 ## Guide
 
