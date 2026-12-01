@@ -60,9 +60,9 @@ An entity’s Design lists its fields, key, checks and the projections that use 
 
 ### Check a notification
 
-Open Hooks in the sidebar to see notification delivery across the service, or choose the Hooks tab on a projection to narrow the list. Select a hook to see deliveries by projection, their scheduled times and the last attempt.
+Open Hooks in the sidebar to see notification delivery across the service, or choose the Hooks tab on a projection to narrow the list. Select a hook and use its Notifications table to see scheduled times and last attempts by projection.
 
-![Delivery status and last attempt for the hook subscribed to changes to Parks (Minimal)](../docs/images/hook-deliveries.jpg)
+![Notifications table for the hook subscribed to changes to Parks (Minimal)](../docs/images/hook-deliveries.jpg)
 
 | Status | What it tells you |
 | --- | --- |
@@ -197,7 +197,7 @@ npm test --workspace ui
 npm run lint
 ```
 
-To run a Vite dev server with hot reload against the example service, first start the service with `npm run example`. Then run:
+To run a Vite dev server with hot reload against the example service, first start the service with `npm run example:holiday-park`. Then run:
 
 ```bash
 FILBY_UI_CONFIG=../examples/holiday-park/filby-ui.json npm run dev --workspace ui

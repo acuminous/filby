@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "docker": "docker compose up --detach",
-    "example": "docker compose up --detach --wait fby_example && npm start --workspace examples/holiday-park",
+    "example:holiday-park": "docker compose up --detach --wait filby-holiday-park-db && PGPORT=5435 npm start --workspace examples/holiday-park",
     "example:ui": "npm run build --workspace ui && node ui/bin/filby-ui.js --config examples/holiday-park/filby-ui.json",
     "lint": "biome ci .",
     "types": "npm run types --workspace framework",

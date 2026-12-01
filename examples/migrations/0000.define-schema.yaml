@@ -349,7 +349,7 @@
 - operation: ADD_ENTITY
   name: VAT Rate
   fields:
-    Code: VAT Code
+    Code: TEXT
     Name:
       type: TEXT
       nullable: false
@@ -629,7 +629,7 @@
 
 - operation: ADD_PROJECTION
   name: VAT Rates
-  description: The VAT rates that apply to models and amenities
+  description: Standard, reduced and temporary family attraction VAT rates
   root: VAT Rate@1
   order:
     - field: Code

@@ -24,9 +24,6 @@
     - entity: Price@1
       action: SET
       source: ./csv/catalogue-2025/price.csv
-    - entity: VAT Rate@1
-      action: SET
-      source: ./csv/catalogue-2025/vat-rate.csv
     - entity: Park Model@1
       action: SET
       source: ./csv/catalogue-2025/park-model.csv

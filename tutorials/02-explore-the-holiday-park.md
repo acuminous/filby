@@ -1,142 +1,156 @@
-# 2. Explore the holiday park service
+# Explore the holiday park service
 
-Which caravans qualified for Gold in 2026? What VAT rate applied to a family attraction ticket sold that August? Use the holiday park service to answer both questions, then follow a value from the API response back to the file that supplied it.
+The [VAT rates tutorial](01-build-a-vat-rates-service.md) uses a projection that reads a single entity. The holiday park service adds parks, amenities and a product catalogue, with projections that bring related records together. Use Filby UI to inspect those projections, compare data across change sets and see how a projection can evolve while clients continue to use it.
 
-| In this tutorial | What you'll do |
+| In this tutorial | What you’ll do |
 | --- | --- |
-| [Run the example](#run-the-example) | Start the service and open the UI |
-| [Find the Gold models](#find-the-gold-models) | Read a catalogue, then see how Filby builds it |
-| [Compare price lists](#compare-price-lists) | Retrieve the price from the catalogue a customer used |
-| [Check the VAT on a sale](#check-the-vat-on-a-sale) | Find a rate by date and trace it back to a CSV file |
-| [Trace a park rename](#trace-a-park-rename) | See what changed on a single record |
-| [Compare two versions of the park data](#compare-two-versions-of-the-park-data) | See when a new field first appears and how two versions coexist |
-| [Example queries](#example-queries) and [source files](#source-files) | Try the API directly or adapt the service for your own project |
+| [Run the example](#1-run-the-example) | Start PostgreSQL, the API and Filby UI |
+| [Inspect a projection with nested data](#2-inspect-a-projection-with-nested-data) | Filter the Grades projection, read its JSON and see where each field comes from |
+| [Compare catalogue releases](#3-compare-catalogue-releases) | Read an earlier price list and open a scheduled release |
+| [Trace a VAT rate back to its CSV](#4-trace-a-vat-rate-back-to-its-csv) | Use the same rate history as Tutorial 1 to look up a rate by date |
+| [See what changed on a park record](#5-see-what-changed-on-a-park-record) | Compare the change with the full record |
+| [Extend and version projections](#6-extend-and-version-projections) | Add an optional field to v1 and publish a breaking change as v2 |
+| [Inspect an enum](#7-inspect-an-enum) | See the allowed values and which fields use them |
+| [Check hook notifications](#8-check-hook-notifications) | See how the service notifies another system when data is loaded |
+| [Finish up](#9-finish-up) | Stop the UI and API and remove the sample database |
 
-## Run the example
+## Prerequisites
 
-You need Node.js 22.15 or later and Docker Compose. If you followed the VAT tutorial, stop its service to free port 3000. If you need a copy of the repository, clone it first.
+- Node.js 22.15 or later
+- Docker with Compose
+
+The example uses PostgreSQL 16 Alpine. Stop any API or UI still running from an earlier tutorial with Ctrl+C in its terminal. The holiday park API uses port 3000 and the UI uses port 4000.
+
+## 1. Run the example
+
+If you need a copy of the repository, clone it first.
 
 ```bash
 git clone https://github.com/acuminous/filby.git
 cd filby
 ```
 
-From the repository root, start the service. This starts PostgreSQL in Docker, applies the example migrations and serves the API on port 3000.
+If the `filby-holiday-park-db` container is left over from a previous run, remove it and its sample data before starting again.
+
+```bash
+docker compose rm --stop --force --volumes filby-holiday-park-db
+```
+
+In a fresh terminal at the repository root, install the dependencies and run the example. The command starts its own PostgreSQL container on port 5435, waits for it to be ready, then starts the API. The service applies its migrations on startup.
 
 ```bash
 npm ci
-npm run example
+npm run example:holiday-park
 ```
 
-In a second terminal at the repository root, start the UI.
+Leave the API running. In a second terminal at the repository root, start Filby UI and open the [projection catalogue](http://localhost:4000/example/projections).
 
 ```bash
 npm run example:ui
 ```
 
-Open the [projection catalogue](http://localhost:4000/example/projections). Each entry is a view of the data that an application can request. For instance, Parks (Minimal) supplies names and addresses, while Parks (Detailed) also includes amenities, beach routes, seasons and models.
+Each row is a projection, a view of the data that an application can request. Parks (Minimal) serves records for a list or picker. Parks (Detailed) also includes amenities, beach routes, seasons and models.
 
-![Example projection catalogue with the description, root entity and change set count for each projection](../docs/images/projections.jpg)
+![Projection catalogue showing each projection’s description, root entity and change set count](../docs/images/projections.jpg)
 
-## Find the Gold models
+## 2. Inspect a projection with nested data
 
-1. Choose Grades v1. On its timeline, find “2026 catalogue and price list”, change set 5. The date on the left tells you when this catalogue took effect. The smaller “applied” date tells you when the migration ran on your copy of the service. Choose change set 5 to follow the example even if another catalogue is live today.
+Grades is a projection an application could use to display a caravan grade and its requirements. Each response includes the grade, the models that qualified by year and the attributes those models need. Follow one response from the timeline to the design.
 
-   ![Grades timeline showing the three annual catalogues and their effective dates](../docs/images/grades-timeline.jpg)
+1. Choose Grades v1 in the catalogue. Open “2026 catalogue and price list”, change set 7. The timeline shows when the catalogue took effect and when this copy of the service loaded it. Selecting a change set gives you that snapshot.
 
-2. Choose Filter, then code. Select Gold and choose Apply. Expand the Gold row using the arrow beside it. There are six model entries: the Willerby Avonmore, Carnaby Cascade and Willerby Rio each qualify for two model years, 2025 and 2026. Scroll down to see the five required attributes, including Double Glazing and Central Heating.
+   ![Grades timeline showing effective dates and change set ids for the three catalogues](../docs/images/grades-timeline.jpg)
 
-   ![Gold expanded to show six model and year combinations below the active code filter](../docs/images/grades-gold.jpg)
+2. Choose Filter, then code. Select Gold and choose Apply. Expand the Gold row to see the qualifying models and required attributes. Willerby Avonmore, Carnaby Cascade and Willerby Rio each qualify for model years 2025 and 2026.
 
-3. Choose JSON to read the same result as an application would. The response contains one grade with two lists, models and attributes. Copy URL gives you the API request, which you can also run in a terminal.
+   ![Expanded Gold row showing qualifying model and year combinations](../docs/images/grades-gold.jpg)
+
+3. Choose JSON to see the same response an application receives. It contains one grade with two lists, **models** and **attributes**. The Copy URL button beside the request copies the API URL with the change set id and filter. Projections without nests also offer a CSV tab. You’ll use it for VAT Rates in step 4.
+
+   ![Grades JSON view with the Gold filter, nested models and the API request above the response](../docs/images/grades-json.jpg)
 
    ```bash
-   curl 'http://localhost:3000/api/projections/Grades/v1?fby_change_set_id=5&code=Gold'
+   curl 'http://localhost:3000/api/projections/Grades/v1?fby_change_set_id=7&code=Gold'
    ```
 
-4. Follow Grades v1 in the breadcrumb and open [Design](http://localhost:4000/example/projections/Grades/v1/design). Start at Grade on the left. The models branch joins each grade to its Grade Model records, which supply the year. Each record looks up a Model for its code and name. The attributes branch joins the same grade to its list of requirements. These are the two lists you saw in the response. The [Grades declaration](../examples/migrations/0001.define-schema.yaml) defines both.
+4. Follow Grades v1 in the breadcrumb and open [Design](http://localhost:4000/example/projections/Grades/v1/design). The root entity, Grade, supplies one document per grade. A *nest* adds a list of related records, such as the Grade Model entries that supply the qualifying years. Each entry uses a *lookup* to fetch a single Model record for its code and name. A second nest supplies the list of required attributes. See the [Grades declaration](../examples/migrations/0000.define-schema.yaml).
 
-   ![Grades design showing Grade branching to Grade Model and Grade Attribute, with a lookup from Grade Model to Model](../docs/images/grades-design.jpg)
+   ![Grades design showing the models and attributes nests and the Model lookup](../docs/images/grades-design.jpg)
 
-## Compare price lists
+## 3. Compare catalogue releases
 
-Suppose a customer ordered a Victory caravan on 1 June 2025. Open [Catalogue v1](http://localhost:4000/example/projections/Catalogue/v1) and choose the last change set effective on or before the order date. That is change set 2, the 2025 catalogue. Filter by code VIC and expand Victory, then its model. The 2025 list price was £15,995.
+Use the catalogue timeline to see how prices have changed and to check an upcoming release. For example, to investigate which list price was available on 1 June 2025, open [Catalogue v1](http://localhost:4000/example/projections/Catalogue/v1). Choose the latest change set effective on or before that date, change set 4. Filter by code VIC and expand Victory, then the Victory Vermont. Its 2025 list price was £15,995.
 
-Use the change set picker above the table to move to change set 10, the 2027 catalogue. The filter carries across. The model is now called Victory Vermont Classic and its prices include £16,450 for 2026 and £16,950 for 2027. You can open this catalogue as soon as its migration has run, even before its effective date.
+Use the change set picker above the table to open the 2027 catalogue, change set 12. The filter carries across. The model is now called Victory Vermont Classic and the 2027 list price is £16,950.
 
-![Victory and its model expanded in the 2027 catalogue, showing three annual list prices and the accessories](../docs/images/catalogue-prices.jpg)
+![Victory Vermont Classic expanded in the 2027 catalogue with its model-year prices and accessories](../docs/images/catalogue-prices.jpg)
 
-An order that stores change set id 2 can still retrieve the original catalogue. Open the [2025 Victory response](http://localhost:3000/api/projections/Catalogue/v1?fby_change_set_id=2&code=VIC) and the [2027 Victory response](http://localhost:3000/api/projections/Catalogue/v1?fby_change_set_id=10&code=VIC) to compare them.
+Teams can load a catalogue in advance and use its effective date to coordinate a release. They can preview the new data by id as soon as it’s loaded. Requests for the current catalogue switch when the change set takes effect.
 
-## Check the VAT on a sale
+A fixed change set id also lets several services read the same snapshot while they carry out a shared operation, even if a new catalogue goes live partway through. For historical analysis, use the date to find the snapshot for the period you’re investigating.
 
-Open the [VAT Rates timeline](http://localhost:4000/example/projections/VAT%20Rates/v1). For a ticket sold in August 2026, two entries matter. Change set 7 introduced a temporary reduction on 25 June. Change set 9 ended it on 2 September. The August sale falls between those dates, so choose change set 7.
+## 4. Trace a VAT rate back to its CSV
 
-![VAT Rates timeline with the start and end of the temporary reduction](../docs/images/vat-rates-timeline.jpg)
+The example loads the same four VAT change sets as Tutorial 1. Open the [VAT Rates timeline](http://localhost:4000/example/projections/VAT%20Rates/v1) to see the 2010 baseline, the rise to 20%, and the addition and removal of the temporary family attraction rate. Filby assigns ids across the whole database, so the last two VAT change sets have different ids here.
 
-Choose CSV and find the Family Attraction row. The rate was 5%. Use the newer change set arrow to move to change set 9. The same row now reads 20% and the other three rates are unchanged. The CSV view lets you download the response or copy the request used to fetch it.
+![VAT Rates timeline showing the four change sets from the 2010 baseline to the end of the temporary rate](../docs/images/vat-rates-timeline.jpg)
 
-![Change set 7 as CSV, with a Family Attraction rate of 5 and the API request above it](../docs/images/vat-rates-csv.jpg)
+For the ticket bought at the gate on 1 September 2026, choose change set 9. Open CSV and find the Family Attraction row. Its rate was 5%. Use the newer change set arrow to open change set 11, effective 2 September. The row has gone. The standard and reduced rates are still present.
 
-Return to the timeline and open the migration filename below change set 7. The [June migration](../examples/migrations/0008.temporary-reduced-rate.yaml) gives the effective date and names the [CSV file with the reduced rate](../examples/migrations/csv/temporary-reduced-rate/vat-rate.csv). The [September migration](../examples/migrations/0010.temporary-reduced-rate-ends.yaml) loads a [second file](../examples/migrations/csv/temporary-reduced-rate-ends/vat-rate.csv) to restore the rate. To reproduce the lookup from an application, fetch the change log and then the snapshot for the sale date.
+![VAT Rates CSV at change set 9, showing Family Attraction at 5% and the request above the response](../docs/images/vat-rates-csv.jpg)
+
+Return to the timeline and follow the migration filename under change set 9. The [June migration](../examples/migrations/0008.temporary-reduced-rate.yaml) uses `SET` to add the rate from [its CSV](../examples/migrations/csv/vat-rates/vat-rate-changes-2026-06-25.csv). The [September migration](../examples/migrations/0010.temporary-reduced-rate-ends.yaml) uses `DELETE` with [a CSV containing only the key](../examples/migrations/csv/vat-rates/vat-rate-changes-2026-09-02.csv).
+
+## 5. See what changed on a park record
+
+The projection shows the records as they stood on a date. To see what an individual change set wrote, open the entity’s timeline. Choose Entities in the sidebar, open [Park v1](http://localhost:4000/example/entities/Park/v1) and filter by code RI to find Richmond and its later rename to Skegness.
+
+![Park timeline filtered to code RI, showing the initial load and the rename](../docs/images/park-history.jpg)
+
+Open change set 8 and choose Delta. It shows the previous name and the new name under the same park code. Choose Aggregate to see the complete park record at that change set. The [2026 season migration](../examples/migrations/0007.season-2026.yaml) loads the rename from the [park CSV](../examples/migrations/csv/season-2026/park.csv).
+
+![Park delta showing the name change from Richmond to Skegness](../docs/images/park-rename.jpg)
+
+You can also see a removal. The [Greenacres migration](../examples/migrations/0009.greenacres-sold.yaml) deletes code GA from change set 10. Parks (Minimal) still returns [the park at change set 9](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=9&code=GA). The same filter [at change set 10](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=10&code=GA) returns an empty array.
+
+## 6. Extend and version projections
+
+### Add an optional field to v1
+
+Open the [Park v1 Design tab](http://localhost:4000/example/entities/Park/v1/design). The Since column for `opened` shows change set 13. Filby leaves the field out of earlier snapshots. From change set 13 onward, the field carries the opening date or `null` if no date was supplied.
+
+![Park Design tab showing the opened field is nullable and first appears at change set 13](../docs/images/park-opened-since.jpg)
+
+Compare Devon Cliffs [at change set 12](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=12&code=DC) and [at change set 13](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=13&code=DC). The later response adds `"opened": "1955-05-28"`. This is a backwards-compatible addition for clients that accept extra fields. They can keep reading the fields they already use from v1. See the [opening dates migration](../examples/migrations/0012.park-opening-dates.yaml).
+
+### Publish a breaking change as v2
+
+Parks (Detailed) v1 returns one season record per customer type with separate fields for the current and next season. Parks (Detailed) v2 returns a separate record for each year and customer type, with `opens` and `closes` fields. A client reading `current_season_start` would need to change its code, so the example publishes v2 alongside v1. Compare Devon Cliffs in [Parks (Detailed) v1](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=13&code=DC) and [Parks (Detailed) v2](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v2?fby_change_set_id=14&code=DC).
+
+The new shape comes from a new version of the Park Season entity. Open [Park Season v2 Design](http://localhost:4000/example/entities/Park%20Season/v2/design). Its key includes the year so a park can have more than one season for the same customer type. You can switch to v1 using the version picker. See the [seasons migration](../examples/migrations/0013.seasons-by-year.yaml).
+
+![Park Season v2 Design showing park code, customer type and year as key fields](../docs/images/park-season-design.jpg)
+
+## 7. Inspect an enum
+
+An enum defines the values a field can take and the order they sort in. On the Park Season v2 Design tab, follow [customer_type](http://localhost:4000/example/enums/customer_type) in the Type column. The Customer Type enum lists Guest first and Owner second, the same order you see in the projection’s seasons list.
+
+The Used by table shows which fields use the enum. Follow Park Season v2 to return to its design.
+
+![Customer Type enum showing Guest and Owner, with a link back to Park Season v2](../docs/images/customer-type-enum.jpg)
+
+## 8. Check hook notifications
+
+A hook lets the application respond to a Filby event, for example by sending a webhook to another service. Choose [Hooks](http://localhost:4000/example/hooks) in the sidebar and open **httpbin/add-change-set/parks-minimal-v1**. The example sends a webhook when a change set affecting Parks (Minimal) v1 is loaded, even if the change takes effect later.
+
+In Notifications, check the last attempt and status for Parks (Minimal) v1. This is where you can see whether a notification is waiting, needs a retry or has exhausted its attempts.
+
+![The Parks (Minimal) hook showing its event and Notifications table](../docs/images/hook-notifications.jpg)
+
+## 9. Finish up
+
+Press Ctrl+C in each terminal running the UI and API. Then run the following command from the repository root to stop and remove the tutorial’s PostgreSQL container and its sample data.
 
 ```bash
-curl 'http://localhost:3000/api/changelog?projection=VAT%20Rates&version=1'
-curl 'http://localhost:3000/api/projections/VAT%20Rates/v1?fby_change_set_id=7&fby_format=csv'
+docker compose rm --stop --force --volumes filby-holiday-park-db
 ```
-
-## Trace a park rename
-
-A customer knows a park as Richmond, but a later catalogue calls it Skegness. Choose Entities in the sidebar and open Park v1. On the timeline, filter by the park's code, RI. The filtered history shows the initial park load and the change set that renamed it.
-
-![Park entity timeline filtered to code RI, showing its original load and rename](../docs/images/park-history.jpg)
-
-Open change set 6 and choose Delta. The name changed from Richmond to Skegness and the code stayed RI. Choose Aggregate to see the complete park record as it stood after the rename. The [migration](../examples/migrations/0007.season-2026.yaml) loads the new name from the [2026 park file](../examples/migrations/csv/season-2026/park.csv).
-
-![Park delta for code RI showing Skegness and the previous name Richmond](../docs/images/park-rename.jpg)
-
-Try the same investigation with Greenacres, code GA. The [sale migration](../examples/migrations/0009.greenacres-sold.yaml) removes it in change set 8. The minimal projection returns [the park at change set 7](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=7&code=GA) and [an empty array at change set 8](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=8&code=GA).
-
-## Compare two versions of the park data
-
-The example makes two changes to the information published about a park. The first adds its opening date. Compare Devon Cliffs in Parks (Minimal) v1 [at change set 10](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=10&code=DC) and [at change set 11](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=11&code=DC). The later response includes an extra field, `"opened": "1955-05-28"`. Existing clients can keep using v1. The [opening dates migration](../examples/migrations/0012.park-opening-dates.yaml) also adds berths and bedrooms to the model details and an opened_since filter to Parks (Detailed).
-
-The second change affects how clients read seasons. Parks (Detailed) v1 has fields for the current and next season. In v2 there is a row for each year and customer type. Open the [Park Season v2 design](http://localhost:4000/example/entities/Park%20Season/v2/design). The key now includes year alongside park_code and customer_type. Select v1 beside the title to compare the two designs.
-
-![Park Season v2 design with park code, customer type and year marked as its key](../docs/images/park-season-design.jpg)
-
-Read the seasons list for Devon Cliffs in [v1 at change set 11](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=11&code=DC) and [v2 at change set 12](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v2?fby_change_set_id=12&code=DC). The v2 response includes four seasons, covering guests and owners in 2026 and 2027. The [seasons migration](../examples/migrations/0013.seasons-by-year.yaml) publishes v2 alongside v1, so applications can switch independently.
-
-## Example queries
-
-Open a request below, or use [Swagger UI](http://localhost:3000/documentation) to try other parameters. All requests use GET. A request without a change set id redirects to the live snapshot and preserves the filters. With curl, add `-L` to follow the redirect or `-i` to see the 307 response and its Location header.
-
-| Example | Request relative to /api |
-| --- | --- |
-| Current details for Devon Cliffs | [/projections/Parks%20%28Detailed%29/v1?code=DC](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?code=DC) |
-| Current summary for Devon Cliffs | [/projections/Parks%20%28Minimal%29/v1?code=DC](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?code=DC) |
-| Catalogue change history | [/changelog?projection=Catalogue&version=1](http://localhost:3000/api/changelog?projection=Catalogue&version=1) |
-| Catalogue on 1 June 2025 | [/projections/Catalogue/v1?fby_change_set_id=2&code=VIC](http://localhost:3000/api/projections/Catalogue/v1?fby_change_set_id=2&code=VIC) |
-| VAT rates in August 2026 | [/projections/VAT%20Rates/v1?fby_change_set_id=7](http://localhost:3000/api/projections/VAT%20Rates/v1?fby_change_set_id=7) |
-| The same VAT rates as CSV | [/projections/VAT%20Rates/v1?fby_change_set_id=7&fby_format=csv](http://localhost:3000/api/projections/VAT%20Rates/v1?fby_change_set_id=7&fby_format=csv) |
-| Preview the 2027 catalogue and prices | [/projections/Catalogue/v1?fby_change_set_id=10&code=VIC](http://localhost:3000/api/projections/Catalogue/v1?fby_change_set_id=10&code=VIC) |
-| A park after its rename | [/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=6&code=RI](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=6&code=RI) |
-| A park after its deletion | [/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=8&code=GA](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=8&code=GA) |
-| Parks with the opening date that was added in place | [/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=11](http://localhost:3000/api/projections/Parks%20%28Minimal%29/v1?fby_change_set_id=11) |
-| Parks opened since 1960 | [/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=11&opened_since=1960-01-01](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=11&opened_since=1960-01-01) |
-| A season for each year, from version 2 | [/projections/Parks%20%28Detailed%29/v2?fby_change_set_id=12&code=DC](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v2?fby_change_set_id=12&code=DC) |
-
-## Source files
-
-The example is a TypeScript service built with Hono. The UI reads its projection and administrative APIs. You can also read the [OpenAPI document](http://localhost:3000/api/openapi.json) or check notification polling at the [health endpoint](http://localhost:3000/health).
-
-| File or directory | What you'll find |
-| --- | --- |
-| [config.ts](../examples/holiday-park/config.ts) | Database connection, migration paths, links to source control, notification polling and webhook destinations |
-| [lib/Application.ts](../examples/holiday-park/lib/Application.ts) | How the service initialises Filby, subscribes to hooks and mounts the projection, admin and health routes |
-| [index.ts](../examples/holiday-park/index.ts) | Starting the HTTP server and shutting it down |
-| [filby-ui.json](../examples/holiday-park/filby-ui.json) | The UI connection to the example service |
-| [Migrations](../examples/migrations) and [CSV files](../examples/migrations/csv) | Entity and projection declarations, the data they load and the dates each change takes effect |
-| [test/api.test.ts](../examples/holiday-park/test/api.test.ts) | Requests and expected responses for the queries in this tutorial |
-
-To build your own service, follow [Build a VAT rates service](01-build-a-vat-rates-service.md). The [framework README](../framework/README.md) covers the migration syntax, projection API and configuration.

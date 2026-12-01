@@ -19,7 +19,7 @@ For a larger working project, see the [holiday park example](https://github.com/
 
 Suppose you need to publish VAT rates. Each rate has a code, a name and a percentage. In Filby you describe that type of record as an entity and use the code as its key.
 
-When new rates are announced, group the affected records in a change set and give it the date the rates take effect. Filby assigns the change set an id as soon as you load it. A client can use that id to preview the new rates before they take effect. After the change, an order that recorded the previous id can still retrieve its original rates.
+When new rates are announced, group the affected records in a change set and give it the date the rates take effect. Filby assigns the change set an id as soon as you load it. A client can use that id to preview the new rates before they take effect. Services can share a change set id to read the same snapshot during an operation that spans several requests.
 
 A projection defines the data a client can read. A VAT rates projection might list every rate by code. A price list might combine products, prices and their VAT rates in one document per product. Each projection version has a change log with the ids and effective dates of the change sets that affect it. For example, a client can keep using version 1 of a price list as each new set of prices takes effect.
 

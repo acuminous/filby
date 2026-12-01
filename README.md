@@ -22,7 +22,7 @@ Two typical uses are:
 ## Benefits
 
 - Schedule changes in advance. Load a price list with the date it takes effect. Applications can preview the prices immediately, and requests for current prices pick them up on that date.
-- Keep an order and its invoice consistent. Filby gives each set of changes an id. Store that id with the order so you can retrieve the same prices when you issue the invoice, even if prices have changed in the meantime.
+- Use consistent reference data across services. Pass a change set id between services that are working on the same operation so each reads the same snapshot, even if new data goes live while they work.
 - Keep copies in sync. Applications can fetch JSON or CSV, cache a response by change set id and subscribe to notifications when new data is loaded or takes effect. Small datasets can also be [exported](framework/README.md#export-a-projection) and then bundled with an application.
 - Serve different views of the same data. A product listing might need just the name and price, while a product page also needs specifications and accessories. Filby calls each view a projection. You can publish a new version alongside the old one and let each client switch when it is ready.
 - Review changes before release. Keep definitions and data in source control so a price change can go through the same review and tests as a code change. Use the same migration files in development, CI and production.
@@ -44,8 +44,8 @@ Open the [projection catalogue](docs/images/projections.jpg), [Grades timeline](
 ## Tutorials
 
 1. [Build a VAT rates service](tutorials/01-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
-2. [Explore the holiday park service](tutorials/02-explore-the-holiday-park.md). Use the UI and API to find which caravan models qualify for a grade and trace a temporary VAT rate to the migration that introduced it.
-3. [Upgrade from 0.14.0 to 1.0.0](tutorials/03-upgrade-from-0.14.md). Rehearse the upgrade on a copy of an existing database, adapt your application and verify that earlier snapshots still give the same results.
+2. [Explore the holiday park service](tutorials/02-explore-the-holiday-park.md). Use Filby UI to inspect projections that combine several entities, preview a catalogue release and see how clients can adopt a new projection version.
+3. [Upgrade from 0.14.0 to 1.0.0](tutorials/03-upgrade-from-0.14.md). Update your application and test the migrations against a copy of the existing database and an empty database.
 
 ## Development
 
@@ -60,7 +60,7 @@ npm test --workspace ui
 npm run lint
 ```
 
-To try the suite locally, run `npm run example` from the repository root. In another terminal, run `npm run example:ui` and open [Filby UI](http://localhost:4000). Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
+To try the suite locally, run `npm run example:holiday-park` from the repository root. In another terminal, run `npm run example:ui` and open [Filby UI](http://localhost:4000). Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
 
 ## Who is Filby?
 Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs. 

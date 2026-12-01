@@ -135,7 +135,7 @@ describe('Projection hooks', () => {
     fireEvent.click(await main().findByRole('link', { name: 'httpbin/add-change-set/*' }));
     await waitFor(() => expect(location.pathname).toBe('/production/hooks/httpbin%2Fadd-change-set%2F*'));
     expect(await screen.findByRole('heading', { level: 1, name: 'httpbin/add-change-set/*' })).toBeTruthy();
-    expect(await main().findByRole('region', { name: 'Deliveries' })).toBeTruthy();
+    expect(await main().findByRole('region', { name: 'Notifications' })).toBeTruthy();
   });
 
   it('says when no hook covers the projection', async () => {

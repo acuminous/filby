@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
+- operation: ADD_CHANGE_SET
+  description: VAT rates at the start of 2010
+  effective: 2010-01-01
+  timezone: Europe/London
+  changes:
+    - entity: VAT Rate@1
+      action: SET
+      source: ./csv/vat-rates/vat-rate-changes-2010-01-01.csv
+
+- operation: ADD_CHANGE_SET
+  description: Standard rate rises to 20%
+  effective: 2011-01-04
+  timezone: Europe/London
+  changes:
+    - entity: VAT Rate@1
+      action: SET
+      source: ./csv/vat-rates/vat-rate-changes-2011-01-04.csv

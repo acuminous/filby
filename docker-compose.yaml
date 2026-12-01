@@ -26,3 +26,18 @@ services:
       test: pg_isready -h 127.0.0.1 -U fby_example
       interval: 1s
       retries: 30
+
+  filby-holiday-park-db:
+    profiles: [tutorial]
+    image: postgres:16-alpine
+    container_name: filby-holiday-park-db
+    environment:
+      POSTGRES_DB: fby_example
+      POSTGRES_USER: fby_example
+      POSTGRES_PASSWORD: fby_example
+    ports:
+      - "127.0.0.1:5435:5432"
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U fby_example
+      interval: 1s
+      retries: 30

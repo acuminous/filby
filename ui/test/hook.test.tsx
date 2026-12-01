@@ -45,8 +45,8 @@ function main() {
   return within(screen.getByRole('main'));
 }
 
-async function deliveries() {
-  const found = within(await main().findByRole('region', { name: 'Deliveries' })).getByRole('table');
+async function notifications() {
+  const found = within(await main().findByRole('region', { name: 'Notifications' })).getByRole('table');
   return {
     headers: within(found)
       .getAllByRole('columnheader')
@@ -90,7 +90,7 @@ describe('Hook', () => {
   it("has the hook's name as its title and its description beneath, under a trail that leads back to the hooks", async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
-    await deliveries();
+    await notifications();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('httpbin/add-change-set/*');
     expect(main().getByText('Tells httpbin about every new change set')).toBeTruthy();
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
@@ -99,17 +99,17 @@ describe('Hook', () => {
     expect(main().queryByRole('tablist')).toBeNull();
   });
 
-  it('shows its event, and leaves what it covers to the deliveries', async () => {
+  it('shows its event, and shows what it covers in the notifications table', async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
-    await deliveries();
+    await notifications();
     expect(facts()).toEqual([['Event', 'ADD_CHANGE_SET']]);
   });
 
   it('has one delivery row for the projection a restricted hook covers', async () => {
     stubApi(production());
     renderAt(ONE_PATH);
-    expect(await deliveries()).toEqual({
+    expect(await notifications()).toEqual({
       headers: ['', 'Projection', 'Scheduled', 'Last attempt', 'Status'],
       rows: [[undefined, '', 'Parks (Detailed) v3', 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending']],
     });
@@ -118,7 +118,7 @@ describe('Hook', () => {
   it('has a delivery row for every version of every projection on the server when the hook covers every projection, the worst first, including those it has not notified', async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
-    expect(await deliveries()).toEqual({
+    expect(await notifications()).toEqual({
       headers: ['', 'Projection', 'Scheduled', 'Last attempt', 'Status'],
       rows: [
         ['Failed', '', 'VAT Rates v1', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)'],
@@ -133,7 +133,7 @@ describe('Hook', () => {
   it('links each delivery to its projection at that version', async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
-    const found = within(await main().findByRole('region', { name: 'Deliveries' }));
+    const found = within(await main().findByRole('region', { name: 'Notifications' }));
     expect(found.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['VAT Rates v1', '/production/projections/VAT%20Rates/v1'],
       ['Parks (Detailed) v3', '/production/projections/Parks%20(Detailed)/v3'],
@@ -161,11 +161,11 @@ describe('Hook', () => {
     const everywhere = hookStatus(EVERY, [delivery({ projection: AMENITIES, ...GAVE_UP }), delivery({ projection: PARKS_V1, ...FAILING }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...IDLE })]);
     stubApi(production([everywhere], [EVERY]));
     renderAt(EVERY_PATH);
-    const page = (await deliveries()).rows.slice(0, 4).map(([mark, , , scheduled, attempted, state]) => [mark, scheduled, attempted, state]);
+    const page = (await notifications()).rows.slice(0, 4).map(([mark, , , scheduled, attempted, state]) => [mark, scheduled, attempted, state]);
 
     expect(page).toEqual([GAVE_UP_CELLS, FAILING_CELLS, SCHEDULED_CELLS, IDLE_CELLS]);
     expect(page).toEqual(index);
-    const found = within(main().getByRole('region', { name: 'Deliveries' }));
+    const found = within(main().getByRole('region', { name: 'Notifications' }));
     expect(found.getAllByRole('row').map((row) => row.className)).toEqual(['', 'gave-up', 'failing', '', '', '']);
     expect(found.getByRole('img', { name: 'Failed' }).className).toBe('warning gave-up');
     expect(found.getByRole('img', { name: 'Failing' }).className).toBe('warning failing');
@@ -175,27 +175,27 @@ describe('Hook', () => {
   it('says when the handler is missing for a delivery that has failed', async () => {
     stubApi(production([hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...GAVE_UP })], 0)], [ONE]));
     renderAt(ONE_PATH);
-    expect((await deliveries()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler']]);
+    expect((await notifications()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler']]);
   });
 
   it('says when the server last polled, and points to its logs while a delivery is failing', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], [EVERY]));
     renderAt(EVERY_PATH);
-    await deliveries();
+    await notifications();
     expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
   it('points to the logs of the server while a delivery has failed', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...GAVE_UP })])], [EVERY]));
     renderAt(EVERY_PATH);
-    await deliveries();
+    await notifications();
     expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
   it('does not mention the logs while every delivery is working', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED })])], [EVERY]));
     renderAt(EVERY_PATH);
-    expect((await deliveries()).rows.map(([mark]) => mark)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect((await notifications()).rows.map(([mark]) => mark)).toEqual([undefined, undefined, undefined, undefined, undefined]);
     expect(line()).toBe(POLLED);
   });
 
@@ -206,7 +206,7 @@ describe('Hook', () => {
     expect((await indexRows()).map(([mark, , name]) => [mark, name])).toEqual([['Failing', 'sns/drop-projection']]);
     unmount();
     renderAt('/production/hooks/sns%2Fdrop-projection');
-    const { rows } = await deliveries();
+    const { rows } = await notifications();
     expect(rows.map(([mark, , name]) => [mark, name])).toEqual([
       ['Failing', 'Seasons v1'],
       [undefined, 'Amenities v1'],
@@ -215,7 +215,7 @@ describe('Hook', () => {
       [undefined, 'Parks (Detailed) v3'],
       [undefined, 'VAT Rates v1'],
     ]);
-    const found = within(main().getByRole('region', { name: 'Deliveries' }));
+    const found = within(main().getByRole('region', { name: 'Notifications' }));
     expect(found.queryByRole('link', { name: 'Seasons' })).toBeNull();
     expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
@@ -223,7 +223,7 @@ describe('Hook', () => {
   it('reads the declaration with the name encoded as one path segment', async () => {
     const requests = stubApi(production());
     renderAt(EVERY_PATH);
-    await deliveries();
+    await notifications();
     expect(hookRequests(requests)).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 
@@ -234,7 +234,7 @@ describe('Hook', () => {
     expect((await indexRows()).map(([mark]) => mark)).toEqual([undefined]);
     served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], notifications: { instance: polling({ lastSuccessfulPollAt: '2026-07-01T01:00:20.000Z' }) } };
     fireEvent.click(main().getByRole('link', { name: 'httpbin/add-change-set/*' }));
-    expect((await deliveries()).rows[0]?.slice(0, 3)).toEqual(['Failing', '', 'Parks v1']);
+    expect((await notifications()).rows[0]?.slice(0, 3)).toEqual(['Failing', '', 'Parks v1']);
     expect(line()).toBe(`Last polled Jul 1, 2026, 1:00:20 AM. ${LOGS}`);
     expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
   });
@@ -246,7 +246,7 @@ describe('Hook', () => {
     expect(link.getAttribute('href')).toBe(EVERY_PATH);
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe(EVERY_PATH));
-    expect((await deliveries()).rows).toHaveLength(5);
+    expect((await notifications()).rows).toHaveLength(5);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('httpbin/add-change-set/*');
     expect(hookRequests(requests)).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
@@ -254,7 +254,7 @@ describe('Hook', () => {
   it('opens a hook whose name has / and * in it from its address, as a reload does', async () => {
     stubApi(production());
     renderAt(EVERY_PATH);
-    expect((await deliveries()).rows).toHaveLength(5);
+    expect((await notifications()).rows).toHaveLength(5);
     expect(location.pathname).toBe(EVERY_PATH);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('httpbin/add-change-set/*');
     const menu = within(screen.getByRole('complementary')).getByRole('link', { current: 'page' });
@@ -270,7 +270,7 @@ describe('Hook', () => {
   it('reads the hook from the server in the address', async () => {
     const requests = stubApi({ ...production(), ...serverRoutes('staging', { projections: [projection(VAT_RATES)], hooks: [EVERY] }) });
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
-    expect((await deliveries()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
+    expect((await notifications()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
     expect(main().queryByText(/server logs/)).toBeNull();
     expect(hookRequests(requests)).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*']);
@@ -284,7 +284,7 @@ describe('Hook', () => {
     expect(link.getAttribute('href')).toBe('/filby/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed');
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/hooks/sns%2Fcommence-change-set%2Fparks-detailed'));
-    await deliveries();
+    await notifications();
     expect(main().getAllByRole('link', { name: 'Parks (Detailed) v3' }).map((found) => found.getAttribute('href'))).toEqual(['/filby/production/projections/Parks%20(Detailed)/v3']);
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Hooks' }).getAttribute('href')).toBe('/filby/production/hooks');
     expect(hookRequests(requests)).toEqual(['/filby/servers/production/admin/hooks/sns%2Fcommence-change-set%2Fparks-detailed']);
@@ -294,7 +294,7 @@ describe('Hook', () => {
   it('goes back to the hooks with Escape', async () => {
     stubApi(production());
     renderAt(ONE_PATH);
-    await deliveries();
+    await notifications();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(location.pathname).toBe('/production/hooks'));
   });

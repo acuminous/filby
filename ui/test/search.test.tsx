@@ -177,7 +177,7 @@ describe('Search', () => {
     fireEvent.click(within(screen.getByRole('search')).getByText('sns/add-projection'));
     await waitFor(() => expect(location.pathname).toBe('/production/hooks/sns%2Fadd-projection'));
     expect(await screen.findByRole('heading', { level: 1, name: 'sns/add-projection' })).toBeTruthy();
-    expect(await within(screen.getByRole('main')).findByRole('region', { name: 'Deliveries' })).toBeTruthy();
+    expect(await within(screen.getByRole('main')).findByRole('region', { name: 'Notifications' })).toBeTruthy();
   });
 
   it('opens the first result with Enter', async () => {

@@ -7,7 +7,7 @@ Build a service that tracks UK VAT rates over time. You’ll use it to look up t
 - Node.js 22.15 or later
 - An empty database running PostgreSQL 15 or later
 
-You can run PostgreSQL locally with Docker. The following creates an empty `vat_rates` database and makes it available on local port 5434.
+You can run PostgreSQL locally with Docker. If `filby-vat-db` is still running from an earlier attempt, run `docker stop filby-vat-db` first. Docker removes this container and its data when it stops. The following command starts a fresh `vat_rates` database on local port 5434.
 
 ```bash
 docker run --detach --rm --name filby-vat-db \
@@ -282,6 +282,12 @@ The ticket was subject to 5% VAT on 1 September 2026.
 
 You can also preview a scheduled change. If you had loaded change set 4 before 2 September, you could already have requested that id to see which rates would remain when the temporary rate ended.
 
-When you’ve finished, stop the service with Ctrl+C. If you used Docker, run `docker stop filby-vat-db` to remove the tutorial container and its database.
+## 9. Finish up
+
+Press Ctrl+C in the terminal running the service. If you started PostgreSQL with the tutorial’s Docker command, stop the container. Docker removes the container and its database when it stops.
+
+```bash
+docker stop filby-vat-db
+```
 
 Next, [explore the holiday park service](02-explore-the-holiday-park.md) to see how one projection can combine several entities. The [framework guide](../framework/README.md#guide) covers migration syntax and the API in more detail.
