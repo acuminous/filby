@@ -10,7 +10,8 @@ Use `@filby/framework` to build a Node.js service for reference data that change
 
 ## Contents
 
-- [Getting started](#getting-started)
+- [Overview](#overview)
+- [Tutorials](#tutorils)
 - [How it works](#how-it-works)
 - [Guide](#guide)
   - [Entities](#entities)
@@ -38,7 +39,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Migrations](#migrations-1)
   - [Schema and search path](#schema-and-search-path)
 
-## Getting started
+## Overview
 
 Filby works a bit like source control for reference data. Whereas a Git commit groups changes to source code and has a hash, a Filby change set groups changes to reference data and has an id and an effective date. Requesting a projection by change set id returns the same snapshot each time, much like checking out a Git commit by its hash.
 
@@ -51,7 +52,9 @@ To use Filby:
 
 You can also configure Filby to notify applications when a change set is loaded or takes effect.
 
-The quickest way to learn how to do this in practice is to step through the tutorials
+## Tutorials
+
+The quickest way to learn how to use Filby in practice is to step through the tutorials
 
 - [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
 - [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
