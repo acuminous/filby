@@ -31,8 +31,8 @@ Filby loads version-controlled migrations into PostgreSQL and serves versioned v
 - [Reference](#reference)
   - [Configuration](#configuration)
   - [DSL](#dsl)
-  - [API](#api)
-  - [HTTP](#http)
+  - [JavaScript API](#javascript-api)
+  - [HTTP API](#http-api)
   - [OpenAPI document](#openapi-document)
   - [Administrative routes](#administrative-routes)
   - [Command line](#command-line)
@@ -240,6 +240,8 @@ To add values to an existing enum, use `ALTER_ENUM`. See [Evolving the schema](#
 
 Use `ADD_CHANGE_SET` to group the records that take effect together. Give the change set a description and an effective date. For each entity version, `SET` supplies the record’s values from that date and `DELETE` removes it by key. Filby calls each record written in this way a frame. The records in force at a given change set form the entity’s aggregate.
 
+Use `Name@version` to refer to a specific version of an entity or projection. For example, `Park@1` refers to version 1 of the `Park` entity, and `Parks@1` refers to version 1 of the `Parks` projection.
+
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
 # migrations/0002.parks.yaml
@@ -300,7 +302,7 @@ Include at most one frame per key for each entity in a change set. If a value fa
 
 ### Projections
 
-A projection defines the view of the data a consumer reads. It can select fields, combine related entities, and control filtering, sorting and paging. The simplest projection names a root entity and returns one document per record of that entity at the requested change set.
+A projection defines the view of the data a consumer reads. It can select fields, combine related entities, and control filtering, sorting and paging. The simplest projection names a root entity and returns one document per record of that entity at the requested change set. By default, documents contain all of the entity's fields and are sorted by its key.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -310,8 +312,6 @@ A projection defines the view of the data a consumer reads. It can select fields
   description: Parks alone, for a list or a picker
   root: Park@1
 ```
-
-`Park@1` selects version 1 of the `Park` entity. By default, documents contain all of the entity's fields and are sorted by its key.
 
 ```json
 [
@@ -811,7 +811,7 @@ app.all('/api/*', (c) =>
 );
 ```
 
-To read the current data, follow the redirect to the active change set. To reproduce an earlier result, pass its id as `fby_change_set_id`. URL-encode projection names in the path, for example `VAT%20Rates`. See the [HTTP reference](#http) for routes, status codes and headers.
+To read the current data, follow the redirect to the active change set. To reproduce an earlier result, pass its id as `fby_change_set_id`. URL-encode projection names in the path, for example `VAT%20Rates`. See [HTTP API](#http-api) for routes, status codes and headers.
 
 <a id="serving-administrative-routes-over-http"></a>
 
@@ -1220,7 +1220,9 @@ Each entry under `changes` has these keys.
 
 A change set can hold only one frame per key for each entity.
 
-### API
+<a id="api"></a>
+
+### JavaScript API
 
 The framework is an ES module. CommonJS applications can load it with `require('@filby/framework')`. A TypeScript project that compiles to CommonJS needs `module` set to `commonjs`, or to `nodenext` with TypeScript 5.8 or later.
 
@@ -1388,7 +1390,7 @@ For a projection declared with `dependencies` instead of a root entity, `getDocu
 
 #### Serving HTTP requests
 
-Use `filby.fetchProjections(request, options)` to serve projection discovery, change logs, documents and the generated OpenAPI document. See [Serving over HTTP](#serving-over-http) for routes, options and framework integration, and [HTTP](#http) for status codes and response headers.
+Use `filby.fetchProjections(request, options)` to serve projection discovery, change logs, documents and the generated OpenAPI document. See [Serving over HTTP](#serving-over-http) for routes, options and framework integration, and [HTTP API](#http-api) for status codes and response headers.
 
 Use `filby.fetchAdmin(request, options)` to serve the model your migrations declared, each entity's records and the delivery status of each hook. See [Admin API](#admin-api) for how to mount it, and [Administrative routes](#administrative-routes) for its routes and responses.
 
@@ -1409,7 +1411,9 @@ async function countParksByRegion(changeSetId) {
 }
 ```
 
-### HTTP
+<a id="http"></a>
+
+### HTTP API
 
 `filby.fetchProjections(request, { basePath, info })` handles `GET` and `HEAD` requests on the routes below. Paths are relative to `basePath`. See [Serving over HTTP](#serving-over-http) for framework integration and usage examples.
 
