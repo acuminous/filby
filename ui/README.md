@@ -4,7 +4,9 @@
 
 # Filby UI
 
-Explore the data a Filby service publishes. Browse projections (views of the data) and inspect the fields and related records they return. See what’s in force now, compare snapshots and preview scheduled updates. Copy the API request to run it yourself. You can copy or download the results as JSON. Projections without nested lists also support CSV.
+Explore the data a Filby service publishes. Browse projections (views of the data) and inspect the fields and related records they return. See what’s in force now, compare snapshots and preview scheduled updates.
+
+Copy the API request to run it yourself. You can copy or download the results as JSON. Projections without nested lists also support CSV.
 
 [![Filby UI showing the navigation sidebar, search bar, filters and a diagram of related data](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design-preview.jpg)](https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg)
 
