@@ -1079,13 +1079,9 @@ To give clients an entity's records, declare a projection with the entity as its
 
 ### Deploying
 
-Multiple Filby instances can safely share a database. They can deliver different notifications in parallel, with one instance handling each delivery attempt.
+Multiple Filby instances can safely share a database. If several instances start together, one applies the pending migrations while the others wait. Instances can deliver different notifications in parallel, with one instance handling each delivery attempt.
 
-By default, `filby.init()` applies migrations on startup. If several instances start together, one applies the pending migrations while the others wait.
-
-#### Applying migrations separately
-
-To apply migrations explicitly, run [`npx filby migrate --config filby.json`](#apply-migrations). Use `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
+By default, `filby.init()` applies pending migrations at startup. To apply them explicitly, run [`npx filby migrate --config filby.json`](#apply-migrations). Then call `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
 ### Shipping a projection with an application
 
@@ -1391,7 +1387,7 @@ Methods that read the database return promises and run in their own transactions
 
 `init()` rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
 
-`init({ migrate: false })` checks that Filby's migrations and the migrations in your configured directories have been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Applying migrations separately](#applying-migrations-separately).
+`init({ migrate: false })` checks that Filby's migrations and the migrations in your configured directories have been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Deploying](#deploying).
 
 #### Notification handlers
 
@@ -1998,7 +1994,7 @@ Each entry in `pending` has:
 
 Use Filby's command line tool to check migration files without a database, to apply migrations, and to export a projection as JSON.
 
-`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Applying migrations separately](#applying-migrations-separately). `export` writes the bundles described in [Shipping a projection with an application](#shipping-a-projection-with-an-application).
+`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Deploying](#deploying). `export` writes the bundles described in [Shipping a projection with an application](#shipping-a-projection-with-an-application).
 
 #### Validate migrations
 
