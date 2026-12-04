@@ -25,6 +25,7 @@ Filby loads version-controlled migrations into PostgreSQL and serves versioned v
   - [Serving over HTTP](#serving-over-http)
     - [Projection API](#projection-api)
     - [Admin API](#admin-api)
+    - [Framework integration](#framework-integration)
   - [Deploying](#deploying)
   - [Exporting projections](#exporting-projections)
   - [Correcting and re-issuing data](#correcting-and-re-issuing-data)
@@ -803,13 +804,7 @@ Filby's HTTP handlers accept a standard [Request](https://developer.mozilla.org/
 
 #### Projection API
 
-Use `filby.fetchProjections(request, options)` to serve projections, change logs and the generated OpenAPI document. With [Hono](https://hono.dev/), pass the incoming request directly to Filby.
-
-```js
-app.all('/api/*', (c) =>
-  filby.fetchProjections(c.req.raw, { basePath: '/api' })
-);
-```
+Use `filby.fetchProjections(request, options)` to serve projections, change logs and the generated OpenAPI document. The [framework examples](#framework-integration) mount the projection API at `/api`.
 
 To read the current data, follow the redirect to the active change set. To reproduce an earlier result, pass its id as `fby_change_set_id`. URL-encode projection names in the path, for example `VAT%20Rates`. See [HTTP API](#http-api) for routes, status codes and headers.
 
@@ -818,12 +813,6 @@ To read the current data, follow the redirect to the active change set. To repro
 #### Admin API
 
 Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](#migration-links), entity records and [hook delivery status](#status). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](#administrative-routes) for the response formats.
-
-```js
-app.all('/admin/*', (c) =>
-  filby.fetchAdmin(c.req.raw, { basePath: '/admin' })
-);
-```
 
 ##### Reading an entity's data
 
@@ -841,7 +830,25 @@ The [entity routes](#entity-data) show the original records, their change histor
 
 #### Framework integration
 
-With Express, adapt the incoming request and copy Filby's response back to Express:
+The examples assume your application has initialised `filby`. To mount the admin API, use `filby.fetchAdmin()` with the corresponding route and `basePath` behind your application's [admin access controls](#admin-api).
+
+##### Hono
+
+[Hono](https://hono.dev/) exposes the incoming `Request` as `c.req.raw`, so you can pass it to Filby and return the response directly.
+
+```js
+app.all('/api/*', (c) =>
+  filby.fetchProjections(c.req.raw, { basePath: '/api' })
+);
+
+app.all('/admin/*', (c) =>
+  filby.fetchAdmin(c.req.raw, { basePath: '/admin' })
+);
+```
+
+##### Express
+
+In [Express](https://expressjs.com/), use `req.originalUrl` to keep the mount path and query string. Forward the request headers so conditional requests such as `If-None-Match` reach Filby.
 
 ```js
 app.use('/api', async (req, res, next) => {
@@ -864,10 +871,33 @@ app.use('/api', async (req, res, next) => {
       res.set(name, value);
     });
 
-    res.send(Buffer.from(await response.arrayBuffer()));
+    const body = response.body ? Buffer.from(await response.arrayBuffer()) : undefined;
+    res.end(body);
   } catch (err) {
     next(err);
   }
+});
+```
+
+##### Fastify
+
+In [Fastify](https://fastify.dev/), build a `Request` from the incoming URL, method and headers. Send Filby's status, headers and body through Fastify's reply.
+
+```js
+fastify.all('/api/*', async (req, reply) => {
+  const url = `${req.protocol}://${req.headers.host}${req.originalUrl}`;
+  const request = new Request(url, {
+    method: req.method,
+    headers: req.headers
+  });
+
+  const response = await filby.fetchProjections(request, { basePath: '/api' });
+  const body = response.body ? Buffer.from(await response.arrayBuffer()) : undefined;
+
+  return reply
+    .code(response.status)
+    .headers(Object.fromEntries(response.headers))
+    .send(body);
 });
 ```
 
