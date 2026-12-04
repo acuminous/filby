@@ -166,7 +166,7 @@ Fields use PostgreSQL types, including `TEXT`, `DATE`, `NUMERIC(5,2)`, `TIMESTAM
 
 Key fields are required. Other fields allow nulls unless you declare `nullable: false`. For a `SET`, Filby rejects an omitted or null required field, including an empty CSV cell, and reports the file and row. OpenAPI marks the field as required. A `DELETE` needs only the key.
 
-For `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL`, choose how clients receive the value. A JSON number works well for a percentage such as 20. Use a string when every digit or trailing zero matters, as it might for a price or an identifier. Set `json` alongside the field’s `type`.
+node-pg returns `BIGINT` (`INT8`) and `NUMERIC` (`DECIMAL`) as strings to preserve precision. In Filby, set `json: number` alongside the field’s `type` when the values can safely be represented as JavaScript numbers, such as a VAT percentage. Use `json: string` when every digit or trailing zero matters, as it might for a price or an identifier.
 
 ```yaml
 - operation: ADD_ENTITY
@@ -1083,64 +1083,39 @@ Deleting a change set in SQL also deletes its data frames and can make cached sn
 
 ### Configuration
 
+Pass these settings to `new Filby(config)` or put them in the JSON file you give the CLI with `--config`. Write durations as strings such as `30s`, `5m` or `1h` using [parse-duration](https://www.npmjs.com/package/parse-duration) syntax.
+
 | Key | Type | Default | Notes |
 | --- | ---- | ------- | ----- |
-| database | object | | Passed through to node-pg's Pool, so any PoolConfig key works, and node-pg reads PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE from the environment for anything not given. A types entry is wrapped so Filby can add its own parsers |
-| localDateTypes | 'string' or 'pg' | 'string' | How DATE, TIMESTAMP WITHOUT TIME ZONE and their arrays are returned, as described below |
-| migrations | list of paths or { path, url } | \['migrations'\] | Each path is relative to the working directory. url is the web address of the directory, as described below |
+| database | object | node-pg defaults | Connection options for node-pg's pool. Settings you omit can come from PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE |
+| localDateTypes | 'string' or 'pg' | 'string' | How Filby reads [dates and local timestamps](#date-types) |
+| migrations | list of paths or { path, url } entries | \['migrations'\] | Migration directories, relative to the working directory |
 | notifications.interval | duration | 1m | How often Filby polls for notifications |
-| notifications.initialDelay | duration | 10s | The delay before the first poll after startNotifications |
-| notifications.maxAttempts | integer | 10 | Attempts before a notification is exhausted. Must be at least 1 |
-| notifications.maxRescheduleDelay | duration | 1h | The longest delay before a retry |
-| notifications.handlerTimeout | duration | 30s | How long a handler may run before its signal is aborted and the attempt fails |
-| notifications.listen | boolean | false | Whether to hold a connection that listens for scheduled notifications and polls at once |
+| notifications.initialDelay | duration | 10s | Delay before the first poll after startNotifications. Use 0s to poll immediately |
+| notifications.maxAttempts | integer | 10 | Maximum delivery attempts per notification |
+| notifications.maxRescheduleDelay | duration | 1h | Maximum retry delay. Use 0s to make failed deliveries eligible for immediate retry |
+| notifications.handlerTimeout | duration | 30s | Time allowed for a delivery attempt |
+| notifications.listen | boolean | false | Poll when Filby schedules a notification, in addition to regular polling |
 
-Write durations in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax, such as `30s`, `5m` or `1h`. Set `initialDelay` to zero to poll as soon as notifications start, or `maxRescheduleDelay` to zero to retry at the next poll. Both `interval` and `handlerTimeout` must be positive. All four settings reject negative or unparseable values.
+#### Migration links
 
-The `Filby` constructor checks the configuration schema first, including unknown keys, `localDateTypes` and migration URLs. It reports all schema errors together, one per line. Once the schema passes, it checks all durations together.
-
-```js
-const filby = new Filby({
-  database: { user: 'filby', database: 'filby', password: 'filby' },
-  migrations: ['path/to/schema/migrations', 'path/to/data/migrations'],
-  notifications: {
-    interval: '5s',
-    initialDelay: '1s',
-    maxAttempts: 20,
-    maxRescheduleDelay: '30s',
-    handlerTimeout: '10s',
-    listen: true,
-  },
-});
-```
-
-For each migration directory, supply a path or `{ path, url }`. Set `url` to the directory’s HTTP or HTTPS address in source control. The [administrative routes](#projection-change-sets) append the URL-encoded file name so [Filby UI](https://github.com/acuminous/filby/tree/main/ui) can link directly to the migration. Each instance builds the link from its own configuration. Include the deployed commit in the URL to open the exact file used by that build.
+To link to migration files from Filby UI, set the directory's `url` to its HTTP or HTTPS address in source control. Include the deployed commit in the URL to link to the exact files used by that build.
 
 ```js
 const filby = new Filby({
-  database: { user: 'filby', database: 'filby', password: 'filby' },
+  database: { host: 'localhost', database: 'filby' },
   migrations: [
     { path: 'migrations', url: `https://github.com/acme/refdata/blob/${process.env.COMMIT}/migrations` },
   ],
+  notifications: { interval: '5s', listen: true },
 });
 ```
 
-By default, Filby returns `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as strings, for example `2026-07-01` and `2026-07-01T10:00:00`. This preserves the calendar date or local time regardless of the process time zone. Arrays contain the same strings. Special values such as `infinity` and dates with a `BC` suffix retain their PostgreSQL spelling. Filby expects PostgreSQL’s default ISO `DateStyle`.
+#### Date types
 
-This applies to every query, including custom SQL and `withTransaction`. For a value that identifies an instant, use `TIMESTAMP WITH TIME ZONE`. Filby returns it as a JavaScript `Date`.
+Filby returns `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as strings, such as `2026-07-01` and `2026-07-01T10:00:00`. This preserves the calendar date or local time regardless of the process time zone. Arrays of these types also contain strings. Filby returns `TIMESTAMP WITH TIME ZONE` as a JavaScript `Date`.
 
-Set `localDateTypes` to `'pg'` to stop Filby registering its parsers for these types. node-pg's own parsers then apply, which return `Date` objects in the process time zone and `Infinity` for `infinity`, unless you register your own in `database.types`. The OpenAPI document still describes the strings Filby returns by default, so it may not match what you serve. For example, on a Node.js version that provides `Temporal`, you can read dates and local timestamps as Temporal values:
-
-```js
-import { TypeOverrides } from 'pg';
-
-const types = new TypeOverrides();
-types.setTypeParser(1082, (text) => Temporal.PlainDate.from(text));
-types.setTypeParser(1114, (text) => Temporal.PlainDateTime.from(text));
-const filby = new Filby({ ...config, localDateTypes: 'pg', database: { ...config.database, types } });
-```
-
-The array types, `DATE[]` and `TIMESTAMP[]`, have their own parsers, with type ids 1182 and 1115, so register those too if your fields use them.
+Set `localDateTypes: 'pg'` to get JavaScript `Date` objects for dates and local timestamps. Node-pg's default parsers interpret these values in the process time zone. With the same setting, you can supply custom parsers through `database.types`. The OpenAPI document describes the default string formats.
 
 ### DSL
 
