@@ -72,3 +72,8 @@ I named this library after him of the irony in naming a framework that lets refe
 
 *There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
 <p align="right">-<a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
+
+<p align="center">
+  <img src="docs/images/the-time-machine-cover.jpg" alt="Cover of The Time Machine by H. G. Wells, 1895" width="240">
+</p>
+<p align="center"><sub>Cover of <i>The Time Machine</i> by H. G. Wells, 1895. Public domain, via <a href="https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg">Wikimedia Commons</a>.</sub></p>
