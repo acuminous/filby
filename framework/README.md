@@ -24,7 +24,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Serving over HTTP](#serving-over-http)
   - [Serving administrative routes over HTTP](#serving-administrative-routes-over-http)
   - [Deploying](#deploying)
-  - [Shipping a projection with an application](#shipping-a-projection-with-an-application)
+  - [Exporting projections](#exporting-projections)
 - [Reference](#reference)
   - [Configuration](#configuration)
   - [DSL](#dsl)
@@ -1083,29 +1083,17 @@ Multiple Filby instances can safely share a database. If several instances start
 
 By default, `filby.init()` applies pending migrations at startup. To apply them explicitly, run [`npx filby migrate --config filby.json`](#apply-migrations). Then call `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
-### Shipping a projection with an application
+### Exporting projections
 
-If a projection is small enough to ship with an application, you can export it as a JSON file. The file contains the change log and the documents at each change set, including scheduled changes. An application can use the effective dates to choose a change set, then read its documents from the file.
+Export a projection as a [JSON bundle](#projection-bundle) containing its name, version and document schema. The `changeSets` array holds the change log, including scheduled changes. The `documents` object maps each change set id to its documents.
 
-Run [`filby export`](#export-a-projection) to apply your migrations and write the [bundle](#projection-bundle). To export from a running service, [`filby.export(projection)`](#reading-data) returns the same bundle as an object.
+In application code, [`filby.export(projection)`](#reading-data) returns the bundle as an object. From the command line, [`filby export`](#export-a-projection) reads your Filby configuration, applies pending migrations and writes the bundle to a file.
 
-Change set ids follow the order of the migrations. Rolling back a failed migration also rolls back its id allocation. A fresh database built from the same migrations as a database created with 1.0 therefore produces matching ids.
-
-A database created before 1.0.0 may not use the same ids as a fresh database built from its migrations. Earlier versions lost an id each time a migration that added a change set failed, so every later change set has a higher id than a new database would give it. The ids can also differ if the upgrade from 0.14.0 re-issued change sets that were out of order. The upgrade gives the re-issued change sets ids after all the existing ones, whereas a new database re-issues each one when the change set that puts it out of order is added. To check a database, compare the change set ids in the `changeSets` of an exported [bundle](#projection-bundle) with the database's change log.
-
-`filby export` reads the Filby [configuration](#configuration) from a JSON file. In CI, it points Filby at a Postgres service container and the repository's migrations:
-
-```json
-{
-  "database": {
-    "host": "localhost",
-    "user": "filby",
-    "password": "filby",
-    "database": "filby"
-  },
-  "migrations": ["migrations"]
-}
+```bash
+npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
 ```
+
+A fresh database built from the same migrations can assign different change set ids if the original database was created before Filby 1.0.0. If the ids need to match, compare the bundle's `changeSets` with the original database's change log.
 
 ## Reference
 
@@ -1994,7 +1982,7 @@ Each entry in `pending` has:
 
 Use Filby's command line tool to check migration files without a database, to apply migrations, and to export a projection as JSON.
 
-`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Deploying](#deploying). `export` writes the bundles described in [Shipping a projection with an application](#shipping-a-projection-with-an-application).
+`validate` and `preview` accept one or more directories, and use `migrations` if you omit them. Neither command validates SQL migration files. `migrate` applies migrations as described in [Deploying](#deploying). `export` writes the bundles described in [Exporting projections](#exporting-projections).
 
 #### Validate migrations
 
