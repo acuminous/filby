@@ -276,7 +276,7 @@ To load a file, set `source` to its path relative to the migration. Use the enti
     - entity: Price@1
       action: SET # one action for the whole file
       source: ./csv/catalogue-2025/price.csv
-    - entity: Park@1 # no action: each row sets fby_action
+    - entity: Park@1 # without an action, each row sets fby_action
       source: ./csv/catalogue-2025/park.csv
 ```
 
@@ -289,7 +289,7 @@ AVO,2025,29995.00
 ```
 fby_action,Code,Name,Region
 SET,KP,Kiln Park,Wales
-set,RP,Rockley Park,South West
+SET,RP,Rockley Park,South West
 DELETE,TP,,
 ```
 
@@ -339,10 +339,10 @@ Three optional properties control how records are selected and returned:
       field: Code # match defaults to equals
     name:
       field: Name
-      match: prefix
+      match: prefix # values beginning with the supplied text
     region:
       field: Region
-      match: in
+      match: in # any of the supplied values
   order:
     - field: Name # ascending by default; ties sort by key
   paging:
@@ -552,7 +552,7 @@ To filter parks by the surface of a nearby beach, declare a parameter that follo
   parameters:
     beach_surface:
       field: Beach Routes.Beach.Surfaces # nest.lookup.field
-      match: contains
+      match: contains # arrays that include the supplied value
     route_access:
       field: Beach Routes.Accessibility
   nest:
@@ -635,7 +635,7 @@ To rename a field in the output, specify `{ field, as }`. The alias applies only
   fields:
     - Code
     - field: Code
-      as: Park Code # alias applies only in this projection
+      as: Park Code # aliases the Code field as Park Code
     - Name
 ```
 
@@ -772,7 +772,7 @@ A `COMMENCE_CHANGE_SET` hook also fires for change sets that were loaded before 
 
 - operation: ADD_HOOK
   name: data-lake/add-change-set/*
-  event: ADD_CHANGE_SET # no projection: fires for every projection
+  event: ADD_CHANGE_SET # without a projection, fires for every projection
 ```
 
 #### Handling notifications
@@ -947,7 +947,7 @@ To correct a value from its original effective date, add a change set with that 
 # migrations/0010.correct-parks.yaml
 - operation: ADD_CHANGE_SET
   description: Parks (corrected)
-  effective: 2024-10-01 # same date as the original: the higher id wins
+  effective: 2024-10-01 # same date as the original, so the higher id wins
   timezone: Europe/London
   changes:
     - entity: Park@1
@@ -1025,7 +1025,7 @@ Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existi
     fields:
       - Opened
     nest:
-      Amenities: # no entity: refers to the existing nest
+      Amenities: # without an entity, refers to the existing nest
         lookup:
           Amenity:
             fields:
@@ -1033,7 +1033,7 @@ Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existi
     parameters:
       opened_since:
         field: Opened
-        match: gte
+        match: gte # greater than or equal to the supplied value
 ```
 
 `add` lists only the additions:
