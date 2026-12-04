@@ -4,7 +4,7 @@
 
 # Filby UI
 
-Explore the projections a Filby service publishes. Projections are views of the data that applications can request. Inspect the fields and related records each projection returns, compare it across change sets and preview scheduled updates. Copy the API request, or copy and download the response as JSON or, for projections without nested lists, CSV.
+Explore the data a Filby service publishes. Projections are views of the data that applications can request. Inspect the fields and related records each projection returns, compare it across change sets and preview scheduled updates. Copy the API request, or copy and download the response as JSON or, for projections without nested lists, CSV.
 
 [![Filby UI showing the navigation sidebar, search bar, filters and a diagram of related data](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design-preview.jpg)](https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg)
 
