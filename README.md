@@ -38,8 +38,6 @@ Two typical uses are:
 
 ![Projection catalogue, Grades timeline and Grades design shown side by side](docs/images/filby-ui-overview.png)
 
-Open the [projection catalogue](docs/images/projections.jpg), [Grades timeline](docs/images/grades-timeline.jpg) or [Grades design](docs/images/grades-design.jpg) at full size.
-
 ## Tutorials
 
 1. [Build a VAT rates service](tutorials/01-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
