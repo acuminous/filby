@@ -66,14 +66,13 @@ To try the suite locally, run `npm run example:holiday-park` from the repository
 [ISC](LICENSE.txt)
 
 ## Who is Filby?
-Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs. 
-
-I named this library after him of the irony in naming a framework that lets reference data travel through time after a man who laughed at the idea.
-
-*There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
-<p align="right">-<a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
+Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs.  I like the irony in naming a framework that lets reference data travel through time after a man who laughed at the idea. Hence the name.
 
 <p align="center">
   <img src="docs/images/the-time-machine-cover.jpg" alt="Cover of The Time Machine by H. G. Wells, 1895" width="240">
 </p>
 <p align="center"><sub>Cover of <i>The Time Machine</i> by H. G. Wells, 1895. Public domain, via <a href="https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg">Wikimedia Commons</a>.</sub></p>
+
+*There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
+<p align="right"><a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
+
