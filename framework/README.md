@@ -6,7 +6,9 @@
 
 # Filby Framework
 
-Use `@filby/framework` to build a Node.js service for reference data that changes over time. You describe the data in migration files. Filby loads it into PostgreSQL. Clients can request the values in force today, retrieve an earlier snapshot or preview a scheduled change.
+Use `@filby/framework` to give your applications a shared source of reference data, such as prices, tax rates and product catalogues. Schedule changes in advance, preview what’s due to go live and retrieve the values that applied on a given date. Applications can pin a snapshot by change set id to keep using the same values while new data takes effect.
+
+Filby loads version-controlled migrations into PostgreSQL and serves versioned views of the data as JSON or CSV from your Node.js application. Hooks let you notify downstream systems when changes are loaded or take effect.
 
 ## Contents
 
