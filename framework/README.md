@@ -13,6 +13,7 @@ Filby loads version-controlled migrations into PostgreSQL and serves versioned v
 ## Contents
 
 - [Overview](#overview)
+- [Installation](#installation)
 - [Tutorials](#tutorials)
 - [Guide](#guide)
   - [Concepts](#concepts)
@@ -87,6 +88,14 @@ To use Filby:
 4. Other applications (clients) can request the projections in force at a particular time by fetching the projection’s change log, and requesting the projection using the correct change set id.
 
 You can also configure Filby to notify applications when a change set is loaded or takes effect.
+
+## Installation
+
+Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. Install the package in your application, then follow the [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) for a working setup.
+
+```bash
+npm install @filby/framework
+```
 
 ## Tutorials
 
@@ -1258,6 +1267,8 @@ The framework is an ES module. CommonJS applications can load it with `require('
 
 Methods that read the database return promises and run in their own transactions.
 
+[Lifecycle](#lifecycle) · [Notification handlers](#notification-handlers) · [Notification status](#notification-status) · [Projections and change sets](#projections-and-change-sets) · [Reading data](#reading-data) · [Serving HTTP requests](#serving-http-requests) · [Running SQL in a transaction](#running-sql-in-a-transaction)
+
 #### Lifecycle
 
 ##### `new Filby`
@@ -1398,7 +1409,7 @@ const projection = await filby.getProjection(name, version);
 
 ##### `filby.getChangeLog`
 
-Returns change sets affecting the projection in ascending id order. Superseded change sets are omitted. Only ids greater than `since` are returned. `since` defaults to `0`.
+Returns change sets affecting the projection in ascending id order, including scheduled changes. Superseded change sets are omitted. Only ids greater than `since` are returned. `since` defaults to `0`.
 
 ```js
 const changeSets = await filby.getChangeLog(projection, { since });
@@ -1417,7 +1428,7 @@ Each entry returned by `getChangeLog()` contains:
 | entityTag | The change set's entity tag. |
 | reissuedFrom | The original change set id, when this is a re-issued change set. |
 
-Remember the last change set id you successfully processed and pass it as `since` to resume from that point:
+This example mirrors snapshots by change set id. Pass the last id you successfully processed as `since` to resume from that point. Use [`getCurrentChangeSet()`](#filbygetcurrentchangeset) to decide which snapshot is in force.
 
 ```js
 async function catchUp(projection, lastChangeSetId) {
