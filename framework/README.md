@@ -35,7 +35,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Command line](#command-line)
   - [Projection bundle](#projection-bundle)
   - [Database objects](#database-objects)
-  - [Migrations](#migrations-1)
+  - [Migrations](#migrations)
   - [Schema and search path](#schema-and-search-path)
 - [Upgrading from 0.14.0 to 1.0.0](#upgrading-from-0140-to-100)
 
@@ -718,39 +718,33 @@ A page beyond the end returns an empty array with status 200. Responses include 
 
 ### Hooks and notifications
 
-Use hooks to run application code when projections are added or removed, new data is loaded, or a different change set becomes current.
+Use hooks to run application code when reference data changes. For example, notify other services when a new price list takes effect so they can refresh their copies.
 
 #### Defining hooks
 
-Declare a hook with `ADD_HOOK`, giving it a name and one of these events:
+Declare a hook in a migration with `ADD_HOOK` and give it a name and an event.
 
 | Event | When it fires |
 | ----- | ------------- |
 | ADD\_PROJECTION | A projection is added. |
 | DROP\_PROJECTION | A projection is dropped. |
-| ADD\_CHANGE\_SET | A change set affecting a projection is added, regardless of its effective date. |
+| ADD\_CHANGE\_SET | A change set affecting a projection is loaded. |
 | COMMENCE\_CHANGE\_SET | A projection's current change set changes. |
 
-For `ADD_CHANGE_SET` and `COMMENCE_CHANGE_SET`, set `projection` to restrict the hook to one projection, or omit it to receive notifications for every projection. `ADD_PROJECTION` and `DROP_PROJECTION` hooks always cover all projections.
-
-A `COMMENCE_CHANGE_SET` hook also fires for change sets that were loaded before the hook, or before the projection it covers. When either is added, Filby schedules a notification for each live change set with a future effective date. Change sets that are already in effect are not notified.
+The example subscribes to changes taking effect for `Parks@1`. Omit `projection` to receive notifications for all projections. See [ADD_HOOK](#add_hook) for details.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
 # migrations/0009.define-hooks.yaml
 - operation: ADD_HOOK
-  name: sns/commence-change-set/parks-v1 # the name handlers subscribe to
+  name: sns/commence-change-set/parks-v1
   event: COMMENCE_CHANGE_SET
   projection: Parks@1
-
-- operation: ADD_HOOK
-  name: data-lake/add-change-set/*
-  event: ADD_CHANGE_SET # without a projection, fires for every projection
 ```
 
 #### Handling notifications
 
-Register a handler with `filby.subscribe`, using the hook's name exactly as declared. Subscribe before calling `startNotifications`. The following publishes a notification to SNS whenever the current change set for `Parks@1` changes:
+Register a handler with the name from the migration before calling `filby.startNotifications()`. This example forwards the notification to SNS. Pass the supplied `signal` to work that can be cancelled on timeout or shutdown.
 
 ```js
 filby.subscribe(
@@ -763,145 +757,17 @@ filby.subscribe(
 await filby.startNotifications();
 ```
 
-Give handlers separate hooks if they need independent retries. When multiple handlers subscribe to the same hook, a failure in one causes the retry to invoke all of them, including those that already succeeded. If your handler needs change set details, call `getChangeLog` or `getCurrentChangeSet` to retrieve them.
-
 #### Delivery and retries
 
-After `notifications.initialDelay`, Filby polls at `notifications.interval` and processes notifications in due-time order. In a cluster, the database lets one instance claim each delivery attempt.
+Filby retries failed deliveries with increasing delays up to a configurable limit. Make handlers idempotent, as they can receive the same notification more than once. A newer `ADD_CHANGE_SET` notification for the same hook and projection can replace a pending retry.
 
-Filby counts the attempt when it claims the notification and records the outcome when the handlers finish. If a newer change set arrives for the same projection during an `ADD_CHANGE_SET` delivery, Filby delivers the newer notification next. It skips the retry if the older delivery fails. Each change set taking effect has its own `COMMENCE_CHANGE_SET` notification, so two instances can deliver different commencements for the same hook and projection concurrently.
-
-If a handler throws or times out, Filby retries the notification. The retry delay starts at two seconds and doubles up to `notifications.maxRescheduleDelay`. Attempts stop when `notifications.maxAttempts` is reached. A hook with no subscriber also fails and is retried. If you see an error such as `No subscribers for hook 'sns/commence-change-set/parks-v1'`, check that the name passed to `filby.subscribe` matches the declared hook name.
-
-Make handlers idempotent. Delivery is at least once, so a handler may receive the same notification again, for example if it completes just before its process is killed and success has not yet been recorded.
-
-If a process stops while its handlers are running, the notification stays claimed until `notifications.handlerTimeout` plus five seconds has passed. The next poll, on any instance, then records the attempt as failed with an error such as `Delivery did not complete within 35000ms`, and retries the notification ahead of those that fell due after it. A notification that keeps stopping its process therefore runs out of attempts like any other. Filby does not emit `Filby.NOTIFICATION_ERROR` or `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` for these attempts, so watch the exhausted count described under [Health checks](#health-checks).
-
-#### Timeouts and shutdown
-
-The handler's second argument contains an [AbortSignal](https://nodejs.org/api/globals.html#class-abortsignal). Filby aborts it when:
-
-- The handler exceeds `notifications.handlerTimeout`.
-- Your application calls `filby.stopNotifications()` or `filby.stop()`.
-
-When a handler times out, Filby marks the attempt as failed and signals the handler to stop. If your handler ignores the signal, it may still be running when Filby retries the notification, causing both attempts to do the same work.
+Enable `notifications.listen` to pick up newly scheduled notifications sooner. See [Configuration](#configuration) for polling, timeouts and retry limits.
 
 #### Monitoring failures
 
-Subscribe to these events to monitor notification failures:
+Use `filby.getNotificationStatus()` to check polling and track overdue or exhausted notifications. The [administrative status routes](#status) show each hook's pending notifications and last successful delivery per projection.
 
-| Event | When it fires |
-| ----- | ------------- |
-| Filby.NOTIFICATION\_ERROR | After a failed delivery attempt is recorded, or when polling or a database connection fails. |
-| Filby.HOOK\_MAX\_ATTEMPTS\_EXHAUSTED | After the final permitted delivery attempt fails. |
-
-For delivery failures, the payload contains `error` and `notification`. The `error` is whatever the handler threw or rejected with, which need not be an `Error`. The final failed attempt emits both events, after the failure has been recorded.
-
-```js
-filby.subscribe(
-  Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED,
-  ({ error, notification }) => {
-    console.error('Hook attempts exhausted', notification, error.stack);
-  }
-);
-```
-
-Polling and connection errors have an `error` but no `notification`. A failed poll is followed by another attempt at the next polling interval.
-
-```js
-filby.subscribe(
-  Filby.NOTIFICATION_ERROR,
-  ({ error, notification }) => {
-    const message = notification
-      ? 'Notification delivery failed'
-      : 'Notification polling or connection failed';
-
-    console.error(message, notification, error.stack);
-  }
-);
-```
-
-These monitoring events are emitted synchronously. Catch errors inside their listeners; errors thrown by a listener are discarded. Handler errors may contain secrets, so sanitise them before logging where necessary.
-
-#### Health checks
-
-Use `filby.getNotificationStatus()` to check whether polling has started, when the last successful poll occurred, how many failures have occurred since then, and how many notifications are pending, claimed, overdue or exhausted. The returned fields are described under [API](#api).
-
-Watch both the overdue and exhausted counts, and investigate either one growing, even when polling is succeeding. Successful polling does not guarantee successful delivery, and a notification that has run out of attempts is counted only as exhausted. [Delivery status](#delivery-status) shows which hook and projection a growing count belongs to.
-
-```js
-app.get('/health', async (c) => {
-  try {
-    const status = await filby.getNotificationStatus();
-    const healthy = status.started && status.failuresSinceLastSuccess === 0;
-    return c.json(status, healthy ? 200 : 503);
-  } catch {
-    return c.json({ error: 'Notification status unavailable' }, 503);
-  }
-});
-```
-
-Use the application’s `/health` route to decide what a load balancer should consider healthy. Administrative tools can read the underlying figures from Filby’s [`/status` route](#delivery-status), regardless of where the application exposes its health check. The two routes can have different access controls.
-
-#### Delivery status
-
-The counts from `getNotificationStatus()` cover every hook together. `filby.fetchAdmin(request, options)` serves the delivery status of each hook over HTTP, so you can see which hook is failing, for which projection, and when it last succeeded. [Serving administrative routes over HTTP](#serving-administrative-routes-over-http) explains how to mount the handler and why to protect it. The examples below assume it is mounted under `/admin`.
-
-`GET /admin/status` returns the delivery status of every hook, and `GET /admin/hooks/<name>/status` returns one. Hook names often contain `/`, so URL-encode the name. Suppose the `data-lake/add-change-set/*` hook from [Defining hooks](#defining-hooks) last delivered `Parks` v1 on 20 November, and has failed four times since because the data lake rejects the request. `GET /admin/hooks/data-lake%2Fadd-change-set%2F*/status` returns:
-
-```json
-{
-  "name": "data-lake/add-change-set/*",
-  "event": "ADD_CHANGE_SET",
-  "projection": null,
-  "subscribers": 1,
-  "maxAttempts": 10,
-  "deliveries": [
-    {
-      "projection": { "name": "Parks", "version": 1 },
-      "lastDelivered": "2026-11-20T09:14:03.000Z",
-      "pending": [
-        {
-          "status": "PENDING",
-          "scheduledFor": "2026-11-23T10:02:16.000Z",
-          "attempts": 4,
-          "lastAttempted": "2026-11-23T10:02:00.000Z",
-          "exhausted": false
-        }
-      ]
-    }
-  ]
-}
-```
-
-Each entry in `deliveries` covers one projection the hook has notified. `lastDelivered` is when the last successful delivery started, and `pending` lists the notifications that have not yet been delivered, in the order they are due. A `COMMENCE_CHANGE_SET` hook has a pending notification for each future change set. `exhausted` becomes `true` when a notification has used all `notifications.maxAttempts` attempts and will not be retried. The error from the last attempt is not served, because handler errors may contain secrets. Subscribe to `Filby.NOTIFICATION_ERROR` to see it, as described under [Monitoring failures](#monitoring-failures).
-
-`subscribers` and `maxAttempts` describe the instance that answered the request. Zero subscribers means that instance has no handler for the hook. During a rolling deployment, another instance may have one. The database supplies the delivery history, so every instance sees the same attempts.
-
-`GET /admin/status` returns `{ "hooks": [...], "notifications": {...} }`. `hooks` has an entry like the one above for every hook, ordered by name. `notifications` holds the figures that `getNotificationStatus()` returns, in two parts. Suppose the notification above is the only one outstanding, and its retry is not yet due. `notifications` is then:
-
-```json
-{
-  "counts": { "pending": 1, "claimed": 0, "overdue": 0, "exhausted": 0 },
-  "instance": {
-    "started": true,
-    "poller": "idle",
-    "lastSuccessfulPollAt": "2026-11-23T10:02:00.412Z",
-    "failuresSinceLastSuccess": 0,
-    "lastError": null
-  }
-}
-```
-
-`counts` is read from the database and covers every hook together, so every instance reports the same counts. `instance` describes polling on the instance that answered the request, so it can differ between instances, as `subscribers` can. Its `failuresSinceLastSuccess` and `lastError` describe failed polls rather than failed deliveries, so they are `0` and `null` here although the hook is failing. See [Status](#status) for the full response shape.
-
-#### Migrations
-
-Filby coordinates migrations and notification delivery across application instances. No new delivery starts while migrations are running. Handlers that are already running carry on, and Filby records their results once the migrations have finished. A migration therefore does not wait for slow handlers.
-
-#### Reducing notification latency
-
-Set `notifications.listen` to wake the notification poller when a notification is scheduled. Regular polling remains the safety net because database notifications sent while the listening connection is unavailable are lost. If the listening connection drops, Filby emits `Filby.NOTIFICATION_ERROR` and reconnects with an exponential backoff from one second up to a minute.
+Subscribe to `Filby.NOTIFICATION_ERROR` to report failures and `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` to report deliveries that run out of retries. See [Notification handlers](#notification-handlers) for event payloads.
 
 ### Correcting and re-issuing data
 
@@ -1269,7 +1135,7 @@ Set `options.info` to customise the document's title, version and description. T
 
 ### Serving administrative routes over HTTP
 
-Use `filby.fetchAdmin(request, options)` to inspect the model and the data behind a projection. Its routes expose entity, enum, projection and hook declarations, the migration behind each change set, [entity records](#reading-an-entitys-data) and [hook delivery status](#delivery-status). Configure a [migration directory URL](#configuration) to link a change set to its file in source control.
+Use `filby.fetchAdmin(request, options)` to inspect the model and the data behind a projection. Its routes expose entity, enum, projection and hook declarations, the migration behind each change set, [entity records](#reading-an-entitys-data) and [hook delivery status](#status). Configure a [migration directory URL](#configuration) to link a change set to its file in source control.
 
 The handler accepts a standard Request, returns a standard Response and takes the same `basePath` and `info` options as `fetchProjections`. Mount it under a path of its own:
 
@@ -1346,7 +1212,7 @@ If the API must stay available during restarts, run two or more application inst
 
 In a rolling deployment, the first new instance applies the migrations. The running instances continue serving requests and pick up the new data and definitions once the migrations complete. Filby reads those definitions from the database on each request. Hook handlers run in application code, so replace every instance when you deploy a new handler.
 
-Several instances can start at the same time. `init()` holds a database lock while it applies migrations, so one instance applies them while the others wait, and the waiting instances continue once it has finished. Notification delivery pauses across all instances while migrations are applied, as described under [Migrations](#migrations).
+Several instances can start at the same time. One applies the migrations while the others wait.
 
 Each hook notification is delivered to one instance per attempt, so a handler runs once in the cluster rather than once per instance. During a rolling deployment, a notification for a new hook may be claimed by an instance that started before the hook was added and has no subscriber for it. That attempt fails and is retried, as described under [Delivery and retries](#delivery-and-retries), and a later attempt is normally claimed by a new instance.
 
@@ -1362,7 +1228,7 @@ A migration that needs no new handler code, such as one that adds a change set o
 
 A rolling deployment for every migration is simpler, because every change takes the same route, but a migration that only loads data waits for a deployment that replaces every instance. Applying such migrations with `filby migrate` makes them take effect sooner, at the cost of choosing a route for each change. Rolling deployment remains the recommended approach.
 
-If you apply every migration with `filby migrate`, the instances can call `init({ migrate: false })`. This prepares the instance in the same way as `init()`, but checks that every migration has been applied instead of applying any. It does not take the migration lock, so starting an instance does not pause notification delivery, and the instances can connect as a database user without permission to change the schema. Run `filby migrate` before each deployment that includes migrations. An instance whose migrations have not been applied fails at startup with an error that names the first one.
+If you apply every migration with `filby migrate`, call `init({ migrate: false })` to verify that the database is up to date. Instances can then connect as a database user without permission to change the schema. Run `filby migrate` before each deployment that includes migrations.
 
 ### Shipping a projection with an application
 
@@ -1602,6 +1468,8 @@ Deletes the projection's definition, the hooks that name it, its notifications a
 
 The hook must not already exist, and a projection it names must exist.
 
+When you add a `COMMENCE_CHANGE_SET` hook or a projection it covers, Filby also schedules notifications for existing, live change sets that take effect in the future.
+
 #### DROP_HOOK
 
 | Key | Type | Required | Notes |
@@ -1662,9 +1530,9 @@ Methods that read the database return promises and run in their own transactions
 | filby.stopNotifications() | Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded. |
 | filby.stop() | Stops notifications and closes the connection pool. |
 
-During `init()`, Filby holds the advisory lock identified by `Filby.MIGRATION_LOCK_KEY`. This pauses notification delivery across all instances. Handlers that are already running are not waited for, but their results are recorded only after the migrations have been applied. `init()` rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
+`init()` rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
 
-`init({ migrate: false })` does not take the lock and does not apply migrations. It rejects with an error naming the first outstanding migration if any of Filby's migrations, or any migration in your configured directories, has not been applied. Migrations recorded in the database without a matching file are ignored. See [Applying migrations separately](#applying-migrations-separately).
+`init({ migrate: false })` checks that Filby's migrations and the migrations in your configured directories have been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Applying migrations separately](#applying-migrations-separately).
 
 #### Notification handlers
 
@@ -1682,7 +1550,14 @@ filby.subscribe('hook-name', async (notification, { signal }) => {
 });
 ```
 
-Monitoring listeners receive an object containing `error` and, for delivery failures, `notification`:
+If any handler fails, a retry invokes all handlers for the hook. Give handlers separate hooks if they need independent retries. Use [getChangeLog or getCurrentChangeSet](#projections-and-change-sets) if a handler needs change set details.
+
+| Monitoring event | When it fires |
+| ---------------- | ------------- |
+| Filby.NOTIFICATION\_ERROR | After a failed delivery attempt, or when polling or the database listening connection fails. |
+| Filby.HOOK\_MAX\_ATTEMPTS\_EXHAUSTED | After the final permitted delivery attempt fails. |
+
+Monitoring listeners receive `error` and, for delivery failures, `notification`. For a delivery failure, `error` is the value the handler threw or rejected with. When Filby reports a failed final attempt, it emits both events.
 
 ```js
 filby.subscribe(
@@ -1693,7 +1568,7 @@ filby.subscribe(
 );
 ```
 
-The monitoring events are `Filby.NOTIFICATION_ERROR` and `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED`. See [Hooks and notifications](#hooks-and-notifications) for delivery, cancellation and retry behaviour.
+Use [Notification status](#notification-status) to track overdue or exhausted notifications after a process exits during delivery. See [Hooks and notifications](#hooks-and-notifications) for the setup example.
 
 #### Notification status
 
@@ -2194,7 +2069,7 @@ An enum declaration is `{ name, declaredName, values }`. Suppose the `ALTER_ENUM
 
 #### Hook declarations
 
-A hook declaration describes its `ADD_HOOK` operation. The name appears exactly as declared, because it is the name an application passes to `subscribe`. Names often contain `/`, so URL-encode the whole name in the path. For the first hook in [Defining hooks](#defining-hooks), `GET /hooks/sns%2Fcommence-change-set%2Fparks-v1` returns:
+A hook declaration describes its `ADD_HOOK` operation. The name appears exactly as declared, because it is the name an application passes to `subscribe`. Names often contain `/`, so URL-encode the whole name in the path. For the example in [Defining hooks](#defining-hooks), `GET /hooks/sns%2Fcommence-change-set%2Fparks-v1` returns:
 
 ```json
 {
@@ -2258,7 +2133,7 @@ Each entry in `pending` has:
 
 `counts.pending` counts the notifications whose `status` is `PENDING`, including the overdue and exhausted ones. A hook's `pending` list also holds its `CLAIMED` notifications, which `counts.claimed` counts.
 
-`/status` does not decide whether the application is healthy. It responds with `200` whatever the figures are, and leaves the judgement to the caller. [Health checks](#health-checks) describes a route that makes that judgement.
+`/status` returns `200` regardless of the reported figures. Use polling status to assess the instance and track overdue and exhausted counts to assess delivery across all instances.
 
 ### Command line
 
