@@ -37,7 +37,7 @@ export async function getDocuments(tx, projection, changeSetId, { parameters = {
     for (const nest of nests.filter((candidate) => candidate.parent_nest_id === parentNestId)) {
       const alias = `c${lineage.length}`;
       const { rows: children } = await reader.query(`SELECT ${alias}.* FROM ${nest.source} ${alias} WHERE ${semiJoin(lineage, alias, nest.on)} ORDER BY ${nestOrder(alias, nest.order)}`, values);
-      if (!nest.lookup) await attachNests(children, nest.id, [{ source: nest.source, alias, on: nest.on }, ...lineage]);
+      await attachNests(children, nest.id, [{ source: nest.source, alias, on: nest.on }, ...lineage]);
       attachChildren(parents, nest, children, childNames(nest.id));
     }
   };

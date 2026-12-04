@@ -22,7 +22,7 @@ import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
 import { apiRequest, useServer } from '../../server';
 import { inferShape, shapeOf } from '../../shape';
 import { type Level, structure } from '../../structure';
-import type { Document, EntityDeclaration, EnumDeclaration, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionParameter, Server } from '../../types';
+import type { Document, EntityDeclaration, EnumDeclaration, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionNest, ProjectionParameter, Server } from '../../types';
 
 export function Documents() {
   const { params } = useRoute();
@@ -100,7 +100,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
 
   const listed = changeSets.some(({ id }) => id === changeSetId);
   const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
-  const views: View[] = declaration.nests.some(({ lookup }) => !lookup) ? ['table', 'json'] : ['table', 'json', 'csv'];
+  const views: View[] = hasNests(declaration.nests) ? ['table', 'json'] : ['table', 'json', 'csv'];
   const requested = query.has('fby_page_size') ? Number(query.get('fby_page_size')) : undefined;
   const size = paging ? Math.min(requested ?? paging.pageSize, paging.pageMax) : requested;
   return (
@@ -137,6 +137,10 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       )}
     </>
   );
+}
+
+function hasNests(nests: ProjectionNest[]): boolean {
+  return nests.some((nest) => !nest.lookup || hasNests(nest.nests));
 }
 
 type TableProps = { page: Page; level: Level | undefined; changeSetId: number; open: string[]; onToggle: (key: string) => void };

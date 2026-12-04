@@ -10,12 +10,13 @@ async function getColumns(tx, projection, changeSetId) {
   const [declaration] = await loadProjections(tx, projection.id);
   if (hasNests(declaration)) throw new HttpError(400, `Projection '${projection.key}' cannot be served as CSV because it has nests`);
   const known = ({ since }) => since === null || since <= changeSetId;
-  const columns = (level, prefix = []) => carriedFields(level).filter(known).map(({ name }) => ({ name: [...prefix, name].join('.'), path: [...prefix, name] }));
-  return [...columns(declaration), ...declaration.nests.filter(known).flatMap((lookup) => columns(lookup, [lookup.name]))];
+  const fields = (level, prefix) => carriedFields(level).filter(known).map(({ name }) => ({ name: [...prefix, name].join('.'), path: [...prefix, name] }));
+  const columns = (level, prefix = []) => [...fields(level, prefix), ...level.nests.filter(known).flatMap((lookup) => columns(lookup, [...prefix, lookup.name]))];
+  return columns(declaration);
 }
 
 function hasNests({ nests }) {
-  return nests.some(({ lookup }) => !lookup);
+  return nests.some((nest) => !nest.lookup || hasNests(nest));
 }
 
 function csv(documents, headers, columns = firstRowColumns(documents)) {

@@ -3588,6 +3588,85 @@ describe('DSL', () => {
       deq(after.documents.map(({ code, operator }) => [code, operator]), [['DC', { name: 'Haven' }], ['GA', { name: 'Parkdean' }], ['PV', { name: 'Haven' }]]);
     });
 
+    it('should look up a single document on a lookup', async (t) => {
+      const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, lookup: { operator: { entity: 'operator@1', on: { code: 'operator_code' } } } } };
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', lookup), ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const { documents } = await getDocuments({ pageSize: 3 }, '2020 Operators');
+      deq(documents.map(({ seasons }) => seasons.map((season) => season.park)), [
+        [{ name: 'Devon Cliffs', operator_code: 'HAV', operator: { name: 'Haven' } }, { name: 'Devon Cliffs', operator_code: 'HAV', operator: { name: 'Haven' } }, { name: 'Devon Cliffs', operator_code: 'HAV', operator: { name: 'Haven' } }],
+        [],
+        [{ name: 'Primrose Valley', operator_code: 'HAV', operator: { name: 'Haven' } }],
+      ]);
+    });
+
+    it('should nest documents under a lookup, for every document that looks up the same one', async (t) => {
+      const lookup = { operator: { entity: 'operator@1', on: { code: 'operator_code' }, nest: { parks: { entity: 'park@1', on: { operator_code: 'code' }, order: [{ field: 'name', direction: 'DESC' }] } } } };
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.lookup', lookup), ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const { documents } = await getDocuments({ pageSize: 3 }, '2020 Operators');
+      const haven = { name: 'Haven', parks: [{ code: 'PV', name: 'Primrose Valley' }, { code: 'DC', name: 'Devon Cliffs' }] };
+      deq(documents.map(({ code, operator }) => [code, operator]), [['DC', haven], ['GA', { name: 'Parkdean', parks: [{ code: 'GA', name: 'Greenacres' }] }], ['PV', haven]]);
+    });
+
+    it('should look up null on a lookup that finds a document, and nothing beneath one that does not', async (t) => {
+      const operator = { entity: 'operator@1', on: { code: 'operator_code' }, nest: { parks: { entity: 'park@1', on: { operator_code: 'code' } } } };
+      const projection = transform(transform(ADD_NESTED_PROJECTION).set('0.lookup', { operator })).set('0.nest.seasons.lookup', { park: { entity: 'park@1', on: { code: 'park_code' }, lookup: { operator: { entity: 'operator@1', on: { code: 'operator_code' } } } } });
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, projection, ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const { documents: [park] } = await getDocuments({ parameters: { code: 'PV' } }, '2019 Parks');
+      eq(park.operator, null);
+      deq(park.seasons.map((season) => season.park), [{ name: 'Primrose Valley', operator_code: 'HAV', operator: null }]);
+    });
+
+    it('should carry a lookup whose only content is its nests and lookups', async (t) => {
+      const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, fields: [], lookup: { operator: { entity: 'operator@1', on: { code: 'operator_code' } } }, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' }, fields: ['band'] } } } };
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', lookup), ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const { documents: [park] } = await getDocuments({ parameters: { code: 'PV' } }, '2020 Operators');
+      deq(park.seasons.map((season) => season.park), [{ rates: [{ band: 'A' }], operator: { name: 'Haven' } }]);
+    });
+
+    it('should filter by a parameter path through a lookup to a lookup or a nest', async (t) => {
+      const operator = { entity: 'operator@1', on: { code: 'operator_code' }, nest: { parks: { entity: 'park@1', on: { operator_code: 'code' } } } };
+      const park = { entity: 'park@1', on: { code: 'park_code' }, lookup: { operator: { entity: 'operator@1', on: { code: 'operator_code' } } } };
+      const parameters = { season_operator: { field: 'seasons.park.operator.name' }, sibling: { field: 'operator.parks.name' } };
+      const projection = transform(transform(transform(ADD_NESTED_PROJECTION).set('0.lookup', { operator })).set('0.nest.seasons.lookup', { park })).set('0.parameters', parameters);
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, projection, ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const seasonal = await getDocuments({ pageSize: 3, parameters: { season_operator: 'Haven' } }, '2020 Operators');
+      deq(seasonal.documents.map(({ code }) => code), ['DC', 'PV']);
+
+      const unmatched = await getDocuments({ pageSize: 3, parameters: { season_operator: 'Parkdean' } }, '2020 Operators');
+      deq(unmatched.documents, []);
+
+      const siblings = await getDocuments({ pageSize: 3, parameters: { sibling: 'Devon Cliffs' } }, '2020 Operators');
+      deq(siblings.documents.map(({ code }) => code), ['DC', 'PV']);
+    });
+
+    it('should derive the dependencies of entities beneath a lookup', async (t) => {
+      const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, lookup: { operator: { entity: 'operator@1', on: { code: 'operator_code' } } } } };
+      await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', lookup), ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
+
+      const projection = await filby.getProjection('Parks', 1);
+      const changeLog = await filby.getChangeLog(projection);
+      deq(changeLog.map((changeSet) => changeSet.description), ['2019 Parks', '2020 Operators']);
+    });
+
+    it('should name a nest or lookup beneath a lookup by its path', async (t) => {
+      const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, lookup: { operator: { entity: 'operator@1', on: { name: 'operator_code' } } } } };
+      await rejects(() => filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', lookup)), (err) => {
+        eq(err.message, "Projection 'Parks v1' lookup 'seasons.park.operator' does not join on the whole key of entity 'operator v1'; missing key fields are 'code'");
+        return true;
+      });
+
+      const clash = { park: { entity: 'park@1', on: { code: 'park_code' }, fields: ['name'], nest: { name: { entity: 'rate@1', on: { park_code: 'code' } } } } };
+      await rejects(() => filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', clash)), (err) => {
+        eq(err.message, "Projection 'Parks v1' lookup 'seasons.park' carries more than one property named 'name'");
+        return true;
+      });
+    });
+
     it('should canonicalise lookup names and fields', async (t) => {
       const lookup = { Operator: { entity: 'operator@1', on: { Code: 'Operator Code' } } };
       await filby.applyYaml(t.name, ADD_OPERATED_PARK_ENTITIES, ADD_OPERATOR_ENTITY, transform(ADD_NESTED_PROJECTION).set('0.lookup', lookup), ADD_OPERATED_PARK_CHANGE_SET, ADD_OPERATOR_CHANGE_SET);
@@ -3661,21 +3740,16 @@ describe('DSL', () => {
       });
     });
 
-    it('should forbid order nest or lookup in lookup entries', async (t) => {
-      const lookup = { operator: { entity: 'operator@1', on: { code: 'operator_code' } } };
+    it('should forbid order in lookup entries', async (t) => {
+      const lookup = { operator: { entity: 'operator@1', on: { code: 'operator_code' }, order: [{ field: 'name' }] } };
 
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.lookup', { operator: { ...lookup.operator, order: [{ field: 'name' }] } })), (err) => {
-        eq(err.message, "001.should-forbid-order-nest-or-lookup-in-lookup-entries.yaml: /0/lookup/operator must NOT have additional property 'order'");
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.lookup', lookup)), (err) => {
+        eq(err.message, "001.should-forbid-order-in-lookup-entries.yaml: /0/lookup/operator must NOT have additional property 'order'");
         return true;
       });
 
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { operator: { ...lookup.operator, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' } } } } })), (err) => {
-        eq(err.message, "001.should-forbid-order-nest-or-lookup-in-lookup-entries.yaml: /0/nest/seasons/lookup/operator must NOT have additional property 'nest'");
-        return true;
-      });
-
-      await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.lookup', { operator: { ...lookup.operator, lookup } })), (err) => {
-        eq(err.message, "001.should-forbid-order-nest-or-lookup-in-lookup-entries.yaml: /0/lookup/operator must NOT have additional property 'lookup'");
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { park: { entity: 'park@1', on: { code: 'park_code' }, lookup } })), (err) => {
+        eq(err.message, "001.should-forbid-order-in-lookup-entries.yaml: /0/nest/seasons/lookup/park/lookup/operator must NOT have additional property 'order'");
         return true;
       });
     });
@@ -3782,10 +3856,10 @@ describe('DSL', () => {
       });
     });
 
-    it('should require a lookup field selection to name a field', async (t) => {
+    it('should require the field selection of a lookup without nests or lookups to name a field', async (t) => {
       const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, fields: [] } };
       await rejects(() => filby.applyYaml(t.name, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', lookup)), (err) => {
-        eq(err.message, '001.should-require-a-lookup-field-selection-to-name-a-field.yaml: /0/nest/seasons/lookup/park/fields must NOT have fewer than 1 items');
+        eq(err.message, '001.should-require-the-field-selection-of-a-lookup-without-nests-or-lookups-to-name-a-field.yaml: /0/nest/seasons/lookup/park/fields must NOT have fewer than 1 items');
         return true;
       });
     });
@@ -4661,6 +4735,27 @@ describe('DSL', () => {
 
       const [after] = await getDocuments('2020 Seasons', { parameters: { code: 'PV' } });
       deq(after.seasons[0].park, { code: 'PV', name: 'Primrose Valley' });
+    });
+
+    it('should add a nest and a lookup to an existing lookup from since', async (t) => {
+      const park = { entity: 'park@1', on: { code: 'park_code' }, fields: ['name'] };
+      const add = { nest: { seasons: { lookup: { park: { nest: { rates: { entity: 'rate@1', on: { park_code: 'code' }, fields: ['band'] } }, lookup: { twin: { entity: 'park@1', on: { code: 'code' } } } } } } } };
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { park }), ADD_PARK_CHANGE_SET, transform(ALTER_PARKS).set('0.add', add), ADD_SEASON_CHANGE_SET);
+
+      const [before] = await getDocuments('2019 Parks', { parameters: { code: 'PV' } });
+      deq(before.seasons[0].park, { name: 'Primrose Valley' });
+
+      const [after] = await getDocuments('2020 Seasons', { parameters: { code: 'PV' } });
+      deq(after.seasons[0].park, { name: 'Primrose Valley', rates: [{ band: 'A' }], twin: { name: 'Primrose Valley' } });
+    });
+
+    it('should reject a nest added to a lookup that already carries a property with its name', async (t) => {
+      const park = { entity: 'park@1', on: { code: 'park_code' }, fields: [{ field: 'name', as: 'title' }] };
+      const add = { nest: { seasons: { lookup: { park: { nest: { title: { entity: 'rate@1', on: { park_code: 'code' } } } } } } } };
+      await rejects(() => filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { park }), transform(ALTER_PARKS).set('0.add', add)), (err) => {
+        eq(err.message, "Projection 'Parks v1' lookup 'seasons.park' already carries a property named 'title'");
+        return true;
+      });
     });
 
     it('should add parameters that work at change set ids before since', async (t) => {

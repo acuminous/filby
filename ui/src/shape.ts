@@ -3,20 +3,27 @@ import type { Document } from './types';
 
 export type Column = { label: string; path: string[]; type: string };
 
-export type Shape = { columns: Column[]; nests: { name: string; shape: Shape }[] };
+export type Shape = { columns: Column[]; nests: { name: string; path: string[]; shape: Shape }[] };
+
+type Carried = (item: { since: number | null }) => boolean;
 
 // Filby leaves a field, nest or lookup out of the documents at change set ids below its since, and so does the table.
 export function shapeOf(level: Level, changeSetId: number): Shape {
-  const carried = ({ since }: { since: number | null }) => since === null || since <= changeSetId;
-  const fields = level.fields.filter(carried);
-  const lookups = level.levels.filter((child) => child.kind === 'lookup' && carried(child));
-  const prefixed = fields.length > 0 || lookups.length > 1;
+  const carried: Carried = ({ since }) => since === null || since <= changeSetId;
+  const { fields, nests } = reach(level, carried);
+  const prefixed = level.fields.some(carried) || level.levels.filter((child) => child.kind === 'lookup' && carried(child)).length > 1;
   return {
-    columns: [
-      ...fields.map(({ name, type }) => ({ label: name, path: [name], type })),
-      ...lookups.flatMap(({ name: lookup = '', fields: looked }) => looked.filter(carried).map(({ name, type }) => ({ label: prefixed ? `${lookup}.${name}` : name, path: [lookup, name], type }))),
-    ],
-    nests: level.levels.filter((child) => child.kind === 'nest' && carried(child)).map((nest) => ({ name: nest.name ?? '', shape: shapeOf(nest, changeSetId) })),
+    columns: fields.map(({ path, type }) => ({ label: (prefixed || path.length === 1 ? path : path.slice(1)).join('.'), path, type })),
+    nests: nests.map(({ path, level: nest }) => ({ name: path.join('.'), path, shape: shapeOf(nest, changeSetId) })),
+  };
+}
+
+function reach(level: Level, carried: Carried, path: string[] = []): { fields: { path: string[]; type: string }[]; nests: { path: string[]; level: Level }[] } {
+  const children = level.levels.filter(carried);
+  const lookups = children.filter(({ kind }) => kind === 'lookup').map((lookup) => reach(lookup, carried, [...path, lookup.name ?? '']));
+  return {
+    fields: [...level.fields.filter(carried).map(({ name, type }) => ({ path: [...path, name], type })), ...lookups.flatMap((lookup) => lookup.fields)],
+    nests: [...children.filter(({ kind }) => kind === 'nest').map((nest) => ({ path: [...path, nest.name ?? ''], level: nest })), ...lookups.flatMap((lookup) => lookup.nests)],
   };
 }
 

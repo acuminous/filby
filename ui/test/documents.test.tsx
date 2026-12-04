@@ -44,6 +44,15 @@ const PARKS = declaration({
 
 const FLAT = declaration({ dependencies: [{ name: 'Park', version: 1 }], parameters: [filter('code', 'equals')], fields: [carried('code'), carried('name')] });
 
+// Each park looks up a beach, which looks up a twin beach and nests its routes.
+const DEEP = declaration({
+  dependencies: [PARK, ROUTE, BEACH].map(({ name, version }) => ({ name, version })),
+  fields: [carried('code')],
+  nests: [lookup('beach', 'Beach', { code: 'code' }, { fields: [carried('name')], nests: [nest('routes', 'Beach Route', { beach_code: 'code' }), lookup('twin', 'Beach', { code: 'code' }, { fields: [carried('name')] })] })],
+});
+
+const DEEP_DC = { code: 'DC', beach: { name: 'Sandy Bay', routes: [{ park_code: 'DC', distance_metres: 400 }], twin: { name: 'Sandy Cove' } } };
+
 const CUSTOM = declaration({ root: null, dependencies: [{ name: 'Park', version: 1 }] });
 
 const DC = {
@@ -577,6 +586,20 @@ describe('Documents', () => {
       expect(headings(models)).toEqual(['', 'name', 'berths', 'offers']);
     });
 
+    it('names the fields and nests beneath a lookup by their path, and opens a nest beneath a lookup', async () => {
+      stub({ [API]: { body: [DEEP_DC, { code: 'PV', beach: null }], headers: { 'X-Total-Count': '2' } } }, [DEEP]);
+      renderAt(`${AT}/2?fby_open=0`);
+      await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(2));
+      const [parks, routes] = screen.getAllByRole('table') as [HTMLElement, HTMLElement];
+      expect(headings(parks)).toEqual(['', 'code', 'beach.name', 'beach.twin.name', 'beach.routes']);
+      expect([rows(parks)[0], rows(parks)[2]].map((row) => cells(row as HTMLElement))).toEqual([
+        ['', 'DC', 'Sandy Bay', 'Sandy Cove', '1'],
+        ['', 'PV', 'null', 'null', '0'],
+      ]);
+      expect(headings(routes)).toEqual(['park_code', 'distance_metres']);
+      expect(rows(routes).map(cells)).toEqual([['DC', '400']]);
+    });
+
     it('leaves out the fields, nests and lookups that documents at the change set do not carry yet', async () => {
       const altered = declaration({
         dependencies: [PARK, ROUTE, BEACH].map(({ name, version }) => ({ name, version })),
@@ -620,6 +643,13 @@ describe('Documents', () => {
         ['Table', `${AT}/2?name=Dev&fby_open=0`, 'true'],
         ['JSON', `${AT}/2?name=Dev&fby_view=json&fby_open=0`, null],
       ]);
+    });
+
+    it('offers the table and JSON for a projection with a nest beneath a lookup', async () => {
+      stub({ [API]: { body: [DEEP_DC], headers: { 'X-Total-Count': '1' } } }, [DEEP]);
+      renderAt(`${AT}/2`);
+      const links = (await views()).getAllByRole('link');
+      expect(links.map((link) => link.textContent)).toEqual(['Table', 'JSON']);
     });
 
     it('offers CSV as well for a projection without nests', async () => {

@@ -23,7 +23,7 @@ describe('shape', () => {
       { label: 'opened', path: ['opened'], type: 'DATE' },
       { label: 'owner.name', path: ['owner', 'name'], type: 'TEXT' },
     ]);
-    expect(shape.nests).toEqual([{ name: 'seasons', shape: { columns: [{ label: 'start', path: ['start'], type: 'DATE' }], nests: [] } }]);
+    expect(shape.nests).toEqual([{ name: 'seasons', path: ['seasons'], shape: { columns: [{ label: 'start', path: ['start'], type: 'DATE' }], nests: [] } }]);
   });
 
   it("gives a lookup's fields their own names when the level has no fields of its own", () => {

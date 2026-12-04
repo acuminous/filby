@@ -192,6 +192,28 @@ describe('Declarations', () => {
       });
     });
 
+    it('should describe the nests and lookups beneath a lookup', async (t) => {
+      const park = { entity: 'park@1', on: { code: 'park_code' }, fields: [], lookup: { twin: { entity: 'park@1', on: { code: 'code' }, fields: ['name'] } }, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' } } } };
+      const parameters = { twin: { field: 'seasons.park.twin.name' } };
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { park })).set('0.parameters', parameters));
+
+      const declaration = await (await get('/projections/Parks/v1')).json();
+      deq(declaration.parameters, [{ name: 'twin', field: 'seasons.park.twin.name', match: 'equals', property: ['seasons', 'park', 'twin', 'name'], since: null }]);
+      deq(declaration.nests[0].nests[1], {
+        name: 'park',
+        lookup: true,
+        entity: { name: 'park', version: 1 },
+        on: [{ field: 'code', parentField: 'park_code' }],
+        fields: [],
+        order: [],
+        nests: [
+          { name: 'rates', lookup: false, entity: { name: 'rate', version: 1 }, on: [{ field: 'park_code', parentField: 'code' }], fields: null, order: [], nests: [], since: null },
+          { name: 'twin', lookup: true, entity: { name: 'park', version: 1 }, on: [{ field: 'code', parentField: 'code' }], fields: [{ field: 'name', as: 'name', since: null }], order: [], nests: [], since: null },
+        ],
+        since: null,
+      });
+    });
+
     it('should describe selected fields with their aliases in declared order', async (t) => {
       const fields = [{ field: 'Code', as: 'Park' }, { field: 'code', as: 'reference' }, 'Name', 'code'];
       const projection = transform(transform(ADD_NESTED_PROJECTION).set('0.fields', fields)).set('0.nest.seasons.fields', []);
