@@ -4,34 +4,51 @@
 
 # Filby UI
 
-Use Filby UI to see what data is live, what changed and what is due to change next. It provides read-only access to applications running [Filby Framework](https://github.com/acuminous/filby/tree/main/framework) 1.0 or later. To change a value, add a migration to the application.
+Explore the projections a Filby service publishes. Projections are views of the data that applications can request. Inspect the fields and related records each projection returns, compare it across change sets and preview scheduled updates. Copy the API request, or copy and download the response as JSON or, for projections without nested lists, CSV.
 
-<p align="center">
-  <a href="https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg"><img src="https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design.jpg" alt="The Design tab of the Parks (Detailed) projection, showing its filters and the entities it nests and looks up" width="100%"></a>
-</p>
+[![Part of the Parks (Detailed) Design tab showing Park v1, its fields and the branches for amenities and beach routes](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design-preview.jpg)](https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg)
+
+*The Parks (Detailed) Design tab shows how the projection brings park records, amenities and beach routes together. Select the image to see the full design.*
 
 ## Contents
 
-- [Tutorial](#tutorial)
+- [Prerequisites](#prerequisites)
 - [Launching](#launching)
-- [Mounting and embedding](#mounting-and-embedding)
 - [Configuration](#configuration)
+- [Embedding](#embedding)
+- [Tutorial](#tutorial)
 - [Development](#development)
 - [License](#license)
 
-## Tutorial
+## Prerequisites
 
-Run the example service and learn to inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
+- Node.js 22.15 or later
+- Docker with Compose to run the holiday park example
 
 ## Launching
 
-You need Node.js 22.15 or later and a running Filby service with both the [projection API](https://github.com/acuminous/filby/tree/main/framework#serving-over-http) and [administrative API](https://github.com/acuminous/filby/tree/main/framework#serving-administrative-routes-over-http). The UI expects them at `/api` and `/admin` by default. The holiday park example uses those paths on port 3000.
+Launch Filby UI from the root of a Filby repository checkout using the configuration supplied with the holiday park example.
 
-Save the following as `filby-ui.json`, using the name and URL of your service:
+```bash
+npx @filby/ui --config examples/holiday-park/filby-ui.json
+```
+
+The UI needs a running Filby service to display data. The supplied configuration connects to the holiday park service on port 3000. Start that service in a second terminal from the repository root.
+
+```bash
+npm ci
+npm run example:holiday-park
+```
+
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000).
+
+## Configuration
+
+To connect to your own service, use an application running Filby Framework 1.0 or later with its [projection API](https://github.com/acuminous/filby/tree/main/framework#serving-over-http) and [administrative API](https://github.com/acuminous/filby/tree/main/framework#serving-administrative-routes-over-http) mounted. Save a `filby-ui.json` with its name and URL.
 
 ```json
 {
-  "servers": [{ "name": "Example", "url": "http://localhost:3000" }]
+  "servers": [{ "name": "Reference data", "url": "http://localhost:3000" }]
 }
 ```
 
@@ -39,28 +56,7 @@ Save the following as `filby-ui.json`, using the name and URL of your service:
 npx @filby/ui --config filby-ui.json
 ```
 
-Open [localhost:4000](http://localhost:4000). The launcher requires `--config` and resolves relative paths from the working directory. Set `PORT` to use another port.
-
-## Mounting and embedding
-
-Install `@filby/ui` and call `createUi(options)`. Pass your Filby instance if the UI runs in the same process, or the service URL if it runs elsewhere. The returned `fetch` handler accepts a standard Request and returns a Response.
-
-For example, add the UI to a Hono application after initialising Filby:
-
-```js
-import { createUi } from '@filby/ui';
-
-const ui = createUi({
-  basePath: '/ui',
-  servers: [{ name: 'Reference data', filby }],
-});
-
-app.all('/ui/*', (c) => ui.fetch(c.req.raw));
-```
-
-Open `/ui` on the application. When given a Filby instance, the UI calls its handlers in process. Mount those handlers as HTTP routes separately if other clients need them.
-
-## Configuration
+The launcher resolves the configuration path from the working directory. Set `PORT` to change the UI’s listening port from 4000.
 
 The launcher and `createUi` use the same options.
 
@@ -79,74 +75,29 @@ Each server entry takes a `name` and either `filby` or `url`.
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
 | adminPath | /admin | For a URL entry, where the application mounts fetchAdmin. |
 | headers | | For a URL entry, headers sent with every upstream request. |
-| tour | | A [guided tour](#guided-tour) of the service. |
 
-### Multiple services and credentials
+## Embedding
 
-The launcher reads a `.json` file as JSON and loads other files as JavaScript modules. Use a module to read credentials from the environment. For example, save this as `filby-ui.config.mjs`:
+Filby UI’s `createUi()` returns a Fetch API handler you can mount in an existing web application. This lets you serve the UI alongside your own routes and apply your application’s authentication and authorisation to the UI.
+
+Install `@filby/ui`. This example mounts the UI at `/ui` in a Hono application with an initialised Filby instance.
 
 ```js
-export default {
-  servers: [
-    {
-      name: 'Production',
-      url: 'https://filby.example.com',
-      headers: { Authorization: `Bearer ${process.env.PRODUCTION_TOKEN}` },
-    },
-    {
-      name: 'Staging',
-      url: 'https://filby.staging.example.com',
-      apiPath: '/reference',
-    },
-  ],
-};
+import { createUi } from '@filby/ui';
+
+const ui = createUi({
+  basePath: '/ui',
+  servers: [{ name: 'Reference data', filby }],
+});
+
+app.all('/ui/*', (c) => ui.fetch(c.req.raw));
 ```
 
-```bash
-npx @filby/ui --config filby-ui.config.mjs
-```
+Open `/ui` on the application. With a Filby instance, the UI reads data in process. To connect to a service running elsewhere, use its URL in the server entry.
 
-### Guided tour
+## Tutorial
 
-A tour leads a newcomer through a service one step at a time. Each step opens a page of the UI, highlights one part of it and shows a title with a sentence or two of text. The reader moves with the Next and Back buttons or the arrow keys, and leaves with Escape.
-
-Add a `tour` to a server entry to give that service a tour. The UI offers it the first time someone opens the service in their browser, and a Tour button at the foot of the menu starts it at any time. A service without a `tour` shows neither.
-
-```json
-{
-  "servers": [
-    {
-      "name": "Example",
-      "url": "http://localhost:3000",
-      "tour": {
-        "steps": [
-          {
-            "path": "/projections",
-            "target": "table.index",
-            "title": "Projections",
-            "text": "A projection is a view of the data that an application can request."
-          },
-          {
-            "path": "/projections/Catalogue/v1",
-            "target": ".history",
-            "title": "Change sets",
-            "text": "Data is loaded in change sets, and each one takes effect on a date."
-          }
-        ]
-      }
-    }
-  ]
-}
-```
-
-| Property | Default | Purpose |
-| --- | --- | --- |
-| path | Required | Page to open, as the part of its address after the server id. It can carry the query string of a filter, a view or an open row. |
-| target | | CSS selector of the element to highlight. Without one, the step appears in the middle of the page. |
-| title | Required | Heading of the step. |
-| text | Required | Body of the step, shown as plain text. |
-
-A step waits up to five seconds for its target to appear, then shows without a highlight. Targets are selectors into the UI's own markup, which can change between releases, so check a tour after upgrading. The [holiday park example](https://github.com/acuminous/filby/blob/main/examples/holiday-park/filby-ui.json) has a full tour.
+Inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
 
 ## Development
 
