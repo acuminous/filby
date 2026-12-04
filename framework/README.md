@@ -366,12 +366,45 @@ Filby reserves the parameter names `change_set_id`, `page_offset` and `page_size
 
 `paging.page_size` sets the default page size, and `paging.page_max` sets the maximum. Without `paging`, consumers can still request pages. There is no default page size and no maximum, so a request that does not ask for a page returns every matching record. See [Serving projections over HTTP](#serving-projections-over-http) for the corresponding query parameters and response headers.
 
+##### Lookups
+
+A lookup embeds a single related record as an object. Use one where each record refers to at most one other, as a model refers to its manufacturer. It specifies the `entity` to look up and an `on` map from fields of that entity to fields of the current record. Here, the manufacturer's `Code` matches the model's `Manufacturer Code`.
+
+```yaml
+- operation: ADD_PROJECTION
+  name: Models
+  root: Model@1
+  lookup:
+    Manufacturer:
+      entity: Manufacturer@1
+      on:
+        Code: Manufacturer Code
+```
+
+Each model contains its manufacturer, or `null` if no manufacturer matches at the requested change set. By default, the manufacturer's join fields are omitted because their values are already present on the model.
+
+```json
+[
+  {
+    "code": "VER",
+    "manufacturer_code": "VIC",
+    "name": "Victory Vermont",
+    "berths": 6,
+    "manufacturer": {
+      "name": "Victory"
+    }
+  }
+]
+```
+
+The `on` map must include every key field of the looked-up entity, so that at most one record can match. The two fields in each pair must have the same type, although their lengths or precisions may differ. For example, a `VARCHAR(10)` field can join to a `VARCHAR(20)` field. An `INTEGER` field cannot join to a `BIGINT` field, and a `TEXT` field cannot join to a `VARCHAR` field. Filby rejects a projection that breaks either rule when its migration is applied. A lookup cannot contain nests or lookups of its own.
+
 ##### Nests
 
-A nest embeds related records under each parent document as a list. It specifies:
+A nest embeds related records under each parent document as a list. Use one where a record can have several related records, as a park has several seasons. It specifies:
 
 - `entity`: the child entity and version.
-- `on`: a map from fields on the child to fields on the parent.
+- `on`: a map from fields on the child to fields on the parent. As with a lookup, the two fields in each pair must have the same type.
 - `order`: an optional sort order, which defaults to the child's key.
 
 ```yaml
@@ -416,8 +449,6 @@ Each park contains its matching seasons, or an empty `seasons` list if it has no
 ]
 ```
 
-The two fields in each `on` pair must have the same type, although their lengths or precisions may differ. For example, a `VARCHAR(10)` field can join to a `VARCHAR(20)` field. An `INTEGER` field cannot join to a `BIGINT` field, and a `TEXT` field cannot join to a `VARCHAR` field. Filby rejects a projection that breaks this rule when its migration is applied.
-
 Nests can contain further nests to any depth. Each level joins to its immediate parent. Here, each manufacturer contains its models, and each model contains its prices:
 
 ```yaml
@@ -460,37 +491,7 @@ Nests can contain further nests to any depth. Each level joins to its immediate 
 ]
 ```
 
-##### Lookups
-
-A lookup embeds a single related record as an object.
-
-For example, parks and amenities have a many-to-many relationship. A `Park Amenity` entity links them using a park code and an amenity code. Nesting these links under a park produces a list of amenity codes:
-
-```yaml
-- operation: ADD_PROJECTION
-  name: Parks (Detailed)
-  root: Park@1
-  nest:
-    Amenities:
-      entity: Park Amenity@1
-      on:
-        Park Code: Code
-```
-
-An individual park document looks like this:
-
-```json
-{
-  "code": "DC",
-  "name": "Devon Cliffs",
-  "amenities": [
-    { "amenity_code": "INDOOR_POOL" },
-    { "amenity_code": "SHOWBAR" }
-  ]
-}
-```
-
-Add a lookup to include the amenity each link refers to:
+A nest can also contain lookups. For example, parks and amenities have a many-to-many relationship. A `Park Amenity` entity links them using a park code and an amenity code. Nest the links under each park, then look up the amenity each link refers to:
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -504,11 +505,9 @@ Add a lookup to include the amenity each link refers to:
       lookup:
         Amenity:
           entity: Amenity@1
-          on: # must cover the lookup entity's complete key
+          on:
             Code: Amenity Code # the amenity's Code matches the link's Amenity Code
 ```
-
-The lookup's `on` map relates fields on the looked-up entity to fields on the current record. Here, the amenity's `Code` matches the link's `Amenity Code`. As with a nest, the two fields in each pair must have the same type.
 
 ```json
 {
@@ -526,10 +525,6 @@ The lookup's `on` map relates fields on the looked-up entity to fields on the cu
   ]
 }
 ```
-
-Join on the lookup entity’s complete key so that at most one record can match. The lookup returns `null` if there is no match at the requested change set.
-
-Lookups can appear on the root or under any nest. They have no sort order and cannot contain further nests or lookups. If the related entity needs children of its own, use a nest instead.
 
 ##### Filtering by nested fields
 
