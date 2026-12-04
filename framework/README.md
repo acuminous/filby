@@ -811,11 +811,11 @@ END TRANSACTION;
 
 ### Evolving the schema
 
-Use `ALTER_ENTITY` to [add fields](#adding-fields) to an existing entity version, and `ALTER_PROJECTION` to [add fields, nests, lookups or parameters](#adding-to-projections) to a projection. Clients that ignore additional properties can continue to use that version. Publish a [new entity version](#new-versions) to remove, rename or retype a field, or change a key or check.
+Add fields to an existing version when clients can accept extra properties. Publish a new projection version if clients rely on a fixed response shape.
 
 #### Adding fields
 
-Use `ALTER_ENTITY` to add fields to an existing entity version. Suppose `Park` version 1 already holds data and needs an opening date:
+Use [ALTER_ENTITY](#alter_entity) to add fields to an existing entity version. Here, `Park@1` gains an opening date.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -824,35 +824,14 @@ Use `ALTER_ENTITY` to add fields to an existing entity version. Suppose `Park` v
   name: Park
   version: 1
   add:
-    Opened: DATE # nullable; existing records are not backfilled
+    Opened: DATE
 ```
 
-`add` takes fields in the same forms as the `fields` of `ADD_ENTITY`, and appends them after the existing fields in the order listed. Nothing else about the entity can change.
-
-Suppose the next change set id is 12 when you add `Opened`. A park at id 11 has no `opened` property. At id 12 it has `"opened": null` until a change set supplies an opening date. Filby records 12 as the field’s `since` value. This applies to `getDocuments`, `getAggregates`, `filby.export` and the HTTP routes. Existing responses retain their `ETag` and `Last-Modified` headers. Databases built from the same migrations assign the same ids.
-
-`since` includes the change set it names. The `since` parameter of the change log works the other way, returning only the change sets after the one it names.
-
-Each level of a projection, whether the root, a nest or a lookup, is judged separately:
-
-| The level declares fields | Result |
-| --------------------------- | ------ |
-| No | The level carries the added field from since onwards. A nest still leaves out the fields it joins on. |
-| Yes | The level is unchanged. To show the field, add it with ALTER\_PROJECTION, as described in [Adding to projections](#adding-to-projections), or publish a new projection version that lists it. |
-
-Neither case needs a new projection or hook version, and the alteration raises no notifications, because the documents at existing change set ids do not change. The field first appears in the next change set, which notifies hooks as usual. A custom SQL projection is not changed, so its function must select the field itself.
-
-An added field is nullable, and Filby does not fill existing records with a default value, because that would change data outside a change set. `nullable: false` is accepted only while the entity has no data, because existing frames have no value for the field. An added field must not have the canonical name of an existing field, or of a nest or lookup of a projection level that carries every field of the entity.
-
-To populate the field, write a `SET` with the whole record. A value applies until the next frame for that key. If an old frame predates the alteration, its value for the new field is null.
-
-To backfill the field throughout a record’s history, copy each historical row into a new change set with the original effective date and the added value. At each date the newer id takes precedence. These backfills can follow `ALTER_ENTITY` in the same migration because their ids are at least `since`. See [Correcting and re-issuing data](#correcting-and-re-issuing-data) for what happens to later change sets.
-
-Some clients validate documents against a copy of the schema taken before the alteration. The OpenAPI document declares `additionalProperties: false`, so such a client rejects documents from `since` onwards. Whether to add fields in place or publish a new version depends on the clients that read the projection.
+The field is available from the next change set id, recorded as its `since` value. Existing park records have a null opening date until you supply one. To populate the field, load a change set with a `SET` containing the full record for each park you update.
 
 #### Adding to projections
 
-Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existing projection version. A level that declares `fields` carries exactly the fields it lists, so this is how it shows a field that `ALTER_ENTITY` added. Suppose the `Parks (Detailed)` projection from [Selecting fields](#selecting-fields) should show the opening date added above, give each amenity's category, and let clients filter by opening date:
+A projection level that includes every entity field picks up the new field automatically. For a level that lists its fields, use [ALTER_PROJECTION](#alter_projection) to add it to the selection.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -863,131 +842,23 @@ Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existi
   add:
     fields:
       - Opened
-    nest:
-      Amenities: # without an entity, refers to the existing nest
-        lookup:
-          Amenity:
-            fields:
-              - Category
-    parameters:
-      opened_since:
-        field: Opened
-        match: gte # greater than or equal to the supplied value
 ```
 
-`add` lists only the additions:
-
-| In add | Effect |
-| -------- | ------ |
-| fields | Appended to the root's fields, in the same forms as in ADD\_PROJECTION, including { field, as }. Refused when the root does not declare fields, because it already carries every field. |
-| nest and lookup | A name without entity refers to an existing nest or lookup at that level. An existing nest takes fields, nest and lookup, and an existing lookup takes fields. Its fields are refused when it does not declare fields. A name with entity adds a new nest or lookup after the existing ones, with the same keys and rules as in ADD\_PROJECTION. |
-| parameters | Appended after the existing parameters, with the same rules as in ADD\_PROJECTION. |
-
-Nothing else about the projection can change. `order`, `paging`, joins, existing fields and aliases cannot be named, and a custom SQL projection or a dropped projection cannot be altered.
-
-Each added field, nest and lookup records `since` in the same way as a field that `ALTER_ENTITY` adds, and documents at change set ids below `since` leave it out. A field appears at a level that lists it only from the `since` of the `ALTER_PROJECTION`, even if `ALTER_ENTITY` added it to the entity earlier. Additions are appended after the existing fields, nests and lookups of their level, so documents keep their property order. If the next change set id is 15 when the migration above runs, a park at change set 14 is exactly as it was, while from change set 15 it carries `opened` and each amenity carries `category`:
-
-```json
-{
-  "code": "DC",
-  "name": "Devon Cliffs",
-  "opened": null,
-  "amenities": [
-    {
-      "amenity": {
-        "code": "INDOOR_POOL",
-        "name": "Indoor Pool",
-        "charge": "Free",
-        "category": "Pool"
-      }
-    }
-  ]
-}
-```
-
-A new parameter does not change the response to any existing URL, so it works at every change set id, including those before the alteration. `?opened_since=1960-01-01` can be combined with `fby_change_set_id=14`, although documents at that id do not carry `opened`.
-
-A new nest or lookup adds its entity to the projection's dependencies, so later change sets for that entity appear in the projection's change log and notify its hooks. The entity's earlier change sets join the change log too, although the documents at their ids are unchanged, because those ids are below `since`.
-
-The alteration needs no new projection or hook version and raises no notifications, for the same reason as `ALTER_ENTITY`. Clients that reject unknown properties need a new projection version instead, as described in [Adding fields](#adding-fields).
+You can also add nests, lookups and filter parameters. Fields, nests and lookups appear only in snapshots at or after the change set id recorded as `since`.
 
 #### New versions
 
-To make any other change to an entity's structure, create a new version alongside the existing one. Publish a new projection version to expose it, so existing clients can continue using the old version until they are ready to move. To rename a field without a new entity version, publish a new projection version that carries the field under an alias. See [Selecting fields](#selecting-fields).
+Use [ADD_ENTITY](#add_entity) with a new version to remove, rename or retype a field, or change a key or check. Load data for that entity version and use [ADD_PROJECTION](#add_projection) to expose it through a new projection version.
 
-References to entities and projections must include a version, such as `Park@2`. The `version` property defaults to 1 when declaring an entity with `ADD_ENTITY` or a projection with `ADD_PROJECTION`, but references never default. This keeps each reference explicit as new versions are introduced.
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0014.park-v2.yaml
-- operation: ADD_ENTITY
-  name: Park
-  version: 2
-  fields:
-    Code: TEXT
-    Name:
-      type: TEXT
-      nullable: false
-    Region: TEXT
-    Postcode: TEXT
-  key:
-    - Code
-
-- operation: ADD_PROJECTION
-  name: Parks
-  version: 2
-  root: Park@2 # references always name the version
-  order:
-    - field: Name
-```
+For an API change alone, the new projection can use the same entity version. For example, use a [field alias](#selecting-fields) to rename a property in the response. Keep the old projection version available while clients migrate.
 
 #### Adding enum values
 
-Use `ALTER_ENUM` to add values to an existing enum. New values are appended after the existing ones, in the order listed. You cannot add a value that already exists.
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0015.customer-type-staff.yaml
-- operation: ALTER_ENUM
-  name: Customer Type
-  add:
-    - Staff # usable only from a later migration file
-```
-
-Put any change set that uses a new enum value in a later migration file. Postgres cannot use the value within the transaction that adds it.
-
-Each added value records `since`, which is the id the next change set will take when the `ALTER_ENUM` runs. For a field that `ALTER_ENTITY` adds, `since` decides which documents carry the field, as described in [Adding fields](#adding-fields). For an enum value, it only records when the value became available and changes nothing about documents. The [enum declaration](#enum-declarations) gives the `since` of each value.
+Use [ALTER_ENUM](#alter_enum) to append values to an enum. Put any change set that uses a new value in a later migration file.
 
 #### Removing unused definitions
 
-Use the corresponding `DROP_*` operation when a definition is no longer needed:
-
-- `DROP_HOOK` removes a hook and its notifications.
-- `DROP_PROJECTION` removes a projection version, any hooks scoped to it and its notifications. It also raises notifications for hooks subscribed to `DROP_PROJECTION`.
-- `DROP_ENTITY` removes an entity version. You cannot remove it while a projection depends on it or a change set contains data for it.
-- `DROP_ENUM` removes an enum and its values. You cannot remove it while a field uses it.
-
-A dropped projection's name and version cannot be used again. Clients and caches may still hold documents fetched from its URLs, because Filby allowed them to be cached indefinitely. A different projection at the same URLs would give them conflicting data. To replace a dropped projection, add it with a higher version. Requests for a dropped projection return `410 Gone`.
-
-Each operation requires the object to exist. The following example shows the syntax; entity and enum removal will fail if their dependencies have not been removed.
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0016.drop-unused-objects.yaml
-- operation: DROP_HOOK
-  name: sns/commence-change-set/parks-v1
-
-- operation: DROP_PROJECTION # its name and version cannot be reused
-  name: Parks
-  version: 1
-
-- operation: DROP_ENTITY # fails while a projection or change set uses it
-  name: Park
-  version: 1
-
-- operation: DROP_ENUM # fails while a field uses it
-  name: Customer Type
-```
+Once clients have moved off a projection version, retire it with [DROP_PROJECTION](#drop_projection). Its name and version stay reserved because clients may have cached its responses. Use [DROP_HOOK](#drop_hook), [DROP_ENTITY](#drop_entity) or [DROP_ENUM](#drop_enum) for other unused definitions.
 
 ### Serving over HTTP
 
@@ -1339,7 +1210,7 @@ The enum must not already exist.
 | add | list of strings, at least one | yes | Appended after the existing values, in order |
 | description | string | no | Accepted but not stored |
 
-Each added value records `since`, the id the next change set will take. See [Adding enum values](#adding-enum-values).
+Each added value records `since`, the id the next change set will take. See [Enum declarations](#enum-declarations) for how it is reported.
 
 The enum must exist, and must not already have the value. A change set that uses an added value must be in a later migration file.
 
@@ -1379,9 +1250,11 @@ For `json: number`, `NUMERIC` and `DECIMAL` require a declared precision of at m
 | add | fields in the same forms as the fields of ADD\_ENTITY, at least one | yes | Appended after the existing fields, in order; nullable defaults to true |
 | description | string | no | Accepted but not stored |
 
-Adds a column to the entity's table for each field and recreates the entity's aggregate function. The generated function of each projection whose root is the entity and does not declare `fields` is recreated too. Each added field records `since`, the id the next change set will take. See [Adding fields](#adding-fields).
+Each added field records `since`, the id the next change set will take. Generated projections that include every field at the affected level pick up the new field from that id. Custom SQL projections select their own fields. See [Adding fields](#adding-fields).
 
-The entity must exist. The field names, types and `json` follow the rules of `ADD_ENTITY`, and the names must not share a canonical name with an existing field. A field declared `nullable: false` becomes a check constraint named `not_null_<field>`, and is accepted only while the entity has no data frames. A field must not share its canonical name with a nest or lookup of a projection level that carries every field of the entity.
+The entity must exist. The field names, types and `json` follow the rules of `ADD_ENTITY`, and the names must not share a canonical name with an existing field. A field may declare `nullable: false` only while the entity has no data frames. A field must not share its canonical name with a nest or lookup of a projection level that carries every field of the entity.
+
+To populate the field, add a change set in the same migration after `ALTER_ENTITY`, or in a later migration. To backfill historical values, use change sets with the original effective dates. See [Correcting and re-issuing data](#correcting-and-re-issuing-data).
 
 #### DROP_ENTITY
 
@@ -1442,7 +1315,7 @@ Choose exactly one of `root` and `dependencies`. Use the root-only options above
 
 `fields` and `parameters` take the same forms as in `ADD_PROJECTION`. Under `nest` and `lookup`, an entry with `entity` adds a nest or lookup with the keys of `ADD_PROJECTION`. An entry without `entity` names an existing nest, which takes `fields`, `nest` and `lookup`, or an existing lookup, which takes `fields` only. Its `fields` must name at least one field.
 
-Records the additions after the existing ones and recreates the projection's generated function. Each added field, nest and lookup records `since`, the id the next change set will take. A new nest or lookup adds its entity to the projection's dependencies. See [Adding to projections](#adding-to-projections).
+Each added field, nest and lookup records `since`, the id the next change set will take. A new nest or lookup adds its entity to the projection's dependencies, so earlier change sets for that entity also appear in the projection's change log. Added parameters are available when querying any change set. See [Adding to projections](#adding-to-projections).
 
 The projection must exist, must not have been dropped and must have a root. `fields` can be added only to a level that declares `fields`. A nest or lookup without `entity` must exist, and one with `entity` must not. An added property, nest or lookup must not repeat a property or a nest or lookup name at its level, and an added parameter must not share its canonical name with an existing one. Otherwise the rules of `ADD_PROJECTION` apply.
 
@@ -2045,7 +1918,7 @@ The delta of a superseded change set is served, but its `previous` values can ch
 
 #### Enum declarations
 
-An enum declaration is `{ name, declaredName, values }`. Suppose the `ALTER_ENUM` in [Adding enum values](#adding-enum-values) added `Staff` to the `Customer Type` enum in [Enums](#enums) when the next change set id was 15. The declaration is then:
+An enum declaration is `{ name, declaredName, values }`. Suppose you use [`ALTER_ENUM`](#alter_enum) to add `Staff` to the [Customer Type enum](#enums) when the next change set id is 15. The declaration is then:
 
 ```json
 {
