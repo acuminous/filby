@@ -12,8 +12,7 @@ Two typical uses are:
 ## Contents
 
 - [Benefits](#benefits)
-- [Tools and examples](#tools-and-examples)
-- [Tutorials](#tutorials)
+- [Project organisation](#project-organisation)
 - [Development](#development)
 - [Who is Filby?](#who-is-filby)
 - [License](#license)
@@ -26,27 +25,46 @@ Two typical uses are:
 - Serve different views of the same data. A product listing might need just the name and price, while a product page also needs specifications and accessories. Filby calls each view a projection. You can publish a new version alongside the old one and let each client switch when it is ready.
 - Review changes before release. Keep definitions and data in source control so a price change can go through the same review and tests as a code change. Use the same migration files in development, CI and production.
 
-## Tools and examples
+## Project organisation
 
-| Component | What it does |
+Filby is developed in one repository, organised as an npm workspace. The framework and the UI are published to npm as separate packages, each with its own version and changelog. The tutorials and the example are kept beside them, so a change to the framework or the UI can update them in the same pull request.
+
+| Directory | Contents |
 | --- | --- |
-| [Framework](framework/README.md) | A Node.js library and command line tool for defining your data, loading it into PostgreSQL and serving it over HTTP. |
-| [UI](ui/README.md) | See what is live, preview scheduled changes and trace a value back to the migration that supplied it. |
-| [Holiday park example](examples/holiday-park) | A working service with park data, a caravan catalogue, seasonal pricing and VAT rates. Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to run it locally and try the queries. |
+| [`framework/`](framework) | The `@filby/framework` package |
+| [`ui/`](ui) | The `@filby/ui` package |
+| [`tutorials/`](tutorials) | Step by step guides |
+| [`examples/`](examples) | The holiday park service and its migrations |
 
-### Filby UI in the holiday park example
+### Framework
 
-![Projection catalogue, Grades timeline and Grades design shown side by side](docs/images/filby-ui-overview.png)
+[Filby Framework](framework/README.md) is a Node.js library and command line tool. You describe your reference data in migration files, and the framework loads it into PostgreSQL with the date and time each change takes effect. It then serves the data over HTTP as JSON or CSV, and notifies your application when new data is loaded or goes live.
 
-## Tutorials
+### UI
+
+<p align="center">
+  <a href="docs/images/grades-timeline.jpg"><img src="docs/images/grades-timeline.jpg" alt="The Grades projection timeline in Filby UI" width="47%"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="docs/images/grades-design.jpg"><img src="docs/images/grades-design.jpg" alt="The Grades projection design in Filby UI" width="47%"></a>
+</p>
+
+[Filby UI](ui/README.md) is a read-only web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. The screenshots show the timeline and the design of the Grades projection in the holiday park example.
+
+### Tutorials
+
+The tutorials are the quickest way to learn Filby. Each is a sequence of steps to follow on your own machine.
 
 1. [Build a VAT rates service](tutorials/01-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
 2. [Explore the holiday park service](tutorials/02-explore-the-holiday-park.md). Use Filby UI to inspect projections that combine several entities, preview a catalogue release and see how clients can adopt a new projection version.
 3. [Upgrade from 0.14.0 to 1.0.0](tutorials/03-upgrade-from-0.14.md). Update your application and test the migrations against a copy of the existing database and an empty database.
 
+### Examples
+
+The [holiday park example](examples/holiday-park) is a working service with park data, a caravan catalogue, seasonal pricing and VAT rates. It shows how an application mounts Filby's HTTP handlers and responds to notifications. Filby UI includes a guided tour of it, and the second tutorial explores it in more depth.
+
 ## Development
 
-The repository is an npm workspace. Install dependencies from the root. The framework and holiday park tests use the PostgreSQL containers in Docker Compose.
+Install dependencies from the repository root. The framework and holiday park tests use the PostgreSQL containers in Docker Compose.
 
 ```bash
 npm ci
