@@ -1,5 +1,3 @@
-[![Node.js CI](https://github.com/acuminous/filby/workflows/Node.js%20CI/badge.svg)](https://github.com/acuminous/filby/actions?query=workflow%3A%22Node.js+CI%22)
-
 # Filby
 
 Filby is a suite of tools for managing reference data that changes over time, such as prices, tax rates and product catalogues. Each change takes effect on a specified date and time. Previous values are retained after they are replaced, so an application can read the data at any point in time, past, present or future.
@@ -96,4 +94,3 @@ Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time
 
 *There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
 <p align="right"><a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
-

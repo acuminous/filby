@@ -6,9 +6,9 @@
 
 Explore the projections a Filby service publishes. Projections are views of the data that applications can request. Inspect the fields and related records each projection returns, compare it across change sets and preview scheduled updates. Copy the API request, or copy and download the response as JSON or, for projections without nested lists, CSV.
 
-[![Part of the Parks (Detailed) Design tab showing Park v1, its fields and the branches for amenities and beach routes](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design-preview.jpg)](https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg)
+[![Filby UI showing the navigation sidebar, search bar, filters and a diagram of related data](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design-preview.jpg)](https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg)
 
-*The Parks (Detailed) Design tab shows how the projection brings park records, amenities and beach routes together. Select the image to see the full design.*
+*Filby UI in the browser. Select the screenshot to see the full page.*
 
 ## Contents
 
