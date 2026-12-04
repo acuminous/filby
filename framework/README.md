@@ -19,7 +19,6 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Loading data](#loading-data)
   - [Projections](#projections)
   - [Hooks and notifications](#hooks-and-notifications)
-  - [Correcting and re-issuing data](#correcting-and-re-issuing-data)
   - [Evolving the schema](#evolving-the-schema)
   - [Serving over HTTP](#serving-over-http)
   - [Serving administrative routes over HTTP](#serving-administrative-routes-over-http)
@@ -27,6 +26,7 @@ Use `@filby/framework` to build a Node.js service for reference data that change
   - [Exporting projections](#exporting-projections)
 - [Reference](#reference)
   - [Configuration](#configuration)
+  - [Correcting and re-issuing data](#correcting-and-re-issuing-data)
   - [DSL](#dsl)
   - [API](#api)
   - [HTTP](#http)
@@ -769,46 +769,6 @@ Use `filby.getNotificationStatus()` to check polling and track overdue or exhaus
 
 Subscribe to `Filby.NOTIFICATION_ERROR` to report failures and `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` to report deliveries that run out of retries. See [Notification handlers](#notification-handlers) for event payloads.
 
-### Correcting and re-issuing data
-
-You can load a price list for January and then discover that a correction was due in December. Clients who have already fetched the January list by id must still be able to reproduce it. Filby gives the corrected January snapshot a new id. This is called re-issuing a change set.
-
-At the end of a migration file, Filby re-issues each affected, non-superseded change set with a later effective date. The new change set keeps the original description, effective date and frames. Its `reissuedFrom` field identifies the original. When Filby builds the aggregate, it includes frames up to both the requested id and the requested effective date. That lets the new id include the December correction while the old id still returns the original January data.
-
-`getChangeLog` and `getCurrentChangeSet` use the re-issued change set. Clients can still read the original with `getChangeSet` and `getAggregates`. Filby schedules `ADD_CHANGE_SET` and `COMMENCE_CHANGE_SET` notifications for a re-issue as it would for a new change set.
-
-Put a backfill in one migration file, so that each later change set is re-issued once however many change sets the backfill contains. Spread over several files, the later change sets are re-issued once for each file.
-
-To correct a value from its original effective date, add a change set with that date and the corrected records. When two change sets have the same date, the higher id takes precedence. Clients following the current change set see the correction when it applies. A client using the original id can still read the original data. Only change sets with later effective dates need re-issuing. The same rule applies when a migration contains both a correction and a backfill.
-
-```yaml
-# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
-# migrations/0010.correct-parks.yaml
-- operation: ADD_CHANGE_SET
-  description: Parks (corrected)
-  effective: 2024-10-01 # same date as the original, so the higher id wins
-  timezone: Europe/London
-  changes:
-    - entity: Park@1
-      action: SET
-      data:
-        - Code: PV
-          Name: Primrose Valley Holiday Park
-          Region: Yorkshire
-```
-
-The DSL has no operation for dropping change sets or data frames, because they are meant to be immutable, but it is possible to delete them with a SQL migration. The aggregates of every later change set change, so anything cached by id is wrong afterwards. The delete cascades to the change set's data frames and to their rows in the entity tables, so delete the change set rather than its frames.
-
-```sql
--- migrations/0011.delete-a-change-set.sql
-START TRANSACTION;
-
-DELETE FROM fby_change_set
- WHERE id = 4;
-
-END TRANSACTION;
-```
-
 ### Evolving the schema
 
 Add fields to an existing version when clients can accept extra properties. Publish a new projection version if clients rely on a fixed response shape.
@@ -1157,6 +1117,30 @@ const filby = new Filby({ ...config, localDateTypes: 'pg', database: { ...config
 ```
 
 The array types, `DATE[]` and `TIMESTAMP[]`, have their own parsers, with type ids 1182 and 1115, so register those too if your fields use them.
+
+### Correcting and re-issuing data
+
+To correct records from their original effective date, add a change set with that date and the corrected records. When change sets share an effective date, the higher id takes precedence.
+
+```yaml
+# yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
+# migrations/0010.correct-parks.yaml
+- operation: ADD_CHANGE_SET
+  description: Parks (corrected)
+  effective: 2024-10-01
+  timezone: Europe/London
+  changes:
+    - entity: Park@1
+      action: SET
+      data:
+        - Code: PV
+          Name: Primrose Valley Holiday Park
+          Region: Yorkshire
+```
+
+If a correction or backfill affects later change sets, Filby re-issues them with new ids and the same effective dates. The change log shows the new ids, and `reissuedFrom` identifies each original. Clients can still retrieve the original snapshots by id. Re-issued change sets trigger [hooks](#hooks-and-notifications) as new change sets do. Keep related backfills in one migration file so Filby re-issues each affected change set once.
+
+Deleting a change set in SQL also deletes its data frames and can make cached snapshots stale. If the change set has been re-issued, delete the original and its re-issues in the same statement.
 
 ### DSL
 
