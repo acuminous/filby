@@ -161,7 +161,7 @@ The version defaults to 1. You can also supply a description and named checks.
   key:
     - Code
   checks:
-    park_code_len: (LENGTH(code) = 2)
+    park_code_len: (LENGTH(code) = 2) # canonical field name
 ```
 
 Fields use PostgreSQL types, including `TEXT`, `DATE`, `NUMERIC(5,2)`, `TIMESTAMP WITH TIME ZONE` and arrays such as `TEXT[]`. A field can use the shorthand form `Code: TEXT`, or specify its type and other properties explicitly, as shown for `Name`.
@@ -177,7 +177,7 @@ For `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL`, choose how clients receive the va
     Code: TEXT
     Rate:
       type: NUMERIC(5,2)
-      json: number
+      json: number # 20.00 is served as 20
   key:
     - Code
 
@@ -188,7 +188,7 @@ For `BIGINT`, `INT8`, `NUMERIC` and `DECIMAL`, choose how clients receive the va
     Year: INTEGER
     List Price:
       type: NUMERIC(10,2)
-      json: string
+      json: string # 24995.00 is served as "24995.00"
   key:
     - Model Code
     - Year
@@ -211,7 +211,7 @@ An enum defines a set of permitted values for a field. Declare it with `ADD_ENUM
 ```yaml
 - operation: ADD_ENUM
   name: Customer Type
-  values:
+  values: # listed order is the sort order
     - Guest
     - Owner
 
@@ -219,7 +219,7 @@ An enum defines a set of permitted values for a field. Declare it with `ADD_ENUM
   name: Park Season
   fields:
     Park Code: TEXT
-    Customer Type: Customer Type
+    Customer Type: Customer Type # the enum declared above
     Current Season Start:
       type: DATE
       nullable: false
@@ -247,7 +247,7 @@ Use `ADD_CHANGE_SET` to group the records that take effect together. Give the ch
 - operation: ADD_CHANGE_SET
   description: Parks
   effective: 2024-10-01
-  timezone: Europe/London
+  timezone: Europe/London # local midnight needs a date and timezone
   changes:
     - entity: Park@1
       action: SET
@@ -261,7 +261,7 @@ Use `ADD_CHANGE_SET` to group the records that take effect together. Give the ch
     - entity: Park@1
       action: DELETE
       data:
-        - Code: HF
+        - Code: HF # a DELETE needs only the key
 ```
 
 To load a file, set `source` to its path relative to the migration. Use the entity’s field names as column headings. For one action across the whole file, set `action` in the migration and omit the action column. For mixed actions, omit `action` from the migration and fill in `fby_action` on every row. Filby reserves the `fby_` prefix. Files with a `.tsv` extension use tabs as separators, regardless of the extension’s case.
@@ -271,12 +271,12 @@ To load a file, set `source` to its path relative to the migration. Use the enti
 # migrations/0003.catalogue-2025.yaml
 - operation: ADD_CHANGE_SET
   description: 2025 catalogue and price list
-  effective: 2025-01-01T00:00:00Z
+  effective: 2025-01-01T00:00:00Z # exact instant, so no timezone
   changes:
     - entity: Price@1
-      action: SET
+      action: SET # one action for the whole file
       source: ./csv/catalogue-2025/price.csv
-    - entity: Park@1
+    - entity: Park@1 # no action: each row sets fby_action
       source: ./csv/catalogue-2025/park.csv
 ```
 
@@ -336,7 +336,7 @@ Three optional properties control how records are selected and returned:
   root: Park@1
   parameters:
     code:
-      field: Code
+      field: Code # match defaults to equals
     name:
       field: Name
       match: prefix
@@ -344,7 +344,7 @@ Three optional properties control how records are selected and returned:
       field: Region
       match: in
   order:
-    - field: Name
+    - field: Name # ascending by default; ties sort by key
   paging:
     page_size: 10
     page_max: 50
@@ -391,7 +391,7 @@ A nest embeds related records under each parent document as a list. It specifies
     Seasons:
       entity: Park Season@1
       on:
-        Park Code: Code
+        Park Code: Code # child field: parent field
       order:
         - field: Customer Type
 ```
@@ -514,8 +514,8 @@ Add a lookup to include the amenity each link refers to:
       lookup:
         Amenity:
           entity: Amenity@1
-          on:
-            Code: Amenity Code
+          on: # must cover the lookup entity's complete key
+            Code: Amenity Code # lookup field: current record's field
 ```
 
 The lookup's `on` map relates fields on the looked-up entity to fields on the current record. Here, the amenity's `Code` matches the link's `Amenity Code`. As with a nest, the two fields in each pair must have the same type.
@@ -551,7 +551,7 @@ To filter parks by the surface of a nearby beach, declare a parameter that follo
   root: Park@1
   parameters:
     beach_surface:
-      field: Beach Routes.Beach.Surfaces
+      field: Beach Routes.Beach.Surfaces # nest.lookup.field
       match: contains
     route_access:
       field: Beach Routes.Accessibility
@@ -595,14 +595,14 @@ Here, each park amenity link contributes only its `amenity` lookup:
       entity: Park Amenity@1
       on:
         Park Code: Code
-      fields: []
+      fields: [] # omit the link's own fields, keep its lookup
       lookup:
         Amenity:
           entity: Amenity@1
           on:
             Code: Amenity Code
           fields:
-            - Code
+            - Code # a join field appears only if listed
             - Name
             - Charge
 ```
@@ -635,7 +635,7 @@ To rename a field in the output, specify `{ field, as }`. The alias applies only
   fields:
     - Code
     - field: Code
-      as: Park Code
+      as: Park Code # alias applies only in this projection
     - Name
 ```
 
@@ -668,7 +668,7 @@ Name the function `get_<projection>_v<version>` and give it a change set id para
 # migrations/0007.define-price-list.yaml
 - operation: ADD_PROJECTION
   name: Price List
-  dependencies:
+  dependencies: # replaces root; you write get_price_list_v1
     - entity: Model@1
     - entity: Price@1
     - entity: VAT Rate@1
@@ -766,13 +766,13 @@ A `COMMENCE_CHANGE_SET` hook also fires for change sets that were loaded before 
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
 # migrations/0009.define-hooks.yaml
 - operation: ADD_HOOK
-  name: sns/commence-change-set/parks-v1
+  name: sns/commence-change-set/parks-v1 # the name handlers subscribe to
   event: COMMENCE_CHANGE_SET
   projection: Parks@1
 
 - operation: ADD_HOOK
   name: data-lake/add-change-set/*
-  event: ADD_CHANGE_SET
+  event: ADD_CHANGE_SET # no projection: fires for every projection
 ```
 
 #### Handling notifications
@@ -947,7 +947,7 @@ To correct a value from its original effective date, add a change set with that 
 # migrations/0010.correct-parks.yaml
 - operation: ADD_CHANGE_SET
   description: Parks (corrected)
-  effective: 2024-10-01
+  effective: 2024-10-01 # same date as the original: the higher id wins
   timezone: Europe/London
   changes:
     - entity: Park@1
@@ -985,7 +985,7 @@ Use `ALTER_ENTITY` to add fields to an existing entity version. Suppose `Park` v
   name: Park
   version: 1
   add:
-    Opened: DATE
+    Opened: DATE # nullable; existing records are not backfilled
 ```
 
 `add` takes fields in the same forms as the `fields` of `ADD_ENTITY`, and appends them after the existing fields in the order listed. Nothing else about the entity can change.
@@ -1025,7 +1025,7 @@ Use `ALTER_PROJECTION` to add fields, nests, lookups and parameters to an existi
     fields:
       - Opened
     nest:
-      Amenities:
+      Amenities: # no entity: refers to the existing nest
         lookup:
           Amenity:
             fields:
@@ -1099,7 +1099,7 @@ References to entities and projections must include a version, such as `Park@2`.
 - operation: ADD_PROJECTION
   name: Parks
   version: 2
-  root: Park@2
+  root: Park@2 # references always name the version
   order:
     - field: Name
 ```
@@ -1114,7 +1114,7 @@ Use `ALTER_ENUM` to add values to an existing enum. New values are appended afte
 - operation: ALTER_ENUM
   name: Customer Type
   add:
-    - Staff
+    - Staff # usable only from a later migration file
 ```
 
 Put any change set that uses a new enum value in a later migration file. Postgres cannot use the value within the transaction that adds it.
@@ -1140,15 +1140,15 @@ Each operation requires the object to exist. The following example shows the syn
 - operation: DROP_HOOK
   name: sns/commence-change-set/parks-v1
 
-- operation: DROP_PROJECTION
+- operation: DROP_PROJECTION # its name and version cannot be reused
   name: Parks
   version: 1
 
-- operation: DROP_ENTITY
+- operation: DROP_ENTITY # fails while a projection or change set uses it
   name: Park
   version: 1
 
-- operation: DROP_ENUM
+- operation: DROP_ENUM # fails while a field uses it
   name: Customer Type
 ```
 
@@ -1181,7 +1181,7 @@ Only a projection without nests can be served as CSV. A nest is a list of record
     - Code
     - Name
     - Berths
-  lookup:
+  lookup: # its fields become columns; a nest cannot be served as CSV
     Manufacturer:
       entity: Manufacturer@1
       on:
@@ -1190,6 +1190,7 @@ Only a projection without nests can be served as CSV. A nest is a list of record
         - Name
   order:
     - field: Code
+  # no paging, so a request returns every row
 ```
 
 Give the other system the URL without `fby_change_set_id`. Filby answers with a `307` redirect to the current change set, and the redirect keeps `fby_format`. A system that follows redirects therefore receives the data in force each time it fetches the feed.
