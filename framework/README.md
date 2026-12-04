@@ -1079,27 +1079,13 @@ To give clients an entity's records, declare a projection with the entity as its
 
 ### Deploying
 
-If the API must stay available during restarts, run two or more application instances. Each calls `init()` to apply pending migrations before it starts serving requests.
+Multiple Filby instances can safely share a database. They can deliver different notifications in parallel, with one instance handling each delivery attempt.
 
-In a rolling deployment, the first new instance applies the migrations. The running instances continue serving requests and pick up the new data and definitions once the migrations complete. Filby reads those definitions from the database on each request. Hook handlers run in application code, so replace every instance when you deploy a new handler.
-
-Several instances can start at the same time. One applies the migrations while the others wait.
-
-Each hook notification is delivered to one instance per attempt, so a handler runs once in the cluster rather than once per instance. During a rolling deployment, a notification for a new hook may be claimed by an instance that started before the hook was added and has no subscriber for it. That attempt fails and is retried, as described under [Delivery and retries](#delivery-and-retries), and a later attempt is normally claimed by a new instance.
+By default, `filby.init()` applies migrations on startup. If several instances start together, one applies the pending migrations while the others wait.
 
 #### Applying migrations separately
 
-You can also apply migrations without deploying, with the [`filby migrate`](#apply-migrations) command:
-
-```bash
-npx filby migrate --config filby.json
-```
-
-A migration that needs no new handler code, such as one that adds a change set or a projection, can be applied this way, for example from a CI step. The running instances serve the change without restarting, and the next deployment finds nothing left to apply. A migration that adds a hook, or otherwise needs new handler code, should still go out with a rolling deployment of that code. Applied on its own, it would leave the running instances without a handler, and its notifications would fail and be retried until they ran out of attempts or the handler was released.
-
-A rolling deployment for every migration is simpler, because every change takes the same route, but a migration that only loads data waits for a deployment that replaces every instance. Applying such migrations with `filby migrate` makes them take effect sooner, at the cost of choosing a route for each change. Rolling deployment remains the recommended approach.
-
-If you apply every migration with `filby migrate`, call `init({ migrate: false })` to verify that the database is up to date. Instances can then connect as a database user without permission to change the schema. Run `filby migrate` before each deployment that includes migrations.
+To apply migrations explicitly, run [`npx filby migrate --config filby.json`](#apply-migrations). Use `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
 ### Shipping a projection with an application
 
