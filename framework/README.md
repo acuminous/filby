@@ -233,11 +233,7 @@ An enum defines a set of permitted values for a field. Declare it with `ADD_ENUM
     - Customer Type
 ```
 
-Here, each park season is identified by the combination of `Park Code` and `Customer Type`. The customer type must be either `Guest` or `Owner`.
-
-Enum values retain their spelling and case, and their listed order determines their sort order. Values outside the declared list are rejected.
-
-An enum can also be used as an array type by adding `[]` to its declared name, for example `Customer Type[]`.
+Here, each park season is identified by the combination of `Park Code` and `Customer Type`. The customer type must be either `Guest` or `Owner`. Enum values retain their spelling and case, and their listed order determines their sort order. Values outside the declared list are rejected. An enum can also be used as an array type by adding `[]` to its declared name, for example `Customer Type[]`.
 
 To add values to an existing enum, use `ALTER_ENUM`. See [Evolving the schema](#evolving-the-schema).
 
