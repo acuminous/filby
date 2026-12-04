@@ -6,6 +6,10 @@
 
 Use Filby UI to see what data is live, what changed and what is due to change next. It provides read-only access to applications running [Filby Framework](https://github.com/acuminous/filby/tree/main/framework) 1.0 or later. To change a value, add a migration to the application.
 
+<p align="center">
+  <a href="https://github.com/acuminous/filby/blob/main/docs/images/parks-detailed-design.jpg"><img src="https://raw.githubusercontent.com/acuminous/filby/main/docs/images/parks-detailed-design.jpg" alt="The Design tab of the Parks (Detailed) projection, showing its filters and the entities it nests and looks up" width="100%"></a>
+</p>
+
 ## Contents
 
 - [Tutorial](#tutorial)
