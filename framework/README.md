@@ -996,7 +996,7 @@ By default, `filby.init()` applies pending migrations at startup. To apply them 
 
 Export a projection as a [JSON bundle](#projection-bundle) containing its name, version and document schema. The `changeSets` array holds the change log, including scheduled changes. The `documents` object maps each change set id to its documents.
 
-In application code, [`filby.export(projection)`](#reading-data) returns the bundle as an object. From the command line, [`filby export`](#export-a-projection) reads your Filby configuration, applies pending migrations and writes the bundle to a file.
+In application code, [`filby.export(projection)`](#filbyexport) returns the bundle as an object. From the command line, [`filby export`](#export-a-projection) reads your Filby configuration, applies pending migrations and writes the bundle to a file.
 
 ```bash
 npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
@@ -1260,27 +1260,53 @@ Methods that read the database return promises and run in their own transactions
 
 #### Lifecycle
 
-| Method | Behaviour |
-| ------ | --------- |
-| new Filby(config) | Validates the configuration and creates the connection pool. See [Configuration](#configuration). |
-| filby.init(options?) | Connects to the database and applies Filby's migrations, followed by your application's migrations. Pass { migrate: false } to check that the migrations have been applied without applying them. |
-| filby.startNotifications() | Starts notification polling and, if notifications.listen is enabled, database listening. Does nothing if polling has already started. |
-| filby.stopNotifications() | Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded. |
-| filby.stop() | Stops notifications and closes the connection pool. |
+##### `new Filby`
 
-`init()` rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
+Validates the configuration and creates the connection pool. See [Configuration](#configuration).
 
-`init({ migrate: false })` checks that Filby's migrations and the migrations in your configured directories have been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Deploying](#deploying).
+```js
+const filby = new Filby(config);
+```
+
+##### `filby.init`
+
+Connects to the database and applies Filby's migrations, followed by your application's migrations. It rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
+
+```js
+await filby.init();
+```
+
+Pass `{ migrate: false }` to check that Filby's migrations and those in your configured directories have already been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Deploying](#deploying).
+
+##### `filby.startNotifications`
+
+Starts notification polling and, if `notifications.listen` is enabled, database listening. Does nothing if polling has already started.
+
+```js
+await filby.startNotifications();
+```
+
+##### `filby.stopNotifications`
+
+Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded.
+
+```js
+await filby.stopNotifications();
+```
+
+##### `filby.stop`
+
+Stops notifications and closes the connection pool.
+
+```js
+await filby.stop();
+```
 
 #### Notification handlers
 
-| Method | Behaviour |
-| ------ | --------- |
-| filby.subscribe(name, handler) | Registers a handler for a named hook or a notification monitoring event. |
-| filby.unsubscribe(name, handler?) | Removes the specified handler. Omit handler to remove every handler registered for that name. |
-| filby.unsubscribeAll(name?) | Removes all handlers from all hooks and events. Given a name, removes only the handlers registered for that name, as unsubscribe(name) does. |
+##### `filby.subscribe`
 
-Hook handlers receive two arguments:
+Registers a handler for a named hook or a notification monitoring event. Hook handlers receive the notification and a context containing its cancellation signal.
 
 ```js
 filby.subscribe('hook-name', async (notification, { signal }) => {
@@ -1288,7 +1314,7 @@ filby.subscribe('hook-name', async (notification, { signal }) => {
 });
 ```
 
-If any handler fails, a retry invokes all handlers for the hook. Give handlers separate hooks if they need independent retries. Use [getChangeLog or getCurrentChangeSet](#projections-and-change-sets) if a handler needs change set details.
+If any handler fails, a retry invokes all handlers for the hook. Give handlers separate hooks if they need independent retries. Use [`getChangeLog`](#filbygetchangelog) or [`getCurrentChangeSet`](#filbygetcurrentchangeset) if a handler needs change set details.
 
 | Monitoring event | When it fires |
 | ---------------- | ------------- |
@@ -1308,9 +1334,31 @@ filby.subscribe(
 
 Use [Notification status](#notification-status) to track overdue or exhausted notifications after a process exits during delivery. See [Hooks and notifications](#hooks-and-notifications) for the setup example.
 
+##### `filby.unsubscribe`
+
+Removes the specified handler. Omit `handler` to remove every handler registered for `name`.
+
+```js
+filby.unsubscribe(name, handler);
+```
+
+##### `filby.unsubscribeAll`
+
+Removes all handlers from all hooks and monitoring events. Pass a `name` to remove just the handlers registered for that name.
+
+```js
+filby.unsubscribeAll();
+```
+
 #### Notification status
 
-Call `filby.getNotificationStatus()` to inspect polling activity and notification counts.
+##### `filby.getNotificationStatus`
+
+Returns polling activity and notification counts.
+
+```js
+const status = await filby.getNotificationStatus();
+```
 
 | Field | Meaning |
 | ----- | ------- |
@@ -1330,17 +1378,33 @@ Exhausted and overdue notifications are counted separately. Notifications in pro
 
 #### Projections and change sets
 
-| Method | Behaviour |
-| ------ | --------- |
-| filby.getProjections() | Returns the live projections as { id, name, version, key }, ordered by name then version. Dropped projections are left out. |
-| filby.getProjection(name, version) | Returns the matching projection, or undefined if it does not exist. |
-| filby.getChangeLog(projection, { since }) | Returns change sets affecting the projection, in ascending id order. Superseded change sets are omitted. Only ids greater than since are returned; since defaults to 0. |
-| filby.getCurrentChangeSet(projection) | Returns the live change set with the latest effective date that is not after the database's current time, or undefined if none exists. |
-| filby.getChangeSet(id) | Returns a change set by id, including a superseded one, or undefined if it does not exist. |
-
 Pass the projection object returned by `getProjection()` or `getProjections()` to methods that accept a `projection`.
 
-##### Reading the change log
+##### `filby.getProjections`
+
+Returns the live projections as `{ id, name, version, key }`, ordered by name then version.
+
+```js
+const projections = await filby.getProjections();
+```
+
+##### `filby.getProjection`
+
+Returns the projection with the given name and version, or `undefined` if it does not exist.
+
+```js
+const projection = await filby.getProjection(name, version);
+```
+
+##### `filby.getChangeLog`
+
+Returns change sets affecting the projection in ascending id order. Superseded change sets are omitted. Only ids greater than `since` are returned. `since` defaults to `0`.
+
+```js
+const changeSets = await filby.getChangeLog(projection, { since });
+```
+
+###### Reading the change log
 
 Each entry returned by `getChangeLog()` contains:
 
@@ -1370,15 +1434,45 @@ async function catchUp(projection, lastChangeSetId) {
 }
 ```
 
+##### `filby.getCurrentChangeSet`
+
+Returns the live change set with the latest effective date up to the database's current time, or `undefined` if none is in force.
+
+```js
+const changeSet = await filby.getCurrentChangeSet(projection);
+```
+
+##### `filby.getChangeSet`
+
+Returns a change set by id, including a superseded one, or `undefined` if it does not exist.
+
+```js
+const changeSet = await filby.getChangeSet(changeSetId);
+```
+
 #### Reading data
 
-| Method | Behaviour |
-| ------ | --------- |
-| filby.getAggregates(changeSetId, entityName, entityVersion) | Returns the entity's aggregate rows at the specified change set. Fields added by ALTER\_ENTITY are left out at ids below their since. Rejects if the entity version or change set does not exist. |
-| filby.getDocuments(projection, changeSetId, { parameters, pageOffset, pageSize }) | Returns { documents, total } for the projection at the specified change set. |
-| filby.export(projection) | Returns the projection's [bundle](#projection-bundle), the object that [filby export](#export-a-projection) writes to a file. DATE and TIMESTAMP WITHOUT TIME ZONE values are always strings, whatever localDateTypes is set to. Rejects if the projection has been dropped. |
+##### `filby.getAggregates`
 
-##### Reading projection documents
+Returns the entity's aggregate rows at the specified change set. Fields added by `ALTER_ENTITY` appear from their `since` id onwards. It rejects if the entity version or change set does not exist.
+
+```js
+const rows = await filby.getAggregates(changeSetId, entityName, entityVersion);
+```
+
+##### `filby.getDocuments`
+
+Returns the documents for a projection at a specific change set and the total number of matches before paging. Use the optional third argument to filter or page the results.
+
+```js
+const { documents, total } = await filby.getDocuments(
+  projection,
+  changeSetId,
+  { parameters, pageOffset, pageSize }
+);
+```
+
+###### Reading projection documents
 
 Use `getDocuments()` to read the same document structure defined by a projection:
 
@@ -1388,7 +1482,7 @@ Use `getDocuments()` to read the same document structure defined by a projection
 
 Pass the filters you want to apply in `parameters` using the names declared by the projection, such as `code` or `berths_from`. Use the expected value type, and supply an array for an `in` parameter. Unknown parameter names cause the method to reject.
 
-Use `pageOffset` and `pageSize` to request a page. `pageOffset` is the number of root records to skip, and `pageSize` is the number to return. Where the projection declares `paging`, `pageSize` defaults to its `page_size` and is reduced to its `page_max` if it is larger. Without `paging`, there is no default and no maximum, so `pageOffset` on its own skips that many root records and returns the rest. `total` always counts all matching root records, regardless of the requested page.
+Use `pageOffset` and `pageSize` to request a page. `pageOffset` is the number of root records to skip, and `pageSize` is the number to return. Where the projection declares `paging`, `pageSize` defaults to its `page_size` and is reduced to its `page_max` if it is larger. Without `paging`, there is no default and no maximum, so `pageOffset` on its own skips that many root records and returns the rest.
 
 ```js
 async function getParks(changeSetId, code) {
@@ -1418,15 +1512,37 @@ Values use node-pg's type conversions at every level, with two exceptions. The d
 
 For a projection declared with `dependencies` instead of a root entity, `getDocuments()` calls its custom SQL function and returns the rows without reshaping them. `pageOffset`, `pageSize` and `total` count those rows and follow the same paging rules. These projections have no parameters, so any key in `parameters` causes the method to reject. It also rejects if the SQL function does not exist.
 
+##### `filby.export`
+
+Returns the projection's [bundle](#projection-bundle), the object that [filby export](#export-a-projection) writes to a file. `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values are always strings, whatever `localDateTypes` is set to. It rejects if the projection has been dropped.
+
+```js
+const bundle = await filby.export(projection);
+```
+
 #### Serving HTTP requests
 
-Use `filby.fetchProjections(request, options)` to serve projection discovery, change logs, documents and the generated OpenAPI document. See [Serving over HTTP](#serving-over-http) for routes, options and framework integration, and [HTTP API](#http-api) for status codes and response headers.
+##### `filby.fetchProjections`
 
-Use `filby.fetchAdmin(request, options)` to serve the model your migrations declared, each entity's records and the delivery status of each hook. See [Admin API](#admin-api) for how to mount it, and [Administrative routes](#administrative-routes) for its routes and responses.
+Serves projection discovery, change logs, documents and the generated OpenAPI document. Pass a standard `Request` to get a `Response`. See [Serving over HTTP](#serving-over-http) for mounting and [HTTP API](#http-api) for status codes and headers.
+
+```js
+const response = await filby.fetchProjections(request, { basePath: '/api' });
+```
+
+##### `filby.fetchAdmin`
+
+Serves the model your migrations declared, each entity's records and the delivery status of each hook. Pass a standard `Request` to get a `Response`. See [Admin API](#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
+
+```js
+const response = await filby.fetchAdmin(request, { basePath: '/admin' });
+```
 
 #### Running SQL in a transaction
 
-Use `filby.withTransaction(callback)` when you need to run SQL directly. The callback receives a [node-pg](https://node-postgres.com/) client. Filby commits the transaction when the callback resolves and rolls it back if it rejects. This example uses the `Park` entity's aggregate function to count parks in each region at a change set.
+##### `filby.withTransaction`
+
+Runs SQL directly using a [node-pg](https://node-postgres.com/) client passed to the callback. Filby commits the transaction when the callback resolves and rolls it back if the callback rejects. This example uses the `Park` entity's aggregate function to count parks in each region at a change set.
 
 ```js
 async function countParksByRegion(changeSetId) {
@@ -1761,7 +1877,7 @@ With a key filter, the route lists only the change sets that hold a frame for a 
 
 ##### Entity aggregates
 
-`/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` returns the entity's records as they stand at the change set, as a JSON array ordered by key. They are the records that [`getAggregates`](#reading-data) returns for the entity and change set. Each record has its fields under their canonical names, in declared order. A field that `ALTER_ENTITY` added is left out at change set ids below its `since`. A superseded change set is accepted, as `getAggregates` accepts it.
+`/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` returns the entity's records as they stand at the change set, as a JSON array ordered by key. They are the records that [`getAggregates`](#filbygetaggregates) returns for the entity and change set. Each record has its fields under their canonical names, in declared order. A field that `ALTER_ENTITY` added is left out at change set ids below its `since`. A superseded change set is accepted, as `getAggregates` accepts it.
 
 ##### Entity deltas
 
@@ -1921,7 +2037,7 @@ npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
 | --projection | The projection, as &lt;name&gt;@&lt;version&gt;. |
 | --out | The bundle file to write. Missing directories are created. |
 
-Supply all three options. Both the CLI and the in-process [`filby.export(projection)`](#reading-data) write `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as [strings](#date-types), including when `localDateTypes` is `'pg'`.
+Supply all three options. Both the CLI and the in-process [`filby.export(projection)`](#filbyexport) write `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as [strings](#date-types), including when `localDateTypes` is `'pg'`.
 
 A projection declared with `dependencies` is exported in the same way, using the rows its SQL function returns. Filby cannot describe those rows, so the bundle's schema describes each row as an object without listing its properties, and their dates remain strings in the bundle.
 
