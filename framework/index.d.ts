@@ -117,10 +117,6 @@ type NotificationStatus = {
     overdue: number;
     exhausted: number;
 };
-type Entity = {
-    name: string;
-    version: number;
-};
 type BundleChangeSet = {
     id: number;
     effective: string;
@@ -145,4 +141,4 @@ type Documents<T> = {
 };
 
 export { Filby };
-export type { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, Entity, FetchOptions, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection };
+export type { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection };
