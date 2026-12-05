@@ -43,13 +43,37 @@ async function step() {
 }
 
 async function at(title: string) {
-  await waitFor(async () => expect((await step()).title).toBe(title));
+  await waitFor(async () => expect((await step()).title).toBe(title)).catch((err) => {
+    throw new Error(`${err.message.split('\n')[0]}\n${diagnosis()}`, { cause: err });
+  });
   await new Promise((resolve) => setTimeout(resolve, SETTLE));
   return step();
 }
 
 async function press(name: string) {
-  fireEvent.click(within((await step()).popover).getByRole('button', { name }));
+  const { popover, title } = await step();
+  const before = address();
+  fireEvent.click(within(popover).getByRole('button', { name }));
+  pressed = { name, title, before, after: address(), at: performance.now() };
+}
+
+// Temporary, for #480: says what the tour was doing when a step did not arrive. Remove it once that issue is closed.
+let pressed: { name: string; title: string | null | undefined; before: string; after: string; at: number } | undefined;
+
+function address() {
+  return `${location.pathname}${location.search}`;
+}
+
+function diagnosis() {
+  const popover = document.querySelector('.driver-popover');
+  const press = pressed ? `${pressed.name} on '${pressed.title}' ${Math.round(performance.now() - pressed.at)}ms ago, address ${pressed.before} then ${pressed.after}` : 'none';
+  return [
+    `last press: ${press}`,
+    `address now: ${address()}`,
+    `popover: '${popover?.querySelector('.driver-popover-title')?.textContent}' class '${popover?.className}'`,
+    `target: '${document.querySelector('.driver-active-element')?.className}'`,
+    `page: '${document.querySelector('main')?.textContent?.slice(0, 120)}'`,
+  ].join('\n');
 }
 
 describe('Tour', () => {
