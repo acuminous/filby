@@ -175,7 +175,7 @@ function normaliseAlterProjection({ add, ...instruction }) {
 function toAlterNestList(nest = {}, lookup = {}) {
   const toAlterNest = (isLookup) => ([name, definition]) => {
     if (definition.entity !== undefined) return isLookup ? toNestList({}, { [name]: definition })[0] : toNestList({ [name]: definition })[0];
-    return { name, existing: true, lookup: isLookup, fields: toSelection(definition.fields), nest: isLookup ? [] : toAlterNestList(definition.nest, definition.lookup) };
+    return { name, existing: true, lookup: isLookup, fields: toSelection(definition.fields), nest: toAlterNestList(definition.nest, definition.lookup) };
   };
   return [...Object.entries(nest).map(toAlterNest(false)), ...Object.entries(lookup).map(toAlterNest(true))];
 }
@@ -277,25 +277,16 @@ function toOrderList(order = []) {
 }
 
 function toNestList(nest = {}, lookup = {}) {
-  const nestList = Object.entries(nest).map(([name, { entity, on, fields, order, nest: children, lookup: lookups }]) => ({
+  const toNest = (isLookup) => ([name, { entity, on, fields, order, nest: children, lookup: lookups }]) => ({
     name,
     ...normaliseReference('entity', { entity }),
     on: toOnList(on),
     fields: toSelection(fields),
     order: toOrderList(order),
     nest: toNestList(children, lookups),
-    lookup: false,
-  }));
-  const lookupList = Object.entries(lookup).map(([name, { entity, on, fields }]) => ({
-    name,
-    ...normaliseReference('entity', { entity }),
-    on: toOnList(on),
-    fields: toSelection(fields),
-    order: [],
-    nest: [],
-    lookup: true,
-  }));
-  return [...nestList, ...lookupList];
+    lookup: isLookup,
+  });
+  return [...Object.entries(nest).map(toNest(false)), ...Object.entries(lookup).map(toNest(true))];
 }
 
 function toOnList(on) {

@@ -23,17 +23,19 @@ describe('shape', () => {
       { label: 'opened', path: ['opened'], type: 'DATE' },
       { label: 'owner.name', path: ['owner', 'name'], type: 'TEXT' },
     ]);
-    expect(shape.nests).toEqual([{ name: 'seasons', shape: { columns: [{ label: 'start', path: ['start'], type: 'DATE' }], nests: [] } }]);
+    expect(shape.nests).toEqual([{ name: 'seasons', path: ['seasons'], shape: { columns: [{ label: 'start', path: ['start'], type: 'DATE' }], nests: [] } }]);
   });
 
-  it("gives a lookup's fields their own names when the level has no fields of its own", () => {
+  it("names a lookup's fields after the lookup when the level has no fields of its own", () => {
     const shape = shapeOf(level({ fields: [], nests: [lookup('owner', 'Owner', { code: 'owner_code' })] }), 9);
-    expect(shape.columns.map(({ label, path }) => [label, path])).toEqual([['name', ['owner', 'name']]]);
+    expect(shape.columns.map(({ label, path }) => [label, path])).toEqual([['owner.name', ['owner', 'name']]]);
   });
 
-  it("keeps the lookups' names when a level with no fields of its own has several, so that two columns cannot share a name", () => {
-    const shape = shapeOf(level({ fields: [], nests: [lookup('owner', 'Owner', { code: 'owner_code' }), lookup('manager', 'Manager', { code: 'manager_code' })] }), 9);
-    expect(shape.columns.map(({ label }) => label)).toEqual(['owner.name', 'manager.name', 'manager.phone']);
+  it('names the fields and nests beneath a lookup by their whole path', () => {
+    const owner = lookup('owner', 'Owner', { code: 'owner_code' }, { nests: [nest('seasons', 'Season', { park_code: 'code' }), lookup('manager', 'Manager', { code: 'code' })] });
+    const shape = shapeOf(level({ fields: [], nests: [owner] }), 9);
+    expect(shape.columns.map(({ label }) => label)).toEqual(['owner.name', 'owner.manager.name', 'owner.manager.phone']);
+    expect(shape.nests.map(({ name, path }) => [name, path])).toEqual([['owner.seasons', ['owner', 'seasons']]]);
   });
 
   it('leaves out what was added after the change set', () => {

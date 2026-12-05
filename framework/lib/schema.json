@@ -892,14 +892,45 @@
           }
         },
         "fields": {
-          "$ref": "#/definitions/ProjectionFieldListType"
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectionFieldType"
+          }
+        },
+        "nest": {
+          "$ref": "#/definitions/NestType"
+        },
+        "lookup": {
+          "$ref": "#/definitions/LookupType"
         }
       },
       "additionalProperties": false,
       "required": [
         "entity",
         "on"
-      ]
+      ],
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "nest"
+            ]
+          },
+          {
+            "required": [
+              "lookup"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
     },
     "AlterNestType": {
       "type": "object",
@@ -951,15 +982,19 @@
           },
           "else": {
             "type": "object",
+            "minProperties": 1,
             "properties": {
               "fields": {
                 "$ref": "#/definitions/ProjectionFieldListType"
+              },
+              "nest": {
+                "$ref": "#/definitions/AlterNestType"
+              },
+              "lookup": {
+                "$ref": "#/definitions/AlterLookupType"
               }
             },
-            "additionalProperties": false,
-            "required": [
-              "fields"
-            ]
+            "additionalProperties": false
           }
         }
       },

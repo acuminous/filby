@@ -62,23 +62,23 @@ BEGIN
   {{/each}}
 
   WITH RECURSIVE levels AS (
-    SELECT id, name, NULL::TEXT AS parent_path, v_aliases AS parent_aliases, name AS path
+    SELECT id, name, NULL::TEXT AS parent_path, NULL::BOOLEAN AS parent_lookup, v_aliases AS parent_aliases, name AS path
     FROM fby_projection_nest
     WHERE projection_id = v_projection_id
       AND parent_nest_id IS NULL
     UNION ALL
-    SELECT n.id, n.name, l.path, parent.aliases, l.path || '.' || n.name
+    SELECT n.id, n.name, l.path, parent.lookup, parent.aliases, l.path || '.' || n.name
     FROM fby_projection_nest n
     INNER JOIN levels l ON l.id = n.parent_nest_id
     INNER JOIN fby_projection_nest parent ON parent.id = n.parent_nest_id
   )
-  SELECT name, parent_path INTO v_clash
+  SELECT name, parent_path, parent_lookup INTO v_clash
   FROM levels
   WHERE name = ANY(parent_aliases)
   LIMIT 1;
 
   IF v_clash.name IS NOT NULL THEN
-    RAISE EXCEPTION 'Projection ''%''% already carries a property named ''%''', {{literal name (v version)}}, COALESCE(' nest ''' || v_clash.parent_path || '''', ''), v_clash.name;
+    RAISE EXCEPTION 'Projection ''%''% already carries a property named ''%''', {{literal name (v version)}}, COALESCE(CASE WHEN v_clash.parent_lookup THEN ' lookup ''' ELSE ' nest ''' END || v_clash.parent_path || '''', ''), v_clash.name;
   END IF;
 
   SELECT u.alias, o.parent_field, n.name, n.lookup INTO v_clash

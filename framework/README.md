@@ -410,7 +410,44 @@ Each model contains its manufacturer, or `null` if no manufacturer matches at th
 ]
 ```
 
-The `on` map must include every key field of the looked-up entity, so that at most one record can match. The two fields in each pair must have the same type, although their lengths or precisions may differ. For example, a `VARCHAR(10)` field can join to a `VARCHAR(20)` field. An `INTEGER` field cannot join to a `BIGINT` field, and a `TEXT` field cannot join to a `VARCHAR` field. Filby rejects a projection that breaks either rule when its migration is applied. A lookup cannot contain nests or lookups of its own.
+The `on` map must include every key field of the looked-up entity, so that at most one record can match. The two fields in each pair must have the same type, although their lengths or precisions may differ. For example, a `VARCHAR(10)` field can join to a `VARCHAR(20)` field. An `INTEGER` field cannot join to a `BIGINT` field, and a `TEXT` field cannot join to a `VARCHAR` field. Filby rejects a projection that breaks either rule when its migration is applied.
+
+A lookup can declare lookups and [nests](#nests) of its own. Here, each park model looks up its model, and the model looks up its manufacturer.
+
+```yaml
+- operation: ADD_PROJECTION
+  name: Park Models
+  root: Park Model@1
+  lookup:
+    Model:
+      entity: Model@1
+      on:
+        Code: Model Code
+      fields:
+        - Name
+      lookup:
+        Manufacturer:
+          entity: Manufacturer@1
+          on:
+            Code: Manufacturer Code
+```
+
+```json
+[
+  {
+    "park_code": "GA",
+    "model_code": "VER",
+    "model": {
+      "name": "Victory Vermont",
+      "manufacturer": {
+        "name": "Victory"
+      }
+    }
+  }
+]
+```
+
+If no model matches, `model` is `null` and Filby does not look for its manufacturer. If the model matches but its manufacturer does not, `model.manufacturer` is `null`.
 
 #### Nests
 
@@ -569,13 +606,13 @@ To filter parks by the surface of a nearby beach, declare a parameter that follo
 
 Each parameter is tested against one nested record at a time, so a `range` parameter matches only when a single route falls within both bounds. Different parameters are tested independently. `?beach_surface=Sandy&route_access=Step%20Free` returns the parks that have a route to a sandy beach and a step-free route, even when they are different routes.
 
-Any match type can be used at the end of a path, including `contains` and `in` on an array field. A lookup cannot contain nests or lookups, so it can only be the last name before the field. The field does not need to appear in the documents. The OpenAPI document gives the parameter the type of the field at the end of the path. The projection's [declaration](#projection-declarations) says which field the parameter filters and whether documents carry it.
+Any match type can be used at the end of a path, including `contains` and `in` on an array field. A path can pass through any number of nests and lookups before the field. The field does not need to appear in the documents. The OpenAPI document gives the parameter the type of the field at the end of the path. The projection's [declaration](#projection-declarations) says which field the parameter filters and whether documents carry it.
 
 #### Selecting fields
 
 Use `fields` to choose which fields appear in a document and their order. It can be specified on the root, a nest or a lookup. Without `fields`, a document includes every field of its entity, except fields used to join it to its parent. With `fields`, it includes exactly the listed fields. A join field is included only if explicitly listed. Parameters and sorting can still use fields that are omitted from the output.
 
-A nest may use `fields: []` to omit all of its own fields while retaining its nests or lookups. The root and a lookup must select at least one field. Here, each park amenity link contributes only its `amenity` lookup:
+A nest may use `fields: []` to omit all of its own fields while retaining its nests or lookups. A lookup that declares nests or lookups may do the same. The root, and a lookup without nests or lookups, must select at least one field. Here, each park amenity link contributes only its `amenity` lookup:
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -942,7 +979,7 @@ A page beyond the end returns an empty array with status 200. Responses include 
 
 Some systems cannot call a JSON API, but can fetch a CSV file from a fixed address on a schedule. An advertising platform that reads a product feed is one example. Add `fby_format=csv` to a projection's URL to receive its documents as CSV. `fby_format=json` returns JSON, as does a request without `fby_format`.
 
-Only a projection without nests can be served as CSV. A nest is a list of records under each document, which a single row cannot hold. A lookup is a single record, so its fields become columns. Declare a projection for each feed, rooted at the entity that one row represents. Leave out `paging` too. A request without paging parameters then returns every row, where a projection with `paging` would return only its first page.
+Only a projection without nests can be served as CSV. A nest is a list of records under each document, which a single row cannot hold. A lookup is a single record, so its fields become columns. A nest under a lookup prevents CSV as any other nest does. Declare a projection for each feed, rooted at the entity that one row represents. Leave out `paging` too. A request without paging parameters then returns every row, where a projection with `paging` would return only its first page.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -1168,17 +1205,17 @@ Drop an entity version only after removing any projections that depend on it. Th
 | nest | map of name to nest | no | | Root only |
 | lookup | map of name to lookup | no | | Root only |
 
-A parameter’s `field` names a root field or a path such as `Beach Routes.Beach.Surfaces`. Follow nests from the root, optionally through a final lookup, then name the field to test. Supported matches are `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`. Array fields accept only `in` and `contains`. `contains` requires an array. `prefix` requires a text field such as `TEXT` or `VARCHAR` and excludes enums.
+A parameter’s `field` names a root field or a path such as `Beach Routes.Beach.Surfaces`. Follow nests and lookups from the root, then name the field to test. Supported matches are `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`. Array fields accept only `in` and `contains`. `contains` requires an array. `prefix` requires a text field such as `TEXT` or `VARCHAR` and excludes enums.
 
 Filby reserves the canonical parameter names `change_set_id`, `page_offset`, `page_size` and the prefix `fby_`. A range parameter also cannot be named `fby` because its bounds would use that prefix.
 
-A nest has these keys. A lookup has `entity`, `on` and `fields` only, and its `fields` must name at least one field.
+A nest has these keys. A lookup has the same keys except `order`. Its `fields` must name at least one field unless it declares a nest or lookup.
 
 | Key | Type | Required | Notes |
 | --- | ---- | -------- | ----- |
 | entity | Entity@n | yes | Must name the version with @n |
 | on | map of child field to parent field, at least one | yes | Each pair must have the same type. A lookup's on must cover the whole key of its entity |
-| fields | list of field names or { field, as } | no | May be empty on a nest |
+| fields | list of field names or { field, as } | no | May be empty on a nest, or on a lookup that declares a nest or lookup |
 | order | list of { field, direction, nulls }, at least one | no | The child's key is appended |
 | nest | map of name to nest | no | To any depth |
 | lookup | map of name to lookup | no | |
@@ -1199,7 +1236,7 @@ Choose exactly one of `root` and `dependencies`. Use the root-only options above
 | add | map with at least one of fields, nest, lookup and parameters | yes | |
 | description | string | no | Accepted but not stored |
 
-`fields` and `parameters` take the same forms as in `ADD_PROJECTION`. Under `nest` and `lookup`, an entry with `entity` adds a nest or lookup with the keys of `ADD_PROJECTION`. An entry without `entity` names an existing nest, which takes `fields`, `nest` and `lookup`, or an existing lookup, which takes `fields` only. Its `fields` must name at least one field.
+`fields` and `parameters` take the same forms as in `ADD_PROJECTION`. Under `nest` and `lookup`, an entry with `entity` adds a nest or lookup with the keys of `ADD_PROJECTION`. An entry without `entity` names an existing nest or lookup, which takes `fields`, `nest` and `lookup`. Its `fields` must name at least one field.
 
 Each added field, nest and lookup records `since`, the id the next change set will take. A new nest or lookup adds its entity to the projection's dependencies, so earlier change sets for that entity also appear in the projection's change log. Added parameters are available when querying any change set. See [Adding to projections](#adding-to-projections).
 
@@ -1624,11 +1661,11 @@ On this route, the HTTP handler's own query parameters begin with `fby_`, so `AD
 
 ##### CSV responses
 
-CSV column headers follow the projection's field order and name lookup fields as `<lookup>.<field>`. Generated projections include the header row even when no documents match. Custom SQL projections take their column names from the first row and return an empty body when no rows match.
+CSV column headers follow the projection's field order and name each lookup field by its path, such as `<lookup>.<field>` or `<lookup>.<lookup>.<field>`. Generated projections include the header row even when no documents match. Custom SQL projections take their column names from the first row and return an empty body when no rows match.
 
 | Value | CSV representation |
 | ----- | ------------------ |
-| null | An empty cell. A missing lookup leaves all of its cells empty. |
+| null | An empty cell. A missing lookup leaves all of its cells empty, including those of the lookups beneath it. |
 | Array or object | JSON text, such as \["Sandy","Shingle"\]. |
 | Other values | As represented in the [JSON response](#json-types). |
 
@@ -1773,7 +1810,7 @@ Each entry in `nests` describes a nest or lookup:
 | on | The join, with each pair as { field, parentField }. field belongs to this entity and parentField to its parent. |
 | fields | As for the projection. When it is null, documents omit the join fields, as described in [Selecting fields](#selecting-fields). |
 | order | As for the projection. Always empty for a lookup. |
-| nests | The nests and lookups beneath it. Always empty for a lookup. |
+| nests | The nests and lookups beneath it. |
 | since | The first change set id whose documents carry a nest or lookup that ALTER\_PROJECTION added, and null for one declared by ADD\_PROJECTION. The fields, nests and lookups inside an added nest or lookup arrive with it, so their own since is null. |
 
 #### Projection change sets

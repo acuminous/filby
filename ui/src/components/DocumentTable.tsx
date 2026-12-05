@@ -37,7 +37,7 @@ export function DocumentTable({ shape, rows, open, onToggle, within = '' }: Prop
 type RowProps = { shape: Shape; row: Document; id: string; open: string[]; onToggle: (key: string) => void };
 
 function Row({ shape, row, id, open, onToggle }: RowProps) {
-  const nests = shape.nests.map((nest) => ({ ...nest, rows: rowsOf(row[nest.name]) }));
+  const nests = shape.nests.map((nest) => ({ ...nest, rows: rowsOf(read(row, nest.path)) }));
   const opens = nests.some(({ rows }) => rows.length > 0);
   const opened = opens && open.includes(id);
   return (

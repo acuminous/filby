@@ -942,6 +942,34 @@ describe('HTTP', () => {
       ].join('\r\n'));
     });
 
+    it('should name the columns of a lookup beneath a lookup by the whole path, and leave them empty beneath a lookup with no record', async (t) => {
+      const twin = { entity: 'park@1', on: { code: 'code' }, lookup: { again: { entity: 'park@1', on: { code: 'code' } } } };
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_SEASONS_PROJECTION).set('0.lookup.park.lookup', { twin }), transform(ADD_PARK_CHANGE_SET).del('0.changes.0.data.1'));
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 200);
+      eq(await response.text(), [
+        'park_code,type,start,end,park.name,park.twin.name,park.twin.again.name',
+        'DC,Guests,2019-02-01T00:00:00.000Z,2019-02-28T00:00:00.000Z,Devon Cliffs,Devon Cliffs,Devon Cliffs',
+        'DC,Guests,2019-03-15T00:00:00.000Z,2019-11-15T00:00:00.000Z,Devon Cliffs,Devon Cliffs,Devon Cliffs',
+        'DC,Owners,2019-03-01T00:00:00.000Z,2019-11-30T00:00:00.000Z,Devon Cliffs,Devon Cliffs,Devon Cliffs',
+        'PV,Guests,2019-03-15T00:00:00.000Z,2019-11-15T00:00:00.000Z,,,',
+        '',
+      ].join('\r\n'));
+    });
+
+    it('should leave out the columns of a lookup that ALTER_PROJECTION added beneath a lookup from earlier change sets', async (t) => {
+      const alterations = YAML.stringify([
+        { operation: 'ALTER_PROJECTION', name: 'Seasons', version: 1, add: { lookup: { park: { lookup: { twin: { entity: 'park@1', on: { code: 'code' } } } } } } },
+        { operation: 'ADD_CHANGE_SET', description: '2020 Parks', effective: '2020-01-01T00:00:00.000Z', changes: [{ entity: 'park@1', action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs Holiday Park' }] }] },
+      ]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET, alterations);
+
+      eq(await getHeader(`/projections/Seasons/v1?fby_change_set_id=${await getChangeSetId('2019 Parks')}`), 'park_code,type,start,end,park.name');
+      eq(await getHeader(`/projections/Seasons/v1?fby_change_set_id=${await getChangeSetId('2020 Parks')}`), 'park_code,type,start,end,park.name,park.twin.name');
+    });
+
     it('should name columns after selected and renamed fields', async (t) => {
       const projection = transform(transform(ADD_SEASONS_PROJECTION).set('0.fields', ['type', { field: 'start', as: 'from' }])).set('0.lookup.park.fields', ['code', { field: 'name', as: 'title' }]);
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, ADD_PARK_CHANGE_SET);
@@ -1017,6 +1045,16 @@ describe('HTTP', () => {
     it('should respond with 400 at every change set when ALTER_PROJECTION added a nest', async (t) => {
       const alteration = YAML.stringify([{ operation: 'ALTER_PROJECTION', name: 'Seasons', version: 1, add: { nest: { rates: { entity: 'rate@1', on: { park_code: 'park_code', season_type: 'type' } } } } }]);
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET, alteration);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Projection 'Seasons v1' cannot be served as CSV because it has nests" });
+    });
+
+    it('should respond with 400 when a lookup has a nest', async (t) => {
+      const rates = { entity: 'rate@1', on: { park_code: 'code' } };
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_SEASONS_PROJECTION).set('0.lookup.park.lookup', { twin: { entity: 'park@1', on: { code: 'code' }, nest: { rates } } }), ADD_PARK_CHANGE_SET);
       const changeSetId = await getChangeSetId('2019 Parks');
 
       const response = await get(`/projections/Seasons/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
@@ -1555,6 +1593,28 @@ describe('HTTP', () => {
       eq(validate([{ code: 'DC', name: 'Devon Cliffs', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', rates: [] }] }]), false);
     });
 
+    it('should describe the documents of a projection with nests and lookups beneath a lookup', async (t) => {
+      const park = { entity: 'park@1', on: { code: 'park_code' }, fields: [], lookup: { twin: { entity: 'park@1', on: { code: 'code' } } }, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' }, fields: ['band'] } } };
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, transform(ADD_NESTED_PROJECTION).set('0.nest.seasons.lookup', { park }), ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+
+      const { paths } = await getDocument();
+      const { schema } = paths['/projections/Parks/v1'].get.responses['200'].content['application/json'];
+      const twin = { anyOf: [{ type: 'object', properties: { name: { type: ['string', 'null'] } }, required: [], additionalProperties: false }, { type: 'null' }] };
+      const rates = { type: 'array', items: { type: 'object', properties: { band: { type: 'string' } }, required: ['band'], additionalProperties: false } };
+      deq(schema.items.properties.seasons.items.properties.park, {
+        anyOf: [
+          { type: 'object', properties: { rates, twin }, required: ['rates', 'twin'], additionalProperties: false },
+          { type: 'null' },
+        ],
+      });
+
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}&code=PV`)).json();
+      deq(documents[0].seasons.map((season) => season.park), [{ rates: [{ band: 'A' }], twin: { name: 'Primrose Valley' } }]);
+      const validate = ajv.compile(schema);
+      eq(validate(documents), true, JSON.stringify(validate.errors));
+    });
+
     it('should describe the documents of a projection with selected fields', async (t) => {
       const lookup = { park: { entity: 'park@1', on: { code: 'park_code' }, fields: ['code', 'name'] } };
       const projection = transform(transform(transform(ADD_NESTED_PROJECTION).set('0.fields', ['name'])).set('0.nest.seasons.fields', ['end', 'type'])).set('0.nest.seasons.lookup', lookup);
@@ -1725,6 +1785,14 @@ describe('HTTP', () => {
       const { parameters, responses } = paths['/projections/Parks/v1'].get;
       deq(parameters.find(({ name }) => name === 'fby_format'), { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } });
       deq(Object.keys(responses['200'].content), ['application/json']);
+    });
+
+    it('should leave out the CSV response of a projection with a nest beneath a lookup', async (t) => {
+      const seasons = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { entity: 'park@1', on: { code: 'park_code' }, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' } } } } } }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, seasons);
+
+      const { paths } = await getDocument();
+      deq(Object.keys(paths['/projections/Seasons/v1'].get.responses['200'].content), ['application/json']);
     });
 
     it('should publish the paging defaults and maximum of a projection declared with dependencies and paging', async (t) => {
