@@ -15,6 +15,7 @@ DECLARE
   v_rows CONSTANT json := {{literal rows}};
   v_field TEXT;
   v_row RECORD;
+  v_fault RECORD;
 BEGIN
   SELECT f.given_name INTO v_field
   FROM unnest(ARRAY[{{#each fields}}{{literal this}}{{#unless @last}}, {{/unless}}{{/each}}], ARRAY[{{#each given}}{{literal this}}{{#unless @last}}, {{/unless}}{{/each}}]) AS f (name, given_name)
@@ -62,5 +63,20 @@ BEGIN
       END LOOP;
       RAISE;
   END;
+
+  SELECT c.row_number, c.field, c.value, c.fault INTO v_fault
+  FROM fby_check_values(v_entity_id, (SELECT json_agg(e.value->'data' ORDER BY e.ordinality) FROM json_array_elements(v_rows) WITH ORDINALITY e)) c
+  LIMIT 1;
+
+  IF FOUND THEN
+    RAISE EXCEPTION '%: % - Value ''%'' for field ''%'' of entity ''%'' %',
+      {{literal @filename}},
+      {{literal prefix}} || (v_rows->(v_fault.row_number::integer - 1)->>'location'),
+      v_fault.value,
+      v_fault.field,
+      {{literal ../entity (v ../version)}},
+      v_fault.fault
+      USING ERRCODE = 'data_exception';
+  END IF;
 END;
 {{/each}}

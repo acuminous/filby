@@ -1,6 +1,6 @@
 {
   "name": "@filby/framework",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A framework for managing reference data that changes over time",
   "keywords": [
     "temporal",

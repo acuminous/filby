@@ -13,7 +13,7 @@ import { table } from '../lib/naming.js';
 import { validateMigration } from '../lib/migrations/validate-migration.js';
 import { marvFilbyDriver as driver } from '../lib/migrations/marv-filby-driver.js';
 
-const { INVALID_NAME, SYNTAX_ERROR, CHECK_VIOLATION, NOT_NULL_VIOLATION, FOREIGN_KEY_VIOLATION, INVALID_TEXT_REPRESENTATION, INVALID_DATETIME_FORMAT, UNSAFE_NEW_ENUM_VALUE_USAGE } = PostgresError;
+const { INVALID_NAME, SYNTAX_ERROR, CHECK_VIOLATION, NOT_NULL_VIOLATION, FOREIGN_KEY_VIOLATION, INVALID_TEXT_REPRESENTATION, INVALID_DATETIME_FORMAT, DATA_EXCEPTION, UNSAFE_NEW_ENUM_VALUE_USAGE } = PostgresError;
 
 const config = {
   nukeCustomObjects: async (tx) => {
@@ -1150,15 +1150,15 @@ describe('DSL', () => {
     });
 
     it('should accept numeric field types with a precision and scale', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(10,2)'), setRate(12.345));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(10,2)'), setRate(12.3));
 
-      eq(await getRate(), '12.35');
+      eq(await getRate(), '12.30');
     });
 
     it('should accept decimal field types with a precision and scale', async (t) => {
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'DECIMAL(5,2)'), setRate(123.456));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.type', 'DECIMAL(5,2)'), setRate(123.4));
 
-      eq(await getRate(), '123.46');
+      eq(await getRate(), '123.40');
     });
 
     it('should accept array field types', async (t) => {
@@ -6036,6 +6036,130 @@ describe('DSL', () => {
       });
     });
 
+    it('should reject a number with more decimal places than its field allows', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(7,2)');
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.rate', 1.505);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-number-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/1/data/0 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+
+      const changeSets = await getChangeSets('2020 VAT Rates');
+      eq(changeSets.length, 0);
+    });
+
+    it('should reject a timestamp with more fractional seconds than its field allows', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMPTZ(0)' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { expires: '2027-03-01T00:00:00.6Z' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-timestamp-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '2027-03-01T00:00:00.6Z' for field 'expires' of entity 'VAT Rate v1' would be stored as '2027-03-01 00:00:01+00' to fit TIMESTAMPTZ(0)");
+        return true;
+      });
+    });
+
+    it('should reject a time with more fractional seconds than its field allows', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'opens', type: 'TIME(0)' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { opens: '10:00:00.6' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-time-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '10:00:00.6' for field 'opens' of entity 'VAT Rate v1' would be stored as '10:00:01' to fit TIME(0)");
+        return true;
+      });
+    });
+
+    it('should reject an array element with more decimal places than its field allows', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'bands', type: 'NUMERIC(7,2)[]', json: 'string' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { bands: [1.5, 2.505] });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-an-array-element-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '[1.5,2.505]' for field 'bands' of entity 'VAT Rate v1' would be stored as '{1.50,2.51}' to fit NUMERIC(7,2)[]");
+        return true;
+      });
+    });
+
+    it('should reject text with trailing spaces that its field would remove', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'code', type: 'VARCHAR(3)' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { code: 'std  ' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-text-with-trailing-spaces-that-its-field-would-remove.yaml: /1/frames/0/data/0 - Value 'std  ' for field 'code' of entity 'VAT Rate v1' would be stored as 'std' to fit VARCHAR(3)");
+        return true;
+      });
+    });
+
+    it('should name the field of a value its field would alter as the entity declared it', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'Rate', type: 'NUMERIC(7,2)', json: 'string' });
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.rate', 1.505);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-name-the-field-of-a-value-its-field-would-alter-as-the-entity-declared-it.yaml: /1/frames/1/data/0 - Value '1.505' for field 'Rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+    });
+
+    it('should accept values that fit their fields, however they are written', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [
+        { name: 'type', type: 'TEXT' },
+        { name: 'rate', type: 'NUMERIC(7,2)', json: 'string' },
+        { name: 'expires', type: 'TIMESTAMPTZ(0)' },
+        { name: 'opens', type: 'TIME(0)' },
+        { name: 'code', type: 'CHAR(3)' },
+        { name: 'bands', type: 'NUMERIC(7,2)[]', json: 'string' },
+      ]);
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.0.data', [
+        { type: 'standard', rate: '1.50', expires: '2027-03-01T00:00:00.000Z', opens: '10:00:00.0', code: 'ab', bands: [1.5, '2.50'] },
+        { type: 'higher', rate: 1.5, expires: 'infinity' },
+        { type: 'lower', rate: '1.500' },
+      ]);
+
+      await filby.applyYaml(t.name, entity, changeSet);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.slice(0, 3).map(({ rate }) => rate), ['1.50', '1.50', '1.50']);
+      deq(frames[0].bands, ['1.50', '2.50']);
+    });
+
+    it('should reject a delete frame whose key its field would alter', async (t) => {
+      const entity = transform(transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(7,2)')).set('0.identified_by', ['rate']);
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ rate: 1.505 }] }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-delete-frame-whose-key-its-field-would-alter.yaml: /1/frames/0/data/0 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+    });
+
+    it('should report the row of a value its field would alter beyond the first batch', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(7,2)');
+      const data = Array.from({ length: 1500 }, (_, i) => ({ type: `type-${i}`, rate: 0.1 }));
+      data[1200].rate = 1.505;
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-report-the-row-of-a-value-its-field-would-alter-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+    });
+
+    it('should report a value that cannot be cast before a value its field would alter', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(7,2)');
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', [{ type: 'reduced', rate: 1.505 }, { type: 'wombat', rate: 'abc' }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, INVALID_TEXT_REPRESENTATION);
+        eq(err.message, '001.should-report-a-value-that-cannot-be-cast-before-a-value-its-field-would-alter.yaml: /1/frames/1/data/1 - invalid input syntax for type numeric: "abc"');
+        return true;
+      });
+    });
+
     it('should cascade change set deletes through entity tables', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
@@ -7638,6 +7762,17 @@ describe('DSL', () => {
         return true;
       });
     });
+    it('should reject a csv value with more decimal places than its field allows', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1.type', 'NUMERIC(7,2)');
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/altered-value.csv' }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-csv-value-with-more-decimal-places-than-its-field-allows.yaml: ../dsl/datafiles/altered-value.csv:4 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+    });
+
 
     it('should report the csv line of a row beyond the first batch', async (t) => {
       const source = await writeCsv(t.name, 1500);
