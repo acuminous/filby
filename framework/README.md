@@ -1038,6 +1038,8 @@ Multiple Filby instances can safely share a database. If several instances start
 
 By default, `filby.init()` applies pending migrations at startup. To apply them explicitly, run [`npx filby migrate --config filby.json`](#apply-migrations). Then call `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
+Every instance that serves HTTP requests needs a read-write connection to the primary database, even if it never applies migrations. A route that reads a projection or an entity locks its row in `fby_projection` or `fby_entity` for the length of the request, so a migration cannot drop it part-way through. The lock requires the `UPDATE` privilege on those two tables and cannot be taken on a read replica. Methods such as `getDocuments()` and `getAggregates()` take no lock, so they work with `SELECT` alone and on a replica.
+
 ### Exporting projections
 
 Export a projection as a [JSON bundle](#projection-bundle) containing its name, version and document schema. The `changeSets` array holds the change log, including scheduled changes. The `documents` object maps each change set id to its documents.
