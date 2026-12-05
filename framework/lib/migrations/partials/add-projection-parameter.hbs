@@ -4,13 +4,30 @@
     v_array BOOLEAN;
     v_category TEXT;
     v_field_type TEXT;
+    v_plain TEXT;
+    v_range TEXT;
   BEGIN
-    IF {{literal (canonical name)}} IN ('change_set_id', 'page_offset', 'page_size') OR starts_with({{literal (canonical name)}}, 'fby_') OR ({{literal (canonical name)}} = 'fby' AND {{literal match}} = 'range') THEN
+    IF starts_with({{literal (canonical name)}}, 'fby_') OR ({{literal (canonical name)}} = 'fby' AND {{literal match}} = 'range') THEN
       RAISE EXCEPTION 'Projection ''%'' parameter ''%'' uses a reserved name', {{literal projection_name (v projection_version)}}, {{literal name}};
     END IF;
 
     IF EXISTS (SELECT 1 FROM fby_projection_parameter WHERE projection_id = v_projection_id AND lower(regexp_replace(name, '\s', '_', 'g')) = {{literal (canonical name)}}) THEN
       RAISE EXCEPTION 'Projection ''%'' already has parameter ''%''', {{literal projection_name (v projection_version)}}, {{literal (canonical name)}};
+    END IF;
+
+    SELECT CASE WHEN p.match = 'range' THEN {{literal name}} ELSE p.name END, CASE WHEN p.match = 'range' THEN p.name ELSE {{literal name}} END INTO v_plain, v_range
+    FROM fby_projection_parameter p
+    CROSS JOIN LATERAL (SELECT lower(regexp_replace(p.name, '\s', '_', 'g')) AS name) c
+    WHERE p.projection_id = v_projection_id
+      AND (
+        (p.match = 'range' AND {{literal match}} <> 'range' AND {{literal (canonical name)}} IN (c.name || '_from', c.name || '_to'))
+        OR (p.match <> 'range' AND {{literal match}} = 'range' AND c.name IN ({{literal (canonical name)}} || '_from', {{literal (canonical name)}} || '_to'))
+      )
+    ORDER BY p.position
+    LIMIT 1;
+
+    IF v_plain IS NOT NULL THEN
+      RAISE EXCEPTION 'Projection ''%'' parameter ''%'' has the same name as a bound of range parameter ''%''', {{literal projection_name (v projection_version)}}, v_plain, v_range;
     END IF;
     {{#if nests}}
 

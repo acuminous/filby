@@ -373,7 +373,7 @@ Each parameter names a field and a matching rule. The field usually belongs to t
 | lt | Matches values less than the supplied value. |
 | lte | Matches values less than or equal to the supplied value. |
 
-Filby reserves the parameter names `change_set_id`, `page_offset` and `page_size` for its projection functions, and the prefix `fby_` for its HTTP parameters. The migration checks names after canonicalisation, so it also rejects `Page Size` and `FBY Page`.
+Filby reserves the prefix `fby_` for its HTTP parameters and for the arguments it gives its projection functions. The migration checks names after canonicalisation, so it also rejects `FBY Page`.
 
 `order` lists the fields to sort by. Each is ascending by default, or can use `DESC` for descending order. `nulls` can specify `FIRST` or `LAST`. Records with equal sort values are ordered by the entity's key. When no order is declared, the key determines the entire order.
 
@@ -1207,7 +1207,7 @@ Drop an entity version only after removing any projections that depend on it. Th
 
 A parameter’s `field` names a root field or a path such as `Beach Routes.Beach.Surfaces`. Follow nests and lookups from the root, then name the field to test. Supported matches are `equals`, `prefix`, `in`, `contains`, `range`, `gt`, `gte`, `lt` and `lte`. Array fields accept only `in` and `contains`. `contains` requires an array. `prefix` requires a text field such as `TEXT` or `VARCHAR` and excludes enums.
 
-Filby reserves the canonical parameter names `change_set_id`, `page_offset`, `page_size` and the prefix `fby_`. A range parameter also cannot be named `fby` because its bounds would use that prefix.
+Filby reserves canonical parameter names that begin with `fby_`. A range parameter also cannot be named `fby` because its bounds would use that prefix.
 
 A nest has these keys. A lookup has the same keys except `order`. Its `fields` must name at least one field unless it declares a nest or lookup.
 

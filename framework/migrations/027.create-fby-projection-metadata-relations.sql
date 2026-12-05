@@ -57,7 +57,7 @@ DECLARE
   v_nest RECORD;
   v_columns TEXT;
   v_outputs TEXT;
-  v_arguments TEXT := 'p_change_set_id INTEGER';
+  v_arguments TEXT := 'p_fby_change_set_id INTEGER';
   v_predicates TEXT[] := '{}';
   v_position INTEGER := 1;
   v_segments TEXT[];
@@ -182,7 +182,7 @@ BEGIN
     (SELECT string_agg(format('a.%I ASC', name), ', ' ORDER BY position) FROM fby_entity_field WHERE entity_id = v_projection.root_entity_id AND identity)
   ) INTO v_order;
 
-  v_arguments := v_arguments || format(', p_page_offset INTEGER DEFAULT 0, p_page_size INTEGER DEFAULT %s', COALESCE(v_projection.page_size::TEXT, 'NULL'));
+  v_arguments := v_arguments || format(', p_fby_page_offset INTEGER DEFAULT 0, p_fby_page_size INTEGER DEFAULT %s', COALESCE(v_projection.page_size::TEXT, 'NULL'));
   v_size := CASE WHEN v_projection.page_max IS NULL THEN '$' || (v_position + 2) ELSE format('LEAST($%s, %s)', v_position + 2, v_projection.page_max) END;
 
   EXECUTE format(

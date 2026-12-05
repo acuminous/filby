@@ -16,7 +16,7 @@ export async function getDocuments(tx, projection, changeSetId, { parameters = {
   if (!declaration.root_entity_id) return getRows(tx, projection, changeSetId, pageOffset ?? 0, declaration.page_size ? Math.min(pageSize ?? declaration.page_size, declaration.page_max) : pageSize ?? null);
 
   const values = [changeSetId, ...names.map((name) => parameters[name] ?? null), pageOffset ?? 0, pageSize ?? declaration.page_size ?? null];
-  const root = `${escapeIdentifier(projectionFunction(projection.name, projection.version))}(${['change_set_id', ...names, 'page_offset', 'page_size'].map((name, index) => `${escapeIdentifier(`p_${name}`)} => $${index + 1}`).join(', ')})`;
+  const root = `${escapeIdentifier(projectionFunction(projection.name, projection.version))}(${['fby_change_set_id', ...names, 'fby_page_offset', 'fby_page_size'].map((name, index) => `${escapeIdentifier(`p_${name}`)} => $${index + 1}`).join(', ')})`;
 
   const reader = fieldReader(tx);
   const query = async (offset, size) => (await reader.query(`SELECT * FROM ${root}`, [...values.slice(0, -2), offset, size])).rows;
