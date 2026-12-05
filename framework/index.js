@@ -73,10 +73,6 @@ import { Filby } from './lib/Filby.js';
  * @property {number} overdue
  * @property {number} exhausted
  *
- * @typedef {object} Entity
- * @property {string} name
- * @property {number} version
- *
  * @typedef {object} BundleChangeSet
  * @property {number} id
  * @property {string} effective

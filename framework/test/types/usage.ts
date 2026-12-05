@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, Entity, FetchOptions, Filby, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection } from '../../index.js';
+import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, Filby, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection } from '../../index.js';
 
 const database: PoolConfig = { host: 'localhost', port: 5432 };
 
@@ -85,6 +85,5 @@ async function usage(): Promise<void> {
   const response: Response = await filby.fetchProjections(new Request('http://localhost/api/projections'), fetchOptions);
   const admin: Response = await filby.fetchAdmin(new Request('http://localhost/admin/projections'), fetchOptions);
 
-  const entity: Entity = { name: 'Park', version: 1 };
   await filby.stop();
 }
