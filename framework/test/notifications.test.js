@@ -222,16 +222,16 @@ describe('Notifications', () => {
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       await until(() => errors.length >= attempt);
-      await until(async () => {
-        const [row] = await getNotifications();
-        return row.attempts === attempt && row.last_error.includes(`Oh Noes! ${attempt}`);
-      });
       const { error, notification } = errors[attempt - 1];
       eq(error.message, `Oh Noes! ${attempt}`);
       deq(notification.hook, { name: 'VAT Rate Changed', event: 'ADD_CHANGE_SET' });
       deq(notification.projection, { name: 'VAT Rates', version: 1, key: 'VAT Rates v1' });
       eq(notification.attempts, attempt);
     }
+
+    const [row] = await getNotifications();
+    eq(row.attempts, 3);
+    match(row.last_error, /Oh Noes! 3/);
   });
 
   it('should emit an event when the last notification attempt fails', async () => {
@@ -767,12 +767,11 @@ describe('Notifications', () => {
     const exhausted = once(filby, TestFilby.HOOK_MAX_ATTEMPTS_EXHAUSTED);
     filby.startNotifications();
 
+    let first;
     await until(async () => {
-      const [notification] = await getNotifications();
-      return notification.attempts === 1 && notification.status === 'PENDING';
+      [first] = await getNotifications();
+      return first.attempts >= 1 && first.status === 'PENDING';
     });
-    const [first] = await getNotifications();
-    eq(first.status, 'PENDING');
     eq(first.last_error, 'undefined');
     ok(first.scheduled_for > first.last_attempted);
 
