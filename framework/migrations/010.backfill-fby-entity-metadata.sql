@@ -16,14 +16,15 @@ CREATE TEMPORARY TABLE fby_entity_table ON COMMIT DROP AS
 SELECT e.id AS entity_id, to_regclass(format('%I', e.table_name)) AS table_oid
 FROM fby_entity e;
 
-INSERT INTO fby_entity_field (entity_id, position, name, type, json, identity)
+INSERT INTO fby_entity_field (entity_id, position, name, type, json, identity, nullable)
 SELECT
   t.entity_id,
   ROW_NUMBER() OVER (PARTITION BY t.entity_id ORDER BY a.attnum),
   a.attname,
   format_type(a.atttypid, a.atttypmod),
   CASE WHEN a.atttypid IN ('bigint'::regtype, 'bigint[]'::regtype, 'numeric'::regtype, 'numeric[]'::regtype) THEN 'string' END,
-  COALESCE(a.attnum = ANY (u.conkey), FALSE)
+  COALESCE(a.attnum = ANY (u.conkey), FALSE),
+  NOT COALESCE(a.attnum = ANY (u.conkey), FALSE)
 FROM fby_entity_table t
 INNER JOIN pg_attribute a ON a.attrelid = t.table_oid
 LEFT JOIN (

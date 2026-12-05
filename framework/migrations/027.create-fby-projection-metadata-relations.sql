@@ -19,7 +19,7 @@ CREATE TABLE fby_projection_parameter (
   since INTEGER,
   PRIMARY KEY (projection_id, position),
   CONSTRAINT uniq_fby_projection_parameter_projection_id_name UNIQUE (projection_id, name),
-  CONSTRAINT chk_fby_projection_parameter_match CHECK (match IN ('equals', 'prefix', 'in', 'range'))
+  CONSTRAINT chk_fby_projection_parameter_match CHECK (match IN ('equals', 'prefix', 'in', 'contains', 'range', 'gt', 'gte', 'lt', 'lte'))
 );
 
 CREATE TABLE fby_projection_order (

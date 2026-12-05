@@ -12,6 +12,7 @@ CREATE TABLE fby_entity_field (
   json TEXT,
   identity BOOLEAN NOT NULL,
   since INTEGER,
+  nullable BOOLEAN NOT NULL,
   PRIMARY KEY (entity_id, position),
   CONSTRAINT uniq_fby_entity_field_entity_id_name UNIQUE (entity_id, name),
   CONSTRAINT chk_fby_entity_field_json CHECK (json IN ('string', 'number'))
