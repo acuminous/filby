@@ -14,9 +14,6 @@ const TOUR: Tour = {
   ],
 };
 
-// A press on Next or Back is ignored until the step on screen has finished arriving, which takes a frame or two.
-const SETTLE = 50;
-
 function toured(tour: Tour | null = TOUR) {
   const [production, staging] = SERVERS;
   const servers = [{ ...production, ...(tour && { tour }) }, staging];
@@ -43,37 +40,19 @@ async function step() {
 }
 
 async function at(title: string) {
-  await waitFor(async () => expect((await step()).title).toBe(title)).catch((err) => {
-    throw new Error(`${err.message.split('\n')[0]}\n${diagnosis()}`, { cause: err });
-  });
-  await new Promise((resolve) => setTimeout(resolve, SETTLE));
+  await waitFor(async () => expect((await step()).title).toBe(title));
   return step();
 }
 
+// A press on Next or Back is ignored until the step on screen has finished arriving, so it is repeated until the step changes.
 async function press(name: string) {
-  const { popover, title } = await step();
-  const before = address();
-  fireEvent.click(within(popover).getByRole('button', { name }));
-  pressed = { name, title, before, after: address(), at: performance.now() };
-}
-
-// Temporary, for #480: says what the tour was doing when a step did not arrive. Remove it once that issue is closed.
-let pressed: { name: string; title: string | null | undefined; before: string; after: string; at: number } | undefined;
-
-function address() {
-  return `${location.pathname}${location.search}`;
-}
-
-function diagnosis() {
-  const popover = document.querySelector('.driver-popover');
-  const press = pressed ? `${pressed.name} on '${pressed.title}' ${Math.round(performance.now() - pressed.at)}ms ago, address ${pressed.before} then ${pressed.after}` : 'none';
-  return [
-    `last press: ${press}`,
-    `address now: ${address()}`,
-    `popover: '${popover?.querySelector('.driver-popover-title')?.textContent}' class '${popover?.className}'`,
-    `target: '${document.querySelector('.driver-active-element')?.className}'`,
-    `page: '${document.querySelector('main')?.textContent?.slice(0, 120)}'`,
-  ].join('\n');
+  const { title } = await step();
+  await waitFor(() => {
+    const popover = document.querySelector<HTMLElement>('.driver-popover');
+    if (popover?.querySelector('.driver-popover-title')?.textContent !== title) return;
+    fireEvent.click(within(popover as HTMLElement).getByRole('button', { name }));
+    throw new Error(`The press on ${name} was ignored`);
+  });
 }
 
 describe('Tour', () => {
