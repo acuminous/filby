@@ -1,6 +1,6 @@
 {
   "name": "@filby/ui",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A read-only web UI for any application that mounts Filby's HTTP handlers",
   "type": "module",
   "author": "Stephen Cresswell",
