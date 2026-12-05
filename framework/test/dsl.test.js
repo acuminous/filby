@@ -2580,7 +2580,7 @@ describe('DSL', () => {
     it('should return root rows in the declared order', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      const rows = await getProjectionRows('p_page_size => 3');
+      const rows = await getProjectionRows('p_fby_page_size => 3');
       deq(rows, [
         { type: 'zero', rate: '0', fby_total: 3 },
         { type: 'reduced', rate: '0.05', fby_total: 3 },
@@ -2591,7 +2591,7 @@ describe('DSL', () => {
     it('should order root rows by the entity key when no order is declared', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).del('0.order'), ADD_CHANGE_SET_1);
 
-      const rows = await getProjectionRows('p_page_size => 3');
+      const rows = await getProjectionRows('p_fby_page_size => 3');
       deq(rows.map((row) => row.type), ['reduced', 'standard', 'zero']);
     });
 
@@ -2609,8 +2609,8 @@ describe('DSL', () => {
     it('should page root rows without a maximum when the projection has no paging', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).del('0.paging'), setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
 
-      deq((await getProjectionRows('p_page_offset => 1, p_page_size => 2')).map(({ type, fby_total }) => [type, fby_total]), [['b', 5], ['c', 5]]);
-      deq((await getProjectionRows('p_page_size => 1000000')).map(({ type }) => type), ['a', 'b', 'c', 'd', 'e']);
+      deq((await getProjectionRows('p_fby_page_offset => 1, p_fby_page_size => 2')).map(({ type, fby_total }) => [type, fby_total]), [['b', 5], ['c', 5]]);
+      deq((await getProjectionRows('p_fby_page_size => 1000000')).map(({ type }) => type), ['a', 'b', 'c', 'd', 'e']);
     });
 
     it('should filter by equality', async (t) => {
@@ -2662,7 +2662,7 @@ describe('DSL', () => {
     it('should ignore null comparison arguments', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      const rows = await getProjectionRows('p_above => NULL, p_at_least => NULL, p_below => NULL, p_at_most => NULL, p_page_size => 3');
+      const rows = await getProjectionRows('p_above => NULL, p_at_least => NULL, p_below => NULL, p_at_most => NULL, p_fby_page_size => 3');
       deq(rows.map((row) => row.type), ['zero', 'reduced', 'standard']);
     });
 
@@ -2680,16 +2680,16 @@ describe('DSL', () => {
         { type: 'zero', rate: '0', fby_total: 3 },
         { type: 'reduced', rate: '0.05', fby_total: 3 },
       ]);
-      deq(await getProjectionRows('p_page_offset => 2'), [
+      deq(await getProjectionRows('p_fby_page_offset => 2'), [
         { type: 'standard', rate: '0.10', fby_total: 3 },
       ]);
-      deq(await getProjectionRows('p_page_offset => 3'), []);
+      deq(await getProjectionRows('p_fby_page_offset => 3'), []);
     });
 
     it('should count only the rows that match the parameters', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      deq(await getProjectionRows('p_prefix => $2, p_page_size => 1', ['s']), [
+      deq(await getProjectionRows('p_prefix => $2, p_fby_page_size => 1', ['s']), [
         { type: 'standard', rate: '0.10', fby_total: 1 },
       ]);
     });
@@ -2697,7 +2697,7 @@ describe('DSL', () => {
     it('should clamp the page size to the declared maximum', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
 
-      const rows = await getProjectionRows('p_page_size => 10');
+      const rows = await getProjectionRows('p_fby_page_size => 10');
       deq(rows.map((row) => row.type), ['a', 'b', 'c']);
       eq(rows[0].fby_total, 5);
     });
@@ -2752,25 +2752,25 @@ describe('DSL', () => {
     it('should order root rows descending', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.order', [{ field: 'rate', direction: 'DESC' }]), ADD_CHANGE_SET_1);
 
-      const rows = await getProjectionRows('p_page_size => 3');
+      const rows = await getProjectionRows('p_fby_page_size => 3');
       deq(rows.map((row) => row.type), ['standard', 'reduced', 'zero']);
     });
 
     it('should order root rows by a mix of ascending and descending fields', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.order', [{ field: 'rate', direction: 'DESC' }, { field: 'type', direction: 'ASC' }]), setRates({ a: 0.1, b: 0.2, c: 0.1 }));
 
-      const rows = await getProjectionRows('p_page_size => 3');
+      const rows = await getProjectionRows('p_fby_page_size => 3');
       deq(rows.map((row) => row.type), ['b', 'a', 'c']);
     });
 
     it('should order nulls first or last', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.order', [{ field: 'rate', nulls: 'FIRST' }]), setRates({ a: 0.1, b: null, c: 0.2 }));
-      deq((await getProjectionRows('p_page_size => 3')).map((row) => row.type), ['b', 'a', 'c']);
+      deq((await getProjectionRows('p_fby_page_size => 3')).map((row) => row.type), ['b', 'a', 'c']);
 
       await filby.wipe();
 
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.order', [{ field: 'rate', direction: 'DESC', nulls: 'LAST' }]), setRates({ a: 0.1, b: null, c: 0.2 }));
-      deq((await getProjectionRows('p_page_size => 3')).map((row) => row.type), ['c', 'a', 'b']);
+      deq((await getProjectionRows('p_fby_page_size => 3')).map((row) => row.type), ['c', 'a', 'b']);
     });
 
     it('should record the order direction and nulls', async (t) => {
@@ -2811,8 +2811,31 @@ describe('DSL', () => {
       });
     });
 
+    it('should filter by parameters named after the arguments Filby gives the function', async (t) => {
+      const parameters = { change_set_id: { field: 'type' }, page_offset: { field: 'rate', match: 'gt' }, 'Page Size': { field: 'rate', match: 'lt' } };
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', parameters), ADD_CHANGE_SET_1);
+
+      deq((await getProjectionRows('p_change_set_id => $2', ['reduced'])).map((row) => row.type), ['reduced']);
+      deq((await getProjectionRows('p_page_offset => $2', [0.01])).map((row) => row.type), ['reduced', 'standard']);
+      deq((await getProjectionRows('p_page_size => $2', [0.1])).map((row) => row.type), ['zero', 'reduced']);
+      deq((await getProjectionRows('p_page_offset => $2, p_fby_page_offset => 1, p_fby_page_size => 1', [0])).map((row) => row.type), ['standard']);
+    });
+
+    it('should reject a parameter with the same name as a bound of a range parameter', async (t) => {
+      const cases = [
+        [{ rate: { field: 'rate', match: 'range' }, 'Rate From': { field: 'rate' } }, 'Rate From'],
+        [{ rate_to: { field: 'rate' }, Rate: { field: 'rate', match: 'range' } }, 'rate_to'],
+      ];
+      for (const [parameters, plain] of cases) {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', parameters)), (err) => {
+          eq(err.message, `Projection 'VAT Rates v1' parameter '${plain}' has the same name as a bound of range parameter '${Object.keys(parameters).find((name) => name !== plain)}'`);
+          return true;
+        });
+      }
+    });
+
     it('should reject reserved parameter names', async (t) => {
-      for (const name of ['change_set_id', 'page_offset', 'page_size', 'Page Size', 'fby_anything', 'FBY Page']) {
+      for (const name of ['fby_anything', 'FBY Page']) {
         await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.parameters', { [name]: { field: 'type' } })), (err) => {
           eq(err.message, `Projection 'VAT Rates v1' parameter '${name}' uses a reserved name`);
           return true;
@@ -4978,6 +5001,14 @@ describe('DSL', () => {
       });
     });
 
+    it('should reject an added parameter with the same name as a bound of a range parameter', async (t) => {
+      const projection = transform(ADD_NESTED_PROJECTION).set('0.parameters', { started: { field: 'seasons.start', match: 'range' } });
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, transform(ALTER_PARKS).set('0.add', { parameters: { started_from: { field: 'name' } } })), (err) => {
+        eq(err.message, "Projection 'Parks v1' parameter 'started_from' has the same name as a bound of range parameter 'started'");
+        return true;
+      });
+    });
+
     it('should reject a parameter the projection already has', async (t) => {
       await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.add', { parameters: { Code: { field: 'name' } } })), (err) => {
         eq(err.message, "Projection 'Parks v1' already has parameter 'code'");
@@ -4986,7 +5017,7 @@ describe('DSL', () => {
     });
 
     it('should reject a parameter with a reserved name', async (t) => {
-      for (const name of ['fby_anything', 'FBY Page', 'page_size']) {
+      for (const name of ['fby_anything', 'FBY Page']) {
         await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.add', { parameters: { [name]: { field: 'name' } } })), (err) => {
           eq(err.message, `Projection 'Parks v1' parameter '${name}' uses a reserved name`);
           return true;
