@@ -10,7 +10,7 @@ jobs:
       id-token: write
     services:
       fby_test:
-        image: postgres:16-alpine
+        image: postgres:${{ matrix.postgres-version }}-alpine
         ports:
           - 5432:5432
         env:
@@ -19,7 +19,7 @@ jobs:
           POSTGRES_USER: fby_test
           POSTGRES_PASSWORD: fby_test
       fby_example:
-        image: postgres:16-alpine
+        image: postgres:${{ matrix.postgres-version }}-alpine
         ports:
           - 5433:5432
         env:
@@ -29,7 +29,13 @@ jobs:
           POSTGRES_PASSWORD: fby_example
     strategy:
       matrix:
-        node-version: [22.15.0, 22.x, 24.x]
+        node-version: [22.15.0, 22.x, 24.x, 26.x]
+        postgres-version: [16]
+        include:
+          - node-version: 24.x
+            postgres-version: 15
+          - node-version: 24.x
+            postgres-version: 18
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,7 +47,7 @@ jobs:
       - run: npm run coverage
       - run: sed -i 's|^SF:|SF:framework/|' framework/coverage/lcov.info
       - uses: codecov/codecov-action@v7
-        if: matrix.node-version == '24.x'
+        if: matrix.node-version == '24.x' && matrix.postgres-version == 16
         with:
           files: framework/coverage/lcov.info
           flags: framework
