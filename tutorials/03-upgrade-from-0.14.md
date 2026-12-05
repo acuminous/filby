@@ -38,6 +38,7 @@ Filby 1.0.0 requires Node.js 22.15 or later and PostgreSQL 15 or later.
    | must have required property 'operation' | Add `operation: DROP_ENTITY` to the entry. |
    | checks must NOT have an empty property name | Give the check a name. |
    | event must be equal to one of the allowed values 'ADD_CHANGE_SET' or 'COMMENCE_CHANGE_SET' | Remove `projection` from the `ADD_PROJECTION` or `DROP_PROJECTION` hook. Version 0.14.0 ignored it. |
+   | ENOENT: no such file or directory, naming a CSV file | Give `source` as a path from the migration file's directory. Version 0.14.0 read it from the directory the application was started in. |
 
 3. If you have SQL migrations, change them as described in [SQL migrations](#sql-migrations). The validator does not check them.
 
@@ -60,6 +61,7 @@ Filby 1.0.0 requires Node.js 22.15 or later and PostgreSQL 15 or later.
    | Failure | Fix |
    | ------- | --- |
    | More than one frame with the same key in a change set | Remove the extra frames from the file. Keep the values the copy holds. |
+   | references a non existent field 'action' | Remove `action` from the frame. Its CSV file has an `action` column, and version 0.14.0 took each row's action from that column and ignored the frame's. |
    | A SQL migration fails | Change it as described in [SQL migrations](#sql-migrations). |
 
 3. Compare the data in the two databases.
