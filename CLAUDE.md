@@ -42,7 +42,7 @@ One PR per issue, branched from `main`. Reference the issue with `Fixes #N`. The
 
 ## Releasing
 
-Each published package has its own version and CHANGELOG. A GitHub release publishes the package that its tag names, through `.github/workflows/node-js-publish.yml`:
+Each published package has its own version and CHANGELOG. A GitHub release stages the package that its tag names on npm, through `.github/workflows/node-js-publish.yml`. A staged version is not installable until a maintainer approves it with two-factor authentication. The workflow cannot publish by itself, because the packages' trusted publishers on npm allow staging only.
 
 | Tag | Package |
 |-----|---------|
@@ -51,7 +51,10 @@ Each published package has its own version and CHANGELOG. A GitHub release publi
 
 1. In a PR, bump `version` in the package's `package.json` and add the release to its CHANGELOG.
 2. Merge the PR.
-3. Create a GitHub release with a new tag such as `framework-v1.0.0`. The workflow fails without publishing if the prefix is unknown or the version after `-v` differs from the package's `package.json`.
+3. Create a GitHub release with a new tag such as `framework-v1.0.0`. The workflow fails without staging if the prefix is unknown or the version after `-v` differs from the package's `package.json`.
+4. When the workflow has finished, approve the staged version under Staged Packages on npmjs.com, or find its id with `npm stage list` and run `npm stage approve <stage-id>`. Both need a logged-in maintainer.
+
+A staged version takes its version number even if it is rejected, so a rejected release needs a new version. The workflow runs as it was at the release's tag, so re-running a failed run does not pick up a later fix to the workflow. Delete the release and its tag, and create them again.
 
 GitHub generates release notes from the previous release, whichever package it was for. Set "Previous tag" to the last tag with the same prefix, or run `gh release create <tag> --generate-notes --notes-start-tag <previous tag>`.
 
