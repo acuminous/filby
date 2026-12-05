@@ -6160,6 +6160,132 @@ describe('DSL', () => {
       });
     });
 
+    it('should reject a timestamp with no time zone for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMP WITH TIME ZONE' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.1.data.0', { expires: '2027-07-01 13:30:00' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-timestamp-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/1/data/0 - Value '2027-07-01 13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMP WITH TIME ZONE field needs");
+        return true;
+      });
+
+      const changeSets = await getChangeSets('2020 VAT Rates');
+      eq(changeSets.length, 0);
+    });
+
+    it('should reject a date for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMPTZ' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { expires: '2027-07-01' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-date-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '2027-07-01' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        return true;
+      });
+    });
+
+    it('should reject a time with no offset for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'opens', type: 'TIME WITH TIME ZONE' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { opens: '13:30:00' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-time-with-no-offset-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '13:30:00' for field 'opens' of entity 'VAT Rate v1' has no time zone or offset, which a TIME WITH TIME ZONE field needs");
+        return true;
+      });
+    });
+
+    it('should reject an array element with no time zone for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'reviews', type: 'TIMESTAMPTZ[]' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { reviews: ['2027-07-01T13:30:00Z', '2027-08-01 13:30:00'] });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, `001.should-reject-an-array-element-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '["2027-07-01T13:30:00Z","2027-08-01 13:30:00"]' for field 'reviews' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ[] field needs`);
+        return true;
+      });
+    });
+
+    it('should reject a range bound with no time zone for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'season', type: 'TSTZRANGE' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { season: '[2027-07-01T00:00:00Z,2027-09-01 00:00:00)' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-range-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '[2027-07-01T00:00:00Z,2027-09-01 00:00:00)' for field 'season' of entity 'VAT Rate v1' has no time zone or offset, which a TSTZRANGE field needs");
+        return true;
+      });
+    });
+
+    it('should reject a multirange bound with no time zone for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'seasons', type: 'TSTZMULTIRANGE' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { seasons: '{[2027-07-01T00:00:00Z,2027-09-01 00:00:00)}' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-multirange-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '{[2027-07-01T00:00:00Z,2027-09-01 00:00:00)}' for field 'seasons' of entity 'VAT Rate v1' has no time zone or offset, which a TSTZMULTIRANGE field needs");
+        return true;
+      });
+    });
+
+    it('should report a value its field would alter before its missing time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMPTZ(0)' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { expires: '2027-07-01 13:30:00.6' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-report-a-value-its-field-would-alter-before-its-missing-time-zone.yaml: /1/frames/0/data/0 - Value '2027-07-01 13:30:00.6' for field 'expires' of entity 'VAT Rate v1' would be stored as '2027-07-01 13:30:01+00' to fit TIMESTAMPTZ(0)");
+        return true;
+      });
+    });
+
+    it('should report the row of a value with no time zone beyond the first batch', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMPTZ' }, 2);
+      const data = Array.from({ length: 1500 }, (_, i) => ({ type: `type-${i}`, rate: 0.1, expires: '2027-07-01T13:30:00+01:00' }));
+      data[1200].expires = '2027-07-01T13:30:00';
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-report-the-row-of-a-value-with-no-time-zone-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value '2027-07-01T13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        return true;
+      });
+    });
+
+    it('should accept values that name a time zone or do not depend on one', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [
+        { name: 'type', type: 'TEXT' },
+        { name: 'expires', type: 'TIMESTAMPTZ' },
+        { name: 'opens', type: 'TIMETZ' },
+        { name: 'reviews', type: 'TIMESTAMPTZ[]' },
+        { name: 'local', type: 'TIMESTAMP' },
+      ]);
+      const data = [
+        { type: 'utc', expires: '2027-07-01T13:30:00Z', opens: '13:30:00Z', reviews: ['2027-07-01T13:30:00Z', 'infinity', null], local: '2027-07-01 13:30:00' },
+        { type: 'offset', expires: '2027-07-01 13:30:00+01:00', opens: '13:30:00+01:00', reviews: '{2027-07-01 13:30:00+01,-infinity}' },
+        { type: 'zone', expires: '2027-07-01 13:30:00 Europe/London', reviews: [] },
+        { type: 'infinity', expires: 'infinity' },
+        { type: '-infinity', expires: '-infinity' },
+        { type: 'null', expires: null },
+      ];
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data }]);
+
+      await filby.applyYaml(t.name, entity, changeSet);
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.slice(0, 5).map(({ expires }) => (expires instanceof Date ? expires.toISOString() : expires)), ['2027-07-01T13:30:00.000Z', '2027-07-01T12:30:00.000Z', '2027-07-01T12:30:00.000Z', Infinity, -Infinity]);
+      deq(frames.slice(0, 2).map(({ opens }) => opens), ['13:30:00+00', '13:30:00+01']);
+    });
+
+    it('should leave the session time zone as it was after checking values', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'expires', type: 'TIMESTAMPTZ' }, 2);
+      await filby.applyYaml(t.name, entity);
+
+      const { rows } = await filby.withTransaction(async (tx) => {
+        await tx.query("SET LOCAL TIME ZONE 'Europe/London'");
+        await tx.query(`SELECT * FROM fby_check_values((SELECT id FROM fby_entity WHERE name = 'VAT Rate'), '[{"expires":"2027-07-01 13:30:00"}]')`);
+        return tx.query('SHOW TIME ZONE');
+      });
+
+      eq(rows[0].TimeZone, 'Europe/London');
+    });
+
     it('should cascade change set deletes through entity tables', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
@@ -7772,6 +7898,17 @@ describe('DSL', () => {
         return true;
       });
     });
+    it('should reject a csv value with no time zone for a field with a time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'expires', type: 'TIMESTAMPTZ' });
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/value-without-a-zone.csv' }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-csv-value-with-no-time-zone-for-a-field-with-a-time-zone.yaml: ../dsl/datafiles/value-without-a-zone.csv:4 - Value '2027-07-01 13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        return true;
+      });
+    });
+
 
 
     it('should report the csv line of a row beyond the first batch', async (t) => {

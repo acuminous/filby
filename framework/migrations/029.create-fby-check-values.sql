@@ -7,6 +7,9 @@ DECLARE
   v_unconstrained TEXT;
   v_altered TEXT;
   v_comparisons TEXT;
+  v_zoned TEXT;
+  v_moved TEXT;
+  v_converted JSONB;
 BEGIN
   SELECT e.table_name INTO v_table FROM fby_entity e WHERE e.id = p_entity_id;
 
@@ -35,7 +38,44 @@ BEGIN
       ORDER BY r.ordinality, x.position
     $query$, v_table, v_unconstrained, v_altered, v_comparisons) USING p_rows;
   END IF;
+
+  SELECT
+    string_agg(format('c.%I::text', z.name), ', ' ORDER BY z.position),
+    string_agg(format('c.%I IS DISTINCT FROM (o.value->>%s)::%s', z.name, z.position - 1, z.type), ' OR ' ORDER BY z.position),
+    string_agg(format('(%s, %L, r.value->>%L, %L, c.%I IS DISTINCT FROM (o.value->>%s)::%s)', z.position, z.given_name, z.name, z.given_type, z.name, z.position - 1, z.type), ', ' ORDER BY z.position)
+  INTO v_zoned, v_moved, v_comparisons
+  FROM (
+    SELECT a.attname AS name, COALESCE(f.given_name, f.name) AS given_name, f.type AS given_type, format('%I.%I', n.nspname, t.typname) AS type, row_number() OVER (ORDER BY a.attnum) AS position
+    FROM pg_attribute a
+    INNER JOIN pg_type t ON t.oid = a.atttypid
+    INNER JOIN pg_namespace n ON n.oid = t.typnamespace
+    INNER JOIN fby_entity_field f ON f.entity_id = p_entity_id AND f.name = a.attname
+    WHERE a.attrelid = to_regclass(quote_ident(v_table))
+      AND CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END IN ('timestamptz'::regtype, 'timetz'::regtype, 'tstzrange'::regtype, 'tstzmultirange'::regtype)
+      AND NOT a.attisdropped
+  ) z;
+
+  IF v_zoned IS NOT NULL THEN
+    EXECUTE format($query$
+      SELECT jsonb_agg(jsonb_build_array(%2$s) ORDER BY r.ordinality)
+      FROM json_array_elements($1) WITH ORDINALITY r
+      CROSS JOIN LATERAL json_populate_record(null::%1$I, r.value) c
+    $query$, v_table, v_zoned) INTO v_converted USING p_rows;
+
+    SET LOCAL TimeZone = 'Etc/GMT+12';
+
+    RETURN QUERY EXECUTE format($query$
+      SELECT r.ordinality, x.field, x.value, format('has no time zone or offset, which a %%s field needs', x.type)
+      FROM json_array_elements($1) WITH ORDINALITY r
+      INNER JOIN jsonb_array_elements($2) WITH ORDINALITY o ON o.ordinality = r.ordinality
+      CROSS JOIN LATERAL json_populate_record(null::%1$I, r.value) c
+      CROSS JOIN LATERAL (VALUES %3$s) AS x (position, field, value, type, moved)
+      WHERE (%2$s)
+        AND x.moved
+      ORDER BY r.ordinality, x.position
+    $query$, v_table, v_moved, v_comparisons) USING p_rows, v_converted;
+  END IF;
 END;
-$$ LANGUAGE plpgsql STABLE;
+$$ LANGUAGE plpgsql SET TimeZone = 'UTC';
 
 END TRANSACTION;

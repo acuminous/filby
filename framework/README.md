@@ -299,6 +299,8 @@ An empty field or CSV cell becomes `NULL`. Filby passes nested YAML or JSON maps
 
 PostgreSQL alters a value that has more precision than its field declares. It would store `1.505` as `1.51` in a `NUMERIC(7,2)` field, and `10:00:00.6` as `10:00:01` in a `TIME(0)` field. Filby rejects such a value, so that the value served is the one a reviewer read in the migration. Write the rounded value instead. A value that fits is accepted however it is written, so `1.5` and `1.50` both pass for a `NUMERIC(7,2)` field.
 
+A value for a `TIMESTAMP WITH TIME ZONE` or `TIME WITH TIME ZONE` field must say which zone it is in. PostgreSQL reads `2027-07-01 13:30:00` in the time zone of the database session, so the same migration would store a different instant on a server set to `Europe/London` from one set to `UTC`. Filby rejects a value with no zone or offset. End it with `Z`, an offset such as `+01:00`, or a zone name such as `Europe/London`. `TIME WITH TIME ZONE` takes `Z` or an offset. Values that do not depend on a zone, such as `infinity`, are accepted.
+
 Include at most one frame per key for each entity in a change set. If a value fails a cast or a check, PostgreSQL rolls back the whole migration.
 
 ### Projections
