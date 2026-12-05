@@ -21,7 +21,7 @@ describe('Package', () => {
   });
 
   it('should publish only the runtime files', () => {
-    deq(topLevel(packed), ['bin', 'CHANGELOG.md', 'index.d.ts', 'index.js', 'lib', 'LICENSE.txt', 'migrations', 'package.json', 'README.md'].sort());
+    deq(topLevel(packed), ['bin', 'CHANGELOG.md', 'index.d.ts', 'index.js', 'lib', 'LICENSE.txt', 'migrations', 'package.json', 'README.md', 'REFERENCE.md'].sort());
   });
 
   it('should publish every tracked file that is not explicitly unpublished', () => {

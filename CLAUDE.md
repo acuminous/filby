@@ -57,6 +57,8 @@ GitHub generates release notes from the previous release, whichever package it w
 
 ## README and documentation style
 
+npm shows about 65,000 characters of a README and drops the rest. `framework/README.md` holds the overview and guide and must stay under that. Reference material goes in `framework/REFERENCE.md`. A link from one to the other is an absolute GitHub URL, so that it works on npm.
+
 Write clear, practical documentation in professional UK English. The reader should understand what the software does, why it is useful and how to use it without having to reconstruct the explanation from implementation details.
 
 ### Start with the reader's problem
@@ -122,7 +124,7 @@ State limitations plainly. Do not oversell the project or disparage alternatives
 
 ### Verify before finishing
 
-Read the relevant code, tests and existing documentation before asserting behaviour. `npm test` validates every `yaml` block in `framework/README.md` as a migration; mark a deliberately partial block with a `# filby:skip-validation` comment. Check commands, option names, defaults and examples against the implementation. When documenting a proposed design, identify it as proposed.
+Read the relevant code, tests and existing documentation before asserting behaviour. `npm test` validates every `yaml` block in `framework/README.md` and `framework/REFERENCE.md` as a migration; mark a deliberately partial block with a `# filby:skip-validation` comment. Check commands, option names, defaults and examples against the implementation. When documenting a proposed design, identify it as proposed.
 
 Do not invent behaviour to make the explanation smoother. Flag material ambiguities or contradictions rather than silently resolving them. During a prose rewrite, preserve the intended technical meaning and raise any proposed behavioural changes separately.
 

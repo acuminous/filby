@@ -19,7 +19,7 @@ Two typical uses are:
 
 - Schedule changes in advance. Load a price list with the date it takes effect. Applications can preview the prices immediately, and requests for current prices pick them up on that date.
 - Use consistent reference data across services. Pass a change set id between services that are working on the same operation so each reads the same snapshot, even if new data goes live while they work.
-- Keep copies in sync. Applications can fetch JSON or CSV, cache a response by change set id and subscribe to notifications when new data is loaded or takes effect. Small datasets can also be [exported](framework/README.md#export-a-projection) and then bundled with an application.
+- Keep copies in sync. Applications can fetch JSON or CSV, cache a response by change set id and subscribe to notifications when new data is loaded or takes effect. Small datasets can also be [exported](framework/REFERENCE.md#export-a-projection) and then bundled with an application.
 - Serve different views of the same data. A product listing might need just the name and price, while a product page also needs specifications and accessories. Filby calls each view a projection. You can publish a new version alongside the old one and let each client switch when it is ready.
 - Review changes before release. Keep definitions and data in source control so a price change can go through the same review and tests as a code change. Use the same migration files in development, CI and production.
 

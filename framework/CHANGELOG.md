@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- The reference half of the README moves to `REFERENCE.md`, which the package now includes. npm shows about 65,000 characters of a README, so the page for 1.0.0 stopped part-way through the JavaScript API (#483).
+
 ## 1.0.0
 
 ### Upgrading from 0.14.0 to 1.0.0

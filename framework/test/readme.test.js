@@ -8,7 +8,7 @@ import { validateMigration as validate } from '../lib/migrations/validate-migrat
 const root = path.resolve(import.meta.dirname, '../..');
 const tutorials = fs.readdirSync(path.join(root, 'tutorials')).filter((name) => name.endsWith('.md'));
 
-for (const file of ['framework/README.md', ...tutorials.map((name) => `tutorials/${name}`)]) {
+for (const file of ['framework/README.md', 'framework/REFERENCE.md', ...tutorials.map((name) => `tutorials/${name}`)]) {
   const markdown = fs.readFileSync(path.join(root, file), 'utf8');
 
   describe(file, () => {
