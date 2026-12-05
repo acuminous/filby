@@ -60,7 +60,7 @@ jobs:
       - run: npm ci
       - run: npm test --workspace ui
 
-  publish-npm:
+  stage-npm:
     needs: [resolve, test-framework, test-ui]
     if: ${{ !cancelled() && needs.resolve.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
@@ -75,4 +75,4 @@ jobs:
           registry-url: https://registry.npmjs.org/
       - run: npm install -g npm@latest
       - run: npm ci
-      - run: npm publish --workspace ${{ needs.resolve.outputs.workspace }}
+      - run: npm stage publish --provenance --workspace ${{ needs.resolve.outputs.workspace }}
