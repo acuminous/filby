@@ -373,6 +373,7 @@ describe('Status', () => {
     });
 
     it('should report failed polls and the last error without judging whether the instance is healthy', async () => {
+      await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
       const other = new TestFilby(config);
       try {
         await failPoll(other);
@@ -483,6 +484,7 @@ describe('Status', () => {
     });
 
     it('should describe the notification figures of the status route', async () => {
+      await addHooks([1, 'data-lake', 'ADD_CHANGE_SET', null]);
       const other = new TestFilby(config);
       try {
         const document = await (await get('/openapi.json')).json();

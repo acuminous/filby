@@ -14,9 +14,6 @@ const TOUR: Tour = {
   ],
 };
 
-// A press on Next or Back is ignored until the step on screen has finished arriving, which takes a frame or two.
-const SETTLE = 50;
-
 function toured(tour: Tour | null = TOUR) {
   const [production, staging] = SERVERS;
   const servers = [{ ...production, ...(tour && { tour }) }, staging];
@@ -44,12 +41,18 @@ async function step() {
 
 async function at(title: string) {
   await waitFor(async () => expect((await step()).title).toBe(title));
-  await new Promise((resolve) => setTimeout(resolve, SETTLE));
   return step();
 }
 
+// A press on Next or Back is ignored until the step on screen has finished arriving, so it is repeated until the step changes.
 async function press(name: string) {
-  fireEvent.click(within((await step()).popover).getByRole('button', { name }));
+  const { title } = await step();
+  await waitFor(() => {
+    const popover = document.querySelector<HTMLElement>('.driver-popover');
+    if (popover?.querySelector('.driver-popover-title')?.textContent !== title) return;
+    fireEvent.click(within(popover as HTMLElement).getByRole('button', { name }));
+    throw new Error(`The press on ${name} was ignored`);
+  });
 }
 
 describe('Tour', () => {
