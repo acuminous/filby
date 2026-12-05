@@ -11,9 +11,8 @@ type Carried = (item: { since: number | null }) => boolean;
 export function shapeOf(level: Level, changeSetId: number): Shape {
   const carried: Carried = ({ since }) => since === null || since <= changeSetId;
   const { fields, nests } = reach(level, carried);
-  const prefixed = level.fields.some(carried) || level.levels.filter((child) => child.kind === 'lookup' && carried(child)).length > 1;
   return {
-    columns: fields.map(({ path, type }) => ({ label: (prefixed || path.length === 1 ? path : path.slice(1)).join('.'), path, type })),
+    columns: fields.map(({ path, type }) => ({ label: path.join('.'), path, type })),
     nests: nests.map(({ path, level: nest }) => ({ name: path.join('.'), path, shape: shapeOf(nest, changeSetId) })),
   };
 }

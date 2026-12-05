@@ -522,7 +522,7 @@ describe('Documents', () => {
       expect(titles(beneath)).toEqual(['beach_routes 2', 'models 2']);
       const [routes, models] = within(beneath).getAllByRole('table') as [HTMLElement, HTMLElement];
       expect(headings(routes)).toEqual(['beach_code', 'distance_metres', 'beach.name', 'beach.surfaces']);
-      expect(headings(models)).toEqual(['', 'name', 'berths', 'offers']);
+      expect(headings(models)).toEqual(['', 'model.name', 'model.berths', 'offers']);
       expect(rows(models).map(cells)).toEqual([
         ['', 'Clearwater', '6', '2'],
         ['', 'Rio', '4', '0'],
@@ -552,7 +552,7 @@ describe('Documents', () => {
       await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(2));
       const beneath = rows(screen.getAllByRole('table')[0] as HTMLElement)[1] as HTMLElement;
       expect(titles(beneath)).toEqual(['beach_routes 0', 'models 2']);
-      expect(headings(within(beneath).getByRole('table'))).toEqual(['', 'name', 'berths', 'offers']);
+      expect(headings(within(beneath).getByRole('table'))).toEqual(['', 'model.name', 'model.berths', 'offers']);
     });
 
     it('opens the rows that the address names', async () => {
@@ -572,7 +572,7 @@ describe('Documents', () => {
       expect(location.search).toBe('?fby_open=1');
     });
 
-    it("names a lookup's fields after the lookup, or by their own names when the row has no fields of its own, and shows nulls where there is no record", async () => {
+    it("names a lookup's fields after the lookup, whether or not the row has fields of its own, and shows nulls where there is no record", async () => {
       stub();
       renderAt(`${AT}/2?fby_open=0`);
       await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(3));
@@ -583,7 +583,7 @@ describe('Documents', () => {
         ['LOST_COVE', '1200', 'null', 'null'],
       ]);
       expect((rows(routes)[1] as HTMLElement).querySelectorAll('.null')).toHaveLength(2);
-      expect(headings(models)).toEqual(['', 'name', 'berths', 'offers']);
+      expect(headings(models)).toEqual(['', 'model.name', 'model.berths', 'offers']);
     });
 
     it('names the fields and nests beneath a lookup by their path, and opens a nest beneath a lookup', async () => {
