@@ -34,7 +34,7 @@ Filby 1.0.0 requires Node.js 22.15 or later and PostgreSQL 15 or later.
 
    | Message | Fix |
    | ------- | --- |
-   | must specify 'json' as 'string' or 'number' | Add `json: string` to the field. The upgrade records the same setting for the existing database. See [ADD_ENTITY](../framework/README.md#add_entity). |
+   | must specify 'json' as 'string' or 'number' | Add `json: string` to the field. The upgrade records the same setting for the existing database. See [ADD_ENTITY](../framework/REFERENCE.md#add_entity). |
    | must have required property 'operation' | Add `operation: DROP_ENTITY` to the entry. |
    | checks must NOT have an empty property name | Give the check a name. |
    | event must be equal to one of the allowed values 'ADD_CHANGE_SET' or 'COMMENCE_CHANGE_SET' | Remove `projection` from the `ADD_PROJECTION` or `DROP_PROJECTION` hook. Version 0.14.0 ignored it. |
@@ -116,8 +116,8 @@ To roll back, restore the backup and redeploy the 0.14.0 application.
 | withTransaction runs its callback in a transaction, which is rolled back if the callback throws. In 0.14.0 each statement was committed as it ran. | Check any code that relied on earlier statements being kept after a later one failed. |
 | Deleting a change set with SQL also deletes its rows from the entity tables. | Delete a superseded change set and its re-issue in the same statement. See [Correcting and re-issuing data](../framework/README.md#correcting-and-re-issuing-data). |
 | In TypeScript, getProjection, getChangeSet and getCurrentChangeSet can return undefined. | Handle the undefined case. |
-| The scoped package exports only its public entry point. | Replace imports of internal files such as filby/lib/helpers.js. CommonJS can use require('@filby/framework'). See the [TypeScript settings](../framework/README.md#api). |
-| DATE and TIMESTAMP WITHOUT TIME ZONE now return strings. For example, under TZ=UTC the HTTP representation of a date changes from 2026-07-01T00:00:00.000Z to 2026-07-01. | Read dates and local timestamps as strings, or set localDateTypes to 'pg' for node-pg’s previous conversion. See [Configuration](../framework/README.md#configuration). |
+| The scoped package exports only its public entry point. | Replace imports of internal files such as filby/lib/helpers.js. CommonJS can use require('@filby/framework'). See the [TypeScript settings](../framework/REFERENCE.md#javascript-api). |
+| DATE and TIMESTAMP WITHOUT TIME ZONE now return strings. For example, under TZ=UTC the HTTP representation of a date changes from 2026-07-01T00:00:00.000Z to 2026-07-01. | Read dates and local timestamps as strings, or set localDateTypes to 'pg' for node-pg’s previous conversion. See [Configuration](../framework/REFERENCE.md#configuration). |
 | getAggregates returns the elements of a NUMERIC\[\] or DECIMAL\[\] field as strings, as it returns a single NUMERIC value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
 
 See the [framework changelog](../framework/CHANGELOG.md) for the full list of changes.
@@ -141,7 +141,7 @@ Make each change in two places.
 1. Edit the original SQL migration, so that it runs on an empty database in step 5.
 2. Add a new SQL migration that replaces any function or view the original created, so that the copy and production receive the change. Filby upgrades its own schema before running the new migration, so the new columns, action and id function are available to it.
 
-Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL has a `migration` of `null` in its projection's [change sets](../framework/README.md#projection-change-sets).
+Filby records the migration file of a change set only when `ADD_CHANGE_SET` adds it. A change set inserted with SQL has a `migration` of `null` in its projection's [change sets](../framework/REFERENCE.md#projection-change-sets).
 
 ## Database changes
 

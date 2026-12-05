@@ -46,7 +46,7 @@ Once the service is running, open the UI at [localhost:4000](http://localhost:40
 
 ## Configuration
 
-To connect to your own service, use an application running Filby Framework 1.0 or later with its [projection API](https://github.com/acuminous/filby/tree/main/framework#serving-over-http) and [administrative API](https://github.com/acuminous/filby/tree/main/framework#serving-administrative-routes-over-http) mounted. Save a `filby-ui.json` with its name and URL.
+To connect to your own service, use an application running Filby Framework 1.0 or later with its [projection API](https://github.com/acuminous/filby/tree/main/framework#serving-over-http) and [administrative API](https://github.com/acuminous/filby/tree/main/framework#admin-api) mounted. Save a `filby-ui.json` with its name and URL.
 
 ```json
 {
