@@ -65,7 +65,8 @@ BEGIN
   END;
 
   SELECT c.row_number, c.field, c.value, c.fault INTO v_fault
-  FROM fby_check_values(v_entity_id, (SELECT json_agg(e.value->'data' ORDER BY e.ordinality) FROM json_array_elements(v_rows) WITH ORDINALITY e)) c
+  FROM fby_check_values(v_entity_id, (SELECT json_agg(e.value->'data' ORDER BY e.ordinality) FROM json_array_elements(v_rows) WITH ORDINALITY e)) WITH ORDINALITY c (row_number, field, value, fault, position)
+  ORDER BY c.row_number, c.position
   LIMIT 1;
 
   IF FOUND THEN

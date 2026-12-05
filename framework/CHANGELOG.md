@@ -3,6 +3,7 @@
 ## 1.0.2
 
 - Applying a change set fails when PostgreSQL would alter a value to fit its field, instead of storing a different value from the one written. Previously `1.505` was stored as `1.51` in a `NUMERIC(7,2)` field, fractional seconds were rounded in fields such as `TIMESTAMPTZ(0)` and `TIME(0)`, and trailing spaces beyond the length of a `VARCHAR(n)` field were removed. The error names the migration, the entity, the field and the value. A migration that has already been applied is not run again, so stored data does not change. A migration that has not been applied and relies on rounding now fails until the rounded value is written out (#485).
+- Applying a change set fails when a value for a field with a time zone has no zone or offset, instead of storing an instant that depends on the time zone of the database session. Previously `2027-07-01 13:30:00` in a `TIMESTAMP WITH TIME ZONE` field was stored as 13:30 UTC on one server and 12:30 UTC on a server set to `Europe/London`. The check covers `TIMESTAMP WITH TIME ZONE`, `TIME WITH TIME ZONE`, `TSTZRANGE` and `TSTZMULTIRANGE` fields and their arrays. Write `Z`, an offset such as `+01:00`, or a zone name such as `Europe/London`. Values such as `infinity` still pass. A migration that has not been applied and holds a value with no zone now fails until a zone is added (#502).
 - This release adds a Filby migration. A service that starts with `init({ migrate: false })` rejects until the migration has been applied.
 
 ## 1.0.1
