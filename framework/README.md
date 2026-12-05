@@ -297,6 +297,8 @@ For a change that takes effect at local midnight, supply a calendar date and an 
 
 An empty field or CSV cell becomes `NULL`. Filby passes nested YAML or JSON maps and lists to PostgreSQL as JSON. It passes other values as written, so the column type determines how PostgreSQL stores them. For example, `007` keeps its leading zeros in `TEXT` and `1.50` keeps its scale in `NUMERIC`.
 
+PostgreSQL alters a value that has more precision than its field declares. It would store `1.505` as `1.51` in a `NUMERIC(7,2)` field, and `10:00:00.6` as `10:00:01` in a `TIME(0)` field. Filby rejects such a value, so that the value served is the one a reviewer read in the migration. Write the rounded value instead. A value that fits is accepted however it is written, so `1.5` and `1.50` both pass for a `NUMERIC(7,2)` field.
+
 Include at most one frame per key for each entity in a change set. If a value fails a cast or a check, PostgreSQL rolls back the whole migration.
 
 ### Projections

@@ -276,6 +276,8 @@ Each entry under `changes` has these keys.
 
 A change set can hold only one frame per key for each entity.
 
+Filby rejects a value in `data` or in a `source` file that PostgreSQL would alter to fit the precision or length its field declares, such as `1.505` for a `NUMERIC(7,2)` field. The error gives the migration file, the row, the entity, the field and the value.
+
 <a id="api"></a>
 
 ## JavaScript API

@@ -1,0 +1,4 @@
+fby_action,type,rate
+SET,standard,1.50
+SET,reduced,1.5
+SET,zero,1.505

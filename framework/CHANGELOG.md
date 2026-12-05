@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- Applying a change set fails when PostgreSQL would alter a value to fit its field, instead of storing a different value from the one written. Previously `1.505` was stored as `1.51` in a `NUMERIC(7,2)` field, fractional seconds were rounded in fields such as `TIMESTAMPTZ(0)` and `TIME(0)`, and trailing spaces beyond the length of a `VARCHAR(n)` field were removed. The error names the migration, the entity, the field and the value. A migration that has already been applied is not run again, so stored data does not change. A migration that has not been applied and relies on rounding now fails until the rounded value is written out (#485).
+- This release adds a Filby migration. A service that starts with `init({ migrate: false })` rejects until the migration has been applied.
+
 ## 1.0.1
 
 - The reference half of the README moves to `REFERENCE.md`, which the package now includes. npm shows about 65,000 characters of a README, so the page for 1.0.0 stopped part-way through the JavaScript API (#483).
