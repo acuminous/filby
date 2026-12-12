@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, PhoneOutgoing, Table2 } from 'lucide-preact';
+import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, RadioTower, Table2 } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
@@ -9,7 +9,7 @@ import type { Server } from '../types';
 import { TourButton } from './Tour';
 import { Warning } from './Warning';
 
-const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: PhoneOutgoing };
+const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: RadioTower };
 
 type Props = { servers: Server[]; viewed: Server | undefined; kind: Kind | undefined };
 
