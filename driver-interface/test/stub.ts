@@ -17,6 +17,7 @@ export type Fault =
   | 'ignoresPageNumber'
   | 'totalCountsThePage'
   | 'originOfAnotherLevel'
+  | 'originIgnoresNamespace'
   | 'listsOldestFirst'
   | 'hidesDraftsOfOtherAuthors'
   | 'authorApprovesDraft'
@@ -73,8 +74,11 @@ export function createStub(options: StubOptions = {}): Fixture {
 
   const next = (prefix: string) => `${prefix}-${++sequence}`;
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
-  const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ level, name }) => ({ level, name, link: `https://changes.example.com/migrations/${name}` }));
-  const everything: Access[] = ['readChanges', 'readDrafts', 'propose', 'approve', 'withdraw'];
+  const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
+  const permitted: Record<string, Access[]> = {
+    [servers.first]: ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'],
+    [servers.second]: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'],
+  };
   const version: string = fault === 'incompatibleInterfaceVersion' ? '99.0.0' : fault === 'invalidInterfaceVersion' ? 'latest' : interfaceVersion;
   const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
 
@@ -184,9 +188,10 @@ export function createStub(options: StubOptions = {}): Fixture {
       return current ? answer(current) : refusal('notSignedIn', 'Nobody is signed in');
     },
 
-    async access({ session }) {
-      if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, 'approve'] : [...anonymous];
-      return fault === 'signedInUserMayNotPropose' ? everything.filter((each) => each !== 'propose') : [...everything];
+    async access({ session, server }) {
+      if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, 'APPROVE_DRAFT'] : [...anonymous];
+      const allowed = permitted[server] ?? [];
+      return fault === 'signedInUserMayNotPropose' ? allowed.filter((each) => each !== 'PROPOSE_DRAFT' && each !== 'PROPOSE_RELEASE') : [...allowed];
     },
 
     async waiting({ session, server }) {
@@ -204,7 +209,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async listDrafts({ session, server, page: request }) {
-      const refused = reader(session, 'readDrafts');
+      const refused = reader(session, 'READ_DRAFTS');
       if (refused) return refused;
       const current = user(session);
       const open = server === servers.first ? drafts : [];
@@ -213,7 +218,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async getDraft({ session, server, draft: id }) {
-      const refused = reader(session, 'readDrafts');
+      const refused = reader(session, 'READ_DRAFTS');
       if (refused) return refused;
       const draft = findDraft(server, id);
       return draft ? answer(draftFor(draft, session)) : refusal('notFound', 'No such draft');
@@ -259,14 +264,14 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async listChanges({ session, server, listing, page: request }) {
-      const refused = reader(session, 'readChanges');
+      const refused = reader(session, 'READ_CHANGES');
       if (refused) return refused;
       const listed = listing === 'available' ? available(server) : (present[server] ?? []);
       return answer(page(newestFirst(listed).map(publicChange), request));
     },
 
     async listReleases({ session, server, state, page: request }) {
-      const refused = reader(session, 'readChanges');
+      const refused = reader(session, 'READ_CHANGES');
       if (refused) return refused;
       const listed = releases.filter((release) => release.server === server && (state === undefined || release.state === state));
       return answer(page(newestFirst(listed).map((release) => releaseFor(release, session)), request));
@@ -310,12 +315,13 @@ export function createStub(options: StubOptions = {}): Fixture {
       return answer(releaseFor(withdrawn, session));
     },
 
-    async getOrigin({ session, server, level }) {
-      const refused = reader(session, 'readChanges');
+    async getOrigin({ session, server, namespace, level }) {
+      const refused = reader(session, 'READ_CHANGES');
       if (refused) return refused;
       const wanted = fault === 'originOfAnotherLevel' ? level + 1 : level;
-      const change = (present[server] ?? []).find((each) => each.migrations.some((migration) => migration.level === wanted));
-      const migration = change?.migrations.find((each) => each.level === wanted);
+      const matches = (migration: Migration) => migration.level === wanted && (migration.namespace === namespace || fault === 'originIgnoresNamespace');
+      const change = (present[server] ?? []).find((each) => each.migrations.some(matches));
+      const migration = change?.migrations.find(matches);
       if (!change || !migration) return refusal('notFound', 'No such migration');
       const origin = (present[servers.first] as StoredChange[]).find((each) => each.id === change.id) ?? change;
       return answer({

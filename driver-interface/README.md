@@ -61,13 +61,15 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Draft | A change that someone has prepared for the first server and that has not yet been approved. Its state is `draft` until a user proposes it, and `proposed` while it waits for approval |
 | Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
 | Release | The changes carried to a server together. Its state is `proposed`, `approved` or `withdrawn` |
-| Migration | A migration that a draft or change adds. It has a `level`, a `name`, and a link where the driver has one |
+| Migration | A migration that a draft or change adds. It has a `namespace`, a `level`, a `name`, and a link where the driver has one |
 | Origin | Who authored a migration and who approved it |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
 A draft and a change both have a title, a comment, the migrations they add, and `changesOtherThanMigrations`, which says whether they alter anything else. Filby UI uses this to describe a row as migrations only, code only, or both.
 
-A migration's `level` is the number at the start of its file name, so `0012.add-park.yaml` has the level 12. Its `name` is the file name. Filby records the migrations a server has applied by level, so Filby UI uses the level to work out whether a server has applied a migration, and shows the name.
+A migration is identified by its `namespace` and its `level` together. The level is the number at the start of the migration's file name, so `0012.add-park.yaml` has the level 12. The namespace is the one Filby records for the directory that holds the file. It is `default`, unless the directory has a `.marvrc` file that names another. Two migrations in different namespaces can have the same level. The `name` is the file name.
+
+A driver reports the namespace and the level of every migration that a draft or change adds. Filby records each migration a server has applied by the same pair, so Filby UI uses the pair to work out whether a server has applied a migration, and shows the name. Filby's own migrations have the namespace `filby`. They are part of Filby and not of a team's changes, so a driver never reports them.
 
 A release is chosen by a point, not by a selection. The user picks one available change, and the release carries that change and every available change before it. A server has at most one proposed release at a time.
 
@@ -105,13 +107,18 @@ Access is a list of what the user of a session may do on a server. A request wit
 
 | Member | The user may |
 |--------|--------------|
-| `readChanges` | Read the server's changes, its releases and the origin of a migration |
-| `readDrafts` | Read the drafts for the server |
-| `propose` | Propose a draft or a release |
-| `approve` | Approve a draft or a release that they did not author |
-| `withdraw` | Withdraw a proposed draft or release |
+| `READ_CHANGES` | Read the server's changes, its releases and the origin of a migration, with `listChanges`, `listReleases` and `getOrigin` |
+| `READ_DRAFTS` | Read the drafts for the server, with `listDrafts` and `getDraft` |
+| `PROPOSE_DRAFT` | Propose a draft, with `proposeDraft` |
+| `APPROVE_DRAFT` | Approve a draft that they did not author, with `approveDraft` |
+| `WITHDRAW_DRAFT` | Withdraw a proposed draft, with `withdrawDraft` |
+| `PROPOSE_RELEASE` | Propose a release, with `proposeRelease` |
+| `APPROVE_RELEASE` | Approve a release that they did not propose, with `approveRelease` |
+| `WITHDRAW_RELEASE` | Withdraw a proposed release, with `withdrawRelease` |
 
-Filby UI shows the parts of a server's Releases page that the list allows. An empty list for a request with no session means the driver shows nothing until someone signs in, and Filby UI shows a prompt to sign in in place of the page. Access without a session never includes `propose`, `approve` or `withdraw`.
+Filby UI shows the parts of a server's Releases page that the list allows. An empty list for a request with no session means the driver shows nothing until someone signs in, and Filby UI shows a prompt to sign in in place of the page. Access without a session includes only `READ_CHANGES` and `READ_DRAFTS`, or neither.
+
+Drafts belong to the first server of a pipeline and releases to the servers after it, so a driver gives the draft members for a first server and the release members for a server that has an upstream.
 
 A hint is carried by a draft or a release, and says what access cannot: something that depends on the item. There is one, `mayApprove`, because whether a user may approve a proposal depends on who authored it. Leave it out when the driver cannot tell. Filby UI hides Approve where `mayApprove` is `false`. Because access and hints can be wrong, the driver must still refuse an action when the system declines it.
 
@@ -177,7 +184,7 @@ Each method starts differently.
 | `getDraft` | Returns one draft, or refuses with `notFound` | Uses it where it needs one draft and not the whole list |
 | `listChanges` | With `listing: 'present'`, lists the changes the server has. With `listing: 'available'`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
 | `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
-| `getOrigin` | Returns who authored and approved a migration, by the migration's `level` | Shows where a migration came from |
+| `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level` | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a marker beside the server in its menu |
 
 Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no proposed release. `toApprove` is true when a draft or release is proposed and this user did not author it.
@@ -223,12 +230,12 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `driver` | The driver under test |
 | `servers` | The identifiers of two servers in one pipeline. `first` is the first server, and `second` receives releases from it |
 | `reset()` | Leaves the driver with no drafts, changes, releases or sessions. Every case calls it before doing anything else |
-| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires. Both users must have every kind of access to both servers |
+| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires. Both users must have `READ_CHANGES` on both servers, `READ_DRAFTS` and the three draft members on the first, and the three release members on the second |
 | `password(user)` | Returns the user name and password of a user. Supply it only when the driver signs in with a password |
 | `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
 
-An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of levels and names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
+An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 

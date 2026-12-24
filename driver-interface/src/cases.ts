@@ -5,8 +5,10 @@ import type { Access, Arrival, Capabilities, Case, Change, Draft, Fixture, Fixtu
 import { interfaceVersion } from './version.js';
 
 const signInMethods = ['password', 'device', 'redirect'];
-const accesses: Access[] = ['readChanges', 'readDrafts', 'propose', 'approve', 'withdraw'];
-const actions: Access[] = ['propose', 'approve', 'withdraw'];
+const draftActions: Access[] = ['PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+const releaseActions: Access[] = ['PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const actions: Access[] = [...draftActions, ...releaseActions];
+const accesses: Access[] = ['READ_CHANGES', 'READ_DRAFTS', ...actions];
 
 function always() {
   return true;
@@ -46,7 +48,7 @@ function describes(actual: Draft | Change, expected: Arrival) {
   assert.equal(actual.title, expected.title);
   assert.equal(actual.comment, expected.comment);
   assert.deepEqual(
-    actual.migrations.map(({ level, name }) => ({ level, name })),
+    actual.migrations.map(({ namespace, level, name }) => ({ namespace, level, name })),
     expected.migrations,
   );
   assert.equal(actual.changesOtherThanMigrations, expected.changesOtherThanMigrations);
@@ -95,7 +97,7 @@ function isAccess(list: Access[]) {
 }
 
 function arrival(author: FixtureUser, name: string, extra: Partial<Arrival> = {}): Arrival {
-  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ level: Number.parseInt(name, 10), name: `${name}.yaml` }], changesOtherThanMigrations: false, ...extra };
+  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ namespace: 'default', level: Number.parseInt(name, 10), name: `${name}.yaml` }], changesOtherThanMigrations: false, ...extra };
 }
 
 async function start(fixture: Fixture) {
@@ -248,8 +250,8 @@ export const cases: Case[] = [
         const onSecond = await driver.access({ session, server: second });
         isAccess(onFirst);
         isAccess(onSecond);
-        for (const each of accesses) assert.ok(onFirst.includes(each), `Expected a fixture user to have ${each} on the first server`);
-        for (const each of accesses) if (each !== 'readDrafts') assert.ok(onSecond.includes(each), `Expected a fixture user to have ${each} on the second server`);
+        for (const each of ['READ_CHANGES', 'READ_DRAFTS', ...draftActions] as const) assert.ok(onFirst.includes(each), `Expected a fixture user to have ${each} on the first server`);
+        for (const each of ['READ_CHANGES', ...releaseActions] as const) assert.ok(onSecond.includes(each), `Expected a fixture user to have ${each} on the second server`);
       }
     },
   },
@@ -278,7 +280,7 @@ export const cases: Case[] = [
       accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
       const page = { number: 1, size: 10 };
 
-      if ((await driver.access({ server: first })).includes('readDrafts')) {
+      if ((await driver.access({ server: first })).includes('READ_DRAFTS')) {
         assert.deepEqual(ids(accepted(await driver.listDrafts({ server: first, page })).items), [draft]);
         assert.equal(accepted(await driver.getDraft({ server: first, draft })).id, draft);
       } else {
@@ -286,22 +288,22 @@ export const cases: Case[] = [
         refused(await driver.getDraft({ server: first, draft }), 'notSignedIn');
       }
 
-      if ((await driver.access({ server: first })).includes('readChanges')) {
+      if ((await driver.access({ server: first })).includes('READ_CHANGES')) {
         assert.deepEqual(ids(accepted(await driver.listChanges({ server: first, listing: 'present', page })).items), [available, present]);
       } else {
         refused(await driver.listChanges({ server: first, listing: 'present', page }), 'notSignedIn');
       }
 
-      if ((await driver.access({ server: second })).includes('readChanges')) {
+      if ((await driver.access({ server: second })).includes('READ_CHANGES')) {
         assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'available', page })).items), [available]);
         assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'present', page })).items), [present]);
         assert.deepEqual(ids(accepted(await driver.listReleases({ server: second, page })).items), [release.id]);
-        assert.equal(accepted(await driver.getOrigin({ server: second, level: 2 })).migration.level, 2);
+        assert.equal(accepted(await driver.getOrigin({ server: second, namespace: 'default', level: 2 })).migration.level, 2);
       } else {
         refused(await driver.listChanges({ server: second, listing: 'available', page }), 'notSignedIn');
         refused(await driver.listChanges({ server: second, listing: 'present', page }), 'notSignedIn');
         refused(await driver.listReleases({ server: second, page }), 'notSignedIn');
-        refused(await driver.getOrigin({ server: second, level: 2 }), 'notSignedIn');
+        refused(await driver.getOrigin({ server: second, namespace: 'default', level: 2 }), 'notSignedIn');
       }
 
       refused(await driver.waiting({ server: first }), 'notSignedIn');
@@ -345,8 +347,8 @@ export const cases: Case[] = [
       const older = arrival('one', '001-older');
       const newer = arrival('two', '002-newer', {
         migrations: [
-          { level: 2, name: '002-newer.yaml' },
-          { level: 3, name: '003-newer.yaml' },
+          { namespace: 'default', level: 2, name: '002-newer.yaml' },
+          { namespace: 'default', level: 3, name: '003-newer.yaml' },
         ],
         changesOtherThanMigrations: true,
       });
@@ -457,8 +459,8 @@ export const cases: Case[] = [
       accepted(await driver.approveDraft({ session: two, server: first, draft }));
       await fixture.changeArrives(arrival('two', '002-arrived'));
 
-      const approved = accepted(await driver.getOrigin({ session: one, server: first, level: 1 }));
-      assert.deepEqual({ level: approved.migration.level, name: approved.migration.name }, { level: 1, name: '001-approved.yaml' });
+      const approved = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 1 }));
+      assert.deepEqual({ namespace: approved.migration.namespace, level: approved.migration.level, name: approved.migration.name }, { namespace: 'default', level: 1, name: '001-approved.yaml' });
       isLink(approved.migration.link);
       isLink(approved.link);
       isUser(approved.author, userOne);
@@ -466,11 +468,37 @@ export const cases: Case[] = [
       isUser(approved.approver, userTwo);
       isDate(approved.approvedAt);
 
-      const arrived = accepted(await driver.getOrigin({ session: one, server: first, level: 2 }));
+      const arrived = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 2 }));
       isUser(arrived.author, userTwo);
       isDate(arrived.authoredAt);
 
-      refused(await driver.getOrigin({ session: one, server: first, level: 999 }), 'notFound');
+      refused(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 999 }), 'notFound');
+    },
+  },
+  {
+    name: 'Migrations that share a level in different namespaces are kept apart',
+    applies: always,
+    async run(fixture) {
+      const { driver, first, one, userOne, userTwo, changes } = await start(fixture);
+      const parks = arrival('one', '001-parks', { migrations: [{ namespace: 'default', level: 1, name: '001-parks.yaml' }] });
+      const prices = arrival('two', '001-prices', { migrations: [{ namespace: 'prices', level: 1, name: '001-prices.yaml' }] });
+      await fixture.changeArrives(parks);
+      await fixture.changeArrives(prices);
+      const [newer, older, ...rest] = await changes(first, 'present');
+      assert.deepEqual(rest, []);
+      if (!newer || !older) assert.fail('Expected two changes on the first server');
+      describes(newer, prices);
+      describes(older, parks);
+
+      const inDefault = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 1 }));
+      assert.deepEqual({ namespace: inDefault.migration.namespace, level: inDefault.migration.level, name: inDefault.migration.name }, parks.migrations[0]);
+      isUser(inDefault.author, userOne);
+
+      const inPrices = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'prices', level: 1 }));
+      assert.deepEqual({ namespace: inPrices.migration.namespace, level: inPrices.migration.level, name: inPrices.migration.name }, prices.migrations[0]);
+      isUser(inPrices.author, userTwo);
+
+      refused(await driver.getOrigin({ session: one, server: first, namespace: 'a namespace the driver never held', level: 1 }), 'notFound');
     },
   },
   {

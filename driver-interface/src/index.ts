@@ -9,6 +9,7 @@ export type User = {
 };
 
 export type Migration = {
+  namespace: string;
   level: number;
   name: string;
   link?: string;
@@ -89,7 +90,7 @@ export type Capabilities = {
   signIn: SignInMethod;
 };
 
-export type Access = 'readChanges' | 'readDrafts' | 'propose' | 'approve' | 'withdraw';
+export type Access = 'READ_CHANGES' | 'READ_DRAFTS' | 'PROPOSE_DRAFT' | 'APPROVE_DRAFT' | 'WITHDRAW_DRAFT' | 'PROPOSE_RELEASE' | 'APPROVE_RELEASE' | 'WITHDRAW_RELEASE';
 
 export type Hints = {
   mayApprove?: boolean;
@@ -144,7 +145,7 @@ export type Driver = {
   approveRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
   withdrawRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
 
-  getOrigin(request: { session?: string; server: string; level: number }): Promise<Result<Origin>>;
+  getOrigin(request: { session?: string; server: string; namespace: string; level: number }): Promise<Result<Origin>>;
 };
 
 export type FixtureUser = 'one' | 'two';
@@ -153,7 +154,7 @@ export type Arrival = {
   author: FixtureUser;
   title: string;
   comment: string;
-  migrations: { level: number; name: string }[];
+  migrations: { namespace: string; level: number; name: string }[];
   changesOtherThanMigrations: boolean;
 };
 
