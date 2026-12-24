@@ -10,3 +10,4 @@ The first version of the driver interface, for the parts of a driver that the Re
 - The compliance cases, exported as plain objects that import no test runner, `casesFor`, which returns the cases that apply to a driver's capabilities, and `unmetNeeds`, which returns the access a case needs that the fixture's users lack.
 - The definition of the fixture a driver supplies to run the cases.
 - `registerCases` in `@filby/driver-interface/node-test`, which registers the cases with `node:test`.
+- The two cases that check the `mayApprove` hint need `APPROVE_DRAFT` and `APPROVE_RELEASE`, so they are skipped for users who cannot approve. A driver may give `mayApprove: false` to a user who lacks the access to approve.

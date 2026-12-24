@@ -681,7 +681,7 @@ export const cases: Case[] = [
   {
     name: 'A hint about approving a draft agrees with who authored it',
     applies: always,
-    needs: [readDrafts, proposeDraft],
+    needs: [readDrafts, proposeDraft, approveDraft],
     async run(fixture) {
       const { driver, first, one, two, drafts } = await start(fixture);
       const id = await fixture.draftArrives(arrival('one', '001-draft'));
@@ -841,7 +841,7 @@ export const cases: Case[] = [
   {
     name: 'A hint about approving a release agrees with who proposed it',
     applies: always,
-    needs: [proposeRelease],
+    needs: [proposeRelease, approveRelease],
     async run(fixture) {
       const { driver, second, one, two, releases } = await start(fixture);
       const { newest } = await threeChanges(fixture);

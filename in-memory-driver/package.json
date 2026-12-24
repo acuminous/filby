@@ -1,0 +1,47 @@
+{
+  "name": "@filby/in-memory-driver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Filby UI driver that keeps its changes in memory, for the holiday park example and for tests",
+  "type": "module",
+  "author": "Stephen Cresswell",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./fixture": {
+      "types": "./dist/fixture.d.ts",
+      "default": "./dist/fixture.js"
+    }
+  },
+  "scripts": {
+    "interface": "npm run build --workspace @filby/driver-interface",
+    "build": "npm run interface && tsc --project tsconfig.build.json",
+    "typecheck": "npm run interface && tsc --noEmit",
+    "pretest": "npm run interface && tsc",
+    "test": "node --test 'build/test/*.test.js'"
+  },
+  "dependencies": {
+    "@filby/driver-interface": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acuminous/filby.git",
+    "directory": "in-memory-driver"
+  },
+  "bugs": {
+    "url": "https://github.com/acuminous/filby/issues"
+  },
+  "homepage": "https://github.com/acuminous/filby/tree/main/in-memory-driver"
+}

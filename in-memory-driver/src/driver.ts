@@ -1,0 +1,288 @@
+import { randomUUID } from 'node:crypto';
+import type { Change, Draft, Driver, Hints, Page, PageRequest, Refusal, Release, Result, User } from '@filby/driver-interface';
+import { Access, ChangeListing, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '@filby/driver-interface';
+import type { Present, Store, StoredDraft, StoredRelease } from './store.js';
+import { compact } from './store.js';
+import type { Configuration, ServerAccess } from './types.js';
+
+type Refused = { ok: false; refusal: Refusal };
+
+const members: Access[] = Object.values(Access);
+
+const purposes: Record<Access, string> = {
+  [Access.READ_CHANGES]: 'read the changes on',
+  [Access.READ_DRAFTS]: 'read the drafts for',
+  [Access.PROPOSE_DRAFT]: 'propose a draft for',
+  [Access.APPROVE_DRAFT]: 'approve a draft for',
+  [Access.WITHDRAW_DRAFT]: 'withdraw a draft for',
+  [Access.PROPOSE_RELEASE]: 'propose a release to',
+  [Access.APPROVE_RELEASE]: 'approve a release to',
+  [Access.WITHDRAW_RELEASE]: 'withdraw a release to',
+};
+
+function refuse(reason: RefusalReason, message: string): Refused {
+  return { ok: false, refusal: { reason, message } };
+}
+
+function answer<Value>(value: Value): { ok: true; value: Value } {
+  return { ok: true, value: structuredClone(value) };
+}
+
+function granted(access: ServerAccess | undefined): Map<string, Access[]> {
+  return new Map(Object.entries(access ?? {}));
+}
+
+function paged<Item>(items: Item[], { number, size }: PageRequest): Result<Page<Item>> {
+  if (!Number.isInteger(number) || number < 1) return refuse(RefusalReason.OTHER, 'A page number must be a whole number above zero');
+  if (!Number.isInteger(size) || size < 1) return refuse(RefusalReason.OTHER, 'A page size must be a whole number above zero');
+  const start = (number - 1) * size;
+  return answer({ items: items.slice(start, start + size), total: items.length });
+}
+
+function newestFirst<Item>(items: Item[]): Item[] {
+  return [...items].reverse();
+}
+
+function toChange({ change, since }: Present): Change {
+  const { id, title, comment, migrations, changesOtherThanMigrations, link, author, approver } = change;
+  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since });
+}
+
+export function createOperations(configuration: Configuration, store: Store): Driver {
+  const name = configuration.name ?? 'the example';
+  const nobody = granted(configuration.access?.nobody);
+  const users = new Map(Object.entries(configuration.access?.users ?? {}).map(([userName, access]) => [userName, granted(access)]));
+
+  function userOf(session: string | undefined): User | undefined {
+    return session === undefined ? undefined : store.sessions.get(session);
+  }
+
+  function accessOf(user: User | undefined, server: string): Access[] {
+    const held = [...(nobody.get(server) ?? []), ...((user && users.get(user.id)?.get(server)) ?? [])];
+    return members.filter((member) => held.includes(member));
+  }
+
+  function missing(server: string): Refused {
+    return refuse(RefusalReason.NOT_FOUND, `There is no server named ${server}`);
+  }
+
+  function reader(session: string | undefined, server: string, member: Access): Result<User | undefined> {
+    if (!store.hasServer(server)) return missing(server);
+    const user = userOf(session);
+    if (accessOf(user, server).includes(member)) return { ok: true, value: user };
+    if (!user) return refuse(RefusalReason.NOT_SIGNED_IN, `Sign in to ${name} to ${purposes[member]} ${server}`);
+    return refuse(RefusalReason.NOT_PERMITTED, `${user.name} is not permitted to ${purposes[member]} ${server}`);
+  }
+
+  function actor(session: string | undefined, server: string, member: Access): Result<User> {
+    const user = userOf(session);
+    if (!user) return refuse(RefusalReason.NOT_SIGNED_IN, `Sign in to ${name} to ${purposes[member]} ${server}`);
+    if (!store.hasServer(server)) return missing(server);
+    if (!accessOf(user, server).includes(member)) return refuse(RefusalReason.NOT_PERMITTED, `${user.name} is not permitted to ${purposes[member]} ${server}`);
+    return { ok: true, value: user };
+  }
+
+  function hints(user: User | undefined, server: string, member: Access, proposed: boolean, author: User): { hints?: Hints } {
+    if (!user) return {};
+    return { hints: { mayApprove: proposed && author.id !== user.id && accessOf(user, server).includes(member) } };
+  }
+
+  function toDraft(draft: StoredDraft, user: User | undefined): Draft {
+    const { id, title, comment, migrations, changesOtherThanMigrations, link, author, preparedAt, proposer, proposedAt } = draft;
+    const state = proposer ? DraftState.PROPOSED : DraftState.DRAFT;
+    return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, state, author, preparedAt, proposer, proposedAt, ...hints(user, draft.server, Access.APPROVE_DRAFT, state === DraftState.PROPOSED, author) });
+  }
+
+  function toRelease(release: StoredRelease, user: User | undefined): Release {
+    const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
+    return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
+  }
+
+  function findDraft(server: string, id: string): Result<StoredDraft> {
+    const draft = store.drafts.find((each) => each.server === server && each.id === id);
+    return draft ? { ok: true, value: draft } : refuse(RefusalReason.NOT_FOUND, `There is no draft ${id} for ${server}`);
+  }
+
+  function findRelease(server: string, id: string): Result<StoredRelease> {
+    const release = store.releases.find((each) => each.server === server && each.id === id);
+    if (!release) return refuse(RefusalReason.NOT_FOUND, `There is no release ${id} to ${server}`);
+    if (release.state !== ReleaseState.PROPOSED) return refuse(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
+    return { ok: true, value: release };
+  }
+
+  return {
+    interfaceVersion,
+
+    async capabilities() {
+      return { name, signIn: SignInMethod.PASSWORD };
+    },
+
+    async signIn(request) {
+      if (request.method !== SignInMethod.PASSWORD) return refuse(RefusalReason.OTHER, `Sign in to ${name} with a user name and a password`);
+      const password = store.password(request.userName);
+      if (password === undefined || password !== request.password) return refuse(RefusalReason.CREDENTIALS_REJECTED, 'The user name or the password is wrong');
+      const session = randomUUID();
+      const user = store.user(request.userName);
+      store.sessions.set(session, user);
+      return answer({ status: SignInStatus.SIGNED_IN, session, user });
+    },
+
+    async continueSignIn() {
+      return refuse(RefusalReason.NOT_FOUND, `A sign-in to ${name} finishes in one step, so there is none to continue`);
+    },
+
+    async signOut({ session }) {
+      store.sessions.delete(session);
+    },
+
+    async whoAmI({ session }) {
+      const user = userOf(session);
+      return user ? answer(user) : refuse(RefusalReason.NOT_SIGNED_IN, 'Nobody is signed in');
+    },
+
+    async access({ session, server }) {
+      return accessOf(userOf(session), server);
+    },
+
+    async waiting({ session, server }) {
+      const user = userOf(session);
+      if (!user) return refuse(RefusalReason.NOT_SIGNED_IN, `Sign in to ${name} to see what is waiting for you`);
+      if (!store.hasServer(server)) return missing(server);
+      const access = accessOf(user, server);
+      if (store.upstream(server) === undefined) {
+        const drafts = store.drafts.filter((draft) => draft.server === server);
+        return answer({
+          toPropose: access.includes(Access.PROPOSE_DRAFT) && drafts.some((draft) => !draft.proposer),
+          toApprove: access.includes(Access.APPROVE_DRAFT) && drafts.some((draft) => draft.proposer && draft.author.id !== user.id),
+        });
+      }
+      const proposed = store.proposed(server);
+      return answer({
+        toPropose: access.includes(Access.PROPOSE_RELEASE) && !proposed && store.available(server).length > 0,
+        toApprove: access.includes(Access.APPROVE_RELEASE) && proposed !== undefined && proposed.proposer.id !== user.id,
+      });
+    },
+
+    async listDrafts({ session, server, page }) {
+      const reading = reader(session, server, Access.READ_DRAFTS);
+      if (!reading.ok) return reading;
+      const drafts = store.drafts.filter((draft) => draft.server === server);
+      return paged(
+        newestFirst(drafts).map((draft) => toDraft(draft, reading.value)),
+        page,
+      );
+    },
+
+    async getDraft({ session, server, draft: id }) {
+      const reading = reader(session, server, Access.READ_DRAFTS);
+      if (!reading.ok) return reading;
+      const found = findDraft(server, id);
+      return found.ok ? answer(toDraft(found.value, reading.value)) : found;
+    },
+
+    async proposeDraft({ session, server, draft: id }) {
+      const acting = actor(session, server, Access.PROPOSE_DRAFT);
+      if (!acting.ok) return acting;
+      const found = findDraft(server, id);
+      if (!found.ok) return found;
+      const draft = found.value;
+      if (draft.proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has already been proposed');
+      draft.proposer = acting.value;
+      draft.proposedAt = store.now();
+      return answer(toDraft(draft, acting.value));
+    },
+
+    async approveDraft({ session, server, draft: id }) {
+      const acting = actor(session, server, Access.APPROVE_DRAFT);
+      if (!acting.ok) return acting;
+      const found = findDraft(server, id);
+      if (!found.ok) return found;
+      const { preparedAt, proposer, proposedAt, server: _, ...draft } = found.value;
+      if (!proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
+      if (draft.author.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The author of a draft cannot approve it');
+      const approvedAt = store.now();
+      const present: Present = { change: { ...draft, approver: acting.value, authoredAt: preparedAt, approvedAt }, since: approvedAt };
+      store.drafts = store.drafts.filter((each) => each !== found.value);
+      store.present(server).push(present);
+      return answer(toChange(present));
+    },
+
+    async withdrawDraft({ session, server, draft: id }) {
+      const acting = actor(session, server, Access.WITHDRAW_DRAFT);
+      if (!acting.ok) return acting;
+      const found = findDraft(server, id);
+      if (!found.ok) return found;
+      const draft = found.value;
+      if (!draft.proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
+      delete draft.proposer;
+      delete draft.proposedAt;
+      return answer(toDraft(draft, acting.value));
+    },
+
+    async listChanges({ session, server, listing, page }) {
+      const reading = reader(session, server, Access.READ_CHANGES);
+      if (!reading.ok) return reading;
+      const listed = listing === ChangeListing.AVAILABLE ? store.available(server) : store.present(server);
+      return paged(newestFirst(listed).map(toChange), page);
+    },
+
+    async listReleases({ session, server, state, page }) {
+      const reading = reader(session, server, Access.READ_CHANGES);
+      if (!reading.ok) return reading;
+      const listed = store.releases.filter((release) => release.server === server && (state === undefined || release.state === state));
+      return paged(
+        newestFirst(listed).map((release) => toRelease(release, reading.value)),
+        page,
+      );
+    },
+
+    async proposeRelease({ session, server, upTo }) {
+      const acting = actor(session, server, Access.PROPOSE_RELEASE);
+      if (!acting.ok) return acting;
+      if (store.proposed(server)) return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server} is awaiting approval`);
+      const waiting = store.available(server);
+      const chosen = waiting.findIndex((each) => each.change.id === upTo);
+      if (chosen < 0) return refuse(RefusalReason.NOT_FOUND, `There is no change ${upTo} available to ${server}`);
+      const release: StoredRelease = { id: store.nextId('release'), server, state: ReleaseState.PROPOSED, carried: waiting.slice(0, chosen + 1), proposer: acting.value, proposedAt: store.now() };
+      store.releases.push(release);
+      return answer(toRelease(release, acting.value));
+    },
+
+    async approveRelease({ session, server, release: id }) {
+      const acting = actor(session, server, Access.APPROVE_RELEASE);
+      if (!acting.ok) return acting;
+      const found = findRelease(server, id);
+      if (!found.ok) return found;
+      const release = found.value;
+      if (release.proposer.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
+      const approvedAt = store.now();
+      const held = new Set(store.present(server).map((each) => each.change.id));
+      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt })));
+      release.state = ReleaseState.APPROVED;
+      release.approver = acting.value;
+      release.approvedAt = approvedAt;
+      return answer(toRelease(release, acting.value));
+    },
+
+    async withdrawRelease({ session, server, release: id }) {
+      const acting = actor(session, server, Access.WITHDRAW_RELEASE);
+      if (!acting.ok) return acting;
+      const found = findRelease(server, id);
+      if (!found.ok) return found;
+      found.value.state = ReleaseState.WITHDRAWN;
+      return answer(toRelease(found.value, acting.value));
+    },
+
+    async getOrigin({ session, server, namespace, level }) {
+      const reading = reader(session, server, Access.READ_CHANGES);
+      if (!reading.ok) return reading;
+      for (const { change } of store.present(server)) {
+        const migration = change.migrations.find((each) => each.namespace === namespace && each.level === level);
+        if (!migration) continue;
+        const { author, authoredAt, approver, approvedAt, link } = change;
+        return answer(compact({ migration, author, authoredAt, approver, approvedAt, link }));
+      }
+      return refuse(RefusalReason.NOT_FOUND, `No change on ${server} adds the migration ${level} in the namespace ${namespace}`);
+    },
+  };
+}

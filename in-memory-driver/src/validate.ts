@@ -1,0 +1,224 @@
+import { Access } from '@filby/driver-interface';
+import type { Configuration } from './types.js';
+
+type Loose = Record<string, unknown>;
+type Fail = (message: string) => never;
+
+const members: string[] = Object.values(Access);
+const readMembers: string[] = [Access.READ_CHANGES, Access.READ_DRAFTS];
+const draftMembers: string[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT];
+const releaseMembers: string[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE];
+
+function failing(prefix: string): Fail {
+  return (message) => {
+    throw new Error(`${prefix}${message}`);
+  };
+}
+
+function isObject(value: unknown): value is Loose {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+function isLink(value: unknown) {
+  return typeof value === 'string' && URL.canParse(value);
+}
+
+function list(value: unknown, path: string, fail: Fail): unknown[] {
+  if (!Array.isArray(value)) return fail(`${path} must be a list`);
+  return value;
+}
+
+function object(value: unknown, path: string, fail: Fail): Loose {
+  if (!isObject(value)) return fail(`${path} must be an object`);
+  return value;
+}
+
+function text(value: unknown, path: string, fail: Fail): string {
+  if (!isText(value)) return fail(`${path} must be a string that is not blank`);
+  return value;
+}
+
+function date(value: unknown, path: string, fail: Fail): string {
+  if (!isDate(value)) return fail(`${path} must be an ISO 8601 date and time`);
+  return value;
+}
+
+function link(value: unknown, path: string, fail: Fail) {
+  if (value !== undefined && !isLink(value)) fail(`${path} must be an absolute URL`);
+}
+
+function own(record: Loose, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function validateAccess(held: unknown, path: string, server: { name: string; upstream?: string }, fail: Fail): string[] {
+  const seen: string[] = [];
+  for (const member of list(held, path, fail)) {
+    if (typeof member !== 'string' || !members.includes(member)) fail(`${path} holds ${String(member)}, which is not one of ${members.join(', ')}`);
+    if (seen.includes(member as string)) fail(`${path} holds ${String(member)} more than once`);
+    if (server.upstream === undefined && releaseMembers.includes(member as string)) fail(`${path} holds ${String(member)}, and ${server.name} has no upstream to receive a release from`);
+    if (server.upstream !== undefined && draftMembers.includes(member as string)) fail(`${path} holds ${String(member)}, and drafts belong to a server with no upstream`);
+    seen.push(member as string);
+  }
+  return seen;
+}
+
+function validateServerAccess(value: unknown, path: string, servers: Map<string, { name: string; upstream?: string }>, fail: Fail, visitor: boolean) {
+  for (const [name, held] of Object.entries(object(value, path, fail))) {
+    const server = servers.get(name);
+    if (!server) return fail(`${path} names ${name}, which is not a server`);
+    for (const member of validateAccess(held, `${path}.${name}`, server, fail)) {
+      if (visitor && !readMembers.includes(member)) fail(`${path}.${name} holds ${member}, and a visitor who has not signed in can only read`);
+    }
+  }
+}
+
+export function validateConfiguration(configuration: unknown): asserts configuration is Configuration {
+  const fail = failing('The configuration of the in-memory driver is not valid: ');
+  if (!isObject(configuration)) return fail('the configuration must be an object');
+  if (configuration.name !== undefined) text(configuration.name, 'name', fail);
+
+  const users = new Set<string>();
+  for (const [index, each] of list(configuration.users, 'users', fail).entries()) {
+    const user = object(each, `users[${index}]`, fail);
+    const userName = text(user.userName, `users[${index}].userName`, fail);
+    text(user.name, `users[${index}].name`, fail);
+    text(user.password, `users[${index}].password`, fail);
+    if (users.has(userName)) fail(`more than one user is named ${userName}`);
+    users.add(userName);
+  }
+
+  const servers = new Map<string, { name: string; upstream?: string }>();
+  for (const [index, each] of list(configuration.servers, 'servers', fail).entries()) {
+    const server = object(each, `servers[${index}]`, fail);
+    const name = text(server.name, `servers[${index}].name`, fail);
+    if (servers.has(name)) fail(`more than one server is named ${name}`);
+    if (server.upstream === undefined) {
+      servers.set(name, { name });
+      continue;
+    }
+    const upstream = text(server.upstream, `servers[${index}].upstream`, fail);
+    if (!servers.has(upstream)) fail(`the upstream of ${name} is ${upstream}, which is not a server listed before it`);
+    servers.set(name, { name, upstream });
+  }
+
+  if (configuration.access === undefined) return;
+  const access = object(configuration.access, 'access', fail);
+  if (access.nobody !== undefined) validateServerAccess(access.nobody, 'access.nobody', servers, fail, true);
+  if (access.users === undefined) return;
+  for (const [userName, held] of Object.entries(object(access.users, 'access.users', fail))) {
+    if (!users.has(userName)) fail(`access.users names ${userName}, who is not a user`);
+    validateServerAccess(held, `access.users.${userName}`, servers, fail, false);
+  }
+}
+
+export function validateSeed(configuration: Configuration, seed: unknown): void {
+  const fail: Fail = failing('The seed of the in-memory driver is not valid: ');
+  if (!isObject(seed)) fail('the seed must be an object');
+
+  const users = new Set(configuration.users.map((user) => user.userName));
+  const servers = new Map(configuration.servers.map((server) => [server.name, server]));
+  const ids = new Set<string>();
+  const added = new Map<string, string>();
+  const latest = new Map<string, { index: number; time: number }>();
+  const reached = new Map<string, Loose>();
+
+  function user(value: unknown, path: string): string {
+    if (typeof value !== 'string' || !users.has(value)) return fail(`${path} is ${String(value)}, who is not a user`);
+    return value;
+  }
+
+  function server(value: unknown, path: string) {
+    const found = typeof value === 'string' ? servers.get(value) : undefined;
+    if (!found) return fail(`${path} is ${String(value)}, which is not a server`);
+    return found;
+  }
+
+  function identifier(item: Loose, path: string, taken: Set<string>, kind: string): string {
+    const id = text(item.id, `${path}.id`, fail);
+    if (taken.has(id)) fail(`more than one ${kind} has the id ${id}`);
+    taken.add(id);
+    return id;
+  }
+
+  function described(item: Loose, path: string) {
+    text(item.title, `${path}.title`, fail);
+    if (typeof item.comment !== 'string') fail(`${path}.comment must be a string`);
+    if (typeof item.changesOtherThanMigrations !== 'boolean') fail(`${path}.changesOtherThanMigrations must be true or false`);
+    const author = user(item.author, `${path}.author`);
+    link(item.link, `${path}.link`, fail);
+    const migrations = list(item.migrations, `${path}.migrations`, fail).map((each, index) => {
+      const at = `${path}.migrations[${index}]`;
+      const migration = object(each, at, fail);
+      const namespace = text(migration.namespace, `${at}.namespace`, fail);
+      if (!Number.isInteger(migration.level) || (migration.level as number) < 0) fail(`${at}.level must be a whole number`);
+      text(migration.name, `${at}.name`, fail);
+      link(migration.link, `${at}.link`, fail);
+      return `${namespace} ${String(migration.level)}`;
+    });
+    return { author, migrations };
+  }
+
+  for (const [index, each] of list(seed.changes ?? [], 'changes', fail).entries()) {
+    const path = `changes[${index}]`;
+    const change = object(each, path, fail);
+    const id = identifier(change, path, ids, 'change or draft');
+    const { author, migrations } = described(change, path);
+    if (change.approver !== undefined && user(change.approver, `${path}.approver`) === author) fail(`${path}.approver is ${author}, who authored it`);
+    for (const migration of migrations) {
+      const earlier = added.get(migration);
+      if (earlier) fail(`${path} adds the migration ${migration}, which ${earlier} already adds`);
+      added.set(migration, path);
+    }
+
+    const since = object(change.since, `${path}.since`, fail);
+    if (Object.keys(since).length === 0) fail(`${path}.since must give the date the change reached at least one server`);
+    for (const [name, value] of Object.entries(since)) {
+      const { upstream } = servers.get(name) ?? fail(`${path}.since names ${name}, which is not a server`);
+      const time = Date.parse(date(value, `${path}.since.${name}`, fail));
+      if (upstream !== undefined && own(since, upstream) === undefined) fail(`${path} is on ${name} and not on ${upstream}, its upstream`);
+      const before = latest.get(name);
+      if (before && time < before.time) fail(`${path} reached ${name} before changes[${before.index}], and changes are listed oldest first`);
+      latest.set(name, { index, time });
+    }
+    reached.set(id, since);
+  }
+
+  for (const [index, each] of list(seed.drafts ?? [], 'drafts', fail).entries()) {
+    const path = `drafts[${index}]`;
+    const draft = object(each, path, fail);
+    identifier(draft, path, ids, 'change or draft');
+    if (server(draft.server, `${path}.server`).upstream !== undefined) fail(`${path}.server is ${String(draft.server)}, and drafts belong to a server with no upstream`);
+    described(draft, path);
+    date(draft.preparedAt, `${path}.preparedAt`, fail);
+    if ((draft.proposer === undefined) !== (draft.proposedAt === undefined)) fail(`${path} must have both proposer and proposedAt, or neither`);
+    if (draft.proposer === undefined) continue;
+    user(draft.proposer, `${path}.proposer`);
+    date(draft.proposedAt, `${path}.proposedAt`, fail);
+  }
+
+  const releases = new Set<string>();
+  const receiving = new Set<string>();
+  for (const [index, each] of list(seed.releases ?? [], 'releases', fail).entries()) {
+    const path = `releases[${index}]`;
+    const release = object(each, path, fail);
+    identifier(release, path, releases, 'release');
+    const { name, upstream } = server(release.server, `${path}.server`);
+    if (upstream === undefined) fail(`${path}.server is ${name}, which has no upstream to receive a release from`);
+    user(release.proposer, `${path}.proposer`);
+    date(release.proposedAt, `${path}.proposedAt`, fail);
+    link(release.link, `${path}.link`, fail);
+    if (receiving.has(name)) fail(`${path} is a second proposed release to ${name}, and a server has one at a time`);
+    receiving.add(name);
+    const since = typeof release.upTo === 'string' ? reached.get(release.upTo) : undefined;
+    if (!since || own(since, upstream) === undefined || own(since, name) !== undefined) fail(`${path}.upTo is ${String(release.upTo)}, which is not a change that is available to ${name}`);
+  }
+}

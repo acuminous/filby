@@ -1,0 +1,194 @@
+import type { Migration, ReleaseState, User } from '@filby/driver-interface';
+import { ReleaseState as States } from '@filby/driver-interface';
+import type { Configuration, Seed, SeedMigration } from './types.js';
+
+export type StoredChange = {
+  id: string;
+  title: string;
+  comment: string;
+  migrations: Migration[];
+  changesOtherThanMigrations: boolean;
+  link?: string;
+  author: User;
+  approver?: User;
+  authoredAt: string;
+  approvedAt?: string;
+};
+
+export type Present = {
+  change: StoredChange;
+  since: string;
+};
+
+export type StoredDraft = {
+  id: string;
+  server: string;
+  title: string;
+  comment: string;
+  migrations: Migration[];
+  changesOtherThanMigrations: boolean;
+  link?: string;
+  author: User;
+  preparedAt: string;
+  proposer?: User;
+  proposedAt?: string;
+};
+
+export type StoredRelease = {
+  id: string;
+  server: string;
+  state: ReleaseState;
+  carried: Present[];
+  link?: string;
+  proposer: User;
+  proposedAt: string;
+  approver?: User;
+  approvedAt?: string;
+};
+
+export type Arriving = {
+  author: string;
+  title: string;
+  comment: string;
+  migrations: SeedMigration[];
+  changesOtherThanMigrations: boolean;
+  link?: string;
+};
+
+export type Store = {
+  sessions: Map<string, User>;
+  drafts: StoredDraft[];
+  releases: StoredRelease[];
+  reset(): void;
+  now(): string;
+  nextId(prefix: string): string;
+  user(userName: string): User;
+  password(userName: string): string | undefined;
+  upstream(server: string): string | undefined;
+  hasServer(server: string): boolean;
+  present(server: string): Present[];
+  available(server: string): Present[];
+  proposed(server: string): StoredRelease | undefined;
+  draftArrives(server: string, arriving: Arriving): string;
+  changeArrives(server: string, arriving: Arriving): string;
+};
+
+export function compact<Value extends object>(value: Value): Value {
+  return Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
+}
+
+function own<Value>(record: Record<string, Value>, key: string): Value | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+export function createStore(configuration: Configuration, seed: Seed, clock: () => Date): Store {
+  const people = new Map(configuration.users.map(({ userName, name, password }) => [userName, { user: { id: userName, name }, password }]));
+  const servers = new Map(configuration.servers.map((server) => [server.name, server]));
+  let branches = new Map<string, Present[]>();
+  let taken = new Set<string>();
+  let sequence = 0;
+
+  function user(userName: string): User {
+    const found = people.get(userName);
+    if (!found) throw new Error(`${userName} is not a user of the in-memory driver`);
+    return { ...found.user };
+  }
+
+  function present(server: string): Present[] {
+    return branches.get(server) ?? [];
+  }
+
+  function available(server: string): Present[] {
+    const upstream = servers.get(server)?.upstream;
+    if (upstream === undefined) return [];
+    const held = new Set(present(server).map((each) => each.change.id));
+    return present(upstream).filter((each) => !held.has(each.change.id));
+  }
+
+  function described({ title, comment, migrations, changesOtherThanMigrations, link, author }: Arriving) {
+    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changesOtherThanMigrations, link, author: user(author) };
+  }
+
+  const store: Store = {
+    sessions: new Map(),
+    drafts: [],
+    releases: [],
+
+    reset() {
+      store.sessions = new Map();
+      branches = new Map(configuration.servers.map((server) => [server.name, []]));
+      sequence = 0;
+
+      for (const each of seed.changes ?? []) {
+        const authoredAt = configuration.servers.map((server) => own(each.since, server.name)).find((since) => since !== undefined) as string;
+        const approver = each.approver === undefined ? undefined : user(each.approver);
+        const change: StoredChange = compact({ id: each.id, ...described(each), approver, authoredAt, approvedAt: approver && authoredAt });
+        for (const server of configuration.servers) {
+          const since = own(each.since, server.name);
+          if (since !== undefined) present(server.name).push({ change, since });
+        }
+      }
+
+      store.drafts = (seed.drafts ?? []).map((each) => compact({ id: each.id, server: each.server, ...described(each), preparedAt: each.preparedAt, proposer: each.proposer === undefined ? undefined : user(each.proposer), proposedAt: each.proposedAt }));
+
+      store.releases = (seed.releases ?? []).map((each) => {
+        const waiting = available(each.server);
+        const carried = waiting.slice(0, waiting.findIndex((candidate) => candidate.change.id === each.upTo) + 1);
+        return compact({ id: each.id, server: each.server, state: States.PROPOSED, carried, link: each.link, proposer: user(each.proposer), proposedAt: each.proposedAt });
+      });
+
+      taken = new Set([...(seed.changes ?? []), ...(seed.drafts ?? []), ...(seed.releases ?? [])].map((each) => each.id));
+    },
+
+    now() {
+      return clock().toISOString();
+    },
+
+    nextId(prefix) {
+      let id: string;
+      do {
+        sequence += 1;
+        id = `${prefix}-${sequence}`;
+      } while (taken.has(id));
+      taken.add(id);
+      return id;
+    },
+
+    user,
+
+    password(userName) {
+      return people.get(userName)?.password;
+    },
+
+    upstream(server) {
+      return servers.get(server)?.upstream;
+    },
+
+    hasServer(server) {
+      return servers.has(server);
+    },
+
+    present,
+    available,
+
+    proposed(server) {
+      return store.releases.find((release) => release.server === server && release.state === States.PROPOSED);
+    },
+
+    draftArrives(server, arriving) {
+      const id = store.nextId('draft');
+      store.drafts.push(compact({ id, server, ...described(arriving), preparedAt: store.now() }));
+      return id;
+    },
+
+    changeArrives(server, arriving) {
+      const id = store.nextId('change');
+      const since = store.now();
+      present(server).push({ change: compact({ id, ...described(arriving), authoredAt: since }), since });
+      return id;
+    },
+  };
+
+  store.reset();
+  return store;
+}
