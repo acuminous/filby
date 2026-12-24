@@ -31,7 +31,7 @@
   "scripts": {
     "interface": "npm run build --workspace @filby/driver-interface",
     "drivers": "npm run build --workspace @filby/in-memory-driver",
-    "predev": "npm run interface",
+    "predev": "npm run drivers",
     "dev": "vite",
     "build": "npm run interface && tsc --noEmit && vite build",
     "pretest": "npm run drivers && npm run build",

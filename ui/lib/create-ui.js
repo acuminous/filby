@@ -21,7 +21,7 @@ export function createUi({ servers, drivers, basePath = '', dist = fileURLToPath
     const url = new URL(request.url);
     const pathname = within(url.pathname, base);
     if (pathname === undefined) return json(404, { error: `No route for ${url.pathname}` });
-    if (isDriverRoute(pathname)) return driverRoutes(request, pathname);
+    if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes(request, pathname);
     if (!METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
     if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' } });
     const [path, id, kind] = pathname.match(SERVER_PATH) ?? [];

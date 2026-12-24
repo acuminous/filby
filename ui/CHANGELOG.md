@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0
+
+Filby UI can load drivers, which connect it to the system that holds a team's changes, and users can sign in to that system. With no driver configured, the UI behaves as it did in 1.0.0.
+
+- A server entry can have a `source`, which names a driver's package as `driver` and holds whatever the driver needs for that server, such as a repository and a branch. It can also have a `release`, as `{ from: <server name> }`, which names the server it receives releases from. The new `drivers` option holds the options for each driver as a whole, keyed by the name that `source.driver` gives.
+- `npx @filby/ui --config <file>` imports each package that a `source` names before it serves the UI, looking from the directory of the file and then beside Filby UI. The package exports a `createFilbyDriver` function, which the UI calls once with the driver's options and the servers that name the driver. When a package is not installed, the launcher stops and prints the commands that install it.
+- `createUi` imports nothing. In code, an entry of `drivers` is the driver's `createFilbyDriver` function, `{ factory, options }`, or a driver that the application has already created.
+- The UI stops as it starts when the configuration cannot work. This covers a `release` that names no server, the server itself, a server with no `source` or a server on another driver, a `release` without a `source`, servers that release to each other in a circle, a `source` that names a driver nobody supplied, an entry of `drivers` that no server names, and a driver built against a version of `@filby/driver-interface` that is not compatible with the UI's own.
+- While a driver is configured and nobody is signed in to it, a banner at the top of every page holds a button such as Sign in to In-Memory Repository. It stays in view as the page scrolls, and holds a button for each driver that has nobody signed in. The UI signs in by the method the driver states: a user name and a password, a code to enter on another device, or a redirect to the system's own sign-in page and back to the page the user left. A refused sign-in shows the reason the system gave.
+- The foot of the menu shows who is signed in, with Sign out beside the name.
+- The handler serves `/drivers/<id>/capabilities` and `/drivers/<id>/user`, and accepts `POST` at `/drivers/<id>/sign-in`, `/drivers/<id>/sign-in/continue` and `/drivers/<id>/sign-out`. It serves what the signed-in user may do on a server at `/servers/<id>/access`. A driver's id is made from its name in the way a server's is, so `@filby/in-memory-driver` is `filby-in-memory-driver`.
+- The three `POST` routes are the only requests that change anything. The handler accepts one only from a page of the same origin, with a JSON body. Every other route still answers `POST` with a 405.
+- A driver's session is kept in a cookie named `filby-ui-session-<id>`, one for each driver. Scripts in the page cannot read it, it is limited to the UI's base path, and it is marked secure when the request came by https. The browser is never sent the session, a driver's options or the rest of a server's `source`.
+- `/config.json` gives the id of the driver and of the upstream for each server that has them.
+- `@filby/ui` now depends on `@filby/driver-interface`.
+- The holiday park example is configured with the in-memory driver, with three users, a history of changes that names the example's migrations, and two drafts.
+
 ## 1.0.0
 
 The first release of Filby UI as `@filby/ui`. It works with any application that mounts the `fetchProjections` and `fetchAdmin` handlers of `@filby/framework` 1.0.0 or later.

@@ -17,6 +17,9 @@ Copy the API request to run it yourself. You can copy or download the results as
 - [Prerequisites](#prerequisites)
 - [Launching](#launching)
 - [Configuration](#configuration)
+- [Drivers](#drivers)
+  - [Installing a driver](#installing-a-driver)
+  - [Signing in](#signing-in)
 - [Embedding](#embedding)
 - [Tutorial](#tutorial)
 - [Development](#development)
@@ -29,20 +32,22 @@ Copy the API request to run it yourself. You can copy or download the results as
 
 ## Launching
 
-Launch Filby UI from the root of a Filby repository checkout using the configuration supplied with the holiday park example.
+Launch Filby UI from the root of a Filby repository checkout using the configuration supplied with the holiday park example. Inside the checkout, `npx` runs the checkout's own copy of Filby UI. The example signs users in through the in-memory driver, which is also part of the repository. Install the dependencies and build both before launching.
 
 ```bash
+npm ci
+npm run build --workspace in-memory-driver
+npm run build --workspace ui
 npx @filby/ui --config examples/holiday-park/filby-ui.json
 ```
 
 The UI needs a running Filby service to display data. The supplied configuration connects to the holiday park service on port 3000. Start that service in a second terminal from the repository root.
 
 ```bash
-npm ci
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000).
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `ada` and the password `ada`.
 
 ## Configuration
 
@@ -66,6 +71,7 @@ The launcher and `createUi` use the same options.
 | --- | --- | --- |
 | servers | Required | Services in menu order. Opening the UI at its root shows the first service's projections. |
 | basePath | Root | Mount path of the UI itself, for example /ui. Set this to match the path your application serves. |
+| drivers | | Options for each driver that a server's source names, keyed by the driver's name. See [Drivers](#drivers). |
 
 Each server entry takes a `name` and either `filby` or `url`.
 
@@ -77,6 +83,74 @@ Each server entry takes a `name` and either `filby` or `url`.
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
 | adminPath | /admin | For a URL entry, where the application mounts fetchAdmin. |
 | headers | | For a URL entry, headers sent with every upstream request. |
+| source | | Where the server's changes are kept, and the driver that reads them. See [Drivers](#drivers). |
+| release | | The server that this one receives releases from, as `{ "from": "<name>" }`. See [Drivers](#drivers). |
+
+## Drivers
+
+A team's changes are kept in a system outside Filby, such as a source control service. A driver connects Filby UI to that system, so that users can sign in to it from the UI as themselves. A driver is a package of its own, and the UI works without one.
+
+Give a server a `source` to say where its changes are kept. The `source` names the driver's package as `driver`, and holds whatever that driver needs to find this server's changes, such as a repository and a branch. A server that receives its changes from another server also has a `release`, which names that server. The server it names is called its upstream. In this example, changes enter at Staging and are released from there to Production.
+
+```json
+{
+  "servers": [
+    {
+      "name": "Staging",
+      "url": "https://staging.example.com",
+      "source": { "driver": "@example/repository-driver", "repository": "example/reference-data", "branch": "main" }
+    },
+    {
+      "name": "Production",
+      "url": "https://prod.example.com",
+      "source": { "driver": "@example/repository-driver", "repository": "example/reference-data", "branch": "production" },
+      "release": { "from": "Staging" }
+    }
+  ],
+  "drivers": {
+    "@example/repository-driver": { "organisation": "example" }
+  }
+}
+```
+
+A server with a `source` and no `release` is the first server of a pipeline. A server and its upstream use the same driver, and the upstream has a `source` of its own. Servers still appear in the menu in the order the file lists them, which need not be the order of a pipeline.
+
+Options that belong to a driver as a whole go under `drivers`, keyed by the name that `source.driver` gives. The driver's own documentation lists its options and the keys it reads from a `source`. Filby UI passes both to the driver and keeps them from the browser. The [in-memory driver](https://github.com/acuminous/filby/tree/main/in-memory-driver#readme) keeps users and changes in memory for examples and tests, and the holiday park example uses it.
+
+Filby UI checks the configuration as it starts, and stops with a message that names the server or the driver at fault.
+
+### Installing a driver
+
+The launcher imports each package that a `source` names before it serves the UI. It looks for the package from the directory of the configuration file, and then beside Filby UI itself. Install the driver in the project that holds the configuration file.
+
+```bash
+npm install @filby/ui @example/repository-driver
+npx filby-ui --config filby-ui.json
+```
+
+`npx` can also fetch the driver with the UI, with nothing installed beforehand.
+
+```bash
+npx -p @filby/ui -p @example/repository-driver filby-ui --config filby-ui.json
+```
+
+When a package is not installed, the launcher stops and prints both commands for that package. It also stops when a driver was built for a version of the [driver interface](https://github.com/acuminous/filby/tree/main/driver-interface#versions) that is not compatible with the UI's own.
+
+### Signing in
+
+While a driver is configured and nobody is signed in to it, a banner at the top of every page holds a button named after the driver's system, such as Sign in to In-Memory Repository. The banner stays in view as the page scrolls. With more than one driver, it holds a button for each one that has nobody signed in.
+
+How a user signs in depends on the driver.
+
+| Method | What the user does |
+| --- | --- |
+| Password | Enters a user name and a password in the banner. |
+| Device | Enters the code that the banner shows at the link beside it, on any device. The UI checks as often as the driver asks, and signs the user in once the code is accepted. |
+| Redirect | Follows the system's own sign-in page, which returns to the page the user left. |
+
+When a sign-in is refused, the banner shows the reason that the system gave. Once a user is signed in, the foot of the menu shows their name with Sign out beside it.
+
+The UI's server keeps each driver's session in a cookie that scripts in the page cannot read, limited to the UI's base path. The cookie lasts until the user signs out or closes the browser. Serve the UI over https anywhere other than a developer's own machine. Behind a proxy that ends the https connection, have the proxy send `X-Forwarded-Proto: https`, so that the cookie is marked as secure.
 
 ## Embedding
 
@@ -96,6 +170,22 @@ app.all('/ui/*', (c) => ui.fetch(c.req.raw));
 ```
 
 Open `/ui` on the application. With a Filby instance, the UI reads data in process. To connect to a service running elsewhere, use its URL in the server entry.
+
+`createUi` imports no packages, so an application supplies each [driver](#drivers) itself. Import the driver's `createFilbyDriver` function and pass it under the name that the servers give as `source.driver`, with the driver's options.
+
+```js
+import { createFilbyDriver } from '@example/repository-driver';
+
+const ui = createUi({
+  basePath: '/ui',
+  servers: [{ name: 'Reference data', filby, source: { driver: 'repository', repository: 'example/reference-data', branch: 'main' } }],
+  drivers: { repository: { factory: createFilbyDriver, options: { organisation: 'example' } } },
+});
+```
+
+A driver with no options can be passed as the function alone. A driver that the application has already created can be passed in place of the function, and must then know each server by the id in its UI links, such as `reference-data`.
+
+The sign-in routes accept a request only from a page of the UI itself, so serve the UI and its routes from one origin.
 
 ## Tutorial
 

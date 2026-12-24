@@ -1,5 +1,5 @@
-import { access, constants } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { access, constants, readFile } from 'node:fs/promises';
+import { findPackageJSON } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -60,9 +60,9 @@ async function importFactory(name, file, location) {
 
 async function importPackage(name, file, location) {
   const failures = [];
-  for (const specifier of [() => pathToFileURL(createRequire(location).resolve(name)).href, () => name]) {
+  for (const specifier of [() => entryBeside(name, location), () => name]) {
     try {
-      return await import(specifier());
+      return await import(await specifier());
     } catch (err) {
       if (!isUnresolved(err)) throw new Error(`The driver '${name}' could not be loaded: ${err.message}`);
       failures.push(err);
@@ -71,6 +71,21 @@ async function importPackage(name, file, location) {
   const broken = failures.find((err) => !isMissing(err, name));
   if (broken) throw new Error(`The driver '${name}' could not be loaded: ${broken.message}`);
   throw new Error(`The driver '${name}' is not installed. Install it beside Filby UI with 'npm install ${name}', or add it when starting with npx: npx -p @filby/ui -p ${name} filby-ui --config ${file}`);
+}
+
+async function entryBeside(name, location) {
+  const manifest = findPackageJSON(name, pathToFileURL(location));
+  const { exports, main = 'index.js' } = JSON.parse(await readFile(manifest, 'utf8'));
+  const entry = exports === undefined ? main : imported(exports['.'] ?? exports);
+  if (typeof entry !== 'string') throw Object.assign(new Error(`The package '${name}' exports nothing that can be imported`), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+  return new URL(entry, pathToFileURL(manifest)).href;
+}
+
+function imported(target) {
+  if (typeof target === 'string' || target === null || target === undefined) return target;
+  if (Array.isArray(target)) return imported(target[0]);
+  const condition = ['import', 'node', 'default'].find((key) => key in target);
+  return condition && imported(target[condition]);
 }
 
 function isUnresolved(err) {

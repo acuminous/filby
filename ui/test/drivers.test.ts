@@ -398,6 +398,21 @@ describe('drivers', () => {
     });
   });
 
+  describe('with no source on any server', () => {
+    it('serves the page at the addresses of the driver routes, and refuses to be posted to, as it did before', async () => {
+      const made = createUi({ dist: DIST, servers: [local] });
+      for (const route of ['/drivers/example-repository/capabilities', '/drivers/enums/user', '/servers/local/access']) {
+        const response = await send(made, route);
+        expect(response.status, route).toBe(200);
+        expect(await response.text(), route).toContain('<div id="app">');
+      }
+      const posted = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD });
+      expect(posted.status).toBe(405);
+      expect(posted.headers.get('Allow')).toBe('GET, HEAD');
+      expect(await (await send(made, '/config.json')).json()).toEqual({ servers: [{ id: 'local', name: 'Local' }] });
+    });
+  });
+
   describe('the development server', () => {
     it('passes the routes of a driver to the handler, and leaves the pages to Vite', () => {
       for (const route of ['/drivers/example-repository/capabilities', '/drivers/example-repository/user', '/drivers/example-repository/sign-in', '/drivers/example-repository/sign-in/continue', '/drivers/example-repository/sign-out', '/servers/staging/access']) expect(isDataRoute(route), route).toBe(true);

@@ -49,6 +49,8 @@ describe('loading drivers', () => {
     install('@example/repository-driver', { 'package.json': manifest('@example/repository-driver'), 'index.js': DRIVER });
     install('not-a-driver', { 'package.json': manifest('not-a-driver'), 'index.js': 'export const createDriver = () => ({});\n' });
     install('unbuilt-driver', { 'package.json': JSON.stringify({ name: 'unbuilt-driver', version: '1.0.0', type: 'module', main: 'dist/index.js' }) });
+    install('import-only-driver', { 'package.json': JSON.stringify({ name: 'import-only-driver', version: '1.0.0', type: 'module', exports: { '.': { types: './index.d.ts', import: './index.js' } } }), 'index.js': DRIVER });
+    install('closed-driver', { 'package.json': JSON.stringify({ name: 'closed-driver', version: '1.0.0', type: 'module', exports: { './internal': './index.js' } }), 'index.js': DRIVER });
     install('broken-driver', { 'package.json': manifest('broken-driver'), 'index.js': "import 'a-package-it-needs';\n" });
   });
 
@@ -67,9 +69,14 @@ describe('loading drivers', () => {
     });
 
     it('imports a package that is installed beside Filby UI and not beside the file', async () => {
-      const { createFilbyDriver } = await import('@filby/in-memory-driver');
       const options = await load(configuration('beside.json', '@filby/in-memory-driver', { users: [] }));
-      expect(options.drivers['@filby/in-memory-driver']).toEqual({ factory: createFilbyDriver, options: { users: [] } });
+      expect(options.drivers['@filby/in-memory-driver']).toEqual({ factory: expect.any(Function), options: { users: [] } });
+      expect(options.drivers['@filby/in-memory-driver'].factory.name).toBe('createFilbyDriver');
+    });
+
+    it('imports a package beside the file that offers its entry to import alone', async () => {
+      const options = await load(configuration('import-only.json', 'import-only-driver'));
+      expect(options.drivers['import-only-driver'].factory.name).toBe('createFilbyDriver');
     });
 
     it('gives a driver with no options an empty object', async () => {
@@ -93,6 +100,7 @@ describe('loading drivers', () => {
 
     it('stops with the cause when a package is installed and cannot be loaded', async () => {
       await expect(load(configuration('unbuilt.json', 'unbuilt-driver'))).rejects.toThrow(/^The driver 'unbuilt-driver' could not be loaded: Cannot find module '.*unbuilt-driver.dist.index\.js'/);
+      await expect(load(configuration('closed.json', 'closed-driver'))).rejects.toThrow("The driver 'closed-driver' could not be loaded: The package 'closed-driver' exports nothing that can be imported");
       await expect(load(configuration('broken.json', 'broken-driver'))).rejects.toThrow(/^The driver 'broken-driver' could not be loaded: Cannot find package 'a-package-it-needs'/);
     });
 
