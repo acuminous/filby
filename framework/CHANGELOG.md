@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- The new administrative route `/migrations` lists the migrations applied to the database, most recently applied first, with the time each was applied. It covers Filby's own migrations and every configured directory, including migrations that add no change set, and is paged with `fby_page` and `fby_page_size`. Each entry has the migration's namespace and level, and its file name and link when the instance that answers has the file. The administrative OpenAPI document describes the route (#490).
+
 ## 1.0.2
 
 - Applying a change set fails when PostgreSQL would alter a value to fit its field, instead of storing a different value from the one written. Previously `1.505` was stored as `1.51` in a `NUMERIC(7,2)` field, fractional seconds were rounded in fields such as `TIMESTAMPTZ(0)` and `TIME(0)`, and trailing spaces beyond the length of a `VARCHAR(n)` field were removed. The error names the migration, the entity, the field and the value. A migration that has already been applied is not run again, so stored data does not change. A migration that has not been applied and relies on rounding now fails until the rounded value is written out (#485).

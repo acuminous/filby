@@ -25,9 +25,26 @@ async function scanMigrations(config) {
 function locateMigrations(migrations) {
   const urls = new Map();
   for (const { filename, url } of migrations) {
-    urls.set(filename, urls.has(filename) || !url ? null : `${url.replace(/\/+$/, '')}/${encodeURIComponent(filename)}`);
+    urls.set(filename, urls.has(filename) ? null : fileUrl(url, filename));
   }
   return urls;
+}
+
+function indexMigrationFiles(migrations) {
+  const files = new Map();
+  for (const { namespace = 'default', level, filename, url } of migrations) {
+    const key = fileKey(namespace, level);
+    files.set(key, files.has(key) ? null : { name: filename, url: fileUrl(url, filename) });
+  }
+  return (namespace, level) => files.get(fileKey(namespace, level)) ?? null;
+}
+
+function fileKey(namespace, level) {
+  return `${level}/${namespace}`;
+}
+
+function fileUrl(url, filename) {
+  return url ? `${url.replace(/\/+$/, '')}/${encodeURIComponent(filename)}` : null;
 }
 
 async function runMigrations(client, migrations, config) {
@@ -56,4 +73,4 @@ function audited({ directives }) {
 
 function noop() {}
 
-export { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, runMigrations, checkMigrations };
+export { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations };
