@@ -29,6 +29,11 @@ export type Fault =
   | 'proposerApprovesRelease'
   | 'withdrawingLeavesReleaseProposed'
   | 'approvingLeavesChangesAvailable'
+  | 'forgetsWhoReleased'
+  | 'releaseNamesProposerAsApprover'
+  | 'draftChangeNamesRelease'
+  | 'offeredChangeNamesRelease'
+  | 'originForgetsRelease'
   | 'originNamesProposerAsAuthor'
   | 'hintsEveryoneMayApprove'
   | 'nothingEverWaits';
@@ -115,7 +120,9 @@ export function createStub(options: StubOptions = {}): Fixture {
   function available(server: string): StoredChange[] {
     if (server !== servers.second) return [];
     const held = new Set((present[servers.second] as StoredChange[]).map((change) => change.id));
-    return (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
+    const offered = (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
+    if (fault !== 'offeredChangeNamesRelease') return offered;
+    return offered.map((change) => ({ ...change, release: { proposer: change.author, approver: change.author, approvedAt: change.since } }));
   }
 
   function publicChange({ approvedAt, ...change }: StoredChange): Change {
@@ -249,7 +256,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       const approvedAt = now();
       const { state, proposer, proposedAt, preparedAt, ...rest } = draft;
       const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
-      const change: StoredChange = { ...rest, id: next('change'), author, approver: acting.value, approvedAt, since: approvedAt };
+      const change: StoredChange = { ...rest, id: next('change'), author, approver: acting.value, approvedAt, since: approvedAt, ...(fault === 'draftChangeNamesRelease' ? { release: { proposer: acting.value, approver: acting.value, approvedAt } } : {}) };
       drafts = drafts.filter((each) => each.id !== id);
       (present[servers.first] as StoredChange[]).push(change);
       return answer(publicChange(change));
@@ -305,7 +312,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
       if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
       const approvedAt = now();
-      if (fault !== 'approvingLeavesChangesAvailable') (present[server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since: approvedAt })));
+      if (fault !== 'approvingLeavesChangesAvailable') (present[server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since: approvedAt, ...(fault === 'forgetsWhoReleased' ? {} : { release: { proposer: release.proposer, approver: fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value, approvedAt } }) })));
       return answer(releaseFor(replaceRelease({ ...release, state: ReleaseState.APPROVED, approver: acting.value, approvedAt }), session));
     },
 
@@ -334,6 +341,7 @@ export function createStub(options: StubOptions = {}): Fixture {
         author: origin.author,
         authoredAt: origin.since,
         ...(origin.approver && origin.approvedAt ? { approver: origin.approver, approvedAt: origin.approvedAt } : {}),
+        ...(change.release && fault !== 'originForgetsRelease' ? { release: change.release } : {}),
         ...(origin.link ? { link: origin.link } : {}),
       });
     },

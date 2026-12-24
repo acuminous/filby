@@ -1,0 +1,85 @@
+import type { Access } from '@filby/driver-interface';
+
+export type UserConfiguration = {
+  userName: string;
+  name: string;
+  password: string;
+};
+
+export type ServerConfiguration = {
+  name: string;
+  upstream?: string;
+};
+
+export type ServerAccess = Record<string, Access[]>;
+
+export type AccessConfiguration = {
+  nobody?: ServerAccess;
+  users?: Record<string, ServerAccess>;
+};
+
+export type Configuration = {
+  name?: string;
+  users: UserConfiguration[];
+  servers: ServerConfiguration[];
+  access?: AccessConfiguration;
+};
+
+export type SeedMigration = {
+  namespace: string;
+  level: number;
+  name: string;
+  link?: string;
+};
+
+export type SeedReleasedBy = {
+  proposer: string;
+  approver: string;
+};
+
+export type SeedChange = {
+  id: string;
+  title: string;
+  comment: string;
+  author: string;
+  approver?: string;
+  migrations: SeedMigration[];
+  changesOtherThanMigrations: boolean;
+  link?: string;
+  since: Record<string, string>;
+  releasedBy?: Record<string, SeedReleasedBy>;
+};
+
+export type SeedDraft = {
+  id: string;
+  server: string;
+  title: string;
+  comment: string;
+  author: string;
+  migrations: SeedMigration[];
+  changesOtherThanMigrations: boolean;
+  link?: string;
+  preparedAt: string;
+  proposer?: string;
+  proposedAt?: string;
+};
+
+export type SeedRelease = {
+  id: string;
+  server: string;
+  upTo: string;
+  proposer: string;
+  proposedAt: string;
+  link?: string;
+};
+
+export type Seed = {
+  changes?: SeedChange[];
+  drafts?: SeedDraft[];
+  releases?: SeedRelease[];
+};
+
+export type Options = {
+  warn?: (message: string) => void;
+  now?: () => Date;
+};

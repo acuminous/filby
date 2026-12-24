@@ -23,6 +23,8 @@
       "driver-interface/scripts/**/*.js",
       "driver-interface/src/**/*.ts",
       "driver-interface/test/**/*.ts",
+      "in-memory-driver/src/**/*.ts",
+      "in-memory-driver/test/**/*.ts",
       "examples/**/*.js",
       "examples/**/*.ts"
     ]

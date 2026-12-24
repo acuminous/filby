@@ -62,10 +62,14 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
 | Release | The changes carried to a server together. Its state is `PROPOSED`, `APPROVED` or `WITHDRAWN` |
 | Migration | A migration that a draft or change adds. It has a `namespace`, a `level`, a `name`, and a link where the driver has one |
-| Origin | Who authored a migration and who approved it |
+| Origin | Who authored a migration, who approved it, and who proposed and approved the release that carried it to a server |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
 A draft and a change both have a title, a comment, the migrations they add, and `changesOtherThanMigrations`, which says whether they alter anything else. Filby UI uses this to describe a row as migrations only, code only, or both.
+
+A change names everyone who moved it forward. Its `author` prepared it, and its `approver` approved it as a draft, when it was one. Both are the same on every server that has the change. Its `release` names the `proposer` and the `approver` of the most recent release that carried it, with the time of that approval as `approvedAt`.
+
+Which release that is depends on the list the change is read from. A change that a server has names the release that carried it to that server. An available change names the release that carried it to the upstream, because it has not yet reached the server, and so do the `changes` of a release. A change has no `release` where no release has carried it: on the first server, and when the first server is the upstream that offers it.
 
 A migration is identified by its `namespace` and its `level` together. The level is the number at the start of the migration's file name, so `0012.add-park.yaml` has the level 12. The namespace is the one Filby records for the directory that holds the file. It is `default`, unless the directory has a `.marvrc` file that names another. Two migrations in different namespaces can have the same level. The `name` is the file name.
 
@@ -209,7 +213,7 @@ Each method starts differently.
 | `getDraft` | Returns one draft, or refuses with `NOT_FOUND` | Uses it where it needs one draft and not the whole list |
 | `listChanges` | With the listing `PRESENT`, lists the changes the server has. With the listing `AVAILABLE`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
 | `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
-| `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level` | Shows where a migration came from |
+| `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level`. On a server with an upstream it also returns, as `release`, who proposed and approved the release that carried the migration's change to that server | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a marker beside the server in its menu |
 
 Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no proposed release. `toApprove` is true when a draft or release is proposed and this user did not author it.
@@ -235,7 +239,7 @@ A release carries changes from a server's upstream to the server.
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
 | `proposeRelease` | Proposes a release that carries the change named by `upTo` and every available change before it | Shows those changes as awaiting approval, and the newer available changes as blocked |
-| `approveRelease` | Approves a proposed release. Its changes are then present on the server and no longer available to it | Shows the changes among those the server has |
+| `approveRelease` | Approves a proposed release. Its changes are then present on the server and no longer available to it, and each names the proposer and the approver of the release as its `release` | Shows the changes among those the server has, with who proposed and who approved the release |
 | `withdrawRelease` | Closes a proposed release, so its state becomes `WITHDRAWN`. Its changes stay available | Shows the changes as available again |
 
 `proposeRelease` is refused with `PROPOSAL_OPEN` while the server has a proposed release, and with `NOT_FOUND` when `upTo` does not name a change that is available to the server. The user who proposes a release is its author, so that user is refused with `AUTHOR_CANNOT_APPROVE` on trying to approve it. A release that has been approved or withdrawn can be neither approved nor withdrawn again, and the attempt is refused with `WRONG_STATE`.

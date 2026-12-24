@@ -8,3 +8,5 @@ ui/dist
 driver-interface/dist
 driver-interface/build
 driver-interface/src/version.ts
+in-memory-driver/dist
+in-memory-driver/build
