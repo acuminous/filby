@@ -79,6 +79,7 @@ export type Origin = {
   authoredAt: string;
   approver?: User;
   approvedAt?: string;
+  release?: ChangeRelease;
   link?: string;
 };
 

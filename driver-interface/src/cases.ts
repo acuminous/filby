@@ -784,10 +784,6 @@ export const cases: Case[] = [
       const { driver, first, second, one, two, userOne, userTwo, changes } = await start(fixture);
       const { oldest, middle, newest } = await threeChanges(fixture);
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
-      assert.deepEqual(
-        release.changes.map((change) => change.release),
-        [undefined, undefined],
-      );
       accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
       const [newer, older, ...rest] = await changes(second, ChangeListing.PRESENT);
       assert.deepEqual(rest, []);
@@ -801,10 +797,53 @@ export const cases: Case[] = [
       }
       isUser(newer.author, userTwo);
       isUser(older.author, userOne);
-      const available = only(await changes(second, ChangeListing.AVAILABLE));
-      assert.equal(available.id, newest);
-      assert.equal(available.release, undefined);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest]);
       for (const change of await changes(first, ChangeListing.PRESENT)) assert.equal(change.release, undefined);
+    },
+  },
+  {
+    name: 'A change that the first server offers names no release, as an available change or in a release',
+    applies: always,
+    needs: [proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, second, one, two, changes, releases } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      const none = (listed: Change[]) => {
+        for (const change of listed) assert.equal(change.release, undefined);
+      };
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest, middle, oldest]);
+      none(await changes(second, ChangeListing.AVAILABLE));
+      const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
+      assert.deepEqual(ids(proposed.changes), [middle, oldest]);
+      none(proposed.changes);
+      none(only(await releases()).changes);
+      const approved = accepted(await driver.approveRelease({ session: two, server: second, release: proposed.id }));
+      none(approved.changes);
+      none(only(await releases()).changes);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest]);
+      none(await changes(second, ChangeListing.AVAILABLE));
+    },
+  },
+  {
+    name: 'The origin of a migration that a release carried names who proposed and who approved the release',
+    applies: always,
+    needs: [proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, first, second, one, two, userOne, userTwo } = await start(fixture);
+      const change = await fixture.changeArrives(arrival('two', '001-released'));
+      const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: change }));
+      refused(await driver.getOrigin({ session: one, server: second, namespace: 'default', level: 1 }), RefusalReason.NOT_FOUND);
+      accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
+      const onSecond = accepted(await driver.getOrigin({ session: one, server: second, namespace: 'default', level: 1 }));
+      assert.equal(onSecond.migration.name, '001-released.yaml');
+      isUser(onSecond.author, userTwo);
+      assert.equal(onSecond.approver, undefined);
+      isUser(onSecond.release?.proposer, userOne);
+      isUser(onSecond.release?.approver, userTwo);
+      isDate(onSecond.release?.approvedAt);
+      const onFirst = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 1 }));
+      isUser(onFirst.author, userTwo);
+      assert.equal(onFirst.release, undefined);
     },
   },
   {

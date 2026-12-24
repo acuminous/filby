@@ -103,16 +103,16 @@ describe('A driver created with a seed', () => {
   it('answers where a seeded migration came from, on every server that has it', async () => {
     const driver = createDriver(configuration, seeded(), quiet);
     const session = await signIn(driver, 'ada');
-    for (const server of ['Staging', 'Production']) {
-      assert.deepEqual(accepted(await driver.getOrigin({ session, server, namespace: 'default', level: 1 })), {
-        migration: { namespace: 'default', level: 1, name: '0001.initial-vat-rates.yaml' },
-        author: ada,
-        authoredAt: '2026-11-01T09:00:00.000Z',
-        approver: ben,
-        approvedAt: '2026-11-01T09:00:00.000Z',
-        link: 'https://changes.example.com/1',
-      });
-    }
+    const origin = {
+      migration: { namespace: 'default', level: 1, name: '0001.initial-vat-rates.yaml' },
+      author: ada,
+      authoredAt: '2026-11-01T09:00:00.000Z',
+      approver: ben,
+      approvedAt: '2026-11-01T09:00:00.000Z',
+      link: 'https://changes.example.com/1',
+    };
+    assert.deepEqual(accepted(await driver.getOrigin({ session, server: 'Staging', namespace: 'default', level: 1 })), origin);
+    assert.deepEqual(accepted(await driver.getOrigin({ session, server: 'Production', namespace: 'default', level: 1 })), { ...origin, release: { proposer: ben, approver: ada, approvedAt: '2026-11-03T09:00:00.000Z' } });
     assert.deepEqual(accepted(await driver.getOrigin({ session, server: 'Staging', namespace: 'default', level: 3 })), {
       migration: { namespace: 'default', level: 3, name: '0003.catalogue-2027.yaml' },
       author: ben,
@@ -241,7 +241,9 @@ describe('Approving what a seed holds', () => {
     );
     for (const change of release.changes) assert.equal('release' in change, false);
     assert.deepEqual(ids(await changes(driver, session, 'Production', ChangeListing.AVAILABLE)), ['catalogue']);
-    assert.equal(accepted(await driver.getOrigin({ session, server: 'Production', namespace: 'prices', level: 1 })).authoredAt, '2026-12-01T09:00:00.000Z');
+    const origin = accepted(await driver.getOrigin({ session, server: 'Production', namespace: 'prices', level: 1 }));
+    assert.equal(origin.authoredAt, '2026-12-01T09:00:00.000Z');
+    assert.deepEqual(origin.release, { proposer: ada, approver: ben, approvedAt });
   });
 });
 
@@ -286,16 +288,29 @@ describe('A pipeline of three servers', () => {
     const two = await signIn(driver, 'ben');
     accepted(await driver.proposeDraft({ session: one, server: 'Development', draft: draft.id }));
     accepted(await driver.approveDraft({ session: two, server: 'Development', draft: draft.id }));
-    assert.deepEqual(ids(await changes(driver, one, 'Staging', ChangeListing.AVAILABLE)), [draft.id]);
+    const offeredToStaging = await changes(driver, one, 'Staging', ChangeListing.AVAILABLE);
+    assert.deepEqual(ids(offeredToStaging), [draft.id]);
+    assert.equal('release' in (offeredToStaging[0] ?? {}), false);
     assert.deepEqual(await changes(driver, one, 'Production', ChangeListing.AVAILABLE), []);
     refused(await driver.proposeRelease({ session: one, server: 'Production', upTo: draft.id }), RefusalReason.NOT_FOUND);
     const toStaging = accepted(await driver.proposeRelease({ session: one, server: 'Staging', upTo: draft.id }));
-    accepted(await driver.approveRelease({ session: two, server: 'Staging', release: toStaging.id }));
+    assert.equal('release' in (toStaging.changes[0] ?? {}), false);
+    const approvedToStaging = accepted(await driver.approveRelease({ session: two, server: 'Staging', release: toStaging.id }));
+    assert.equal('release' in (approvedToStaging.changes[0] ?? {}), false);
     assert.deepEqual(ids(await changes(driver, one, 'Production', ChangeListing.AVAILABLE)), [draft.id]);
     const toProduction = accepted(await driver.proposeRelease({ session: two, server: 'Production', upTo: draft.id }));
     assert.deepEqual(ids(accepted(await driver.listReleases({ session: one, server: 'Staging', page })).items), [toStaging.id]);
     assert.deepEqual(ids(accepted(await driver.listReleases({ session: one, server: 'Production', page })).items), [toProduction.id]);
-    for (const change of [...toProduction.changes, ...(await changes(driver, one, 'Production', ChangeListing.AVAILABLE))]) assert.equal('release' in change, false);
+    const offeredToProduction = [...toProduction.changes, ...(await changes(driver, one, 'Production', ChangeListing.AVAILABLE))];
+    assert.equal(offeredToProduction.length, 2);
+    for (const change of offeredToProduction) {
+      assert.deepEqual([change.release?.proposer, change.release?.approver], [ada, ben]);
+      assert.equal(change.release?.approvedAt, change.since);
+      assert.deepEqual([change.author, change.approver], [ada, ben]);
+    }
+    refused(await driver.getOrigin({ session: one, server: 'Production', namespace: 'default', level: 4 }), RefusalReason.NOT_FOUND);
+    assert.deepEqual(accepted(await driver.getOrigin({ session: one, server: 'Staging', namespace: 'default', level: 4 })).release, offeredToProduction[0]?.release);
+    assert.equal('release' in accepted(await driver.getOrigin({ session: one, server: 'Development', namespace: 'default', level: 4 })), false);
     accepted(await driver.approveRelease({ session: one, server: 'Production', release: toProduction.id }));
     const [onDevelopment] = await changes(driver, one, 'Development', ChangeListing.PRESENT);
     const [onStaging] = await changes(driver, one, 'Staging', ChangeListing.PRESENT);
@@ -304,6 +319,8 @@ describe('A pipeline of three servers', () => {
     assert.deepEqual([onStaging?.release?.proposer, onStaging?.release?.approver], [ada, ben]);
     assert.deepEqual([onProduction?.release?.proposer, onProduction?.release?.approver], [ben, ada]);
     assert.deepEqual([onProduction?.author, onProduction?.approver], [ada, ben]);
+    assert.deepEqual(accepted(await driver.getOrigin({ session: one, server: 'Production', namespace: 'default', level: 4 })).release, onProduction?.release);
+    assert.deepEqual(accepted(await driver.listReleases({ session: one, server: 'Production', page })).items[0]?.changes[0]?.release, onStaging?.release);
     assert.deepEqual(ids(await changes(driver, one, 'Production', ChangeListing.PRESENT)), [draft.id]);
     assert.deepEqual(accepted(await driver.getOrigin({ session: one, server: 'Production', namespace: 'default', level: 4 })).approver, ben);
   });

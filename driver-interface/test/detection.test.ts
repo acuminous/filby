@@ -41,6 +41,8 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   forgetsWhoReleased: { names: ['A change that a release carried names who proposed and who approved the release', 'A change that a release carried keeps its author and the approver of its draft'] },
   releaseNamesProposerAsApprover: { names: ['A change that a release carried names who proposed and who approved the release', 'A change that a release carried keeps its author and the approver of its draft'] },
   draftChangeNamesRelease: { names: ['A change that came from an approved draft names no release on the first server', 'A change that a release carried keeps its author and the approver of its draft'] },
+  offeredChangeNamesRelease: { names: ['A change that the first server offers names no release, as an available change or in a release'] },
+  originForgetsRelease: { names: ['The origin of a migration that a release carried names who proposed and who approved the release'] },
   originNamesProposerAsAuthor: { names: ['The origin of a migration from an approved draft names who authored and who approved it'] },
   hintsEveryoneMayApprove: { names: ['A hint about approving a draft agrees with who authored it', 'A hint about approving a release agrees with who proposed it'] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved by a user who did not author it', 'An available change waits to be proposed, then to be approved by a user who did not propose it'] },
@@ -114,20 +116,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 16);
-    assert.equal(passed.length, 29);
+    assert.equal(passed.length, 31);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
-    assert.equal(skipped.length, 13);
+    assert.equal(skipped.length, 15);
     assert.equal(passed.length, 32);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 45);
+    assert.equal(passed.length, 47);
   });
 
   it('names each member that is missing', async () => {

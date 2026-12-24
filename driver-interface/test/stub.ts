@@ -32,6 +32,8 @@ export type Fault =
   | 'forgetsWhoReleased'
   | 'releaseNamesProposerAsApprover'
   | 'draftChangeNamesRelease'
+  | 'offeredChangeNamesRelease'
+  | 'originForgetsRelease'
   | 'originNamesProposerAsAuthor'
   | 'hintsEveryoneMayApprove'
   | 'nothingEverWaits';
@@ -118,7 +120,9 @@ export function createStub(options: StubOptions = {}): Fixture {
   function available(server: string): StoredChange[] {
     if (server !== servers.second) return [];
     const held = new Set((present[servers.second] as StoredChange[]).map((change) => change.id));
-    return (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
+    const offered = (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
+    if (fault !== 'offeredChangeNamesRelease') return offered;
+    return offered.map((change) => ({ ...change, release: { proposer: change.author, approver: change.author, approvedAt: change.since } }));
   }
 
   function publicChange({ approvedAt, ...change }: StoredChange): Change {
@@ -337,6 +341,7 @@ export function createStub(options: StubOptions = {}): Fixture {
         author: origin.author,
         authoredAt: origin.since,
         ...(origin.approver && origin.approvedAt ? { approver: origin.approver, approvedAt: origin.approvedAt } : {}),
+        ...(change.release && fault !== 'originForgetsRelease' ? { release: change.release } : {}),
         ...(origin.link ? { link: origin.link } : {}),
       });
     },

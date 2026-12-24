@@ -48,10 +48,6 @@ function toChange({ change, since, release }: Present): Change {
   return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since, release });
 }
 
-function toAvailableChange({ change, since }: Present): Change {
-  return toChange({ change, since });
-}
-
 export function createOperations(configuration: Configuration, store: Store): Driver {
   const name = configuration.name ?? 'In-Memory Repository';
   const nobody = granted(configuration.access?.nobody);
@@ -99,7 +95,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
     const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
-    return compact({ id, server, state, changes: newestFirst(carried).map(toAvailableChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
+    return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
   }
 
   function findDraft(server: string, id: string): Result<StoredDraft> {
@@ -226,8 +222,8 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     async listChanges({ session, server, listing, page }) {
       const reading = reader(session, server, Access.READ_CHANGES);
       if (!reading.ok) return reading;
-      if (listing === ChangeListing.AVAILABLE) return paged(newestFirst(store.available(server)).map(toAvailableChange), page);
-      return paged(newestFirst(store.present(server)).map(toChange), page);
+      const listed = listing === ChangeListing.AVAILABLE ? store.available(server) : store.present(server);
+      return paged(newestFirst(listed).map(toChange), page);
     },
 
     async listReleases({ session, server, state, page }) {
@@ -280,11 +276,11 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     async getOrigin({ session, server, namespace, level }) {
       const reading = reader(session, server, Access.READ_CHANGES);
       if (!reading.ok) return reading;
-      for (const { change } of store.present(server)) {
+      for (const { change, release } of store.present(server)) {
         const migration = change.migrations.find((each) => each.namespace === namespace && each.level === level);
         if (!migration) continue;
         const { author, authoredAt, approver, approvedAt, link } = change;
-        return answer(compact({ migration, author, authoredAt, approver, approvedAt, link }));
+        return answer(compact({ migration, author, authoredAt, approver, approvedAt, release, link }));
       }
       return refuse(RefusalReason.NOT_FOUND, `No change on ${server} adds the migration ${level} in the namespace ${namespace}`);
     },

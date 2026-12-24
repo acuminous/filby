@@ -208,7 +208,9 @@ List changes oldest first. A change has these keys as well as the ones above.
 
 A change that is on a server must also be on that server's upstream. A change that is on the upstream and not on the server is available to the server, and can be proposed in a release. In the seed above, Parks is available to Production.
 
-A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The driver reports the two users with the change when it lists that server, and gives the date in `since` as the time the release was approved. In the seed above, Ben proposed the release that carried Initial VAT rates to Production and Ada approved it.
+A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The date in `since` is the time the release was approved. In the seed above, Ben proposed the release that carried Initial VAT rates to Production and Ada approved it.
+
+The driver reports the two users wherever the interface asks who released a change. A change that a server has names the release to that server, as does the answer to where one of its migrations came from. A change that is available to a server names the release that carried it to the upstream. In a pipeline of three servers, a change that is on the second and available to the third therefore names who released it to the second. Parks names no release as an available change, because Staging is a first server and receives changes from drafts.
 
 ### Drafts
 
@@ -255,7 +257,7 @@ Each action changes what the driver holds, and the next request sees the result.
 | Approving a proposed draft | The draft becomes a change on its server, with the same identifier, the user as its approver and the time of approval as the date it reached the server. It is then available to any server that has this one as its upstream |
 | Proposing a release | A release is opened that carries the chosen change and every available change before it. It is given an identifier such as `release-1` |
 | Withdrawing a proposed release | The release is closed, and its changes stay available |
-| Approving a proposed release | The changes the release carries are on the server, dated when the release was approved. Each records who proposed the release and who approved it, and keeps its author and the approver of its draft |
+| Approving a proposed release | The changes the release carries are on the server, dated when the release was approved. Each names who proposed the release and who approved it, and keeps its author and the approver of its draft. A server that has this one as its upstream is offered the changes with the same two names |
 
 The author of a draft cannot approve it, whoever proposed it. The user who proposes a release is its author and cannot approve it. A server has one proposed release at a time, so a second proposal is refused until the first is approved or withdrawn.
 
