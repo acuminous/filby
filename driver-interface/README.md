@@ -18,6 +18,7 @@ This package holds what a driver author needs: the TypeScript definitions of the
   - [Reading](#reading)
   - [Drafts](#drafts)
   - [Releases](#releases)
+- [Packaging a driver](#packaging-a-driver)
 - [Running the compliance cases](#running-the-compliance-cases)
   - [The fixture](#the-fixture)
   - [With node:test](#with-nodetest)
@@ -244,6 +245,48 @@ A release carries changes from a server's upstream to the server.
 
 `proposeRelease` is refused with `PROPOSAL_OPEN` while the server has a proposed release, and with `NOT_FOUND` when `upTo` does not name a change that is available to the server. The user who proposes a release is its author, so that user is refused with `AUTHOR_CANNOT_APPROVE` on trying to approve it. A release that has been approved or withdrawn can be neither approved nor withdrawn again, and the attempt is refused with `WRONG_STATE`.
 
+## Packaging a driver
+
+Filby UI loads a driver from a package that its configuration names. Each server in the configuration has a `source`, which names the driver's package and holds whatever differs between servers, such as a repository and a branch. Options for the driver as a whole are kept apart from the servers, under the package's name.
+
+The package exports a factory named `createFilbyDriver`. Filby UI calls it once as it starts, with the driver's options and the servers that name the driver, and uses the driver it returns for as long as it runs. The factory returns the driver itself and not a promise, so a driver that must connect to something does so when it is first asked for it.
+
+```js
+import { interfaceVersion } from '@filby/driver-interface';
+
+export function createFilbyDriver({ options, servers }) {
+  return { interfaceVersion, ...operations(options, servers) };
+}
+```
+
+| Argument | Meaning |
+|----------|---------|
+| `options` | The options the configuration gives for the driver, exactly as written. It is an empty object when the configuration gives none |
+| `servers` | The servers whose `source` names the driver, in the order the configuration lists them |
+
+Each server has these members.
+
+| Member | Meaning |
+|--------|---------|
+| `id` | The identifier of the server. Every request that concerns the server gives it as `server` |
+| `name` | The name Filby UI shows for the server |
+| `source` | The server's `source` from the configuration, without the name of the driver |
+| `upstream` | The identifier of the server that this one receives releases from. A server with none is the first server of a pipeline. An upstream is always one of the servers the driver is given |
+
+The driver learns its servers from the factory and needs no list of its own. A request that names a server the driver was not given is refused with `NOT_FOUND`, except `access`, which is never refused and answers with an empty list.
+
+The TypeScript type of the factory is `DriverFactory`. Give it the type of the driver's options to have them checked.
+
+```ts
+import type { DriverFactory } from '@filby/driver-interface';
+
+type Options = { token: string };
+
+export const createFilbyDriver: DriverFactory<Options> = ({ options, servers }) => createDriver(options.token, servers);
+```
+
+Check the options and each server's `source` in the factory, and throw an error that says what is wrong. Filby UI stops with that error as it starts.
+
 ## Running the compliance cases
 
 The compliance cases check the behaviour that Filby UI relies on: the states a draft and a release move through, who may approve, what each list holds after each action, and what a driver does when nobody is signed in. They do not check how a driver stores anything.
@@ -318,8 +361,8 @@ The package exports its own version as `interfaceVersion`. A driver states the v
 ```js
 import { interfaceVersion } from '@filby/driver-interface';
 
-export function createDriver(options) {
-  return { interfaceVersion, ...operations(options) };
+export function createFilbyDriver({ options, servers }) {
+  return { interfaceVersion, ...operations(options, servers) };
 }
 ```
 
