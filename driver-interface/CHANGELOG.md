@@ -5,6 +5,7 @@
 The first version of the driver interface, for the parts of a driver that the Releases page of Filby UI uses.
 
 - The TypeScript definitions of a driver: its name and capabilities, signing in and out, what a user may do on a server, reading drafts, changes, releases and the origin of a migration, and proposing, approving and withdrawing a draft or a release.
+- A constant for each fixed set of values, with a type of the same name: `Access`, `ChangeListing`, `DraftState`, `RefusalReason`, `ReleaseState`, `SignInMethod` and `SignInStatus`.
 - `interfaceVersion`, the version of this package, which a driver states so that Filby UI can refuse a driver built against an incompatible version, and `isCompatible`, which compares two versions.
 - The compliance cases, exported as plain objects that import no test runner, `casesFor`, which returns the cases that apply to a driver's capabilities, and `unmetNeeds`, which returns the access a case needs that the fixture's users lack.
 - The definition of the fixture a driver supplies to run the cases.

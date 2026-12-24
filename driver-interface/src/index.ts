@@ -1,7 +1,3 @@
-export { cases, casesFor, unmetNeeds } from './cases.js';
-export { isCompatible } from './compatibility.js';
-export { interfaceVersion } from './version.js';
-
 export type User = {
   id: string;
   name: string;
@@ -15,7 +11,12 @@ export type Migration = {
   link?: string;
 };
 
-export type DraftState = 'draft' | 'proposed';
+export const DraftState = {
+  DRAFT: 'DRAFT',
+  PROPOSED: 'PROPOSED',
+} as const;
+
+export type DraftState = (typeof DraftState)[keyof typeof DraftState];
 
 export type Draft = {
   id: string;
@@ -44,7 +45,13 @@ export type Change = {
   since: string;
 };
 
-export type ReleaseState = 'proposed' | 'approved' | 'withdrawn';
+export const ReleaseState = {
+  PROPOSED: 'PROPOSED',
+  APPROVED: 'APPROVED',
+  WITHDRAWN: 'WITHDRAWN',
+} as const;
+
+export type ReleaseState = (typeof ReleaseState)[keyof typeof ReleaseState];
 
 export type Release = {
   id: string;
@@ -83,20 +90,48 @@ export type Page<Item> = {
   total: number;
 };
 
-export type SignInMethod = 'password' | 'device' | 'redirect';
+export const SignInMethod = {
+  PASSWORD: 'PASSWORD',
+  DEVICE: 'DEVICE',
+  REDIRECT: 'REDIRECT',
+} as const;
+
+export type SignInMethod = (typeof SignInMethod)[keyof typeof SignInMethod];
 
 export type Capabilities = {
   name: string;
   signIn: SignInMethod;
 };
 
-export type Access = 'READ_CHANGES' | 'READ_DRAFTS' | 'PROPOSE_DRAFT' | 'APPROVE_DRAFT' | 'WITHDRAW_DRAFT' | 'PROPOSE_RELEASE' | 'APPROVE_RELEASE' | 'WITHDRAW_RELEASE';
+export const Access = {
+  READ_CHANGES: 'READ_CHANGES',
+  READ_DRAFTS: 'READ_DRAFTS',
+  PROPOSE_DRAFT: 'PROPOSE_DRAFT',
+  APPROVE_DRAFT: 'APPROVE_DRAFT',
+  WITHDRAW_DRAFT: 'WITHDRAW_DRAFT',
+  PROPOSE_RELEASE: 'PROPOSE_RELEASE',
+  APPROVE_RELEASE: 'APPROVE_RELEASE',
+  WITHDRAW_RELEASE: 'WITHDRAW_RELEASE',
+} as const;
+
+export type Access = (typeof Access)[keyof typeof Access];
 
 export type Hints = {
   mayApprove?: boolean;
 };
 
-export type RefusalReason = 'notSignedIn' | 'credentialsRejected' | 'notPermitted' | 'authorCannotApprove' | 'proposalOpen' | 'notFound' | 'wrongState' | 'other';
+export const RefusalReason = {
+  NOT_SIGNED_IN: 'NOT_SIGNED_IN',
+  CREDENTIALS_REJECTED: 'CREDENTIALS_REJECTED',
+  NOT_PERMITTED: 'NOT_PERMITTED',
+  AUTHOR_CANNOT_APPROVE: 'AUTHOR_CANNOT_APPROVE',
+  PROPOSAL_OPEN: 'PROPOSAL_OPEN',
+  NOT_FOUND: 'NOT_FOUND',
+  WRONG_STATE: 'WRONG_STATE',
+  OTHER: 'OTHER',
+} as const;
+
+export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
 export type Refusal = {
   reason: RefusalReason;
@@ -106,19 +141,32 @@ export type Refusal = {
 
 export type Result<Value> = { ok: true; value: Value } | { ok: false; refusal: Refusal };
 
-export type SignInRequest = { method: 'password'; userName: string; password: string } | { method: 'device' } | { method: 'redirect'; returnTo: string };
+export type SignInRequest = { method: typeof SignInMethod.PASSWORD; userName: string; password: string } | { method: typeof SignInMethod.DEVICE } | { method: typeof SignInMethod.REDIRECT; returnTo: string };
+
+export const SignInStatus = {
+  SIGNED_IN: 'SIGNED_IN',
+  AWAITING_CODE: 'AWAITING_CODE',
+  AWAITING_RETURN: 'AWAITING_RETURN',
+} as const;
+
+export type SignInStatus = (typeof SignInStatus)[keyof typeof SignInStatus];
 
 export type SignInStep =
-  | { status: 'signedIn'; session: string; user: User }
-  | { status: 'awaitingCode'; attempt: string; code: string; link: string; expiresAt: string; retryAfterSeconds: number }
-  | { status: 'awaitingReturn'; attempt: string; link: string };
+  | { status: typeof SignInStatus.SIGNED_IN; session: string; user: User }
+  | { status: typeof SignInStatus.AWAITING_CODE; attempt: string; code: string; link: string; expiresAt: string; retryAfterSeconds: number }
+  | { status: typeof SignInStatus.AWAITING_RETURN; attempt: string; link: string };
 
 export type ContinueSignInRequest = {
   attempt: string;
   returned?: Record<string, string>;
 };
 
-export type ChangeListing = 'available' | 'present';
+export const ChangeListing = {
+  AVAILABLE: 'AVAILABLE',
+  PRESENT: 'PRESENT',
+} as const;
+
+export type ChangeListing = (typeof ChangeListing)[keyof typeof ChangeListing];
 
 export type Driver = {
   interfaceVersion: string;

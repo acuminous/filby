@@ -1,5 +1,5 @@
-import { interfaceVersion } from '../src/index.js';
-import type { Access, Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, RefusalReason, Release, Result, SignInMethod, SignInStep, User } from '../src/index.js';
+import { Access, ChangeListing, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/main.js';
+import type { Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, User } from '../src/main.js';
 
 export type Fault =
   | 'incompatibleInterfaceVersion'
@@ -66,7 +66,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = 'password', anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -79,8 +79,8 @@ export function createStub(options: StubOptions = {}): Fixture {
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
   const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
   const permitted: Record<string, Access[]> = {
-    [servers.first]: draftsSupported ? ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'] : ['READ_CHANGES'],
-    [servers.second]: releasesSupported ? ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] : ['READ_CHANGES'],
+    [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
+    [servers.second]: releasesSupported ? [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE] : [Access.READ_CHANGES],
   };
   const version: string = fault === 'incompatibleInterfaceVersion' ? '99.0.0' : fault === 'invalidInterfaceVersion' ? 'latest' : interfaceVersion;
   const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
@@ -90,19 +90,19 @@ export function createStub(options: StubOptions = {}): Fixture {
   }
 
   function reader(session: string | undefined, needed: Access) {
-    if (needed === 'READ_DRAFTS' && !draftsSupported) return refusal('notPermitted', 'This driver has no drafts');
+    if (needed === Access.READ_DRAFTS && !draftsSupported) return refusal(RefusalReason.NOT_PERMITTED, 'This driver has no drafts');
     if (user(session)) return undefined;
     if (fault === 'readsWhenItSaysItCannot') return undefined;
     if (anonymous.includes(needed) && fault !== 'refusesReadsItSaysItAllows') return undefined;
-    return refusal('notSignedIn', 'Sign in to read changes');
+    return refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to read changes');
   }
 
   function actor(session: string | undefined, supported: boolean): Result<User> {
     const current = user(session);
-    if (current && (!supported || fault === 'refusesWhatAccessGives')) return refusal('notPermitted', 'This driver does not allow that');
+    if (current && (!supported || fault === 'refusesWhatAccessGives')) return refusal(RefusalReason.NOT_PERMITTED, 'This driver does not allow that');
     if (current) return answer(current);
     if (fault === 'actsWithoutUser') return answer(people.one);
-    return refusal('notSignedIn', 'Sign in to change anything');
+    return refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to change anything');
   }
 
   function page<Item>(items: Item[], request: PageRequest): Page<Item> {
@@ -125,7 +125,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   function hinted<Item extends StoredDraft | StoredRelease>(item: Item, author: User, session: string | undefined): Item & { hints?: Hints } {
     const current = user(session);
     if (!hints || !current) return item;
-    return { ...item, hints: { mayApprove: item.state === 'proposed' && (fault === 'hintsEveryoneMayApprove' || current.id !== author.id) } };
+    return { ...item, hints: { mayApprove: item.state === DraftState.PROPOSED && (fault === 'hintsEveryoneMayApprove' || current.id !== author.id) } };
   }
 
   const draftFor = (draft: StoredDraft, session: string | undefined): Draft => hinted(draft, draft.author, session);
@@ -152,7 +152,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   function signedIn(person: User): SignInStep {
     const session = next('session');
     sessions.set(session, publicUser(person));
-    return { status: 'signedIn', session, user: publicUser(person) };
+    return { status: SignInStatus.SIGNED_IN, session, user: publicUser(person) };
   }
 
   const driver: Driver = {
@@ -163,23 +163,23 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async signIn(request) {
-      if (request.method !== signIn) return refusal('other', `This driver signs in by ${signIn}`);
-      if (request.method === 'password') {
+      if (request.method !== signIn) return refusal(RefusalReason.OTHER, `This driver signs in by ${signIn}`);
+      if (request.method === SignInMethod.PASSWORD) {
         const person = Object.values(people).find((each) => each.name === request.userName);
-        if (!person || (person.password !== request.password && fault !== 'acceptsAnyPassword')) return refusal('credentialsRejected', 'The user name or password is wrong');
+        if (!person || (person.password !== request.password && fault !== 'acceptsAnyPassword')) return refusal(RefusalReason.CREDENTIALS_REJECTED, 'The user name or password is wrong');
         return answer(signedIn(person));
       }
       const attempt = next('attempt');
       attempts.add(attempt);
-      if (request.method === 'device') return answer({ status: 'awaitingCode', attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
-      return answer({ status: 'awaitingReturn', attempt, link: `https://changes.example.com/authorise?return=${encodeURIComponent(request.returnTo)}` });
+      if (request.method === SignInMethod.DEVICE) return answer({ status: SignInStatus.AWAITING_CODE, attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
+      return answer({ status: SignInStatus.AWAITING_RETURN, attempt, link: `https://changes.example.com/authorise?return=${encodeURIComponent(request.returnTo)}` });
     },
 
     async continueSignIn(request) {
-      if (!attempts.has(request.attempt)) return refusal('notFound', 'That sign-in was never started or has expired');
-      if (signIn === 'device') return answer({ status: 'awaitingCode', attempt: request.attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
+      if (!attempts.has(request.attempt)) return refusal(RefusalReason.NOT_FOUND, 'That sign-in was never started or has expired');
+      if (signIn === SignInMethod.DEVICE) return answer({ status: SignInStatus.AWAITING_CODE, attempt: request.attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
       const person = Object.values(people).find((each) => each.id === request.returned?.user);
-      if (!person) return refusal('credentialsRejected', 'The sign-in was not completed');
+      if (!person) return refusal(RefusalReason.CREDENTIALS_REJECTED, 'The sign-in was not completed');
       attempts.delete(request.attempt);
       return answer(signedIn(person));
     },
@@ -190,31 +190,31 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     async whoAmI({ session }) {
       const current = user(session);
-      return current ? answer(current) : refusal('notSignedIn', 'Nobody is signed in');
+      return current ? answer(current) : refusal(RefusalReason.NOT_SIGNED_IN, 'Nobody is signed in');
     },
 
     async access({ session, server }) {
-      if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, 'APPROVE_DRAFT'] : [...anonymous];
+      if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, Access.APPROVE_DRAFT] : [...anonymous];
       const allowed = permitted[server] ?? [];
-      return fault === 'signedInUserCannotReadChanges' ? allowed.filter((each) => each !== 'READ_CHANGES') : [...allowed];
+      return fault === 'signedInUserCannotReadChanges' ? allowed.filter((each) => each !== Access.READ_CHANGES) : [...allowed];
     },
 
     async waiting({ session, server }) {
       const current = user(session);
-      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false }) : refusal('notSignedIn', 'Sign in to see what is waiting for you');
+      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false }) : refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to see what is waiting for you');
       if (fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false });
       if (server === servers.first) {
         return answer({
-          toPropose: drafts.some((draft) => draft.state === 'draft'),
-          toApprove: drafts.some((draft) => draft.state === 'proposed' && draft.author.id !== current.id),
+          toPropose: drafts.some((draft) => draft.state === DraftState.DRAFT),
+          toApprove: drafts.some((draft) => draft.state === DraftState.PROPOSED && draft.author.id !== current.id),
         });
       }
-      const proposed = releases.find((release) => release.server === server && release.state === 'proposed');
+      const proposed = releases.find((release) => release.server === server && release.state === ReleaseState.PROPOSED);
       return answer({ toPropose: !proposed && available(server).length > 0, toApprove: proposed !== undefined && proposed.proposer.id !== current.id });
     },
 
     async listDrafts({ session, server, page: request }) {
-      const refused = reader(session, 'READ_DRAFTS');
+      const refused = reader(session, Access.READ_DRAFTS);
       if (refused) return refused;
       const current = user(session);
       const open = server === servers.first ? drafts : [];
@@ -223,29 +223,29 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async getDraft({ session, server, draft: id }) {
-      const refused = reader(session, 'READ_DRAFTS');
+      const refused = reader(session, Access.READ_DRAFTS);
       if (refused) return refused;
       const draft = findDraft(server, id);
-      return draft ? answer(draftFor(draft, session)) : refusal('notFound', 'No such draft');
+      return draft ? answer(draftFor(draft, session)) : refusal(RefusalReason.NOT_FOUND, 'No such draft');
     },
 
     async proposeDraft({ session, server, draft: id }) {
       const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
-      if (!draft) return refusal('notFound', 'No such draft');
-      if (draft.state !== 'draft') return refusal('wrongState', 'The draft is already proposed');
-      return answer(draftFor(replaceDraft({ ...draft, state: 'proposed', proposer: acting.value, proposedAt: now() }), session));
+      if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
+      if (draft.state !== DraftState.DRAFT) return refusal(RefusalReason.WRONG_STATE, 'The draft is already proposed');
+      return answer(draftFor(replaceDraft({ ...draft, state: DraftState.PROPOSED, proposer: acting.value, proposedAt: now() }), session));
     },
 
     async approveDraft({ session, server, draft: id }) {
       const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
-      if (!draft) return refusal('notFound', 'No such draft');
-      if (draft.state !== 'proposed') return refusal('wrongState', 'The draft has not been proposed');
+      if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
+      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
       const judged = fault === 'proposerCannotApproveDraft' ? draft.proposer : draft.author;
-      if (fault !== 'authorApprovesDraft' && judged?.id === acting.value.id) return refusal('authorCannotApprove', 'The author of a draft cannot approve it');
+      if (fault !== 'authorApprovesDraft' && judged?.id === acting.value.id) return refusal(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The author of a draft cannot approve it');
       const approvedAt = now();
       const { state, proposer, proposedAt, preparedAt, ...rest } = draft;
       const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
@@ -259,24 +259,24 @@ export function createStub(options: StubOptions = {}): Fixture {
       const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
-      if (!draft) return refusal('notFound', 'No such draft');
-      if (draft.state !== 'proposed') return refusal('wrongState', 'The draft has not been proposed');
+      if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
+      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
       const { proposer, proposedAt, ...rest } = draft;
-      const withdrawn: StoredDraft = { ...rest, state: 'draft' };
+      const withdrawn: StoredDraft = { ...rest, state: DraftState.DRAFT };
       if (fault === 'withdrawingClosesDraft') drafts = drafts.filter((each) => each.id !== id);
       else replaceDraft(withdrawn);
       return answer(draftFor(withdrawn, session));
     },
 
     async listChanges({ session, server, listing, page: request }) {
-      const refused = reader(session, 'READ_CHANGES');
+      const refused = reader(session, Access.READ_CHANGES);
       if (refused) return refused;
-      const listed = listing === 'available' ? available(server) : (present[server] ?? []);
+      const listed = listing === ChangeListing.AVAILABLE ? available(server) : (present[server] ?? []);
       return answer(page(newestFirst(listed).map(publicChange), request));
     },
 
     async listReleases({ session, server, state, page: request }) {
-      const refused = reader(session, 'READ_CHANGES');
+      const refused = reader(session, Access.READ_CHANGES);
       if (refused) return refused;
       const listed = releases.filter((release) => release.server === server && (state === undefined || release.state === state));
       return answer(page(newestFirst(listed).map((release) => releaseFor(release, session)), request));
@@ -285,14 +285,14 @@ export function createStub(options: StubOptions = {}): Fixture {
     async proposeRelease({ session, server, upTo }) {
       const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
-      if (server !== servers.second) return refusal('notFound', 'This server receives no releases');
-      if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && release.state === 'proposed')) return refusal('proposalOpen', 'Another release to this server is awaiting approval');
+      if (server !== servers.second) return refusal(RefusalReason.NOT_FOUND, 'This server receives no releases');
+      if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && release.state === ReleaseState.PROPOSED)) return refusal(RefusalReason.PROPOSAL_OPEN, 'Another release to this server is awaiting approval');
       const waiting = available(server);
       const chosen = waiting.findIndex((change) => change.id === upTo);
-      if (chosen < 0) return refusal('notFound', 'That change is not available to this server');
+      if (chosen < 0) return refusal(RefusalReason.NOT_FOUND, 'That change is not available to this server');
       const carried = fault === 'releaseCarriesOnlyChosen' ? waiting.slice(chosen, chosen + 1) : waiting.slice(0, chosen + 1);
       const id = next('release');
-      const release: StoredRelease = { id, server, state: 'proposed', changes: [...carried].reverse().map(publicChange), link: `https://changes.example.com/releases/${id}`, proposer: acting.value, proposedAt: now() };
+      const release: StoredRelease = { id, server, state: ReleaseState.PROPOSED, changes: [...carried].reverse().map(publicChange), link: `https://changes.example.com/releases/${id}`, proposer: acting.value, proposedAt: now() };
       releases.push(release);
       return answer(releaseFor(release, session));
     },
@@ -301,33 +301,33 @@ export function createStub(options: StubOptions = {}): Fixture {
       const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
-      if (!release) return refusal('notFound', 'No such release');
-      if (release.state !== 'proposed') return refusal('wrongState', 'The release is not awaiting approval');
-      if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal('authorCannotApprove', 'The user who proposed a release cannot approve it');
+      if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
+      if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
+      if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
       const approvedAt = now();
       if (fault !== 'approvingLeavesChangesAvailable') (present[server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since: approvedAt })));
-      return answer(releaseFor(replaceRelease({ ...release, state: 'approved', approver: acting.value, approvedAt }), session));
+      return answer(releaseFor(replaceRelease({ ...release, state: ReleaseState.APPROVED, approver: acting.value, approvedAt }), session));
     },
 
     async withdrawRelease({ session, server, release: id }) {
       const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
-      if (!release) return refusal('notFound', 'No such release');
-      if (release.state !== 'proposed') return refusal('wrongState', 'The release is not awaiting approval');
-      const withdrawn: StoredRelease = { ...release, state: 'withdrawn' };
+      if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
+      if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
+      const withdrawn: StoredRelease = { ...release, state: ReleaseState.WITHDRAWN };
       if (fault !== 'withdrawingLeavesReleaseProposed') replaceRelease(withdrawn);
       return answer(releaseFor(withdrawn, session));
     },
 
     async getOrigin({ session, server, namespace, level }) {
-      const refused = reader(session, 'READ_CHANGES');
+      const refused = reader(session, Access.READ_CHANGES);
       if (refused) return refused;
       const wanted = fault === 'originOfAnotherLevel' ? level + 1 : level;
       const matches = (migration: Migration) => migration.level === wanted && (migration.namespace === namespace || fault === 'originIgnoresNamespace');
       const change = (present[server] ?? []).find((each) => each.migrations.some(matches));
       const migration = change?.migrations.find(matches);
-      if (!change || !migration) return refusal('notFound', 'No such migration');
+      if (!change || !migration) return refusal(RefusalReason.NOT_FOUND, 'No such migration');
       const origin = (present[servers.first] as StoredChange[]).find((each) => each.id === change.id) ?? change;
       return answer({
         migration,
@@ -358,16 +358,16 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     async signIn(who) {
       const step = signedIn(people[who]);
-      if (step.status !== 'signedIn') throw new Error('The stub could not sign in');
+      if (step.status !== SignInStatus.SIGNED_IN) throw new Error('The stub could not sign in');
       return step.session;
     },
 
-    ...(signIn === 'password' ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
+    ...(signIn === SignInMethod.PASSWORD ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
 
     async draftArrives(arrival) {
       if (!draftsSupported) throw new Error('This stub has no drafts');
       const id = next('draft');
-      drafts.push({ ...arrived(arrival), id, link: `https://changes.example.com/drafts/${id}`, state: 'draft', preparedAt: now() });
+      drafts.push({ ...arrived(arrival), id, link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, preparedAt: now() });
       return id;
     },
 

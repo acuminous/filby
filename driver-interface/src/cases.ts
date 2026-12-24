@@ -1,22 +1,23 @@
 import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
-import type { Access, Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, RefusalReason, Release, Result, User } from './index.js';
+import type { Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './index.js';
+import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './index.js';
 import { interfaceVersion } from './version.js';
 
-const signInMethods = ['password', 'device', 'redirect'];
-const draftActions: Access[] = ['PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
-const releaseActions: Access[] = ['PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const signInMethods: string[] = Object.values(SignInMethod);
+const draftActions: Access[] = [Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT];
+const releaseActions: Access[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE];
 const actions: Access[] = [...draftActions, ...releaseActions];
-const accesses: Access[] = ['READ_CHANGES', 'READ_DRAFTS', ...actions];
+const accesses: Access[] = Object.values(Access);
 
-const readDrafts: Need = { server: 'first', access: 'READ_DRAFTS' };
-const proposeDraft: Need = { server: 'first', access: 'PROPOSE_DRAFT' };
-const approveDraft: Need = { server: 'first', access: 'APPROVE_DRAFT' };
-const withdrawDraft: Need = { server: 'first', access: 'WITHDRAW_DRAFT' };
-const proposeRelease: Need = { server: 'second', access: 'PROPOSE_RELEASE' };
-const approveRelease: Need = { server: 'second', access: 'APPROVE_RELEASE' };
-const withdrawRelease: Need = { server: 'second', access: 'WITHDRAW_RELEASE' };
+const readDrafts: Need = { server: 'first', access: Access.READ_DRAFTS };
+const proposeDraft: Need = { server: 'first', access: Access.PROPOSE_DRAFT };
+const approveDraft: Need = { server: 'first', access: Access.APPROVE_DRAFT };
+const withdrawDraft: Need = { server: 'first', access: Access.WITHDRAW_DRAFT };
+const proposeRelease: Need = { server: 'second', access: Access.PROPOSE_RELEASE };
+const approveRelease: Need = { server: 'second', access: Access.APPROVE_RELEASE };
+const withdrawRelease: Need = { server: 'second', access: Access.WITHDRAW_RELEASE };
 
 function always() {
   return true;
@@ -37,7 +38,7 @@ function refused<Value>(result: Result<Value>, reason?: RefusalReason): Refusal 
 }
 
 function permitted<Value>(result: Result<Value>, access: Access) {
-  if (!result.ok) assert.notEqual(result.refusal.reason, 'notPermitted', `Expected a user with ${access} not to be refused as not permitted: ${result.refusal.message}`);
+  if (!result.ok) assert.notEqual(result.refusal.reason, RefusalReason.NOT_PERMITTED, `Expected a user with ${access} not to be refused as not permitted: ${result.refusal.message}`);
 }
 
 function isLink(link: string | undefined) {
@@ -132,7 +133,7 @@ async function start(fixture: Fixture) {
   const userOne = accepted(await driver.whoAmI({ session: one }));
   const userTwo = accepted(await driver.whoAmI({ session: two }));
   const drafts = (session: string | undefined = one) => everything((page) => driver.listDrafts({ session, server: servers.first, page }));
-  const changes = (server: string, listing: 'available' | 'present', session: string | undefined = one) => everything((page) => driver.listChanges({ session, server, listing, page }));
+  const changes = (server: string, listing: ChangeListing, session: string | undefined = one) => everything((page) => driver.listChanges({ session, server, listing, page }));
   const releases = (session: string | undefined = one) => everything((page) => driver.listReleases({ session, server: servers.second, page }));
   return { driver, first: servers.first, second: servers.second, one, two, userOne, userTwo, drafts, changes, releases };
 }
@@ -195,8 +196,8 @@ export const cases: Case[] = [
     needs: [],
     async run(fixture) {
       const { driver } = await start(fixture);
-      refused(await driver.whoAmI({}), 'notSignedIn');
-      refused(await driver.whoAmI({ session: 'a session the driver never issued' }), 'notSignedIn');
+      refused(await driver.whoAmI({}), RefusalReason.NOT_SIGNED_IN);
+      refused(await driver.whoAmI({ session: 'a session the driver never issued' }), RefusalReason.NOT_SIGNED_IN);
     },
   },
   {
@@ -206,72 +207,72 @@ export const cases: Case[] = [
     async run(fixture) {
       const { driver, one, two, userTwo } = await start(fixture);
       await driver.signOut({ session: one });
-      refused(await driver.whoAmI({ session: one }), 'notSignedIn');
+      refused(await driver.whoAmI({ session: one }), RefusalReason.NOT_SIGNED_IN);
       isUser(accepted(await driver.whoAmI({ session: two })), userTwo);
       await driver.signOut({ session: one });
     },
   },
   {
     name: 'A user name and password sign a user in',
-    applies: (capabilities) => capabilities.signIn === 'password',
+    applies: (capabilities) => capabilities.signIn === SignInMethod.PASSWORD,
     needs: [],
     async run(fixture) {
       const { driver, userOne } = await start(fixture);
       assert.ok(fixture.password, 'A fixture for a driver that signs in with a password must supply password()');
-      const step = accepted(await driver.signIn({ method: 'password', ...fixture.password('one') }));
-      if (step.status !== 'signedIn') assert.fail(`Expected to be signed in but the status was ${step.status}`);
+      const step = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, ...fixture.password('one') }));
+      if (step.status !== SignInStatus.SIGNED_IN) assert.fail(`Expected to be signed in but the status was ${step.status}`);
       isUser(step.user, userOne);
       isUser(accepted(await driver.whoAmI({ session: step.session })), userOne);
     },
   },
   {
     name: 'A wrong password is refused',
-    applies: (capabilities) => capabilities.signIn === 'password',
+    applies: (capabilities) => capabilities.signIn === SignInMethod.PASSWORD,
     needs: [],
     async run(fixture) {
       const { driver } = await start(fixture);
       assert.ok(fixture.password, 'A fixture for a driver that signs in with a password must supply password()');
       const { userName, password } = fixture.password('one');
-      refused(await driver.signIn({ method: 'password', userName, password: `not ${password}` }), 'credentialsRejected');
+      refused(await driver.signIn({ method: SignInMethod.PASSWORD, userName, password: `not ${password}` }), RefusalReason.CREDENTIALS_REJECTED);
     },
   },
   {
     name: 'A device sign-in starts with a code and a link, and waits',
-    applies: (capabilities) => capabilities.signIn === 'device',
+    applies: (capabilities) => capabilities.signIn === SignInMethod.DEVICE,
     needs: [],
     async run(fixture) {
       const { driver } = await start(fixture);
-      const step = accepted(await driver.signIn({ method: 'device' }));
-      if (step.status !== 'awaitingCode') assert.fail(`Expected to be awaiting a code but the status was ${step.status}`);
+      const step = accepted(await driver.signIn({ method: SignInMethod.DEVICE }));
+      if (step.status !== SignInStatus.AWAITING_CODE) assert.fail(`Expected to be awaiting a code but the status was ${step.status}`);
       assert.notEqual(step.attempt, '');
       assert.notEqual(step.code, '');
       assert.doesNotThrow(() => new URL(step.link));
       isDate(step.expiresAt);
       assert.ok(step.retryAfterSeconds > 0);
       const next = accepted(await driver.continueSignIn({ attempt: step.attempt }));
-      if (next.status !== 'awaitingCode') assert.fail(`Expected to be awaiting a code still but the status was ${next.status}`);
+      if (next.status !== SignInStatus.AWAITING_CODE) assert.fail(`Expected to be awaiting a code still but the status was ${next.status}`);
       assert.equal(next.attempt, step.attempt);
     },
   },
   {
     name: 'A redirect sign-in starts with a link to follow',
-    applies: (capabilities) => capabilities.signIn === 'redirect',
+    applies: (capabilities) => capabilities.signIn === SignInMethod.REDIRECT,
     needs: [],
     async run(fixture) {
       const { driver } = await start(fixture);
-      const step = accepted(await driver.signIn({ method: 'redirect', returnTo: 'https://filby.example.com/signed-in' }));
-      if (step.status !== 'awaitingReturn') assert.fail(`Expected to be awaiting a return but the status was ${step.status}`);
+      const step = accepted(await driver.signIn({ method: SignInMethod.REDIRECT, returnTo: 'https://filby.example.com/signed-in' }));
+      if (step.status !== SignInStatus.AWAITING_RETURN) assert.fail(`Expected to be awaiting a return but the status was ${step.status}`);
       assert.notEqual(step.attempt, '');
       assert.doesNotThrow(() => new URL(step.link));
     },
   },
   {
     name: 'A sign-in that was never started cannot be continued',
-    applies: (capabilities) => capabilities.signIn !== 'password',
+    applies: (capabilities) => capabilities.signIn !== SignInMethod.PASSWORD,
     needs: [],
     async run(fixture) {
       const { driver } = await start(fixture);
-      refused(await driver.continueSignIn({ attempt: 'an attempt the driver never started' }), 'notFound');
+      refused(await driver.continueSignIn({ attempt: 'an attempt the driver never started' }), RefusalReason.NOT_FOUND);
     },
   },
   {
@@ -285,8 +286,8 @@ export const cases: Case[] = [
         const onSecond = await driver.access({ session, server: second });
         isAccess(onFirst);
         isAccess(onSecond);
-        assert.ok(onFirst.includes('READ_CHANGES'), 'Expected a fixture user to have READ_CHANGES on the first server');
-        assert.ok(onSecond.includes('READ_CHANGES'), 'Expected a fixture user to have READ_CHANGES on the second server');
+        assert.ok(onFirst.includes(Access.READ_CHANGES), 'Expected a fixture user to have READ_CHANGES on the first server');
+        assert.ok(onSecond.includes(Access.READ_CHANGES), 'Expected a fixture user to have READ_CHANGES on the second server');
       }
     },
   },
@@ -314,26 +315,26 @@ export const cases: Case[] = [
       const newer = await fixture.changeArrives(arrival('one', '002-newer'));
       const page = { number: 1, size: 10 };
 
-      if ((await driver.access({ server: first })).includes('READ_CHANGES')) {
-        assert.deepEqual(ids(accepted(await driver.listChanges({ server: first, listing: 'present', page })).items), [newer, older]);
+      if ((await driver.access({ server: first })).includes(Access.READ_CHANGES)) {
+        assert.deepEqual(ids(accepted(await driver.listChanges({ server: first, listing: ChangeListing.PRESENT, page })).items), [newer, older]);
         assert.equal(accepted(await driver.getOrigin({ server: first, namespace: 'default', level: 2 })).migration.level, 2);
       } else {
-        refused(await driver.listChanges({ server: first, listing: 'present', page }), 'notSignedIn');
-        refused(await driver.getOrigin({ server: first, namespace: 'default', level: 2 }), 'notSignedIn');
+        refused(await driver.listChanges({ server: first, listing: ChangeListing.PRESENT, page }), RefusalReason.NOT_SIGNED_IN);
+        refused(await driver.getOrigin({ server: first, namespace: 'default', level: 2 }), RefusalReason.NOT_SIGNED_IN);
       }
 
-      if ((await driver.access({ server: second })).includes('READ_CHANGES')) {
-        assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'available', page })).items), [newer, older]);
-        assert.deepEqual(accepted(await driver.listChanges({ server: second, listing: 'present', page })).items, []);
+      if ((await driver.access({ server: second })).includes(Access.READ_CHANGES)) {
+        assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: ChangeListing.AVAILABLE, page })).items), [newer, older]);
+        assert.deepEqual(accepted(await driver.listChanges({ server: second, listing: ChangeListing.PRESENT, page })).items, []);
         assert.deepEqual(accepted(await driver.listReleases({ server: second, page })).items, []);
       } else {
-        refused(await driver.listChanges({ server: second, listing: 'available', page }), 'notSignedIn');
-        refused(await driver.listChanges({ server: second, listing: 'present', page }), 'notSignedIn');
-        refused(await driver.listReleases({ server: second, page }), 'notSignedIn');
+        refused(await driver.listChanges({ server: second, listing: ChangeListing.AVAILABLE, page }), RefusalReason.NOT_SIGNED_IN);
+        refused(await driver.listChanges({ server: second, listing: ChangeListing.PRESENT, page }), RefusalReason.NOT_SIGNED_IN);
+        refused(await driver.listReleases({ server: second, page }), RefusalReason.NOT_SIGNED_IN);
       }
 
-      refused(await driver.waiting({ server: first }), 'notSignedIn');
-      refused(await driver.waiting({ server: second }), 'notSignedIn');
+      refused(await driver.waiting({ server: first }), RefusalReason.NOT_SIGNED_IN);
+      refused(await driver.waiting({ server: second }), RefusalReason.NOT_SIGNED_IN);
     },
   },
   {
@@ -344,12 +345,12 @@ export const cases: Case[] = [
       const { driver, first } = await start(fixture);
       const draft = await fixture.draftArrives(arrival('one', '001-draft'));
       const page = { number: 1, size: 10 };
-      if ((await driver.access({ server: first })).includes('READ_DRAFTS')) {
+      if ((await driver.access({ server: first })).includes(Access.READ_DRAFTS)) {
         assert.deepEqual(ids(accepted(await driver.listDrafts({ server: first, page })).items), [draft]);
         assert.equal(accepted(await driver.getDraft({ server: first, draft })).id, draft);
       } else {
-        refused(await driver.listDrafts({ server: first, page }), 'notSignedIn');
-        refused(await driver.getDraft({ server: first, draft }), 'notSignedIn');
+        refused(await driver.listDrafts({ server: first, page }), RefusalReason.NOT_SIGNED_IN);
+        refused(await driver.getDraft({ server: first, draft }), RefusalReason.NOT_SIGNED_IN);
       }
     },
   },
@@ -362,12 +363,12 @@ export const cases: Case[] = [
       const waiting = await fixture.draftArrives(arrival('one', '001-waiting'));
       const proposed = await fixture.draftArrives(arrival('one', '002-proposed'));
       accepted(await driver.proposeDraft({ session: one, server: first, draft: proposed }));
-      refused(await driver.proposeDraft({ server: first, draft: waiting }), 'notSignedIn');
-      refused(await driver.approveDraft({ server: first, draft: proposed }), 'notSignedIn');
-      refused(await driver.withdrawDraft({ server: first, draft: proposed }), 'notSignedIn');
+      refused(await driver.proposeDraft({ server: first, draft: waiting }), RefusalReason.NOT_SIGNED_IN);
+      refused(await driver.approveDraft({ server: first, draft: proposed }), RefusalReason.NOT_SIGNED_IN);
+      refused(await driver.withdrawDraft({ server: first, draft: proposed }), RefusalReason.NOT_SIGNED_IN);
       assert.deepEqual(
         (await drafts()).map((draft) => draft.state),
-        ['proposed', 'draft'],
+        [DraftState.PROPOSED, DraftState.DRAFT],
       );
     },
   },
@@ -378,14 +379,14 @@ export const cases: Case[] = [
     async run(fixture) {
       const { driver, second, one, releases } = await start(fixture);
       const change = await fixture.changeArrives(arrival('one', '001-change'));
-      refused(await driver.proposeRelease({ server: second, upTo: change }), 'notSignedIn');
+      refused(await driver.proposeRelease({ server: second, upTo: change }), RefusalReason.NOT_SIGNED_IN);
       assert.deepEqual(await releases(), []);
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: change }));
-      refused(await driver.approveRelease({ server: second, release: release.id }), 'notSignedIn');
-      refused(await driver.withdrawRelease({ server: second, release: release.id }), 'notSignedIn');
+      refused(await driver.approveRelease({ server: second, release: release.id }), RefusalReason.NOT_SIGNED_IN);
+      refused(await driver.withdrawRelease({ server: second, release: release.id }), RefusalReason.NOT_SIGNED_IN);
       assert.deepEqual(
         (await releases()).map((each) => each.state),
-        ['proposed'],
+        [ReleaseState.PROPOSED],
       );
     },
   },
@@ -400,18 +401,18 @@ export const cases: Case[] = [
 
       if (draftActions.some((each) => onFirst.includes(each))) {
         const draft = await fixture.draftArrives(arrival('one', '001-draft'));
-        if (onFirst.includes('PROPOSE_DRAFT')) permitted(await driver.proposeDraft({ session: two, server: first, draft }), 'PROPOSE_DRAFT');
-        if (onFirst.includes('WITHDRAW_DRAFT')) permitted(await driver.withdrawDraft({ session: two, server: first, draft }), 'WITHDRAW_DRAFT');
-        if (onFirst.includes('APPROVE_DRAFT')) permitted(await driver.approveDraft({ session: two, server: first, draft }), 'APPROVE_DRAFT');
+        if (onFirst.includes(Access.PROPOSE_DRAFT)) permitted(await driver.proposeDraft({ session: two, server: first, draft }), Access.PROPOSE_DRAFT);
+        if (onFirst.includes(Access.WITHDRAW_DRAFT)) permitted(await driver.withdrawDraft({ session: two, server: first, draft }), Access.WITHDRAW_DRAFT);
+        if (onFirst.includes(Access.APPROVE_DRAFT)) permitted(await driver.approveDraft({ session: two, server: first, draft }), Access.APPROVE_DRAFT);
       }
 
       if (releaseActions.some((each) => onSecond.includes(each))) {
         const change = await fixture.changeArrives(arrival('one', '002-change'));
-        const proposed = onSecond.includes('PROPOSE_RELEASE') ? await driver.proposeRelease({ session: two, server: second, upTo: change }) : undefined;
-        if (proposed) permitted(proposed, 'PROPOSE_RELEASE');
+        const proposed = onSecond.includes(Access.PROPOSE_RELEASE) ? await driver.proposeRelease({ session: two, server: second, upTo: change }) : undefined;
+        if (proposed) permitted(proposed, Access.PROPOSE_RELEASE);
         const release = proposed?.ok ? proposed.value.id : 'a release the driver never held';
-        if (onSecond.includes('WITHDRAW_RELEASE')) permitted(await driver.withdrawRelease({ session: two, server: second, release }), 'WITHDRAW_RELEASE');
-        if (onSecond.includes('APPROVE_RELEASE')) permitted(await driver.approveRelease({ session: two, server: second, release }), 'APPROVE_RELEASE');
+        if (onSecond.includes(Access.WITHDRAW_RELEASE)) permitted(await driver.withdrawRelease({ session: two, server: second, release }), Access.WITHDRAW_RELEASE);
+        if (onSecond.includes(Access.APPROVE_RELEASE)) permitted(await driver.approveRelease({ session: two, server: second, release }), Access.APPROVE_RELEASE);
       }
     },
   },
@@ -440,7 +441,7 @@ export const cases: Case[] = [
       isUser(first.author, userTwo);
       isUser(second.author, userOne);
       for (const draft of [first, second]) {
-        assert.equal(draft.state, 'draft');
+        assert.equal(draft.state, DraftState.DRAFT);
         assert.equal(draft.proposer, undefined);
         assert.equal(draft.proposedAt, undefined);
         isDate(draft.preparedAt);
@@ -467,7 +468,7 @@ export const cases: Case[] = [
     async run(fixture) {
       const { driver, first, one } = await start(fixture);
       const expected = [await fixture.changeArrives(arrival('one', '001-a')), await fixture.changeArrives(arrival('one', '002-b')), await fixture.changeArrives(arrival('one', '003-c'))].reverse();
-      await pagesOf(expected, async (page) => accepted(await driver.listChanges({ session: one, server: first, listing: 'present', page })));
+      await pagesOf(expected, async (page) => accepted(await driver.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page })));
     },
   },
   {
@@ -489,7 +490,7 @@ export const cases: Case[] = [
       const id = await fixture.draftArrives(arrival('two', '001-draft'));
       const draft = accepted(await driver.getDraft({ session: one, server: first, draft: id }));
       assert.deepEqual(plain(draft), plain(only(await drafts())));
-      refused(await driver.getDraft({ session: one, server: first, draft: 'a draft the driver never held' }), 'notFound');
+      refused(await driver.getDraft({ session: one, server: first, draft: 'a draft the driver never held' }), RefusalReason.NOT_FOUND);
     },
   },
   {
@@ -500,15 +501,15 @@ export const cases: Case[] = [
       const { first, second, userTwo, changes, releases } = await start(fixture);
       const expected = arrival('two', '001-change', { changesOtherThanMigrations: true });
       const id = await fixture.changeArrives(expected);
-      for (const listed of [await changes(first, 'present'), await changes(second, 'available')]) {
+      for (const listed of [await changes(first, ChangeListing.PRESENT), await changes(second, ChangeListing.AVAILABLE)]) {
         assert.deepEqual(ids(listed), [id]);
         const change = only(listed);
         describes(change, expected);
         isUser(change.author, userTwo);
         isDate(change.since);
       }
-      assert.deepEqual(await changes(first, 'available'), []);
-      assert.deepEqual(await changes(second, 'present'), []);
+      assert.deepEqual(await changes(first, ChangeListing.AVAILABLE), []);
+      assert.deepEqual(await changes(second, ChangeListing.PRESENT), []);
       assert.deepEqual(await releases(), []);
     },
   },
@@ -519,8 +520,8 @@ export const cases: Case[] = [
     async run(fixture) {
       const { first, second, changes } = await start(fixture);
       const { oldest, middle, newest } = await threeChanges(fixture);
-      assert.deepEqual(ids(await changes(first, 'present')), [newest, middle, oldest]);
-      assert.deepEqual(ids(await changes(second, 'available')), [newest, middle, oldest]);
+      assert.deepEqual(ids(await changes(first, ChangeListing.PRESENT)), [newest, middle, oldest]);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest, middle, oldest]);
     },
   },
   {
@@ -536,7 +537,7 @@ export const cases: Case[] = [
       isLink(arrived.link);
       isUser(arrived.author, userTwo);
       isDate(arrived.authoredAt);
-      refused(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 999 }), 'notFound');
+      refused(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 999 }), RefusalReason.NOT_FOUND);
     },
   },
   {
@@ -566,7 +567,7 @@ export const cases: Case[] = [
       const prices = arrival('two', '001-prices', { migrations: [{ namespace: 'prices', level: 1, name: '001-prices.yaml' }] });
       await fixture.changeArrives(parks);
       await fixture.changeArrives(prices);
-      const [newer, older, ...rest] = await changes(first, 'present');
+      const [newer, older, ...rest] = await changes(first, ChangeListing.PRESENT);
       assert.deepEqual(rest, []);
       if (!newer || !older) assert.fail('Expected two changes on the first server');
       describes(newer, prices);
@@ -580,7 +581,7 @@ export const cases: Case[] = [
       assert.deepEqual({ namespace: inPrices.migration.namespace, level: inPrices.migration.level, name: inPrices.migration.name }, prices.migrations[0]);
       isUser(inPrices.author, userTwo);
 
-      refused(await driver.getOrigin({ session: one, server: first, namespace: 'a namespace the driver never held', level: 1 }), 'notFound');
+      refused(await driver.getOrigin({ session: one, server: first, namespace: 'a namespace the driver never held', level: 1 }), RefusalReason.NOT_FOUND);
     },
   },
   {
@@ -593,12 +594,12 @@ export const cases: Case[] = [
       const proposed = accepted(await driver.proposeDraft({ session: two, server: first, draft: id }));
       for (const draft of [proposed, only(await drafts(two))]) {
         assert.equal(draft.id, id);
-        assert.equal(draft.state, 'proposed');
+        assert.equal(draft.state, DraftState.PROPOSED);
         isUser(draft.author, userOne);
         isUser(draft.proposer, userTwo);
         isDate(draft.proposedAt);
       }
-      refused(await driver.proposeDraft({ session: two, server: first, draft: id }), 'wrongState');
+      refused(await driver.proposeDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
     },
   },
   {
@@ -616,9 +617,9 @@ export const cases: Case[] = [
       isUser(change.approver, userTwo);
       isDate(change.since);
       assert.deepEqual(await drafts(), []);
-      refused(await driver.getDraft({ session: one, server: first, draft: id }), 'notFound');
-      assert.deepEqual(await changes(first, 'present'), [change]);
-      assert.deepEqual(ids(await changes(second, 'available')), [change.id]);
+      refused(await driver.getDraft({ session: one, server: first, draft: id }), RefusalReason.NOT_FOUND);
+      assert.deepEqual(await changes(first, ChangeListing.PRESENT), [change]);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [change.id]);
     },
   },
   {
@@ -631,13 +632,13 @@ export const cases: Case[] = [
       const other = await fixture.draftArrives(arrival('one', '002-proposed-by-other'));
       accepted(await driver.proposeDraft({ session: one, server: first, draft: own }));
       accepted(await driver.proposeDraft({ session: two, server: first, draft: other }));
-      refused(await driver.approveDraft({ session: one, server: first, draft: own }), 'authorCannotApprove');
-      refused(await driver.approveDraft({ session: one, server: first, draft: other }), 'authorCannotApprove');
+      refused(await driver.approveDraft({ session: one, server: first, draft: own }), RefusalReason.AUTHOR_CANNOT_APPROVE);
+      refused(await driver.approveDraft({ session: one, server: first, draft: other }), RefusalReason.AUTHOR_CANNOT_APPROVE);
       assert.deepEqual(
         (await drafts()).map((draft) => draft.state),
-        ['proposed', 'proposed'],
+        [DraftState.PROPOSED, DraftState.PROPOSED],
       );
-      assert.deepEqual(await changes(first, 'present'), []);
+      assert.deepEqual(await changes(first, ChangeListing.PRESENT), []);
       accepted(await driver.approveDraft({ session: two, server: first, draft: own }));
       accepted(await driver.approveDraft({ session: two, server: first, draft: other }));
     },
@@ -649,11 +650,11 @@ export const cases: Case[] = [
     async run(fixture) {
       const { driver, first, two, drafts } = await start(fixture);
       const id = await fixture.draftArrives(arrival('one', '001-draft'));
-      refused(await driver.approveDraft({ session: two, server: first, draft: id }), 'wrongState');
-      refused(await driver.withdrawDraft({ session: two, server: first, draft: id }), 'wrongState');
+      refused(await driver.approveDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
+      refused(await driver.withdrawDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
       assert.deepEqual(
         (await drafts()).map((draft) => draft.state),
-        ['draft'],
+        [DraftState.DRAFT],
       );
     },
   },
@@ -668,13 +669,13 @@ export const cases: Case[] = [
       const withdrawn = accepted(await driver.withdrawDraft({ session: two, server: first, draft: id }));
       for (const draft of [withdrawn, only(await drafts())]) {
         assert.equal(draft.id, id);
-        assert.equal(draft.state, 'draft');
+        assert.equal(draft.state, DraftState.DRAFT);
         assert.equal(draft.proposer, undefined);
         assert.equal(draft.proposedAt, undefined);
         isUser(draft.author, userOne);
       }
-      refused(await driver.approveDraft({ session: two, server: first, draft: id }), 'wrongState');
-      assert.equal(accepted(await driver.proposeDraft({ session: one, server: first, draft: id })).state, 'proposed');
+      refused(await driver.approveDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
+      assert.equal(accepted(await driver.proposeDraft({ session: one, server: first, draft: id })).state, DraftState.PROPOSED);
     },
   },
   {
@@ -700,7 +701,7 @@ export const cases: Case[] = [
       const { oldest, middle, newest } = await threeChanges(fixture);
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
       assert.equal(release.server, second);
-      assert.equal(release.state, 'proposed');
+      assert.equal(release.state, ReleaseState.PROPOSED);
       assert.deepEqual(ids(release.changes), [middle, oldest]);
       isUser(release.proposer, userOne);
       isDate(release.proposedAt);
@@ -708,8 +709,8 @@ export const cases: Case[] = [
       assert.equal(release.approver, undefined);
       assert.equal(release.approvedAt, undefined);
       assert.deepEqual((await releases()).map(plain), [plain(release)]);
-      assert.deepEqual(ids(await changes(second, 'available')), [newest, middle, oldest]);
-      assert.deepEqual(await changes(second, 'present'), []);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest, middle, oldest]);
+      assert.deepEqual(await changes(second, ChangeListing.PRESENT), []);
     },
   },
   {
@@ -733,8 +734,8 @@ export const cases: Case[] = [
       const { driver, second, one, two, releases } = await start(fixture);
       const { oldest, newest } = await threeChanges(fixture);
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: oldest }));
-      refused(await driver.proposeRelease({ session: one, server: second, upTo: newest }), 'proposalOpen');
-      refused(await driver.proposeRelease({ session: two, server: second, upTo: newest }), 'proposalOpen');
+      refused(await driver.proposeRelease({ session: one, server: second, upTo: newest }), RefusalReason.PROPOSAL_OPEN);
+      refused(await driver.proposeRelease({ session: two, server: second, upTo: newest }), RefusalReason.PROPOSAL_OPEN);
       assert.deepEqual((await releases()).map(plain), [plain(release)]);
     },
   },
@@ -746,9 +747,9 @@ export const cases: Case[] = [
       const { driver, second, one, changes, releases } = await start(fixture);
       const { newest } = await threeChanges(fixture);
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
-      refused(await driver.approveRelease({ session: one, server: second, release: release.id }), 'authorCannotApprove');
+      refused(await driver.approveRelease({ session: one, server: second, release: release.id }), RefusalReason.AUTHOR_CANNOT_APPROVE);
       assert.deepEqual((await releases()).map(plain), [plain(release)]);
-      assert.deepEqual(await changes(second, 'present'), []);
+      assert.deepEqual(await changes(second, ChangeListing.PRESENT), []);
     },
   },
   {
@@ -761,16 +762,16 @@ export const cases: Case[] = [
       const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
       const approved = accepted(await driver.approveRelease({ session: two, server: second, release: proposed.id }));
       assert.equal(approved.id, proposed.id);
-      assert.equal(approved.state, 'approved');
+      assert.equal(approved.state, ReleaseState.APPROVED);
       assert.deepEqual(ids(approved.changes), [middle, oldest]);
       isUser(approved.proposer, userOne);
       isUser(approved.approver, userTwo);
       isDate(approved.approvedAt);
       assert.deepEqual((await releases()).map(plain), [plain(approved)]);
-      assert.deepEqual(ids(await changes(second, 'present')), [middle, oldest]);
-      assert.deepEqual(ids(await changes(second, 'available')), [newest]);
-      refused(await driver.approveRelease({ session: two, server: second, release: proposed.id }), 'wrongState');
-      refused(await driver.withdrawRelease({ session: one, server: second, release: proposed.id }), 'wrongState');
+      assert.deepEqual(ids(await changes(second, ChangeListing.PRESENT)), [middle, oldest]);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest]);
+      refused(await driver.approveRelease({ session: two, server: second, release: proposed.id }), RefusalReason.WRONG_STATE);
+      refused(await driver.withdrawRelease({ session: one, server: second, release: proposed.id }), RefusalReason.WRONG_STATE);
       const next = accepted(await driver.proposeRelease({ session: two, server: second, upTo: newest }));
       assert.deepEqual(ids(await releases()), [next.id, approved.id]);
     },
@@ -785,19 +786,19 @@ export const cases: Case[] = [
       const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
       const withdrawn = accepted(await driver.withdrawRelease({ session: one, server: second, release: proposed.id }));
       assert.equal(withdrawn.id, proposed.id);
-      assert.equal(withdrawn.state, 'withdrawn');
+      assert.equal(withdrawn.state, ReleaseState.WITHDRAWN);
       assert.equal(withdrawn.approver, undefined);
-      assert.deepEqual(await changes(second, 'present'), []);
-      assert.deepEqual(ids(await changes(second, 'available')), [newest, middle, oldest]);
-      refused(await driver.approveRelease({ session: two, server: second, release: proposed.id }), 'wrongState');
-      refused(await driver.withdrawRelease({ session: one, server: second, release: proposed.id }), 'wrongState');
+      assert.deepEqual(await changes(second, ChangeListing.PRESENT), []);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest, middle, oldest]);
+      refused(await driver.approveRelease({ session: two, server: second, release: proposed.id }), RefusalReason.WRONG_STATE);
+      refused(await driver.withdrawRelease({ session: one, server: second, release: proposed.id }), RefusalReason.WRONG_STATE);
       const next = accepted(await driver.proposeRelease({ session: two, server: second, upTo: newest }));
       assert.deepEqual(ids(next.changes), [newest, middle, oldest]);
       assert.deepEqual(
         (await releases()).map((release) => [release.id, release.state]),
         [
-          [next.id, 'proposed'],
-          [proposed.id, 'withdrawn'],
+          [next.id, ReleaseState.PROPOSED],
+          [proposed.id, ReleaseState.WITHDRAWN],
         ],
       );
     },
@@ -814,10 +815,10 @@ export const cases: Case[] = [
       const withdrawn = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
       accepted(await driver.withdrawRelease({ session: one, server: second, release: withdrawn.id }));
       const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
-      const listed = (state: Release['state']) => everything((page) => driver.listReleases({ session: one, server: second, state, page }));
-      assert.deepEqual(ids(await listed('approved')), [approved.id]);
-      assert.deepEqual(ids(await listed('withdrawn')), [withdrawn.id]);
-      assert.deepEqual(ids(await listed('proposed')), [proposed.id]);
+      const listed = (state: ReleaseState) => everything((page) => driver.listReleases({ session: one, server: second, state, page }));
+      assert.deepEqual(ids(await listed(ReleaseState.APPROVED)), [approved.id]);
+      assert.deepEqual(ids(await listed(ReleaseState.WITHDRAWN)), [withdrawn.id]);
+      assert.deepEqual(ids(await listed(ReleaseState.PROPOSED)), [proposed.id]);
     },
   },
   {
@@ -827,14 +828,14 @@ export const cases: Case[] = [
     async run(fixture) {
       const { driver, first, second, one, two, releases } = await start(fixture);
       const { oldest, newest } = await threeChanges(fixture);
-      refused(await driver.proposeRelease({ session: one, server: second, upTo: 'a change the driver never held' }), 'notFound');
+      refused(await driver.proposeRelease({ session: one, server: second, upTo: 'a change the driver never held' }), RefusalReason.NOT_FOUND);
       refused(await driver.proposeRelease({ session: one, server: first, upTo: newest }));
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: oldest }));
       accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
-      refused(await driver.proposeRelease({ session: one, server: second, upTo: oldest }), 'notFound');
+      refused(await driver.proposeRelease({ session: one, server: second, upTo: oldest }), RefusalReason.NOT_FOUND);
       assert.deepEqual(ids(await releases()), [release.id]);
-      refused(await driver.approveRelease({ session: two, server: second, release: 'a release the driver never held' }), 'notFound');
-      refused(await driver.withdrawRelease({ session: two, server: second, release: 'a release the driver never held' }), 'notFound');
+      refused(await driver.approveRelease({ session: two, server: second, release: 'a release the driver never held' }), RefusalReason.NOT_FOUND);
+      refused(await driver.withdrawRelease({ session: two, server: second, release: 'a release the driver never held' }), RefusalReason.NOT_FOUND);
     },
   },
   {

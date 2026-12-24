@@ -58,9 +58,9 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 
 | Noun | Meaning |
 |------|---------|
-| Draft | A change that someone has prepared for the first server and that has not yet been approved. Its state is `draft` until a user proposes it, and `proposed` while it waits for approval |
+| Draft | A change that someone has prepared for the first server and that has not yet been approved. Its state is `DRAFT` until a user proposes it, and `PROPOSED` while it waits for approval |
 | Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
-| Release | The changes carried to a server together. Its state is `proposed`, `approved` or `withdrawn` |
+| Release | The changes carried to a server together. Its state is `PROPOSED`, `APPROVED` or `WITHDRAWN` |
 | Migration | A migration that a draft or change adds. It has a `namespace`, a `level`, a `name`, and a link where the driver has one |
 | Origin | Who authored a migration and who approved it |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
@@ -80,6 +80,31 @@ Who may approve depends on who authored a proposal. The author of a draft is who
 Every operation takes one request object and returns a promise. The request names the `server` it concerns, and carries the `session` of the signed-in user when there is one.
 
 Every operation that can be refused answers with a result, which is either `{ ok: true, value }` or `{ ok: false, refusal }`. Return a refusal when the system behind the driver declines a request. Throw only when something has failed, such as the system being unreachable. Filby UI shows a refusal's message to the user as an ordinary outcome, and reports a thrown error as a fault.
+
+Wherever the interface has a fixed set of values, the package exports a constant that holds them, and a TypeScript type of the same name. Each value is the same upper-case string as its key, so `RefusalReason.NOT_FOUND` is `'NOT_FOUND'`. Use the constants in place of the strings, so that a mistyped value fails when the driver loads.
+
+| Constant | Values |
+|----------|--------|
+| `Access` | `READ_CHANGES`, `READ_DRAFTS`, `PROPOSE_DRAFT`, `APPROVE_DRAFT`, `WITHDRAW_DRAFT`, `PROPOSE_RELEASE`, `APPROVE_RELEASE`, `WITHDRAW_RELEASE` |
+| `ChangeListing` | `AVAILABLE`, `PRESENT` |
+| `DraftState` | `DRAFT`, `PROPOSED` |
+| `RefusalReason` | `NOT_SIGNED_IN`, `CREDENTIALS_REJECTED`, `NOT_PERMITTED`, `AUTHOR_CANNOT_APPROVE`, `PROPOSAL_OPEN`, `NOT_FOUND`, `WRONG_STATE`, `OTHER` |
+| `ReleaseState` | `PROPOSED`, `APPROVED`, `WITHDRAWN` |
+| `SignInMethod` | `PASSWORD`, `DEVICE`, `REDIRECT` |
+| `SignInStatus` | `SIGNED_IN`, `AWAITING_CODE`, `AWAITING_RETURN` |
+
+This example refuses a request to approve a draft that has not been proposed.
+
+```js
+import { DraftState, RefusalReason } from '@filby/driver-interface';
+
+function approveDraft(draft) {
+  if (draft.state !== DraftState.PROPOSED) {
+    return { ok: false, refusal: { reason: RefusalReason.WRONG_STATE, message: 'The draft has not been proposed' } };
+  }
+  return { ok: true, value: merge(draft) };
+}
+```
 
 Dates and times are ISO 8601 strings.
 
@@ -101,7 +126,7 @@ Capabilities hold two things.
 | Field | Meaning |
 |-------|---------|
 | `name` | The name of the system the driver signs in to, such as the name of a source control service. Filby UI puts it in messages and buttons, as in "Sign in to Example" |
-| `signIn` | How users sign in: `password`, `device` or `redirect` |
+| `signIn` | How users sign in, as a `SignInMethod`: `PASSWORD`, `DEVICE` or `REDIRECT` |
 
 Access is a list of what the user of a session may do on a server. A request with no session asks what the driver allows when nobody is signed in.
 
@@ -126,14 +151,14 @@ A refusal has a `reason`, a `message` written for the user, and an optional `lin
 
 | Reason | When to give it |
 |--------|-----------------|
-| `notSignedIn` | The request needs a signed-in user and has no session, or its session has ended |
-| `credentialsRejected` | A sign-in was declined |
-| `notPermitted` | The system does not allow this user to do this |
-| `authorCannotApprove` | The user authored the draft or release they tried to approve |
-| `proposalOpen` | The server already has a proposed release |
-| `notFound` | The draft, change, release, migration or sign-in attempt named in the request does not exist, or is not available to the server |
-| `wrongState` | The draft or release is not in a state that allows the action, such as approving a draft that has not been proposed |
-| `other` | Anything else. The message carries the explanation |
+| `NOT_SIGNED_IN` | The request needs a signed-in user and has no session, or its session has ended |
+| `CREDENTIALS_REJECTED` | A sign-in was declined |
+| `NOT_PERMITTED` | The system does not allow this user to do this |
+| `AUTHOR_CANNOT_APPROVE` | The user authored the draft or release they tried to approve |
+| `PROPOSAL_OPEN` | The server already has a proposed release |
+| `NOT_FOUND` | The draft, change, release, migration or sign-in attempt named in the request does not exist, or is not available to the server |
+| `WRONG_STATE` | The draft or release is not in a state that allows the action, such as approving a draft that has not been proposed |
+| `OTHER` | Anything else. The message carries the explanation |
 
 ## Operations
 
@@ -155,34 +180,34 @@ A session is a string that the driver issues when a user signs in. Filby UI keep
 | `signIn` | Starts a sign-in by the method the driver's capabilities name | Follows the step it is given, as described below |
 | `continueSignIn` | Carries on a sign-in that did not finish in one step | Follows the step it is given |
 | `signOut` | Ends a session. Ending a session that has already ended is not an error | Forgets the session |
-| `whoAmI` | Returns the user for a session, or refuses with `notSignedIn` | Shows who is signed in, or prompts the user to sign in |
+| `whoAmI` | Returns the user for a session, or refuses with `NOT_SIGNED_IN` | Shows who is signed in, or prompts the user to sign in |
 
-`signIn` and `continueSignIn` answer with a step.
+`signIn` and `continueSignIn` answer with a step, whose `status` is one of these.
 
 | Step | Meaning | What Filby UI does |
 |------|---------|--------------------|
-| `signedIn` | The user is signed in. The step holds the session and the user | Keeps the session |
-| `awaitingCode` | The user must enter `code` at `link` on any device before `expiresAt` | Shows the code and the link, and calls `continueSignIn` with the `attempt` every `retryAfterSeconds` until the step changes |
-| `awaitingReturn` | The user must visit `link`, which sends them back to the address given as `returnTo` | Sends the browser to the link. When the user returns, it calls `continueSignIn` with the `attempt` and the query parameters of the address they returned to, as `returned` |
+| `SIGNED_IN` | The user is signed in. The step holds the session and the user | Keeps the session |
+| `AWAITING_CODE` | The user must enter `code` at `link` on any device before `expiresAt` | Shows the code and the link, and calls `continueSignIn` with the `attempt` every `retryAfterSeconds` until the step changes |
+| `AWAITING_RETURN` | The user must visit `link`, which sends them back to the address given as `returnTo` | Sends the browser to the link. When the user returns, it calls `continueSignIn` with the `attempt` and the query parameters of the address they returned to, as `returned` |
 
 Each method starts differently.
 
 | Method | Request to `signIn` | First step |
 |--------|---------------------|------------|
-| `password` | `{ method: 'password', userName, password }` | `signedIn`, or a refusal with `credentialsRejected` |
-| `device` | `{ method: 'device' }` | `awaitingCode` |
-| `redirect` | `{ method: 'redirect', returnTo }` | `awaitingReturn` |
+| `PASSWORD` | `{ method: SignInMethod.PASSWORD, userName, password }` | `SIGNED_IN`, or a refusal with `CREDENTIALS_REJECTED` |
+| `DEVICE` | `{ method: SignInMethod.DEVICE }` | `AWAITING_CODE` |
+| `REDIRECT` | `{ method: SignInMethod.REDIRECT, returnTo }` | `AWAITING_RETURN` |
 
 ### Reading
 
-`access` is never refused. A request with no session, or with a session that has ended, is answered as for nobody. Each of the other reading operations answers a request with no session when the driver's access for nobody includes it, and otherwise refuses with `notSignedIn`. `waiting` concerns one user, so it always refuses a request with no session.
+`access` is never refused. A request with no session, or with a session that has ended, is answered as for nobody. Each of the other reading operations answers a request with no session when the driver's access for nobody includes it, and otherwise refuses with `NOT_SIGNED_IN`. `waiting` concerns one user, so it always refuses a request with no session.
 
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
 | `access` | Returns the [access](#capabilities-access-hints-and-refusals) of the session's user to a server | Decides which parts of the server's Releases page to show, and whether to ask the user to sign in |
 | `listDrafts` | Lists every open draft for the first server, whoever authored it and however it was prepared | Shows a row for each on the first server's Releases page, with its state, author and proposer |
-| `getDraft` | Returns one draft, or refuses with `notFound` | Uses it where it needs one draft and not the whole list |
-| `listChanges` | With `listing: 'present'`, lists the changes the server has. With `listing: 'available'`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
+| `getDraft` | Returns one draft, or refuses with `NOT_FOUND` | Uses it where it needs one draft and not the whole list |
+| `listChanges` | With the listing `PRESENT`, lists the changes the server has. With the listing `AVAILABLE`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
 | `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
 | `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level` | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a marker beside the server in its menu |
@@ -197,11 +222,11 @@ A draft is prepared outside Filby UI, in the system behind the driver. These ope
 
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
-| `proposeDraft` | Moves a draft from `draft` to `proposed`, and records the user as its proposer | Shows the draft as awaiting approval |
+| `proposeDraft` | Moves a draft from `DRAFT` to `PROPOSED`, and records the user as its proposer | Shows the draft as awaiting approval |
 | `approveDraft` | Approves a proposed draft and adds it to the first server's changes. Returns the change it became | Removes the draft's row and shows the change |
-| `withdrawDraft` | Returns a proposed draft to `draft`, and clears its proposer. The draft stays open | Shows the draft as a draft again |
+| `withdrawDraft` | Returns a proposed draft to `DRAFT`, and clears its proposer. The draft stays open | Shows the draft as a draft again |
 
-A user who proposes someone else's draft may approve it. The draft's author may not, whoever proposed it, and is refused with `authorCannotApprove`. Approving or withdrawing a draft that is not proposed is refused with `wrongState`, as is proposing one that already is.
+A user who proposes someone else's draft may approve it. The draft's author may not, whoever proposed it, and is refused with `AUTHOR_CANNOT_APPROVE`. Approving or withdrawing a draft that is not proposed is refused with `WRONG_STATE`, as is proposing one that already is.
 
 ### Releases
 
@@ -211,9 +236,9 @@ A release carries changes from a server's upstream to the server.
 |-----------|--------------|------------------------------------|
 | `proposeRelease` | Proposes a release that carries the change named by `upTo` and every available change before it | Shows those changes as awaiting approval, and the newer available changes as blocked |
 | `approveRelease` | Approves a proposed release. Its changes are then present on the server and no longer available to it | Shows the changes among those the server has |
-| `withdrawRelease` | Closes a proposed release, so its state becomes `withdrawn`. Its changes stay available | Shows the changes as available again |
+| `withdrawRelease` | Closes a proposed release, so its state becomes `WITHDRAWN`. Its changes stay available | Shows the changes as available again |
 
-`proposeRelease` is refused with `proposalOpen` while the server has a proposed release, and with `notFound` when `upTo` does not name a change that is available to the server. The user who proposes a release is its author, so that user is refused with `authorCannotApprove` on trying to approve it. A release that has been approved or withdrawn can be neither approved nor withdrawn again, and the attempt is refused with `wrongState`.
+`proposeRelease` is refused with `PROPOSAL_OPEN` while the server has a proposed release, and with `NOT_FOUND` when `upTo` does not name a change that is available to the server. The user who proposes a release is its author, so that user is refused with `AUTHOR_CANNOT_APPROVE` on trying to approve it. A release that has been approved or withdrawn can be neither approved nor withdrawn again, and the attempt is refused with `WRONG_STATE`.
 
 ## Running the compliance cases
 
