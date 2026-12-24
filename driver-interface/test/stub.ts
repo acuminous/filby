@@ -10,7 +10,8 @@ export type Fault =
   | 'readsWhenItSaysItCannot'
   | 'refusesReadsItSaysItAllows'
   | 'nobodyMayApprove'
-  | 'signedInUserMayNotPropose'
+  | 'refusesWhatAccessGives'
+  | 'signedInUserCannotReadChanges'
   | 'waitingAnswersNobody'
   | 'actsWithoutUser'
   | 'ignoresPageSize'
@@ -36,6 +37,8 @@ export type StubOptions = {
   signIn?: SignInMethod;
   anonymous?: Access[];
   hints?: boolean;
+  drafts?: boolean;
+  releases?: boolean;
   fault?: Fault;
 };
 
@@ -63,7 +66,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = 'password', anonymous = [], hints = true, fault } = options;
+  const { signIn = 'password', anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -76,8 +79,8 @@ export function createStub(options: StubOptions = {}): Fixture {
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
   const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
   const permitted: Record<string, Access[]> = {
-    [servers.first]: ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'],
-    [servers.second]: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'],
+    [servers.first]: draftsSupported ? ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'] : ['READ_CHANGES'],
+    [servers.second]: releasesSupported ? ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] : ['READ_CHANGES'],
   };
   const version: string = fault === 'incompatibleInterfaceVersion' ? '99.0.0' : fault === 'invalidInterfaceVersion' ? 'latest' : interfaceVersion;
   const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
@@ -87,14 +90,16 @@ export function createStub(options: StubOptions = {}): Fixture {
   }
 
   function reader(session: string | undefined, needed: Access) {
+    if (needed === 'READ_DRAFTS' && !draftsSupported) return refusal('notPermitted', 'This driver has no drafts');
     if (user(session)) return undefined;
     if (fault === 'readsWhenItSaysItCannot') return undefined;
     if (anonymous.includes(needed) && fault !== 'refusesReadsItSaysItAllows') return undefined;
     return refusal('notSignedIn', 'Sign in to read changes');
   }
 
-  function actor(session: string | undefined): Result<User> {
+  function actor(session: string | undefined, supported: boolean): Result<User> {
     const current = user(session);
+    if (current && (!supported || fault === 'refusesWhatAccessGives')) return refusal('notPermitted', 'This driver does not allow that');
     if (current) return answer(current);
     if (fault === 'actsWithoutUser') return answer(people.one);
     return refusal('notSignedIn', 'Sign in to change anything');
@@ -191,7 +196,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     async access({ session, server }) {
       if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, 'APPROVE_DRAFT'] : [...anonymous];
       const allowed = permitted[server] ?? [];
-      return fault === 'signedInUserMayNotPropose' ? allowed.filter((each) => each !== 'PROPOSE_DRAFT' && each !== 'PROPOSE_RELEASE') : [...allowed];
+      return fault === 'signedInUserCannotReadChanges' ? allowed.filter((each) => each !== 'READ_CHANGES') : [...allowed];
     },
 
     async waiting({ session, server }) {
@@ -225,7 +230,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async proposeDraft({ session, server, draft: id }) {
-      const acting = actor(session);
+      const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal('notFound', 'No such draft');
@@ -234,7 +239,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async approveDraft({ session, server, draft: id }) {
-      const acting = actor(session);
+      const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal('notFound', 'No such draft');
@@ -251,7 +256,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async withdrawDraft({ session, server, draft: id }) {
-      const acting = actor(session);
+      const acting = actor(session, draftsSupported);
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal('notFound', 'No such draft');
@@ -278,7 +283,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async proposeRelease({ session, server, upTo }) {
-      const acting = actor(session);
+      const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       if (server !== servers.second) return refusal('notFound', 'This server receives no releases');
       if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && release.state === 'proposed')) return refusal('proposalOpen', 'Another release to this server is awaiting approval');
@@ -293,7 +298,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async approveRelease({ session, server, release: id }) {
-      const acting = actor(session);
+      const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
       if (!release) return refusal('notFound', 'No such release');
@@ -305,7 +310,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async withdrawRelease({ session, server, release: id }) {
-      const acting = actor(session);
+      const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
       if (!release) return refusal('notFound', 'No such release');
@@ -360,6 +365,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     ...(signIn === 'password' ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
 
     async draftArrives(arrival) {
+      if (!draftsSupported) throw new Error('This stub has no drafts');
       const id = next('draft');
       drafts.push({ ...arrived(arrival), id, link: `https://changes.example.com/drafts/${id}`, state: 'draft', preparedAt: now() });
       return id;

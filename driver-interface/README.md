@@ -219,7 +219,16 @@ A release carries changes from a server's upstream to the server.
 
 The compliance cases check the behaviour that Filby UI relies on: the states a draft and a release move through, who may approve, what each list holds after each action, and what a driver does when nobody is signed in. They do not check how a driver stores anything.
 
-Each case is a plain object with a `name`, an `applies` function and a `run` function. The package's main entry point imports no test runner, so you can register the cases with whichever runner your driver uses. `applies` takes the driver's capabilities, because some cases concern one sign-in method. `run` takes a fixture and rejects with an assertion error when the driver breaks the rule in the case's name.
+Each case is a plain object. The package's main entry point imports no test runner, so you can register the cases with whichever runner your driver uses.
+
+| Member | Meaning |
+|--------|---------|
+| `name` | The rule the case checks |
+| `applies(capabilities)` | Whether the case concerns a driver with these capabilities. Some cases concern one sign-in method |
+| `needs` | The access the case relies on, as a list of `{ server, access }`, where `server` is `'first'` or `'second'` |
+| `run(fixture)` | Runs the case. It rejects with an assertion error when the driver breaks the rule |
+
+Not every driver supports every operation. A driver may have no drafts, or serve a team that moves nothing between servers. The only access every driver must report for the fixture's users is `READ_CHANGES`, on both servers. Every other case runs only when both of the fixture's users have each member in its `needs` on the server named. A case whose needs are not met is skipped, and the skip names the member it needed, as in "Needs PROPOSE_DRAFT on the first server". The cases never check what happens when a user lacks a member, which is for a driver's own tests.
 
 ### The fixture
 
@@ -230,16 +239,16 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `driver` | The driver under test |
 | `servers` | The identifiers of two servers in one pipeline. `first` is the first server, and `second` receives releases from it |
 | `reset()` | Leaves the driver with no drafts, changes, releases or sessions. Every case calls it before doing anything else |
-| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires. Both users must have `READ_CHANGES` on both servers, `READ_DRAFTS` and the three draft members on the first, and the three release members on the second |
+| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires |
 | `password(user)` | Returns the user name and password of a user. Supply it only when the driver signs in with a password |
-| `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier |
+| `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier. Only cases that need `READ_DRAFTS` call it |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
 
 An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 
-The `@filby/driver-interface/node-test` entry point registers every case with `node:test`. It skips the cases that do not apply to the driver's capabilities.
+The `@filby/driver-interface/node-test` entry point registers every case with `node:test`. It skips the cases that do not apply to the driver's capabilities and the cases whose needs are not met. Each appears in the output as skipped, with the reason.
 
 ```js
 import { registerCases } from '@filby/driver-interface/node-test';
@@ -252,10 +261,10 @@ Run the file with `node --test`. Pass a second argument to `registerCases` to na
 
 ### With another test runner
 
-Import the cases from the main entry point and register each one yourself. `casesFor` returns the cases that apply to a set of capabilities.
+Import the cases from the main entry point and register each one yourself. `casesFor` returns the cases that apply to a set of capabilities. `unmetNeeds` resets the fixture, asks the driver for the access of both users, and returns the needs of a case that are not met.
 
 ```js
-import { casesFor } from '@filby/driver-interface';
+import { casesFor, unmetNeeds } from '@filby/driver-interface';
 import { test } from 'vitest';
 import { createFixture } from './fixture.js';
 
@@ -263,7 +272,11 @@ const fixture = createFixture();
 const capabilities = await fixture.driver.capabilities();
 
 for (const each of casesFor(capabilities)) {
-  test(each.name, () => each.run(fixture));
+  test(each.name, async (context) => {
+    const [unmet] = await unmetNeeds(each, fixture);
+    if (unmet) return context.skip(`Needs ${unmet.access} on the ${unmet.server} server`);
+    await each.run(fixture);
+  });
 }
 ```
 

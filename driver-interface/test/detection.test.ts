@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { cases, casesFor, interfaceVersion } from '../src/index.js';
+import { cases, casesFor, interfaceVersion, unmetNeeds } from '../src/index.js';
 import type { Fault, StubOptions } from './stub.js';
 import { createStub } from './stub.js';
 
-const withoutUser = 'Without a signed-in user, the driver answers the reads its access lists and refuses the rest';
+const changesWithoutUser = 'Without a signed-in user, the driver reads changes where its access says so and refuses otherwise';
+const draftsWithoutUser = 'Without a signed-in user, the driver reads drafts where its access says so and refuses otherwise';
+const pagedChanges = 'Changes are read a page at a time, by page number, with a total';
+const pagedDrafts = 'Drafts are read a page at a time, by page number, with a total';
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   incompatibleInterfaceVersion: { names: ['The driver states the version of the interface it was built against'] },
@@ -13,17 +16,18 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   namelessDriver: { names: ['The driver gives its name and its sign-in method'] },
   acceptsAnyPassword: { names: ['A wrong password is refused'] },
   signOutKeepsSession: { names: ['Signing out ends one session and leaves the others'] },
-  readsWhenItSaysItCannot: { names: [withoutUser] },
-  refusesReadsItSaysItAllows: { names: [withoutUser], options: { anonymous: ['READ_CHANGES', 'READ_DRAFTS'] } },
+  readsWhenItSaysItCannot: { names: [changesWithoutUser, draftsWithoutUser] },
+  refusesReadsItSaysItAllows: { names: [changesWithoutUser, draftsWithoutUser], options: { anonymous: ['READ_CHANGES', 'READ_DRAFTS'] } },
   nobodyMayApprove: { names: ['Access without a signed-in user never includes proposing, approving or withdrawing'] },
-  signedInUserMayNotPropose: { names: ['Access for a signed-in user lists what that user may do on each server'] },
-  waitingAnswersNobody: { names: [withoutUser] },
-  actsWithoutUser: { names: ['Nothing is proposed, approved or withdrawn without a signed-in user'] },
-  ignoresPageSize: { names: ['Lists are read a page at a time, by page number, with a total'] },
-  ignoresPageNumber: { names: ['Lists are read a page at a time, by page number, with a total'] },
-  totalCountsThePage: { names: ['Lists are read a page at a time, by page number, with a total'] },
+  refusesWhatAccessGives: { names: ['An operation that access gives a user is never refused as not permitted'] },
+  signedInUserCannotReadChanges: { names: ['Access for a signed-in user is a list of distinct members that includes reading changes'] },
+  waitingAnswersNobody: { names: [changesWithoutUser] },
+  actsWithoutUser: { names: ['No draft is proposed, approved or withdrawn without a signed-in user', 'No release is proposed, approved or withdrawn without a signed-in user'] },
+  ignoresPageSize: { names: [pagedChanges, pagedDrafts] },
+  ignoresPageNumber: { names: [pagedChanges, pagedDrafts] },
+  totalCountsThePage: { names: [pagedChanges, pagedDrafts] },
   originIgnoresNamespace: { names: ['Migrations that share a level in different namespaces are kept apart'] },
-  originOfAnotherLevel: { names: ['The origin of a migration names who authored and who approved it'] },
+  originOfAnotherLevel: { names: ['The origin of a migration that arrived names who authored it'] },
   listsOldestFirst: { names: ['The first server lists every open draft, whoever authored it, newest first', 'Changes are listed newest first'] },
   hidesDraftsOfOtherAuthors: { names: ['The first server lists every open draft, whoever authored it, newest first'] },
   authorApprovesDraft: { names: ['The author of a draft cannot approve it, whoever proposed it'] },
@@ -34,7 +38,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   proposerApprovesRelease: { names: ['The user who proposes a release cannot approve it'] },
   withdrawingLeavesReleaseProposed: { names: ['Withdrawing a proposed release closes it'] },
   approvingLeavesChangesAvailable: { names: ['Another user can approve a proposed release, and its changes are then on the server'] },
-  originNamesProposerAsAuthor: { names: ['The origin of a migration names who authored and who approved it'] },
+  originNamesProposerAsAuthor: { names: ['The origin of a migration from an approved draft names who authored and who approved it'] },
   hintsEveryoneMayApprove: { names: ['A hint about approving a draft agrees with who authored it', 'A hint about approving a release agrees with who proposed it'] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved by a user who did not author it', 'An available change waits to be proposed, then to be approved by a user who did not propose it'] },
 };
@@ -76,6 +80,60 @@ describe('The cases', () => {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       assert.doesNotMatch(source, /node:test|vitest|jest|mocha/);
     }
+  });
+});
+
+describe('A case that needs access the fixture users lack', () => {
+  const drafts = ['READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+  const releases = ['PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+
+  async function sorted(options: StubOptions) {
+    const fixture = createStub(options);
+    const skipped: string[] = [];
+    const passed: string[] = [];
+    for (const each of casesFor(await fixture.driver.capabilities())) {
+      const unmet = await unmetNeeds(each, fixture);
+      if (unmet.length > 0) {
+        skipped.push(each.name);
+        continue;
+      }
+      await each.run(fixture);
+      passed.push(each.name);
+    }
+    return { skipped, passed };
+  }
+
+  function needing(members: string[]) {
+    return cases.filter((each) => each.needs.some((need) => members.includes(need.access))).map((each) => each.name);
+  }
+
+  it('is skipped for a driver with no drafts, and the rest pass', async () => {
+    const { skipped, passed } = await sorted({ drafts: false });
+    assert.deepEqual(skipped, needing(drafts));
+    assert.equal(skipped.length, 14);
+    assert.equal(passed.length, 28);
+  });
+
+  it('is skipped for a driver with no release actions, and the rest pass', async () => {
+    const { skipped, passed } = await sorted({ releases: false });
+    assert.deepEqual(skipped, needing(releases));
+    assert.equal(skipped.length, 11);
+    assert.equal(passed.length, 31);
+  });
+
+  it('is not skipped for a driver that gives every member', async () => {
+    const { skipped, passed } = await sorted({});
+    assert.deepEqual(skipped, []);
+    assert.equal(passed.length, 42);
+  });
+
+  it('names each member that is missing', async () => {
+    const fixture = createStub({ drafts: false });
+    assert.deepEqual(await unmetNeeds(named('Proposing a draft records who proposed it and when'), fixture), [
+      { server: 'first', access: 'READ_DRAFTS' },
+      { server: 'first', access: 'PROPOSE_DRAFT' },
+    ]);
+    assert.deepEqual(await unmetNeeds(named('A server has at most one proposed release at a time'), fixture), []);
   });
 });
 

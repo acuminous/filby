@@ -1,4 +1,4 @@
-export { cases, casesFor } from './cases.js';
+export { cases, casesFor, unmetNeeds } from './cases.js';
 export { isCompatible } from './compatibility.js';
 export { interfaceVersion } from './version.js';
 
@@ -168,8 +168,14 @@ export type Fixture = {
   changeArrives(arrival: Arrival): Promise<string>;
 };
 
+export type Need = {
+  server: 'first' | 'second';
+  access: Access;
+};
+
 export type Case = {
   name: string;
   applies(capabilities: Capabilities): boolean;
+  needs: Need[];
   run(fixture: Fixture): Promise<void>;
 };

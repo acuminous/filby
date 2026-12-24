@@ -7,3 +7,5 @@ registerCases(createStub({ anonymous: ['READ_CHANGES'] }), 'A stub that shows ch
 registerCases(createStub({ hints: false }), 'A stub that gives no hints');
 registerCases(createStub({ signIn: 'device' }), 'A stub that signs in with a device code');
 registerCases(createStub({ signIn: 'redirect' }), 'A stub that signs in with a redirect');
+registerCases(createStub({ drafts: false }), 'A stub with no drafts');
+registerCases(createStub({ releases: false }), 'A stub with no release actions');
