@@ -2,13 +2,13 @@
 
 Try the Releases page of Filby UI, or test against it, without an account on a source control service. Filby UI reads a team's changes through a driver, and proposes, approves and withdraws them through it. This driver holds the users, drafts, changes and releases in memory, so a page can show them and a user can act on them with nothing else running.
 
-You describe the users and servers in a configuration, and the drafts and changes that exist at the start in a seed. Two people can then sign in, one can propose a release and the other can approve it. The driver is written for the holiday park example and for tests. It forgets everything when the process stops, so it is not a place to keep a team's changes.
+You describe the users in the driver's options, with the drafts and changes that exist at the start in a seed. The servers are the ones Filby UI is configured with. Two people can then sign in, one can propose a release and the other can approve it. The driver is written for the holiday park example and for tests. It forgets everything when the process stops, so it is not a place to keep a team's changes.
 
 ## Contents
 
 - [Prerequisites](#prerequisites)
-- [Creating a driver](#creating-a-driver)
-- [Configuration](#configuration)
+- [Using the driver with Filby UI](#using-the-driver-with-filby-ui)
+- [Options](#options)
   - [Users](#users)
   - [Servers](#servers)
   - [Access](#access)
@@ -27,73 +27,85 @@ You describe the users and servers in a configuration, and the drafts and change
 - Node.js 22.15 or later
 - A checkout of the [Filby repository](https://github.com/acuminous/filby). The package is a workspace of that repository and is not published to npm
 
-## Creating a driver
+## Using the driver with Filby UI
 
-Build the package once from the root of the repository, then add `@filby/in-memory-driver` to the dependencies of the workspace that uses it.
+Build the package once from the root of the repository.
 
 ```bash
 npm install
 npm run build --workspace in-memory-driver
 ```
 
-`createDriver` takes a configuration and a seed, and returns a driver that implements the [Filby driver interface](https://github.com/acuminous/filby/tree/main/driver-interface#readme). Both arguments are plain objects, so they can be kept in a JSON file. The seed is optional, and a driver created without one starts with no drafts, changes or releases.
-
-```js
-import { createDriver } from '@filby/in-memory-driver';
-
-const driver = createDriver(configuration, seed);
-```
-
-The driver checks the configuration and the seed as it is created, and throws an error that names the first thing it finds wrong, such as a change whose author is not a user. Each time a driver is created it logs one warning to say that it keeps everything in memory.
-
-## Configuration
-
-The configuration lists the users who can sign in, the servers, and what each user may do on each server. This example has a pipeline of two servers. Changes enter at Staging and are released from there to Production. Ada and Ben can do everything, Cy can read and cannot act, and a visitor who has not signed in can read the changes and not the drafts.
+Filby UI loads a driver that a server's `source` names in its configuration file, and reads the driver's options from the file's `drivers` key. This `filby-ui.json` has a pipeline of two servers. Changes enter at Staging and are released from there to Production. Ada and Ben can do everything, Cy can read and cannot act, and a visitor who has not signed in can read the changes and not the drafts.
 
 ```json
 {
-  "name": "In-Memory Repository",
-  "users": [
-    { "userName": "ada", "name": "Ada Okafor", "password": "ada" },
-    { "userName": "ben", "name": "Ben Hughes", "password": "ben" },
-    { "userName": "cy", "name": "Cy Thomas", "password": "cy" }
-  ],
   "servers": [
-    { "name": "Staging" },
-    { "name": "Production", "upstream": "Staging" }
+    { "name": "Staging", "url": "http://localhost:3000", "source": { "driver": "@filby/in-memory-driver" } },
+    { "name": "Production", "url": "http://localhost:3001", "source": { "driver": "@filby/in-memory-driver" }, "release": { "from": "Staging" } }
   ],
-  "access": {
-    "nobody": {
-      "Staging": ["READ_CHANGES"],
-      "Production": ["READ_CHANGES"]
-    },
-    "users": {
-      "ada": {
-        "Staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
-        "Production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
-      },
-      "ben": {
-        "Staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
-        "Production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
-      },
-      "cy": {
-        "Staging": ["READ_DRAFTS"]
+  "drivers": {
+    "@filby/in-memory-driver": {
+      "name": "In-Memory Repository",
+      "users": [
+        { "userName": "ada", "name": "Ada Okafor", "password": "ada" },
+        { "userName": "ben", "name": "Ben Hughes", "password": "ben" },
+        { "userName": "cy", "name": "Cy Thomas", "password": "cy" }
+      ],
+      "access": {
+        "nobody": {
+          "staging": ["READ_CHANGES"],
+          "production": ["READ_CHANGES"]
+        },
+        "users": {
+          "ada": {
+            "staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
+            "production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
+          },
+          "ben": {
+            "staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
+            "production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
+          },
+          "cy": {
+            "staging": ["READ_DRAFTS"]
+          }
+        }
       }
     }
   }
 }
 ```
 
+Start Filby UI with the file from the root of the repository, where the package is installed as a workspace. The [Filby UI README](https://github.com/acuminous/filby/tree/main/ui#drivers) describes `source`, `release` and `drivers`.
+
+```bash
+npm run build --workspace ui
+node ui/bin/filby-ui.js --config filby-ui.json
+```
+
+The package exports the factory that Filby UI calls as `createFilbyDriver`. An application that mounts Filby UI itself passes the factory and the options to `createUi`.
+
+```js
+import { createFilbyDriver } from '@filby/in-memory-driver';
+import { createUi } from '@filby/ui';
+
+const ui = createUi({ servers, drivers: { '@filby/in-memory-driver': { factory: createFilbyDriver, options } } });
+```
+
+The driver checks its options and the seed as Filby UI starts, and stops it with an error that names the first thing it finds wrong, such as a change whose author is not a user. Each time a driver is created it logs one warning to say that it keeps everything in memory.
+
+## Options
+
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `name` | No | What Filby UI calls the system that users sign in to, in text such as "Sign in to In-Memory Repository". The default is `In-Memory Repository` |
 | `users` | Yes | The users who can sign in |
-| `servers` | Yes | The servers that requests can name |
 | `access` | No | What each user, and a visitor who has not signed in, may do on each server. Without it nobody can read or do anything |
+| `seed` | No | The drafts, changes and releases that exist when the driver is created, as [the seed](#the-seed) describes. Without it the driver starts with none |
 
 ### Users
 
-A user signs in with a user name and a password. The driver compares the password with the one in the configuration, which is held as plain text, so choose passwords that are used nowhere else.
+A user signs in with a user name and a password. The driver compares the password with the one in its options, which is held as plain text, so choose passwords that are used nowhere else.
 
 | Key | Meaning |
 |-----|---------|
@@ -103,16 +115,13 @@ A user signs in with a user name and a password. The driver compares the passwor
 
 ### Servers
 
-List the servers in the order of the pipeline. A server with no `upstream` is the first server of a pipeline, where drafts are proposed and approved. A server with an `upstream` receives releases from that server. A configuration can hold more than one pipeline.
+The driver's servers are the servers in Filby UI's configuration whose `source` names the driver. A server with no `release` is the first server of a pipeline, where drafts are proposed and approved. A server with a `release` receives releases from the server that the `release` names. The servers can form more than one pipeline.
 
-| Key | Meaning |
-|-----|---------|
-| `name` | The identifier that a request gives for the server |
-| `upstream` | The name of the server that this one receives releases from. It must be listed earlier |
+The options and the seed refer to a server by its identifier, which is the one in the server's addresses in Filby UI. Filby UI makes it from the server's name in lower case, with a hyphen for each run of characters other than letters and digits. Staging is `staging`, and Staging (EU) is `staging-eu`.
 
 ### Access
 
-`access.users` gives the access of each user on each server, by user name and then by server name. `access.nobody` gives the access of a visitor who has not signed in, by server name. A user or a server that is left out has no access.
+`access.users` gives the access of each user on each server, by user name and then by the server's identifier. `access.nobody` gives the access of a visitor who has not signed in, by the server's identifier. A user or a server that is left out has no access.
 
 | Member | Allows | Can be given on |
 |--------|--------|-----------------|
@@ -131,7 +140,7 @@ The driver reports this access to Filby UI and holds every request to it. A requ
 
 ## The seed
 
-The seed holds what exists when the driver is created: the changes on each server, the drafts for a first server, and any release that is waiting for approval. This seed suits the configuration above. One change has reached both servers, a second is on Staging and available to Production, and one draft is waiting to be proposed.
+The seed is the `seed` key of the options. It holds what exists when the driver is created: the changes on each server, the drafts for a first server, and any release that is waiting for approval. This seed suits the options above. One change has reached both servers, a second is on Staging and available to Production, and one draft is waiting to be proposed.
 
 ```json
 {
@@ -145,11 +154,11 @@ The seed holds what exists when the driver is created: the changes on each serve
       "migrations": [{ "namespace": "default", "level": 1, "name": "0001.initial-vat-rates.yaml" }],
       "changesOtherThanMigrations": false,
       "since": {
-        "Staging": "2026-11-02T10:15:00Z",
-        "Production": "2026-11-04T09:00:00Z"
+        "staging": "2026-11-02T10:15:00Z",
+        "production": "2026-11-04T09:00:00Z"
       },
       "releasedBy": {
-        "Production": { "proposer": "ben", "approver": "ada" }
+        "production": { "proposer": "ben", "approver": "ada" }
       }
     },
     {
@@ -161,14 +170,14 @@ The seed holds what exists when the driver is created: the changes on each serve
       "migrations": [{ "namespace": "default", "level": 2, "name": "0002.parks.yaml" }],
       "changesOtherThanMigrations": true,
       "since": {
-        "Staging": "2026-12-01T14:30:00Z"
+        "staging": "2026-12-01T14:30:00Z"
       }
     }
   ],
   "drafts": [
     {
       "id": "park-opening-dates",
-      "server": "Staging",
+      "server": "staging",
       "title": "Park opening dates",
       "comment": "Opening and closing dates for the 2027 season",
       "author": "ada",
@@ -180,7 +189,7 @@ The seed holds what exists when the driver is created: the changes on each serve
 }
 ```
 
-Every identifier in a seed is yours to choose. A change and a draft cannot share one, because an approved draft becomes a change with the same identifier. Users are named by user name, and dates and times are ISO 8601 strings.
+The identifier of each change, draft and release is yours to choose. A change and a draft cannot share one, because an approved draft becomes a change with the same identifier. Users are named by user name and servers by identifier. Dates and times are ISO 8601 strings.
 
 A change and a draft describe themselves with the same keys.
 
@@ -203,8 +212,8 @@ List changes oldest first. A change has these keys as well as the ones above.
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `approver` | No | The user who approved it before it reached the first server. It cannot be the author |
-| `since` | Yes | The servers that have the change, by name, each with the date and time the change reached it |
-| `releasedBy` | For a change on a server with an upstream | The users who proposed and approved the release that carried the change to each such server, by server name. The approver cannot be the proposer |
+| `since` | Yes | The servers that have the change, by identifier, each with the date and time the change reached it |
+| `releasedBy` | For a change on a server with an upstream | The users who proposed and approved the release that carried the change to each such server, by the server's identifier. The approver cannot be the proposer |
 
 A change that is on a server must also be on that server's upstream. A change that is on the upstream and not on the server is available to the server, and can be proposed in a release. In the seed above, Parks is available to Production.
 
@@ -218,7 +227,7 @@ List drafts oldest first. A draft has these keys as well as the ones it shares w
 
 | Key | Required | Meaning |
 |-----|----------|---------|
-| `server` | Yes | The server the draft is for, which must have no upstream |
+| `server` | Yes | The identifier of the server the draft is for, which must have no upstream |
 | `preparedAt` | Yes | When the draft was prepared |
 | `proposer` | No | The user who proposed it. Give it with `proposedAt` to seed a draft that is waiting for approval |
 | `proposedAt` | No | When it was proposed |
@@ -230,7 +239,7 @@ A release in the seed is one that has been proposed and is waiting for approval.
 | Key | Required | Meaning |
 |-----|----------|---------|
 | `id` | Yes | The identifier of the release |
-| `server` | Yes | The server that would receive the release, which must have an upstream |
+| `server` | Yes | The identifier of the server that would receive the release, which must have an upstream |
 | `upTo` | Yes | The identifier of a change that is available to the server |
 | `proposer` | Yes | The user who proposed it, who cannot approve it |
 | `proposedAt` | Yes | When it was proposed |
@@ -241,7 +250,7 @@ Adding this to the seed above proposes Parks to Production, for Ben to approve.
 ```json
 {
   "releases": [
-    { "id": "parks-to-production", "server": "Production", "upTo": "parks", "proposer": "ada", "proposedAt": "2026-12-02T09:00:00Z" }
+    { "id": "parks-to-production", "server": "production", "upTo": "parks", "proposer": "ada", "proposedAt": "2026-12-02T09:00:00Z" }
   ]
 }
 ```
@@ -263,7 +272,7 @@ The author of a draft cannot approve it, whoever proposed it. The user who propo
 
 ## Resetting
 
-The driver loads its seed when it is created and never writes anything back. Creating a driver again, or restarting the process that created it, returns to the seed. Every session ends at the same time, so users sign in again.
+The driver loads its seed when it is created and never writes anything back. Restarting Filby UI, or creating a driver again, returns to the seed. Every session ends at the same time, so users sign in again.
 
 ## What the driver does not do
 
@@ -275,7 +284,9 @@ The driver also has no way to prepare a new draft. The drafts are the ones in th
 
 ## Using the driver in tests
 
-`createDriver` takes a third argument for the two things a test usually wants to control.
+A test that needs a driver without Filby UI calls `createDriver`, which takes a configuration, a seed and a third argument for the two things a test usually wants to control. The seed is optional.
+
+The configuration holds the same `name`, `users` and `access` as the options, and lists the servers itself, because Filby UI is not there to supply them. Each server has a `name`, which is the identifier that requests, access and the seed give for it, and an optional `upstream`, which names the server it receives releases from. An upstream must be listed before the servers that name it.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
@@ -283,13 +294,17 @@ The driver also has no way to prepare a new draft. The drafts are the ones in th
 | `now` | The current time | A function that returns a `Date`. The driver calls it to date a proposal or an approval |
 
 ```js
+import { createDriver } from '@filby/in-memory-driver';
+
+const configuration = { users, access, servers: [{ name: 'staging' }, { name: 'production', upstream: 'staging' }] };
+
 const driver = createDriver(configuration, seed, {
   warn: () => {},
   now: () => new Date('2027-01-01T00:00:00Z'),
 });
 ```
 
-The package also supplies the fixture that the compliance cases of the driver interface need. `createFixture` takes a configuration, the user names that play the two users of the cases, and the names of the first server and of a server that receives releases from it. It takes the same options as `createDriver`.
+The package also supplies the fixture that the compliance cases of the driver interface need. `createFixture` takes a configuration, the user names that play the two users of the cases, and the first server and a server that receives releases from it. It takes the same options as `createDriver`.
 
 ```js
 import { registerCases } from '@filby/driver-interface/node-test';
@@ -297,7 +312,7 @@ import { createFixture } from '@filby/in-memory-driver/fixture';
 
 const fixture = createFixture(configuration, {
   users: { one: 'ada', two: 'ben' },
-  servers: { first: 'Staging', second: 'Production' },
+  servers: { first: 'staging', second: 'production' },
 });
 
 registerCases(fixture);

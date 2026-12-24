@@ -79,6 +79,10 @@ export type Seed = {
   releases?: SeedRelease[];
 };
 
+export type FactoryOptions = Omit<Configuration, 'servers'> & {
+  seed?: Seed;
+};
+
 export type Options = {
   warn?: (message: string) => void;
   now?: () => Date;
