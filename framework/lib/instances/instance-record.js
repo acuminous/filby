@@ -66,4 +66,4 @@ async function readVersion(config) {
 
 function noop() {}
 
-export { InstanceRecord, STALE_AFTER };
+export { InstanceRecord };

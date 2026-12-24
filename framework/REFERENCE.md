@@ -1087,7 +1087,7 @@ The route is paged with `fby_page` and `fby_page_size`, which work as they do fo
 | started | When `filby.init()` first recorded the instance, as an ISO 8601 string in UTC. |
 | refreshed | When the instance last refreshed its record, as an ISO 8601 string in UTC. |
 
-An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves the list once its record has gone three minutes without a refresh. Until then it is still listed with its version. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
+An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves its record behind, and the list returns every record. A record that has gone three minutes without a refresh is removed at the next refresh by any running instance, so it leaves the list within about four minutes while another instance is running. Until then it is still listed with its version, and `refreshed` shows how long ago it was last updated. When no instance is running, nothing removes the records. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
 
 Filby stores and returns the version as text. It does not parse it or put the versions in order, so any scheme works. An entry carries no application name, so two different applications that share a database appear in one list.
 

@@ -251,24 +251,17 @@ describe('Instances', () => {
       deq((await list()).map((entry) => entry.started), [started]);
     });
 
-    it('should keep listing a record that was refreshed less than three minutes ago', async () => {
-      await start({ version: '1.2.3' });
-      const [{ id }] = await list();
-
-      await age(id, '2 minutes 55 seconds');
-
-      deq(await versions(), ['1.2.3']);
-    });
-
-    it('should leave out a record that has not been refreshed for three minutes', async () => {
-      await start({ version: '1.2.3' });
+    it('should list a record that has not been refreshed for three minutes until a refresh removes it', async () => {
+      mock.timers.enable({ apis: ['setInterval'] });
       await start({ version: '1.3.0' });
-      const [{ id }] = await list();
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
 
-      await age(id, '3 minutes 1 second');
+      deq(await versions(), ['1.2.3', '1.3.0']);
+
+      mock.timers.tick(ONE_MINUTE);
+      await until(async () => (await countRecords()) === 1);
 
       deq(await versions(), ['1.3.0']);
-      eq(await countRecords(), 2);
     });
 
     it('should remove the record of an instance that was killed when another instance refreshes', async () => {
