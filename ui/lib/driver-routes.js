@@ -1,0 +1,168 @@
+const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
+const ACCESS_PATH = /^\/servers\/([^/]+)\/access$/;
+const READ = ['GET', 'HEAD'];
+const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
+const MAX_BODY = 16384;
+const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
+
+export function isDriverRoute(pathname) {
+  return DRIVER_PATH.test(pathname) || ACCESS_PATH.test(pathname);
+}
+
+export function createDriverRoutes(servers, drivers, base) {
+  const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
+
+  async function respond(request, pathname) {
+    const [accessed, serverId] = pathname.match(ACCESS_PATH) ?? [];
+    if (accessed) return READ.includes(request.method) ? access(request, serverId) : notAllowed(request, READ);
+    const [, id, action] = pathname.match(DRIVER_PATH);
+    const entry = drivers.list.find((candidate) => candidate.id === id);
+    if (!entry) return json(404, { error: `Driver '${id}' does not exist` });
+    if (!POSTED.includes(action)) return READ.includes(request.method) ? actions[action](request, entry) : notAllowed(request, READ);
+    if (request.method !== 'POST') return notAllowed(request, ['POST']);
+    if (!isFromOwnPage(request)) return json(403, { error: 'This request is accepted only from a page of this Filby UI' });
+    if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
+    const body = await read(request);
+    if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
+    return actions[action](request, entry, body);
+  }
+
+  async function capabilities(_, { driver }) {
+    const { name, signIn: method } = await driver.capabilities();
+    return json(200, { name, signIn: method });
+  }
+
+  async function user(request, entry) {
+    const session = sessionOf(request, entry);
+    const result = await entry.driver.whoAmI(withSession(session));
+    if (result.ok) return json(200, { ok: true, value: result.value });
+    return json(200, refused(result), session !== undefined && result.refusal.reason === 'NOT_SIGNED_IN' ? { 'Set-Cookie': cookie(request, entry) } : {});
+  }
+
+  async function signIn(request, entry, body) {
+    const { signIn: method } = await entry.driver.capabilities();
+    const { userName, password, returnTo } = body;
+    if (method === 'PASSWORD' && (typeof userName !== 'string' || typeof password !== 'string')) return json(400, { error: 'A sign-in with a password needs a userName and a password' });
+    if (method === 'REDIRECT' && !isOwnAddress(request, returnTo)) return json(400, { error: 'A sign-in by redirect needs a returnTo that is an address of this Filby UI' });
+    const fields = { PASSWORD: { userName, password }, DEVICE: {}, REDIRECT: { returnTo } }[method];
+    return step(request, entry, await entry.driver.signIn({ method, ...fields }));
+  }
+
+  async function continueSignIn(request, entry, body) {
+    const { attempt, returned } = body;
+    if (typeof attempt !== 'string' || !attempt) return json(400, { error: 'Continuing a sign-in needs its attempt' });
+    if (returned !== undefined && !isTextRecord(returned)) return json(400, { error: 'The returned parameters of a sign-in must be an object of strings' });
+    return step(request, entry, await entry.driver.continueSignIn({ attempt, ...(returned && { returned }) }));
+  }
+
+  async function signOut(request, entry) {
+    const session = sessionOf(request, entry);
+    if (session !== undefined) await entry.driver.signOut({ session });
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', 'Set-Cookie': cookie(request, entry) } });
+  }
+
+  async function access(request, id) {
+    const server = servers.find((candidate) => candidate.id === id);
+    if (!server) return json(404, { error: `Server '${id}' does not exist` });
+    const entry = drivers.of(server)?.driver;
+    if (!entry) return json(404, { error: `Server '${id}' has no source` });
+    return guarded(entry, async () => json(200, await entry.driver.access({ ...withSession(sessionOf(request, entry)), server: id })));
+  }
+
+  function step(request, entry, result) {
+    if (!result.ok) return json(200, refused(result));
+    const value = Object.fromEntries((STEPS[result.value.status] ?? []).map((key) => [key, result.value[key]]));
+    return json(200, { ok: true, value }, result.value.status === 'SIGNED_IN' ? { 'Set-Cookie': cookie(request, entry, result.value.session) } : {});
+  }
+
+  function cookie(request, { id }, session) {
+    const secure = new URL(request.url).protocol === 'https:' || request.headers.get('X-Forwarded-Proto')?.split(',')[0].trim() === 'https';
+    const value = session === undefined ? '; Max-Age=0' : encodeURIComponent(session);
+    return `${cookieName(id)}=${value}; Path=${base || '/'}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+  }
+
+  function isOwnAddress(request, address) {
+    if (typeof address !== 'string' || !URL.canParse(address)) return false;
+    const { origin, pathname } = new URL(address);
+    return origin === (request.headers.get('Origin') ?? new URL(request.url).origin) && (pathname === base || pathname.startsWith(`${base}/`));
+  }
+
+  async function guarded(entry, answer) {
+    try {
+      return await answer();
+    } catch (err) {
+      console.error(`The driver '${entry.name}' failed`, err);
+      return json(502, { error: `The driver '${entry.name}' failed` });
+    }
+  }
+
+  return (request, pathname) => {
+    const [, id] = pathname.match(DRIVER_PATH) ?? [];
+    const entry = drivers.list.find((candidate) => candidate.id === id);
+    return entry ? guarded(entry, () => respond(request, pathname)) : respond(request, pathname);
+  };
+}
+
+function sessionOf(request, { id }) {
+  const name = cookieName(id);
+  for (const pair of (request.headers.get('Cookie') ?? '').split(';')) {
+    const [key, ...value] = pair.trim().split('=');
+    if (key === name) return decode(value.join('='));
+  }
+  return undefined;
+}
+
+function decode(value) {
+  try {
+    return decodeURIComponent(value) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function cookieName(id) {
+  return `filby-ui-session-${id}`;
+}
+
+function withSession(session) {
+  return session === undefined ? {} : { session };
+}
+
+function refused({ refusal }) {
+  const { reason, message, link } = refusal;
+  return { ok: false, refusal: { reason, message, ...(link !== undefined && { link }) } };
+}
+
+function isFromOwnPage(request) {
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site !== null) return site === 'same-origin';
+  const origin = request.headers.get('Origin');
+  return origin !== null && URL.canParse(origin) && new URL(origin).host === new URL(request.url).host;
+}
+
+function isJson(request) {
+  return (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
+}
+
+async function read(request) {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return undefined;
+  try {
+    const body = JSON.parse(text || '{}');
+    return typeof body === 'object' && body !== null && !Array.isArray(body) ? body : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isTextRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((each) => typeof each === 'string');
+}
+
+function notAllowed(request, methods) {
+  return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: methods.join(', ') });
+}
+
+function json(status, body, headers) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+}

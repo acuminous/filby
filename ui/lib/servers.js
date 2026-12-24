@@ -18,14 +18,14 @@ export function rewritePrefix(value, origin, from, to) {
 }
 
 function createServer(server, index) {
-  const { name, url, filby, tour } = server ?? {};
+  const { name, url, filby, tour, source, release } = server ?? {};
   if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
   const id = toId(name);
   if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id, name, apiUrl: urls?.api, tour: tour === undefined ? undefined : createTour(name, tour), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  return { id, name, apiUrl: urls?.api, tour: tour === undefined ? undefined : createTour(name, tour), source, release, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 function createTour(name, tour) {
@@ -43,7 +43,7 @@ function createStep(name, step, index) {
   return { path, target, title, text };
 }
 
-function toId(name) {
+export function toId(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 

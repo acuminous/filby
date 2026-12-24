@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 import { devServers } from './lib/dev.js';
 
-const SERVER_TESTS = ['test/bin.test.ts', 'test/createUi.test.ts', 'test/dev.test.ts'];
+const SERVER_TESTS = ['test/bin.test.ts', 'test/createUi.test.ts', 'test/dev.test.ts', 'test/drivers.test.ts', 'test/driverLoading.test.ts'];
 
 export default defineConfig({
   base: './',
