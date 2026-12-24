@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/main.js';
+import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/index.js';
 
 const constants: Record<string, Record<string, string>> = { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus };
 

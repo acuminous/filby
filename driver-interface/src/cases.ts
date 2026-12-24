@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
-import type { Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './index.js';
-import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './index.js';
+import type { Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './interface.js';
+import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './interface.js';
 import { interfaceVersion } from './version.js';
 
 const signInMethods: string[] = Object.values(SignInMethod);

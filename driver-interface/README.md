@@ -162,7 +162,7 @@ A refusal has a `reason`, a `message` written for the user, and an optional `lin
 
 ## Operations
 
-The definitions are in [src/index.ts](https://github.com/acuminous/filby/blob/main/driver-interface/src/index.ts), which is written to be read from top to bottom.
+The definitions are in [src/interface.ts](https://github.com/acuminous/filby/blob/main/driver-interface/src/interface.ts), which is written to be read from top to bottom.
 
 ### Describing the driver
 

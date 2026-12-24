@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { interfaceVersion, isCompatible } from '../src/main.js';
+import { interfaceVersion, isCompatible } from '../src/index.js';
 
 describe('isCompatible', () => {
   it('accepts the same version', () => {

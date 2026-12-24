@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import { cases, unmetNeeds } from './cases.js';
-import type { Fixture } from './index.js';
+import type { Fixture } from './interface.js';
 
 export function registerCases(fixture: Fixture, suite = 'Filby driver contract') {
   describe(suite, () => {

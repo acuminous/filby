@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { Access, cases, casesFor, interfaceVersion, SignInMethod, unmetNeeds } from '../src/main.js';
+import { Access, cases, casesFor, interfaceVersion, SignInMethod, unmetNeeds } from '../src/index.js';
 import type { Fault, StubOptions } from './stub.js';
 import { createStub } from './stub.js';
 
@@ -76,7 +76,7 @@ describe('The cases', () => {
   });
 
   it('are exported without a test runner', () => {
-    for (const file of ['../src/main.js', '../src/index.js', '../src/cases.js', '../src/compatibility.js', '../src/version.js']) {
+    for (const file of ['../src/index.js', '../src/interface.js', '../src/cases.js', '../src/compatibility.js', '../src/version.js']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       assert.doesNotMatch(source, /node:test|vitest|jest|mocha/);
     }

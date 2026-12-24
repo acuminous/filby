@@ -1,4 +1,4 @@
-import { Access, SignInMethod } from '../src/main.js';
+import { Access, SignInMethod } from '../src/index.js';
 import { registerCases } from '../src/node-test.js';
 import { createStub } from './stub.js';
 

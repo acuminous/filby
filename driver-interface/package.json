@@ -8,12 +8,12 @@
   "engines": {
     "node": ">=22.15"
   },
-  "main": "dist/main.js",
-  "types": "dist/main.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/main.d.ts",
-      "default": "./dist/main.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./node-test": {
       "types": "./dist/node-test.d.ts",
