@@ -5,6 +5,7 @@ type Handler<T> = (notification: T, context: HandlerContext) => void | Promise<v
 declare class Filby {
     static readonly HOOK_MAX_ATTEMPTS_EXHAUSTED: "HOOK_MAX_ATTEMPTS_EXHAUSTED";
     static readonly NOTIFICATION_ERROR: "NOTIFICATION_ERROR";
+    static readonly STALE_INSTANCE_REAPED: "STALE_INSTANCE_REAPED";
     static MIGRATION_LOCK_KEY: number;
     constructor(config: Config);
     get config(): Config;
@@ -15,9 +16,11 @@ declare class Filby {
     stopNotifications(): Promise<void>;
     subscribe(event: "NOTIFICATION_ERROR", handler: (event: NotificationError) => void): void;
     subscribe(event: "HOOK_MAX_ATTEMPTS_EXHAUSTED", handler: (event: MaxAttemptsExhausted) => void): void;
+    subscribe(event: "STALE_INSTANCE_REAPED", handler: (event: StaleInstanceReaped) => void): void;
     subscribe<T = Notification>(event: string, handler: Handler<T>): void;
     unsubscribe(event: "NOTIFICATION_ERROR", handler?: (event: NotificationError) => void): void;
     unsubscribe(event: "HOOK_MAX_ATTEMPTS_EXHAUSTED", handler?: (event: MaxAttemptsExhausted) => void): void;
+    unsubscribe(event: "STALE_INSTANCE_REAPED", handler?: (event: StaleInstanceReaped) => void): void;
     unsubscribe<T = Notification>(event: string, handler?: Handler<T>): void;
     unsubscribeAll(event?: string): void;
     stop(): Promise<void>;
@@ -104,6 +107,15 @@ type MaxAttemptsExhausted = {
     error: Error;
     notification: Notification;
 };
+type InstanceRecord = {
+    id: string;
+    version: string | null;
+    started: Date;
+    refreshed: Date;
+};
+type StaleInstanceReaped = {
+    instance: InstanceRecord;
+};
 type NotificationStatus = {
     started: boolean;
     poller?: "idle" | "running" | "stopped";
@@ -142,4 +154,4 @@ type Documents<T> = {
 };
 
 export { Filby };
-export type { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection };
+export type { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, HandlerContext, Hook, InstanceRecord, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection, StaleInstanceReaped };

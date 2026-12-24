@@ -16,7 +16,7 @@ import { sql } from './database/sql.js';
 
 /**
  * @import { PoolClient } from 'pg'
- * @import { Config, HandlerContext, Projection, ChangeSet, Notification, NotificationError, MaxAttemptsExhausted, NotificationStatus, DocumentOptions, Documents, FetchOptions, Bundle } from '../index.js'
+ * @import { Config, HandlerContext, Projection, ChangeSet, Notification, NotificationError, MaxAttemptsExhausted, StaleInstanceReaped, NotificationStatus, DocumentOptions, Documents, FetchOptions, Bundle } from '../index.js'
  */
 
 /**
@@ -43,6 +43,8 @@ class Filby {
   static HOOK_MAX_ATTEMPTS_EXHAUSTED = 'HOOK_MAX_ATTEMPTS_EXHAUSTED';
   /** @readonly */
   static NOTIFICATION_ERROR = 'NOTIFICATION_ERROR';
+  /** @readonly */
+  static STALE_INSTANCE_REAPED = 'STALE_INSTANCE_REAPED';
   static MIGRATION_LOCK_KEY = MIGRATION_LOCK_KEY;
 
   /** @param {Config} config */
@@ -61,7 +63,7 @@ class Filby {
       onError: (event) => this.#emitNotificationError(event),
       onExhausted: (event) => this.#emitNotificationError(event, Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED),
     });
-    this.#instance = new InstanceRecord({ config, withTransaction: (callback) => this.withTransaction(callback) });
+    this.#instance = new InstanceRecord({ config, withTransaction: (callback) => this.withTransaction(callback), onReaped: (instance) => this.#emit(Filby.STALE_INSTANCE_REAPED, { instance }) });
     this.#pool.on('error', (error) => this.#emitNotificationError({ error }));
   }
 
@@ -110,6 +112,12 @@ class Filby {
    * @returns {void}
    */
   /**
+   * @overload
+   * @param {'STALE_INSTANCE_REAPED'} event
+   * @param {(event: StaleInstanceReaped) => void} handler
+   * @returns {void}
+   */
+  /**
    * @template [T=Notification]
    * @overload
    * @param {string} event
@@ -134,6 +142,12 @@ class Filby {
    * @overload
    * @param {'HOOK_MAX_ATTEMPTS_EXHAUSTED'} event
    * @param {(event: MaxAttemptsExhausted) => void} [handler]
+   * @returns {void}
+   */
+  /**
+   * @overload
+   * @param {'STALE_INSTANCE_REAPED'} event
+   * @param {(event: StaleInstanceReaped) => void} [handler]
    * @returns {void}
    */
   /**
@@ -314,8 +328,12 @@ class Filby {
   }
 
   #emitNotificationError({ error, notification }, event = Filby.NOTIFICATION_ERROR) {
+    this.#emit(event, { error, notification });
+  }
+
+  #emit(event, payload) {
     try {
-      this.#emitter.emit(event, { error, notification });
+      this.#emitter.emit(event, payload);
     } catch {}
   }
 }

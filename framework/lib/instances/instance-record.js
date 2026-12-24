@@ -15,14 +15,16 @@ class InstanceRecord {
   #id = randomUUID();
   #config;
   #withTransaction;
+  #onReaped;
   #version;
   #started = null;
   #scheduler;
   #stopped = false;
 
-  constructor({ config, withTransaction }) {
+  constructor({ config, withTransaction, onReaped }) {
     this.#config = config;
     this.#withTransaction = withTransaction;
+    this.#onReaped = onReaped;
   }
 
   async start() {
@@ -43,11 +45,13 @@ class InstanceRecord {
   async #write() {
     this.#version ??= readVersion(this.#config);
     const version = await this.#version;
-    await this.#withTransaction(async (tx) => {
+    const reaped = await this.#withTransaction(async (tx) => {
       const { rows: [{ started }] } = await tx.query(sql.instances.refresh, [this.#id, version, this.#started]);
       this.#started = started;
-      await tx.query(sql.instances.deleteStale, [STALE_AFTER]);
+      const { rows } = await tx.query(sql.instances.deleteStale, [STALE_AFTER]);
+      return rows;
     });
+    for (const { id, version: reapedVersion, started, refreshed } of reaped) this.#onReaped({ id, version: reapedVersion, started, refreshed });
   }
 }
 

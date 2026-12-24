@@ -63,6 +63,15 @@ import { Filby } from './lib/Filby.js';
  * @property {Error} error
  * @property {Notification} notification
  *
+ * @typedef {object} InstanceRecord
+ * @property {string} id
+ * @property {string | null} version
+ * @property {Date} started
+ * @property {Date} refreshed
+ *
+ * @typedef {object} StaleInstanceReaped
+ * @property {InstanceRecord} instance
+ *
  * @typedef {object} NotificationStatus
  * @property {boolean} started
  * @property {'idle' | 'running' | 'stopped'} [poller]

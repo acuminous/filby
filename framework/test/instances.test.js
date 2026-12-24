@@ -349,6 +349,98 @@ describe('Instances', () => {
     });
   });
 
+  describe('Reaping', () => {
+
+    it('should report a stale record once when an instance removes it', async () => {
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
+      const [stale] = await list();
+      const instance = create({ version: '1.3.0' });
+      const events = collect(instance);
+
+      await instance.init();
+      await instance.init();
+
+      deq(events.map(toJson), [{ instance: stale }]);
+      ok(events[0].instance.started instanceof Date);
+      ok(events[0].instance.refreshed instanceof Date);
+    });
+
+    it('should report a stale record that has no version', async () => {
+      await query("INSERT INTO fby_instance (id, started, refreshed) VALUES (gen_random_uuid(), now() - INTERVAL '1 hour', now() - INTERVAL '4 minutes')");
+      const instance = create({ version: '1.3.0' });
+      const events = collect(instance);
+
+      await instance.init();
+
+      deq(events.map((event) => event.instance.version), [null]);
+    });
+
+    it('should report nothing for a record that is not stale', async () => {
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '2 minutes')");
+      const instance = create({ version: '1.3.0' });
+      const events = collect(instance);
+
+      await instance.init();
+      await instance.init();
+
+      deq(events, []);
+      eq(await countRecords(), 2);
+    });
+
+    it('should report nothing when an instance stops', async () => {
+      const first = await start({ version: '1.2.3' });
+      const second = create({ version: '1.3.0' });
+      const events = collect(second);
+      await second.init();
+
+      await first.stop();
+      await second.init();
+
+      deq(events, []);
+    });
+
+    it('should report a stale record once when two instances refresh together', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const first = create({ version: '1.3.0' });
+      const second = create({ version: '1.3.0' });
+      const reports = [collect(first), collect(second)];
+      await first.init();
+      await second.init();
+      const ids = (await list()).map(({ id }) => id);
+      await Promise.all(ids.map((id) => age(id, '2 minutes')));
+      const aged = await Promise.all(ids.map((id) => refreshed(id)));
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
+
+      mock.timers.tick(ONE_MINUTE);
+      await eventually(async () => (await Promise.all(ids.map((id) => refreshed(id)))).every((time, index) => time > aged[index]));
+      await Promise.all([first.init(), second.init()]);
+
+      deq(reports.flat().map((event) => event.instance.version), ['1.2.3']);
+    });
+
+    it('should keep refreshing when a listener throws', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
+      const instance = create({ version: '1.3.0' });
+      const reaped = [];
+      instance.subscribe(Filby.STALE_INSTANCE_REAPED, (event) => {
+        reaped.push(event.instance.version);
+        throw new Error('Oh Noes!');
+      });
+
+      await instance.init();
+      deq(reaped, ['1.2.3']);
+      deq(await versions(), ['1.3.0']);
+
+      await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.4', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
+      mock.timers.tick(ONE_MINUTE);
+      await eventually(() => reaped.length === 2);
+
+      deq(reaped, ['1.2.3', '1.2.4']);
+      deq(await versions(), ['1.3.0']);
+    });
+  });
+
   describe('OpenAPI', () => {
 
     it('should describe the route in the administrative document', async () => {
@@ -404,6 +496,16 @@ describe('Instances', () => {
     const instance = create(config);
     await instance.init();
     return instance;
+  }
+
+  function collect(instance, event = Filby.STALE_INSTANCE_REAPED) {
+    const events = [];
+    instance.subscribe(event, (payload) => events.push(payload));
+    return events;
+  }
+
+  function toJson(value) {
+    return JSON.parse(JSON.stringify(value));
   }
 
   function get(instance = filby) {

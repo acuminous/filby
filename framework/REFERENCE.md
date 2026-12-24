@@ -339,7 +339,7 @@ await filby.stop();
 
 #### `filby.subscribe`
 
-Registers a handler for a named hook or a notification monitoring event. Hook handlers receive the notification and a context containing its cancellation signal.
+Registers a handler for a named hook or a monitoring event. Hook handlers receive the notification and a context containing its cancellation signal.
 
 ```js
 filby.subscribe('hook-name', async (notification, { signal }) => {
@@ -353,14 +353,26 @@ If any handler fails, a retry invokes all handlers for the hook. Give handlers s
 | ---------------- | ------------- |
 | Filby.NOTIFICATION\_ERROR | After a failed delivery attempt, or when polling or the database listening connection fails. |
 | Filby.HOOK\_MAX\_ATTEMPTS\_EXHAUSTED | After the final permitted delivery attempt fails. |
+| Filby.STALE\_INSTANCE\_REAPED | After this instance removes the record of an instance that went three minutes without refreshing it. |
 
-Monitoring listeners receive `error` and, for delivery failures, `notification`. For a delivery failure, `error` is the value the handler threw or rejected with. When Filby reports a failed final attempt, it emits both events.
+Listeners for the two notification events receive `error` and, for delivery failures, `notification`. For a delivery failure, `error` is the value the handler threw or rejected with. When Filby reports a failed final attempt, it emits both events.
 
 ```js
 filby.subscribe(
   Filby.NOTIFICATION_ERROR,
   ({ error, notification }) => {
     // Report the error.
+  }
+);
+```
+
+A `Filby.STALE_INSTANCE_REAPED` listener receives `instance`, the removed record as `{ id, version, started, refreshed }`. These are the properties that [`/instances`](#instances) lists, with `started` and `refreshed` as `Date` objects. The event is emitted once for each record, on the instance that removed it. It means that the record went three minutes without a refresh and was removed. It does not mean that the instance stopped. An instance that only lost its connection to the database is recorded again at its next refresh.
+
+```js
+filby.subscribe(
+  Filby.STALE_INSTANCE_REAPED,
+  ({ instance }) => {
+    // Report the instance that stopped refreshing its record.
   }
 );
 ```
@@ -1087,7 +1099,7 @@ The route is paged with `fby_page` and `fby_page_size`, which work as they do fo
 | started | When `filby.init()` first recorded the instance, as an ISO 8601 string in UTC. |
 | refreshed | When the instance last refreshed its record, as an ISO 8601 string in UTC. |
 
-An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves its record behind, and the list returns every record. A record that has gone three minutes without a refresh is removed at the next refresh by any running instance, so it leaves the list within about four minutes while another instance is running. Until then it is still listed with its version, and `refreshed` shows how long ago it was last updated. When no instance is running, nothing removes the records. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
+An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves its record behind, and the list returns every record. A record that has gone three minutes without a refresh is removed at the next refresh by any running instance, so it leaves the list within about four minutes while another instance is running. Until then it is still listed with its version, and `refreshed` shows how long ago it was last updated. The instance that removes a record emits [`Filby.STALE_INSTANCE_REAPED`](#filbysubscribe) with it. When no instance is running, nothing removes the records. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
 
 Filby stores and returns the version as text. It does not parse it or put the versions in order, so any scheme works. An entry carries no application name, so two different applications that share a database appear in one list.
 
