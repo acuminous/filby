@@ -6,6 +6,7 @@ import { worstOf } from '../hookStatus';
 import { latest, useLists, useStatus } from '../model';
 import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
 import type { Server } from '../types';
+import { Account, useAccounts } from './SignIn';
 import { TourButton } from './Tour';
 import { Warning } from './Warning';
 
@@ -19,6 +20,7 @@ export function Menu({ servers, viewed, kind }: Props) {
     if (viewed) chosen.value = { ...chosen.value, [viewed.id]: true };
   }, [viewed?.id]);
   const isOpen = (server: Server) => chosen.value[server.id] ?? server.id === viewed?.id;
+  const accounts = useAccounts(servers);
   return (
     <aside class="sidebar">
       <a href={homePath()} class="brand">
@@ -37,9 +39,12 @@ export function Menu({ servers, viewed, kind }: Props) {
           </div>
         ))}
       </nav>
-      {viewed?.tour && (
+      {(viewed?.tour || accounts.length > 0) && (
         <div class="foot">
-          <TourButton server={viewed} />
+          {accounts.map(({ id, state }) => (
+            <Account key={id} id={id} state={state} several={accounts.length > 1} />
+          ))}
+          {viewed?.tour && <TourButton server={viewed} />}
         </div>
       )}
     </aside>

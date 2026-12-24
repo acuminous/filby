@@ -3,6 +3,7 @@ import { LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { ApiError } from './api/http';
 import { Menu } from './components/Menu';
 import { Search } from './components/Search';
+import { SignInBanner } from './components/SignIn';
 import { TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { timeZone } from './format';
@@ -37,6 +38,7 @@ function Shell() {
   return (
     <div class="shell">
       <Menu servers={servers} viewed={server} kind={kindIn(path)} />
+      <SignInBanner servers={servers} />
       <div class="page">
         <header class="topbar">
           <Search server={server} />

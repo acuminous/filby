@@ -1,0 +1,15 @@
+export const SIGN_IN_TEXT = {
+  banner: 'Sign in',
+  signInTo: (system: string) => `Sign in to ${system}`,
+  userName: 'User name',
+  password: 'Password',
+  submit: 'Sign in',
+  cancel: 'Cancel',
+  enterCode: 'Enter',
+  codeAt: 'at',
+  copyCode: 'Copy code',
+  expired: 'The code expired',
+  help: 'Help',
+  signedIn: 'Signed in',
+  signOut: 'Sign out',
+};

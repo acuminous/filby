@@ -24,6 +24,12 @@ export async function get(url: string) {
   throw new ApiError(response.status, await errorMessage(response));
 }
 
+export async function post(url: string, body: unknown = {}) {
+  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (response.ok) return response;
+  throw new ApiError(response.status, await errorMessage(response));
+}
+
 export async function getJson<T>(url: string): Promise<T> {
   const response = await get(url);
   return response.json();
