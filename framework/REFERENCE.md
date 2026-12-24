@@ -46,6 +46,7 @@ This reference accompanies the [Filby Framework guide](https://github.com/acumin
   - [Enum declarations](#enum-declarations)
   - [Hook declarations](#hook-declarations)
   - [Status](#status)
+  - [Applied migrations](#applied-migrations)
 - [Command line](#command-line)
   - [Validate migrations](#validate-migrations)
   - [Preview SQL](#preview-sql)
@@ -562,7 +563,7 @@ const response = await filby.fetchProjections(request, { basePath: '/api' });
 
 #### `filby.fetchAdmin`
 
-Serves the model your migrations declared, each entity's records and the delivery status of each hook. Pass a standard `Request` to get a `Response`. See [Admin API](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
+Serves the model your migrations declared, each entity's records, the delivery status of each hook and the migrations applied to the database. Pass a standard `Request` to get a `Response`. See [Admin API](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
 
 ```js
 const response = await filby.fetchAdmin(request, { basePath: '/admin' });
@@ -754,9 +755,10 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | /hooks/&lt;name&gt; | 200 with the hook's declaration. |
 | /hooks/&lt;name&gt;/status | 200 with the delivery status of the hook. |
 | /status | 200 with the delivery status of every hook and the notification figures for all hooks together, as { hooks, notifications }. |
+| /migrations | 200 with the migrations applied to the database, most recently applied first, each with the time it was applied. |
 | /openapi.json | 200 with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-Declaration, change set, aggregate, delta and OpenAPI responses use `Cache-Control: no-cache` so clients revalidate them before reuse. Delivery status can change on each attempt. Both `/status` and `/hooks/<name>/status` use `Cache-Control: no-store` on success.
+Declaration, change set, aggregate, delta, applied migration and OpenAPI responses use `Cache-Control: no-cache` so clients revalidate them before reuse. Delivery status can change on each attempt. Both `/status` and `/hooks/<name>/status` use `Cache-Control: no-store` on success.
 
 An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
@@ -1022,6 +1024,37 @@ Each entry in `pending` has:
 `counts.pending` counts the notifications whose `status` is `PENDING`, including the overdue and exhausted ones. A hook's `pending` list also holds its `CLAIMED` notifications, which `counts.claimed` counts.
 
 `/status` returns `200` regardless of the reported figures. Use polling status to assess the instance and track overdue and exhausted counts to assess delivery across all instances.
+
+### Applied migrations
+
+`/migrations` lists the migrations that have been applied to the database, most recently applied first. Use it to check which migration files a deployment has run, and when. The list covers Filby's own migrations and the migrations from every [configured directory](#configuration), including SQL migrations and others that add no change set. With the directory `url` from the example under [Projection change sets](#projection-change-sets), the entry for `0002.parks.yaml` is:
+
+```json
+{
+  "namespace": "default",
+  "level": 2,
+  "comment": "parks",
+  "applied": "2024-09-02T09:14:50.873Z",
+  "file": {
+    "name": "0002.parks.yaml",
+    "url": "https://github.com/acme/refdata/blob/main/migrations/0002.parks.yaml"
+  }
+}
+```
+
+| Property | Value |
+| -------- | ----- |
+| namespace | The numbering sequence the migration belongs to. Filby's own migrations use filby. Yours use default, unless a .marvrc file in their directory names another namespace. |
+| level | The number at the start of the migration's file name. A level is used once in a namespace. |
+| comment | The description recorded with the migration, which is taken from the rest of its file name. |
+| applied | When the migration run that applied the migration started, as an ISO 8601 string in UTC. |
+| file | The migration file, as { name, url }, or null when the instance does not have it. |
+
+The database records a migration by its namespace and level, without its file name. Filby finds `file` by looking for that namespace and level in the migration directories of the instance that answers the request. `file` is therefore `null` when none of those directories holds the migration, as happens when the instance runs an older build than the one that applied it. It is also `null` when two of the directories hold a file with that namespace and level. `file.name` is the file name without its directory, and `file.url` is `null` if the instance has no [configured URL](#migration-links) for the directory.
+
+Directories that share a namespace are not told apart in the list, so give each directory a `url` when you need to know which one a file came from. Migrations that one run applies in a namespace have the same `applied` time, or times within a few milliseconds of each other. Entries with the same time are ordered by namespace, then by level with the highest first.
+
+The route is paged with `fby_page` and `fby_page_size`, which work as they do for [entity aggregates and deltas](#paging-and-csv), with the same default and maximum page size. `X-Total-Count` counts every applied migration. A `fby_page` or `fby_page_size` that is not a positive integer produces a `400`.
 
 ## Command line
 

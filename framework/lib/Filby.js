@@ -1,7 +1,7 @@
 import EventEmitter from 'eventemitter2';
 import { Pool, TypeOverrides, escapeIdentifier } from 'pg';
 
-import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, runMigrations, checkMigrations } from './migrations/run-migrations.js';
+import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations } from './migrations/run-migrations.js';
 import { Notifier } from './notifications/notifier.js';
 import { getDocuments } from './documents/get-documents.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
@@ -31,6 +31,7 @@ class Filby {
   #emitter;
   #notifier;
   #migrationUrls = new Map();
+  #migrationFile = () => null;
   #initialised = false;
   #stopped;
 
@@ -67,6 +68,7 @@ class Filby {
   async init({ migrate = true } = {}) {
     const migrations = await scanMigrations(this.#config);
     this.#migrationUrls = locateMigrations(migrations);
+    this.#migrationFile = indexMigrationFiles(migrations);
     const client = await this.#pool.connect();
     try {
       if (migrate) await runMigrations(client, migrations, this.#config);
@@ -280,7 +282,7 @@ class Filby {
    * @returns {Promise<Response>}
    */
   async fetchAdmin(request, options) {
-    return fetchAdmin(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null });
+    return fetchAdmin(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null, migrationFile: this.#migrationFile });
   }
 
   /**
