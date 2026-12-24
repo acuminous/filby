@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, Filby, HandlerContext, Hook, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection } from '../../index.js';
+import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, Filby, HandlerContext, Hook, InstanceRecord, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, StaleInstanceReaped, PoolConfig, Projection } from '../../index.js';
 
 const database: PoolConfig = { host: 'localhost', port: 5432 };
 
@@ -61,6 +61,15 @@ async function usage(): Promise<void> {
   filby.subscribe(Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED, onExhausted);
   filby.unsubscribe(Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED, onExhausted);
   filby.subscribe<NotificationError & { notification: Notification }>(Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED, ({ notification }) => {});
+  const reapedEvent: 'STALE_INSTANCE_REAPED' = Filby.STALE_INSTANCE_REAPED;
+  filby.subscribe(Filby.STALE_INSTANCE_REAPED, ({ instance }) => {
+    const reaped: InstanceRecord = instance;
+    const version: string | null = instance.version;
+    const refreshed: Date = instance.refreshed;
+  });
+  const onReaped = ({ instance }: StaleInstanceReaped) => {};
+  filby.subscribe(Filby.STALE_INSTANCE_REAPED, onReaped);
+  filby.unsubscribe(Filby.STALE_INSTANCE_REAPED, onReaped);
   filby.unsubscribeAll('park-change');
   filby.unsubscribeAll();
 

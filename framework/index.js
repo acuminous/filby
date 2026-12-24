@@ -6,6 +6,7 @@ import { Filby } from './lib/Filby.js';
  * @typedef {object} Config
  * @property {PoolConfig} [database]
  * @property {'string' | 'pg'} [localDateTypes]
+ * @property {string} [version]
  * @property {(string | { path: string, url: string })[]} [migrations]
  * @property {object} [notifications]
  * @property {string} [notifications.interval]
@@ -61,6 +62,15 @@ import { Filby } from './lib/Filby.js';
  * @typedef {object} MaxAttemptsExhausted
  * @property {Error} error
  * @property {Notification} notification
+ *
+ * @typedef {object} InstanceRecord
+ * @property {string} id
+ * @property {string | null} version
+ * @property {Date} started
+ * @property {Date} refreshed
+ *
+ * @typedef {object} StaleInstanceReaped
+ * @property {InstanceRecord} instance
  *
  * @typedef {object} NotificationStatus
  * @property {boolean} started

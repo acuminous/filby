@@ -3,6 +3,7 @@ import { Pool, TypeOverrides, escapeIdentifier } from 'pg';
 
 import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations } from './migrations/run-migrations.js';
 import { Notifier } from './notifications/notifier.js';
+import { InstanceRecord } from './instances/instance-record.js';
 import { getDocuments } from './documents/get-documents.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
@@ -15,13 +16,15 @@ import { sql } from './database/sql.js';
 
 /**
  * @import { PoolClient } from 'pg'
- * @import { Config, HandlerContext, Projection, ChangeSet, Notification, NotificationError, MaxAttemptsExhausted, NotificationStatus, DocumentOptions, Documents, FetchOptions, Bundle } from '../index.js'
+ * @import { Config, HandlerContext, Projection, ChangeSet, Notification, NotificationError, MaxAttemptsExhausted, StaleInstanceReaped, NotificationStatus, DocumentOptions, Documents, FetchOptions, Bundle } from '../index.js'
  */
 
 /**
  * @template T
  * @typedef {(notification: T, context: HandlerContext) => void | Promise<void>} Handler
  */
+
+const UNRECORDED = Symbol('unrecorded');
 
 class Filby {
 
@@ -30,6 +33,7 @@ class Filby {
   #pool;
   #emitter;
   #notifier;
+  #instance;
   #migrationUrls = new Map();
   #migrationFile = () => null;
   #initialised = false;
@@ -39,6 +43,8 @@ class Filby {
   static HOOK_MAX_ATTEMPTS_EXHAUSTED = 'HOOK_MAX_ATTEMPTS_EXHAUSTED';
   /** @readonly */
   static NOTIFICATION_ERROR = 'NOTIFICATION_ERROR';
+  /** @readonly */
+  static STALE_INSTANCE_REAPED = 'STALE_INSTANCE_REAPED';
   static MIGRATION_LOCK_KEY = MIGRATION_LOCK_KEY;
 
   /** @param {Config} config */
@@ -57,6 +63,7 @@ class Filby {
       onError: (event) => this.#emitNotificationError(event),
       onExhausted: (event) => this.#emitNotificationError(event, Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED),
     });
+    this.#instance = new InstanceRecord({ config, withTransaction: (callback) => this.withTransaction(callback), onReaped: (instance) => this.#emit(Filby.STALE_INSTANCE_REAPED, { instance }) });
     this.#pool.on('error', (error) => this.#emitNotificationError({ error }));
   }
 
@@ -65,7 +72,9 @@ class Filby {
     return this.#config;
   }
 
-  async init({ migrate = true } = {}) {
+  /** @param {{ migrate?: boolean }} [options] */
+  async init(options = {}) {
+    const { migrate = true } = options;
     const migrations = await scanMigrations(this.#config);
     this.#migrationUrls = locateMigrations(migrations);
     this.#migrationFile = indexMigrationFiles(migrations);
@@ -79,6 +88,7 @@ class Filby {
     } finally {
       client.release();
     }
+    if (!options[UNRECORDED]) await this.#instance.start();
   }
 
   async startNotifications() {
@@ -99,6 +109,12 @@ class Filby {
    * @overload
    * @param {'HOOK_MAX_ATTEMPTS_EXHAUSTED'} event
    * @param {(event: MaxAttemptsExhausted) => void} handler
+   * @returns {void}
+   */
+  /**
+   * @overload
+   * @param {'STALE_INSTANCE_REAPED'} event
+   * @param {(event: StaleInstanceReaped) => void} handler
    * @returns {void}
    */
   /**
@@ -129,6 +145,12 @@ class Filby {
    * @returns {void}
    */
   /**
+   * @overload
+   * @param {'STALE_INSTANCE_REAPED'} event
+   * @param {(event: StaleInstanceReaped) => void} [handler]
+   * @returns {void}
+   */
+  /**
    * @template [T=Notification]
    * @overload
    * @param {string} event
@@ -151,7 +173,7 @@ class Filby {
 
   /** @returns {Promise<void>} */
   stop() {
-    this.#stopped ??= this.stopNotifications().then(() => this.#pool.end());
+    this.#stopped ??= this.stopNotifications().then(() => this.#instance.stop()).then(() => this.#pool.end());
     return this.#stopped;
   }
 
@@ -306,12 +328,16 @@ class Filby {
   }
 
   #emitNotificationError({ error, notification }, event = Filby.NOTIFICATION_ERROR) {
+    this.#emit(event, { error, notification });
+  }
+
+  #emit(event, payload) {
     try {
-      this.#emitter.emit(event, { error, notification });
+      this.#emitter.emit(event, payload);
     } catch {}
   }
 }
 
 function noop() {}
 
-export { Filby };
+export { Filby, UNRECORDED };
