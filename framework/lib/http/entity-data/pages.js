@@ -6,11 +6,15 @@ import { KEY_PARAMETER, entityErrors, getFilters } from './entity.js';
 const PAGING = { page_size: 100, page_max: 1000 };
 const OWN_PARAMETERS = ['fby_change_set_id', 'fby_page', 'fby_page_size'];
 
+const PAGING_PARAMETERS = [
+  { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+  { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: PAGING.page_size, maximum: PAGING.page_max } },
+];
+
 const PAGE_PARAMETERS = [
   { name: 'fby_change_set_id', in: 'query', required: true, schema: INTEGER },
   KEY_PARAMETER,
-  { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
-  { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: PAGING.page_size, maximum: PAGING.page_max } },
+  ...PAGING_PARAMETERS,
 ];
 
 const PAGE_HEADERS = {
@@ -41,4 +45,4 @@ function pageHeaders(url, { page, size }, entries, total) {
   return { 'X-Total-Count': String(total), ...links(url, page, size, entries.length, total) };
 }
 
-export { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, pageHeaders };
+export { PAGING, PAGING_PARAMETERS, PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, pageHeaders };

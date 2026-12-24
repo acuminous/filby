@@ -851,7 +851,7 @@ To read the current data, follow the redirect to the active change set. To repro
 
 #### Admin API
 
-Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records and [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
+Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records, [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status) and the [migrations applied to the database](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
 
 ##### Reading an entity's data
 
