@@ -8,6 +8,7 @@ import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
 import { Filby } from '../index.js';
+import { UNRECORDED } from '../lib/Filby.js';
 import TestFilby from './TestFilby.js';
 import { until } from './until.js';
 
@@ -217,15 +218,14 @@ describe('Instances', () => {
       eq(await countRecords(), 0);
     });
 
-    it('should not refresh after it stops', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
-      const instance = await start({ version: '1.2.3' });
+    it('should not list an instance that only runs a command', async () => {
+      const instance = create({ version: '1.2.3' });
+
+      await instance.init({ [UNRECORDED]: true });
+      eq(await countRecords(), 0);
+
       await instance.stop();
-      await query("INSERT INTO fby_instance (id, version, refreshed) VALUES (gen_random_uuid(), '1.1.0', now() - INTERVAL '10 minutes')");
-
-      mock.timers.tick(ONE_MINUTE);
-
-      eq(await countRecords(), 1);
+      eq(await countRecords(), 0);
     });
   });
 

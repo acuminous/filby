@@ -565,7 +565,7 @@ const response = await filby.fetchProjections(request, { basePath: '/api' });
 
 #### `filby.fetchAdmin`
 
-Serves the model your migrations declared, each entity's records, the delivery status of each hook and the migrations applied to the database. Pass a standard `Request` to get a `Response`. See [Admin API](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
+Serves the model your migrations declared, each entity's records, the delivery status of each hook, the migrations applied to the database and the running instances. Pass a standard `Request` to get a `Response`. See [Admin API](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
 
 ```js
 const response = await filby.fetchAdmin(request, { basePath: '/admin' });
