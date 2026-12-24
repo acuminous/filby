@@ -1,0 +1,50 @@
+{
+  "name": "@filby/driver-interface",
+  "version": "0.1.0",
+  "description": "The interface between Filby UI and a driver, with the compliance cases a driver must pass",
+  "type": "module",
+  "author": "Stephen Cresswell",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node-test": {
+      "types": "./dist/node-test.d.ts",
+      "default": "./dist/node-test.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "pretest": "tsc",
+    "test": "node --test 'build/test/*.test.js'",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acuminous/filby.git",
+    "directory": "driver-interface"
+  },
+  "bugs": {
+    "url": "https://github.com/acuminous/filby/issues"
+  },
+  "homepage": "https://github.com/acuminous/filby/tree/main/driver-interface"
+}

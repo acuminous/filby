@@ -1,0 +1,353 @@
+import { contractVersion } from '../src/index.js';
+import type { Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, RefusalReason, Release, Result, SignInMethod, SignInStep, User } from '../src/index.js';
+
+export type Fault =
+  | 'wrongContractVersion'
+  | 'namelessDriver'
+  | 'acceptsAnyPassword'
+  | 'signOutKeepsSession'
+  | 'readsWhenItSaysItCannot'
+  | 'actsWithoutUser'
+  | 'ignoresPageSize'
+  | 'listsOldestFirst'
+  | 'hidesDraftsOfOtherAuthors'
+  | 'authorApprovesDraft'
+  | 'proposerCannotApproveDraft'
+  | 'withdrawingClosesDraft'
+  | 'releaseCarriesOnlyChosen'
+  | 'manyProposedReleases'
+  | 'proposerApprovesRelease'
+  | 'withdrawingLeavesReleaseProposed'
+  | 'approvingLeavesChangesAvailable'
+  | 'originNamesProposerAsAuthor'
+  | 'hintsEveryoneMayApprove'
+  | 'nothingEverWaits';
+
+export type StubOptions = {
+  signIn?: SignInMethod;
+  readsWithoutUser?: boolean;
+  hints?: boolean;
+  fault?: Fault;
+};
+
+type StoredChange = Omit<Change, 'approver'> & { approver?: User; approvedAt?: string };
+type StoredDraft = Omit<Draft, 'hints'>;
+type StoredRelease = Omit<Release, 'hints'>;
+
+const servers = { first: 'staging', second: 'production' };
+
+const people: Record<FixtureUser, User & { password: string }> = {
+  one: { id: 'u1', name: 'Ada Example', password: 'ada-secret' },
+  two: { id: 'u2', name: 'Ben Example', password: 'ben-secret' },
+};
+
+function refusal(reason: RefusalReason, message: string): { ok: false; refusal: Refusal } {
+  return { ok: false, refusal: { reason, message } };
+}
+
+function answer<Value>(value: Value): { ok: true; value: Value } {
+  return { ok: true, value };
+}
+
+function publicUser({ id, name }: User): User {
+  return { id, name };
+}
+
+export function createStub(options: StubOptions = {}): Fixture {
+  const { signIn = 'password', readsWithoutUser = false, hints = true, fault } = options;
+
+  let sequence = 0;
+  let sessions = new Map<string, User>();
+  let attempts = new Set<string>();
+  let drafts: StoredDraft[] = [];
+  let releases: StoredRelease[] = [];
+  let present: Record<string, StoredChange[]> = { [servers.first]: [], [servers.second]: [] };
+
+  const next = (prefix: string) => `${prefix}-${++sequence}`;
+  const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
+  const migrations = (names: string[]): Migration[] => names.map((name) => ({ name, link: `https://changes.example.com/migrations/${name}` }));
+  const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
+
+  function user(session: string | undefined) {
+    return session === undefined ? undefined : sessions.get(session);
+  }
+
+  function reader(session: string | undefined) {
+    if (user(session) || readsWithoutUser || fault === 'readsWhenItSaysItCannot') return undefined;
+    return refusal('notSignedIn', 'Sign in to read changes');
+  }
+
+  function actor(session: string | undefined): Result<User> {
+    const current = user(session);
+    if (current) return answer(current);
+    if (fault === 'actsWithoutUser') return answer(people.one);
+    return refusal('notSignedIn', 'Sign in to change anything');
+  }
+
+  function page<Item>(items: Item[], request: PageRequest): Page<Item> {
+    const start = request.cursor === undefined ? 0 : Number(request.cursor);
+    const size = fault === 'ignoresPageSize' ? items.length : request.size;
+    const end = start + size;
+    return { items: items.slice(start, end), total: items.length, ...(end < items.length ? { next: String(end) } : {}) };
+  }
+
+  function available(server: string): StoredChange[] {
+    if (server !== servers.second) return [];
+    const held = new Set((present[servers.second] as StoredChange[]).map((change) => change.id));
+    return (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
+  }
+
+  function publicChange({ approvedAt, ...change }: StoredChange): Change {
+    return change;
+  }
+
+  function hinted<Item extends StoredDraft | StoredRelease>(item: Item, author: User, session: string | undefined): Item & { hints?: Hints } {
+    const current = user(session);
+    if (!hints || !current) return item;
+    const proposed = item.state === 'proposed';
+    const mayApprove = proposed && (fault === 'hintsEveryoneMayApprove' || current.id !== author.id);
+    return { ...item, hints: { mayPropose: item.state === 'draft', mayApprove, mayWithdraw: proposed } };
+  }
+
+  const draftFor = (draft: StoredDraft, session: string | undefined): Draft => hinted(draft, draft.author, session);
+  const releaseFor = (release: StoredRelease, session: string | undefined): Release => hinted(release, release.proposer, session);
+
+  function findDraft(server: string, id: string) {
+    return server === servers.first ? drafts.find((draft) => draft.id === id) : undefined;
+  }
+
+  function findRelease(server: string, id: string) {
+    return releases.find((release) => release.server === server && release.id === id);
+  }
+
+  function replaceDraft(draft: StoredDraft) {
+    drafts = drafts.map((each) => (each.id === draft.id ? draft : each));
+    return draft;
+  }
+
+  function replaceRelease(release: StoredRelease) {
+    releases = releases.map((each) => (each.id === release.id ? release : each));
+    return release;
+  }
+
+  function signedIn(person: User): SignInStep {
+    const session = next('session');
+    sessions.set(session, publicUser(person));
+    return { status: 'signedIn', session, user: publicUser(person) };
+  }
+
+  const driver: Driver = {
+    contractVersion: fault === 'wrongContractVersion' ? contractVersion + 1 : contractVersion,
+
+    async capabilities(): Promise<Capabilities> {
+      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn, readsWithoutUser };
+    },
+
+    async signIn(request) {
+      if (request.method !== signIn) return refusal('other', `This driver signs in by ${signIn}`);
+      if (request.method === 'password') {
+        const person = Object.values(people).find((each) => each.name === request.userName);
+        if (!person || (person.password !== request.password && fault !== 'acceptsAnyPassword')) return refusal('credentialsRejected', 'The user name or password is wrong');
+        return answer(signedIn(person));
+      }
+      const attempt = next('attempt');
+      attempts.add(attempt);
+      if (request.method === 'device') return answer({ status: 'awaitingCode', attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
+      return answer({ status: 'awaitingReturn', attempt, link: `https://changes.example.com/authorise?return=${encodeURIComponent(request.returnTo)}` });
+    },
+
+    async continueSignIn(request) {
+      if (!attempts.has(request.attempt)) return refusal('notFound', 'That sign-in was never started or has expired');
+      if (signIn === 'device') return answer({ status: 'awaitingCode', attempt: request.attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
+      const person = Object.values(people).find((each) => each.id === request.returned?.user);
+      if (!person) return refusal('credentialsRejected', 'The sign-in was not completed');
+      attempts.delete(request.attempt);
+      return answer(signedIn(person));
+    },
+
+    async signOut({ session }) {
+      if (fault !== 'signOutKeepsSession') sessions.delete(session);
+    },
+
+    async whoAmI({ session }) {
+      const current = user(session);
+      return current ? answer(current) : refusal('notSignedIn', 'Nobody is signed in');
+    },
+
+    async waiting({ session, server }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const current = user(session);
+      if (!current || fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false });
+      if (server === servers.first) {
+        return answer({
+          toPropose: drafts.some((draft) => draft.state === 'draft'),
+          toApprove: drafts.some((draft) => draft.state === 'proposed' && draft.author.id !== current.id),
+        });
+      }
+      const proposed = releases.find((release) => release.server === server && release.state === 'proposed');
+      return answer({ toPropose: !proposed && available(server).length > 0, toApprove: proposed !== undefined && proposed.proposer.id !== current.id });
+    },
+
+    async listDrafts({ session, server, page: request }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const current = user(session);
+      const open = server === servers.first ? drafts : [];
+      const visible = fault === 'hidesDraftsOfOtherAuthors' ? open.filter((draft) => draft.author.id === current?.id) : open;
+      return answer(page(newestFirst(visible).map((draft) => draftFor(draft, session)), request));
+    },
+
+    async getDraft({ session, server, draft: id }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const draft = findDraft(server, id);
+      return draft ? answer(draftFor(draft, session)) : refusal('notFound', 'No such draft');
+    },
+
+    async proposeDraft({ session, server, draft: id }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      const draft = findDraft(server, id);
+      if (!draft) return refusal('notFound', 'No such draft');
+      if (draft.state !== 'draft') return refusal('wrongState', 'The draft is already proposed');
+      return answer(draftFor(replaceDraft({ ...draft, state: 'proposed', proposer: acting.value, proposedAt: now() }), session));
+    },
+
+    async approveDraft({ session, server, draft: id }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      const draft = findDraft(server, id);
+      if (!draft) return refusal('notFound', 'No such draft');
+      if (draft.state !== 'proposed') return refusal('wrongState', 'The draft has not been proposed');
+      const judged = fault === 'proposerCannotApproveDraft' ? draft.proposer : draft.author;
+      if (fault !== 'authorApprovesDraft' && judged?.id === acting.value.id) return refusal('authorCannotApprove', 'The author of a draft cannot approve it');
+      const approvedAt = now();
+      const { state, proposer, proposedAt, preparedAt, ...rest } = draft;
+      const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
+      const change: StoredChange = { ...rest, id: next('change'), author, approver: acting.value, approvedAt, since: approvedAt };
+      drafts = drafts.filter((each) => each.id !== id);
+      (present[servers.first] as StoredChange[]).push(change);
+      return answer(publicChange(change));
+    },
+
+    async withdrawDraft({ session, server, draft: id }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      const draft = findDraft(server, id);
+      if (!draft) return refusal('notFound', 'No such draft');
+      if (draft.state !== 'proposed') return refusal('wrongState', 'The draft has not been proposed');
+      const { proposer, proposedAt, ...rest } = draft;
+      const withdrawn: StoredDraft = { ...rest, state: 'draft' };
+      if (fault === 'withdrawingClosesDraft') drafts = drafts.filter((each) => each.id !== id);
+      else replaceDraft(withdrawn);
+      return answer(draftFor(withdrawn, session));
+    },
+
+    async listChanges({ session, server, listing, page: request }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const listed = listing === 'available' ? available(server) : (present[server] ?? []);
+      return answer(page(newestFirst(listed).map(publicChange), request));
+    },
+
+    async listReleases({ session, server, state, page: request }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const listed = releases.filter((release) => release.server === server && (state === undefined || release.state === state));
+      return answer(page(newestFirst(listed).map((release) => releaseFor(release, session)), request));
+    },
+
+    async proposeRelease({ session, server, upTo }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      if (server !== servers.second) return refusal('notFound', 'This server receives no releases');
+      if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && release.state === 'proposed')) return refusal('proposalOpen', 'Another release to this server is awaiting approval');
+      const waiting = available(server);
+      const chosen = waiting.findIndex((change) => change.id === upTo);
+      if (chosen < 0) return refusal('notFound', 'That change is not available to this server');
+      const carried = fault === 'releaseCarriesOnlyChosen' ? waiting.slice(chosen, chosen + 1) : waiting.slice(0, chosen + 1);
+      const id = next('release');
+      const release: StoredRelease = { id, server, state: 'proposed', changes: [...carried].reverse().map(publicChange), link: `https://changes.example.com/releases/${id}`, proposer: acting.value, proposedAt: now() };
+      releases.push(release);
+      return answer(releaseFor(release, session));
+    },
+
+    async approveRelease({ session, server, release: id }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      const release = findRelease(server, id);
+      if (!release) return refusal('notFound', 'No such release');
+      if (release.state !== 'proposed') return refusal('wrongState', 'The release is not awaiting approval');
+      if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal('authorCannotApprove', 'The user who proposed a release cannot approve it');
+      const approvedAt = now();
+      if (fault !== 'approvingLeavesChangesAvailable') (present[server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since: approvedAt })));
+      return answer(releaseFor(replaceRelease({ ...release, state: 'approved', approver: acting.value, approvedAt }), session));
+    },
+
+    async withdrawRelease({ session, server, release: id }) {
+      const acting = actor(session);
+      if (!acting.ok) return acting;
+      const release = findRelease(server, id);
+      if (!release) return refusal('notFound', 'No such release');
+      if (release.state !== 'proposed') return refusal('wrongState', 'The release is not awaiting approval');
+      const withdrawn: StoredRelease = { ...release, state: 'withdrawn' };
+      if (fault !== 'withdrawingLeavesReleaseProposed') replaceRelease(withdrawn);
+      return answer(releaseFor(withdrawn, session));
+    },
+
+    async getOrigin({ session, server, migration: name }) {
+      const refused = reader(session);
+      if (refused) return refused;
+      const change = (present[server] ?? []).find((each) => each.migrations.some((migration) => migration.name === name));
+      const migration = change?.migrations.find((each) => each.name === name);
+      if (!change || !migration) return refusal('notFound', 'No such migration');
+      const origin = (present[servers.first] as StoredChange[]).find((each) => each.id === change.id) ?? change;
+      return answer({
+        migration,
+        author: origin.author,
+        authoredAt: origin.since,
+        ...(origin.approver && origin.approvedAt ? { approver: origin.approver, approvedAt: origin.approvedAt } : {}),
+        ...(origin.link ? { link: origin.link } : {}),
+      });
+    },
+  };
+
+  function arrived(arrival: Arrival) {
+    const { author, migrations: names, ...rest } = arrival;
+    return { ...rest, migrations: migrations(names), author: publicUser(people[author]) };
+  }
+
+  return {
+    driver,
+    servers,
+
+    async reset() {
+      sessions = new Map();
+      attempts = new Set();
+      drafts = [];
+      releases = [];
+      present = { [servers.first]: [], [servers.second]: [] };
+    },
+
+    async signIn(who) {
+      const step = signedIn(people[who]);
+      if (step.status !== 'signedIn') throw new Error('The stub could not sign in');
+      return step.session;
+    },
+
+    ...(signIn === 'password' ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
+
+    async draftArrives(arrival) {
+      const id = next('draft');
+      drafts.push({ ...arrived(arrival), id, link: `https://changes.example.com/drafts/${id}`, state: 'draft', preparedAt: now() });
+      return id;
+    },
+
+    async changeArrives(arrival) {
+      const id = next('change');
+      (present[servers.first] as StoredChange[]).push({ ...arrived(arrival), id, link: `https://changes.example.com/changes/${id}`, since: now() });
+      return id;
+    },
+  };
+}

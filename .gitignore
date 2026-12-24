@@ -5,3 +5,5 @@ examples/holiday-park/dist
 .env
 .claude/worktrees
 ui/dist
+driver-interface/dist
+driver-interface/build

@@ -1,0 +1,264 @@
+# Filby driver interface
+
+Write a driver to connect Filby UI to the system where your team keeps its changes. Filby UI gives each server a Releases page, where a team moves changes from one server to the next. The page does not talk to that system itself. It talks to a driver, which reads the changes and proposes, approves and withdraws them on behalf of the signed-in user.
+
+This package holds what a driver author needs: the TypeScript definitions of the interface, and a set of compliance cases that check a driver behaves as Filby UI expects.
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Installing](#installing)
+- [What a driver does](#what-a-driver-does)
+- [Concepts](#concepts)
+- [Requests and answers](#requests-and-answers)
+- [Capabilities, hints and refusals](#capabilities-hints-and-refusals)
+- [Operations](#operations)
+  - [Describing the driver](#describing-the-driver)
+  - [Signing in](#signing-in)
+  - [Reading](#reading)
+  - [Drafts](#drafts)
+  - [Releases](#releases)
+- [Running the compliance cases](#running-the-compliance-cases)
+  - [The fixture](#the-fixture)
+  - [With node:test](#with-nodetest)
+  - [With another test runner](#with-another-test-runner)
+- [Versions](#versions)
+- [License](#license)
+
+## Prerequisites
+
+- Node.js 22.15 or later
+- TypeScript, if you want the definitions checked against your driver
+
+## Installing
+
+Install the package as a dependency of your driver.
+
+```bash
+npm install @filby/driver-interface
+```
+
+A driver depends on this package and not on Filby UI. Filby UI depends on it too, so the two meet at the interface.
+
+## What a driver does
+
+A team's changes are held in a system outside Filby, such as a source control service or a database. A driver sits between Filby UI and that system.
+
+```
+Filby UI  <->  driver  <->  the system that holds the changes
+```
+
+The driver acts as the signed-in user, with that user's own credentials. The system behind the driver decides what each user may do, including every approval. Filby UI stores nothing about drafts, changes or releases. It asks the driver each time it draws a page.
+
+The interface names nothing that belongs to one kind of system. Every identifier is a string that only the driver interprets, and every link is a URL that the driver supplies. A driver that keeps its state in database tables can implement all of it.
+
+## Concepts
+
+Servers are arranged in a pipeline. A change enters at the first server and is carried to each later server in turn. Each later server receives changes from the server before it, which is called its upstream. A request names a server by its identifier, which is a string.
+
+| Noun | Meaning |
+|------|---------|
+| Draft | A change that someone has prepared for the first server and that has not yet been approved. Its state is `draft` until a user proposes it, and `proposed` while it waits for approval |
+| Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
+| Release | The changes carried to a server together. Its state is `proposed`, `approved` or `withdrawn` |
+| Migration | A migration that a draft or change adds, by name, with a link to it where the driver has one |
+| Origin | Who authored a migration and who approved it |
+| User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
+
+A draft and a change both have a title, a comment, the migrations they add, and `changesOtherThanMigrations`, which says whether they alter anything else. Filby UI uses this to describe a row as migrations only, code only, or both.
+
+A release is chosen by a point, not by a selection. The user picks one available change, and the release carries that change and every available change before it. A server has at most one proposed release at a time.
+
+Who may approve depends on who authored a proposal. The author of a draft is whoever prepared it, which need not be the user who proposes it. The author of a release is the user who proposes it. An author cannot approve their own draft or release.
+
+## Requests and answers
+
+Every operation takes one request object and returns a promise. The request names the `server` it concerns, and carries the `session` of the signed-in user when there is one.
+
+Every operation that can be refused answers with a result, which is either `{ ok: true, value }` or `{ ok: false, refusal }`. Return a refusal when the system behind the driver declines a request. Throw only when something has failed, such as the system being unreachable. Filby UI shows a refusal's message to the user as an ordinary outcome, and reports a thrown error as a fault.
+
+Dates and times are ISO 8601 strings. A list is read a page at a time. The request gives `page.size`, and `page.cursor` when it continues an earlier read. The answer holds the `items`, a `next` cursor when more remain, and a `total` when the driver can count the list without reading all of it. A cursor means something only to the driver. Every list is ordered newest first.
+
+## Capabilities, hints and refusals
+
+These three answer different questions, and a driver keeps them apart.
+
+| | Answers | When it is read | How far Filby UI trusts it |
+|---|---------|-----------------|----------------------------|
+| Capabilities | What the driver can ever do | Before anyone has signed in | Completely. It builds its screens from them, so they do not change while the driver runs |
+| Hints | What this user may probably do to this draft or release | With each draft and release | As a guide. A hint may be absent, and may be wrong |
+| Refusals | Why a request was declined | When the request is made | Completely. The system behind the driver has decided |
+
+Capabilities hold three things.
+
+| Field | Meaning |
+|-------|---------|
+| `name` | The name of the system the driver signs in to, such as the name of a source control service. Filby UI puts it in messages and buttons, as in "Sign in to Example" |
+| `signIn` | How users sign in: `password`, `device` or `redirect` |
+| `readsWithoutUser` | Whether the reading operations answer when nobody is signed in. Where they do not, Filby UI shows a prompt to sign in in place of the page |
+
+Hints are `mayPropose`, `mayApprove` and `mayWithdraw`. Leave one out when the driver cannot tell. Filby UI hides Approve where `mayApprove` is `false`. Because a hint can be wrong, the driver must still refuse the action when the system declines it.
+
+A refusal has a `reason`, a `message` written for the user, and an optional `link` to somewhere the user can find out more. Filby UI shows the message and the link. The reason is one of the codes below.
+
+| Reason | When to give it |
+|--------|-----------------|
+| `notSignedIn` | The request needs a signed-in user and has no session, or its session has ended |
+| `credentialsRejected` | A sign-in was declined |
+| `notPermitted` | The system does not allow this user to do this |
+| `authorCannotApprove` | The user authored the draft or release they tried to approve |
+| `proposalOpen` | The server already has a proposed release |
+| `notFound` | The draft, change, release, migration or sign-in attempt named in the request does not exist, or is not available to the server |
+| `wrongState` | The draft or release is not in a state that allows the action, such as approving a draft that has not been proposed |
+| `other` | Anything else. The message carries the explanation |
+
+## Operations
+
+The definitions are in [src/index.ts](https://github.com/acuminous/filby/blob/main/driver-interface/src/index.ts), which is written to be read from top to bottom.
+
+### Describing the driver
+
+| Operation | What it does | What Filby UI does with the answer |
+|-----------|--------------|------------------------------------|
+| `contractVersion` | States the version of this interface that the driver implements. See [Versions](#versions) | Refuses to load a driver whose version differs from its own |
+| `capabilities()` | Returns the driver's [capabilities](#capabilities-hints-and-refusals) | Names the system in its messages, chooses the sign-in form, and decides what to show before anyone signs in |
+
+### Signing in
+
+A session is a string that the driver issues when a user signs in. Filby UI keeps it for that user and sends it with every later request. One driver serves many users at once, so it must work out the user from the session on each request and keep no notion of a current user.
+
+| Operation | What it does | What Filby UI does with the answer |
+|-----------|--------------|------------------------------------|
+| `signIn` | Starts a sign-in by the method the driver's capabilities name | Follows the step it is given, as described below |
+| `continueSignIn` | Carries on a sign-in that did not finish in one step | Follows the step it is given |
+| `signOut` | Ends a session. Ending a session that has already ended is not an error | Forgets the session |
+| `whoAmI` | Returns the user for a session, or refuses with `notSignedIn` | Shows who is signed in, or prompts the user to sign in |
+
+`signIn` and `continueSignIn` answer with a step.
+
+| Step | Meaning | What Filby UI does |
+|------|---------|--------------------|
+| `signedIn` | The user is signed in. The step holds the session and the user | Keeps the session |
+| `awaitingCode` | The user must enter `code` at `link` on any device before `expiresAt` | Shows the code and the link, and calls `continueSignIn` with the `attempt` every `retryAfterSeconds` until the step changes |
+| `awaitingReturn` | The user must visit `link`, which sends them back to the address given as `returnTo` | Sends the browser to the link. When the user returns, it calls `continueSignIn` with the `attempt` and the query parameters of the address they returned to, as `returned` |
+
+Each method starts differently.
+
+| Method | Request to `signIn` | First step |
+|--------|---------------------|------------|
+| `password` | `{ method: 'password', userName, password }` | `signedIn`, or a refusal with `credentialsRejected` |
+| `device` | `{ method: 'device' }` | `awaitingCode` |
+| `redirect` | `{ method: 'redirect', returnTo }` | `awaitingReturn` |
+
+### Reading
+
+A driver whose `readsWithoutUser` capability is `false` refuses each of these with `notSignedIn` when the request has no session.
+
+| Operation | What it does | What Filby UI does with the answer |
+|-----------|--------------|------------------------------------|
+| `listDrafts` | Lists every open draft for the first server, whoever authored it and however it was prepared | Shows a row for each on the first server's Releases page, with its state, author and proposer |
+| `getDraft` | Returns one draft, or refuses with `notFound` | Uses it where it needs one draft and not the whole list |
+| `listChanges` | With `listing: 'present'`, lists the changes the server has. With `listing: 'available'`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
+| `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
+| `getOrigin` | Returns who authored and approved a migration, by the migration's name | Shows where a migration came from |
+| `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a marker beside the server in its menu |
+
+Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no proposed release. `toApprove` is true when a draft or release is proposed and this user did not author it.
+
+Each draft, change and migration can carry a `link`. Filby UI makes the title of a row a link to the draft or change, and each migration's name a link to the migration. For a migration that a draft adds, the link goes to the migration as the draft has it.
+
+### Drafts
+
+A draft is prepared outside Filby UI, in the system behind the driver. These operations move it towards the first server.
+
+| Operation | What it does | What Filby UI does with the answer |
+|-----------|--------------|------------------------------------|
+| `proposeDraft` | Moves a draft from `draft` to `proposed`, and records the user as its proposer | Shows the draft as awaiting approval |
+| `approveDraft` | Approves a proposed draft and adds it to the first server's changes. Returns the change it became | Removes the draft's row and shows the change |
+| `withdrawDraft` | Returns a proposed draft to `draft`, and clears its proposer. The draft stays open | Shows the draft as a draft again |
+
+A user who proposes someone else's draft may approve it. The draft's author may not, whoever proposed it, and is refused with `authorCannotApprove`. Approving or withdrawing a draft that is not proposed is refused with `wrongState`, as is proposing one that already is.
+
+### Releases
+
+A release carries changes from a server's upstream to the server.
+
+| Operation | What it does | What Filby UI does with the answer |
+|-----------|--------------|------------------------------------|
+| `proposeRelease` | Proposes a release that carries the change named by `upTo` and every available change before it | Shows those changes as awaiting approval, and the newer available changes as blocked |
+| `approveRelease` | Approves a proposed release. Its changes are then present on the server and no longer available to it | Shows the changes among those the server has |
+| `withdrawRelease` | Closes a proposed release, so its state becomes `withdrawn`. Its changes stay available | Shows the changes as available again |
+
+`proposeRelease` is refused with `proposalOpen` while the server has a proposed release, and with `notFound` when `upTo` does not name a change that is available to the server. The user who proposes a release is its author, so that user is refused with `authorCannotApprove` on trying to approve it. A release that has been approved or withdrawn can be neither approved nor withdrawn again, and the attempt is refused with `wrongState`.
+
+## Running the compliance cases
+
+The compliance cases check the behaviour that Filby UI relies on: the states a draft and a release move through, who may approve, what each list holds after each action, and what a driver does when nobody is signed in. They do not check how a driver stores anything.
+
+Each case is a plain object with a `name`, an `applies` function and a `run` function. The package's main entry point imports no test runner, so you can register the cases with whichever runner your driver uses. `applies` takes the driver's capabilities, because some cases concern one sign-in method or one answer to `readsWithoutUser`. `run` takes a fixture and rejects with an assertion error when the driver breaks the rule in the case's name.
+
+### The fixture
+
+The cases need to do three things that the interface deliberately leaves out. You supply them in a fixture, written against your driver's own storage or against a test double of the system behind it.
+
+| Member | What it must do |
+|--------|-----------------|
+| `driver` | The driver under test |
+| `servers` | The identifiers of two servers in one pipeline. `first` is the first server, and `second` receives releases from it |
+| `reset()` | Leaves the driver with no drafts, changes, releases or sessions. Every case calls it before doing anything else |
+| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires |
+| `password(user)` | Returns the user name and password of a user. Supply it only when the driver signs in with a password |
+| `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier |
+| `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
+
+An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
+
+### With node:test
+
+The `@filby/driver-interface/node-test` entry point registers every case with `node:test`. It skips the cases that do not apply to the driver's capabilities.
+
+```js
+import { registerCases } from '@filby/driver-interface/node-test';
+import { createFixture } from './fixture.js';
+
+registerCases(createFixture());
+```
+
+Run the file with `node --test`. Pass a second argument to `registerCases` to name the suite, which helps when one file runs the cases against a driver in several configurations.
+
+### With another test runner
+
+Import the cases from the main entry point and register each one yourself. `casesFor` returns the cases that apply to a set of capabilities.
+
+```js
+import { casesFor } from '@filby/driver-interface';
+import { test } from 'vitest';
+import { createFixture } from './fixture.js';
+
+const fixture = createFixture();
+const capabilities = await fixture.driver.capabilities();
+
+for (const each of casesFor(capabilities)) {
+  test(each.name, () => each.run(fixture));
+}
+```
+
+The cases share the fixture and reset it as they start, so run them one at a time.
+
+## Versions
+
+The package exports `contractVersion`, a whole number that identifies the behaviour every driver must have. A driver states the version it was written for by giving the same value as its own `contractVersion`. Filby UI refuses to load a driver whose value differs from the one it was built with.
+
+```js
+import { contractVersion } from '@filby/driver-interface';
+
+export function createDriver(options) {
+  return { contractVersion, ...operations(options) };
+}
+```
+
+The contract version changes only with a major version of the package. A new behaviour that every driver must have is a new major version, and a driver must be updated to support it. An addition that a driver chooses to support through a capability is a minor version, so a driver that passes the cases of one minor version stays complete under the next.
+
+## License
+
+ISC. See [LICENSE.txt](https://github.com/acuminous/filby/blob/main/driver-interface/LICENSE.txt).
