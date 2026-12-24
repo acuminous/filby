@@ -11,3 +11,4 @@ The first version of the driver interface, for the parts of a driver that the Re
 - The definition of the fixture a driver supplies to run the cases.
 - `registerCases` in `@filby/driver-interface/node-test`, which registers the cases with `node:test`.
 - The two cases that check the `mayApprove` hint need `APPROVE_DRAFT` and `APPROVE_RELEASE`, so they are skipped for users who cannot approve. A driver may give `mayApprove: false` to a user who lacks the access to approve.
+- `release` on a change, which names the proposer and the approver of the release that carried the change to a server, and when it was approved. Three cases check it, and that a change keeps its author and the approver of its draft on every server.

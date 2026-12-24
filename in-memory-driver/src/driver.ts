@@ -43,9 +43,13 @@ function newestFirst<Item>(items: Item[]): Item[] {
   return [...items].reverse();
 }
 
-function toChange({ change, since }: Present): Change {
+function toChange({ change, since, release }: Present): Change {
   const { id, title, comment, migrations, changesOtherThanMigrations, link, author, approver } = change;
-  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since });
+  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since, release });
+}
+
+function toAvailableChange({ change, since }: Present): Change {
+  return toChange({ change, since });
 }
 
 export function createOperations(configuration: Configuration, store: Store): Driver {
@@ -95,7 +99,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
     const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
-    return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
+    return compact({ id, server, state, changes: newestFirst(carried).map(toAvailableChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
   }
 
   function findDraft(server: string, id: string): Result<StoredDraft> {
@@ -222,8 +226,8 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     async listChanges({ session, server, listing, page }) {
       const reading = reader(session, server, Access.READ_CHANGES);
       if (!reading.ok) return reading;
-      const listed = listing === ChangeListing.AVAILABLE ? store.available(server) : store.present(server);
-      return paged(newestFirst(listed).map(toChange), page);
+      if (listing === ChangeListing.AVAILABLE) return paged(newestFirst(store.available(server)).map(toAvailableChange), page);
+      return paged(newestFirst(store.present(server)).map(toChange), page);
     },
 
     async listReleases({ session, server, state, page }) {
@@ -257,7 +261,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (release.proposer.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
       const approvedAt = store.now();
       const held = new Set(store.present(server).map((each) => each.change.id));
-      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt })));
+      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt, release: { proposer: release.proposer, approver: acting.value, approvedAt } })));
       release.state = ReleaseState.APPROVED;
       release.approver = acting.value;
       release.approvedAt = approvedAt;

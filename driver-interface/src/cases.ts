@@ -777,6 +777,74 @@ export const cases: Case[] = [
     },
   },
   {
+    name: 'A change that a release carried names who proposed and who approved the release',
+    applies: always,
+    needs: [proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, first, second, one, two, userOne, userTwo, changes } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
+      assert.deepEqual(
+        release.changes.map((change) => change.release),
+        [undefined, undefined],
+      );
+      accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
+      const [newer, older, ...rest] = await changes(second, ChangeListing.PRESENT);
+      assert.deepEqual(rest, []);
+      if (!newer || !older) assert.fail('Expected two changes on the second server');
+      assert.deepEqual(ids([newer, older]), [middle, oldest]);
+      for (const change of [newer, older]) {
+        isUser(change.release?.proposer, userOne);
+        isUser(change.release?.approver, userTwo);
+        isDate(change.release?.approvedAt);
+        assert.equal(change.approver, undefined);
+      }
+      isUser(newer.author, userTwo);
+      isUser(older.author, userOne);
+      const available = only(await changes(second, ChangeListing.AVAILABLE));
+      assert.equal(available.id, newest);
+      assert.equal(available.release, undefined);
+      for (const change of await changes(first, ChangeListing.PRESENT)) assert.equal(change.release, undefined);
+    },
+  },
+  {
+    name: 'A change that came from an approved draft names no release on the first server',
+    applies: always,
+    needs: [readDrafts, proposeDraft, approveDraft],
+    async run(fixture) {
+      const { driver, first, one, two, userOne, userTwo, changes } = await start(fixture);
+      const draft = await fixture.draftArrives(arrival('one', '001-draft'));
+      accepted(await driver.proposeDraft({ session: one, server: first, draft }));
+      const approved = accepted(await driver.approveDraft({ session: two, server: first, draft }));
+      for (const change of [approved, only(await changes(first, ChangeListing.PRESENT))]) {
+        assert.equal(change.release, undefined);
+        isUser(change.author, userOne);
+        isUser(change.approver, userTwo);
+      }
+    },
+  },
+  {
+    name: 'A change that a release carried keeps its author and the approver of its draft',
+    applies: always,
+    needs: [readDrafts, proposeDraft, approveDraft, proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, first, second, one, two, userOne, userTwo, changes } = await start(fixture);
+      const draft = await fixture.draftArrives(arrival('one', '001-draft'));
+      accepted(await driver.proposeDraft({ session: one, server: first, draft }));
+      const approved = accepted(await driver.approveDraft({ session: two, server: first, draft }));
+      const release = accepted(await driver.proposeRelease({ session: two, server: second, upTo: approved.id }));
+      accepted(await driver.approveRelease({ session: one, server: second, release: release.id }));
+      const change = only(await changes(second, ChangeListing.PRESENT));
+      assert.equal(change.id, approved.id);
+      isUser(change.author, userOne);
+      isUser(change.approver, userTwo);
+      isUser(change.release?.proposer, userTwo);
+      isUser(change.release?.approver, userOne);
+      isDate(change.release?.approvedAt);
+      assert.equal(only(await changes(first, ChangeListing.PRESENT)).release, undefined);
+    },
+  },
+  {
     name: 'Withdrawing a proposed release closes it',
     applies: always,
     needs: [proposeRelease, approveRelease, withdrawRelease],

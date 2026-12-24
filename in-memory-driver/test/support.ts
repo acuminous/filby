@@ -34,8 +34,8 @@ export function seeded(): Required<Seed> {
   const migration = (level: number, name: string) => ({ namespace: 'default', level, name });
   return {
     changes: [
-      { id: 'vat-rates', title: 'Initial VAT rates', comment: 'The rates from 2020', author: 'ada', approver: 'ben', migrations: [migration(1, '0001.initial-vat-rates.yaml')], changesOtherThanMigrations: false, link: 'https://changes.example.com/1', since: { Staging: '2026-11-01T09:00:00.000Z', Production: '2026-11-03T09:00:00.000Z' } },
-      { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', author: 'ben', migrations: [], changesOtherThanMigrations: true, since: { Staging: '2026-11-10T09:00:00.000Z', Production: '2026-11-12T09:00:00.000Z' } },
+      { id: 'vat-rates', title: 'Initial VAT rates', comment: 'The rates from 2020', author: 'ada', approver: 'ben', migrations: [migration(1, '0001.initial-vat-rates.yaml')], changesOtherThanMigrations: false, link: 'https://changes.example.com/1', since: { Staging: '2026-11-01T09:00:00.000Z', Production: '2026-11-03T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ben', approver: 'ada' } } },
+      { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', author: 'ben', migrations: [], changesOtherThanMigrations: true, since: { Staging: '2026-11-10T09:00:00.000Z', Production: '2026-11-12T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ada', approver: 'ben' } } },
       { id: 'parks', title: 'Parks', comment: 'The parks open in 2026', author: 'ada', approver: 'ben', migrations: [migration(2, '0002.parks.yaml'), { namespace: 'prices', level: 1, name: '0001.prices.yaml', link: 'https://changes.example.com/3/prices' }], changesOtherThanMigrations: false, since: { Staging: '2026-12-01T09:00:00.000Z' } },
       { id: 'catalogue', title: 'Catalogue 2027', comment: 'Next year', author: 'ben', migrations: [migration(3, '0003.catalogue-2027.yaml')], changesOtherThanMigrations: true, since: { Staging: '2026-12-05T09:00:00.000Z' } },
     ],

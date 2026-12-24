@@ -32,6 +32,11 @@ export type SeedMigration = {
   link?: string;
 };
 
+export type SeedReleasedBy = {
+  proposer: string;
+  approver: string;
+};
+
 export type SeedChange = {
   id: string;
   title: string;
@@ -42,6 +47,7 @@ export type SeedChange = {
   changesOtherThanMigrations: boolean;
   link?: string;
   since: Record<string, string>;
+  releasedBy?: Record<string, SeedReleasedBy>;
 };
 
 export type SeedDraft = {

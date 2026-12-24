@@ -21,7 +21,9 @@ describe('The examples in the README', () => {
     assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
     assert.deepEqual(await driver.access({ server: 'Staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'Production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
-    assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'Production', listing: ChangeListing.PRESENT, page })).items), ['vat-rates']);
+    const present = accepted(await driver.listChanges({ server: 'Production', listing: ChangeListing.PRESENT, page })).items;
+    assert.deepEqual(ids(present), ['vat-rates']);
+    assert.deepEqual(present[0]?.release, { proposer: { id: 'ben', name: 'Ben Hughes' }, approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-11-04T09:00:00Z' });
 
     const cy = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'cy', password: 'cy' }));
     const ben = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'ben', password: 'ben' }));

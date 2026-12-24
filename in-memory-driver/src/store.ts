@@ -1,4 +1,4 @@
-import type { Migration, ReleaseState, User } from '@filby/driver-interface';
+import type { ChangeRelease, Migration, ReleaseState, User } from '@filby/driver-interface';
 import { ReleaseState as States } from '@filby/driver-interface';
 import type { Configuration, Seed, SeedMigration } from './types.js';
 
@@ -18,6 +18,7 @@ export type StoredChange = {
 export type Present = {
   change: StoredChange;
   since: string;
+  release?: ChangeRelease;
 };
 
 export type StoredDraft = {
@@ -125,7 +126,9 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
         const change: StoredChange = compact({ id: each.id, ...described(each), approver, authoredAt, approvedAt: approver && authoredAt });
         for (const server of configuration.servers) {
           const since = own(each.since, server.name);
-          if (since !== undefined) present(server.name).push({ change, since });
+          if (since === undefined) continue;
+          const by = own(each.releasedBy ?? {}, server.name);
+          present(server.name).push(compact({ change, since, release: by && { proposer: user(by.proposer), approver: user(by.approver), approvedAt: since } }));
         }
       }
 

@@ -42,7 +42,7 @@ registerCases(fixture(noApproving), 'An in-memory driver whose users cannot appr
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods when both users have every access', async () => {
-    assert.equal(cases.length, 45);
+    assert.equal(cases.length, 48);
     assert.deepEqual(await skippedNames(everything), otherSignInMethods);
     assert.deepEqual(await skippedNames(visitorsRead), otherSignInMethods);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherSignInMethods);
@@ -51,13 +51,13 @@ describe('The compliance cases that are skipped', () => {
   it('include every case that needs a draft when the users have no access to drafts', async () => {
     const names = await skippedNames(noDrafts);
     assert.deepEqual([...names].sort(), [...otherSignInMethods, ...draftCases].sort());
-    assert.equal(names.length, 17);
+    assert.equal(names.length, 19);
   });
 
   it('include every case that acts on a release when the users cannot', async () => {
     const names = await skippedNames(noReleaseActions);
     assert.deepEqual([...names].sort(), [...otherSignInMethods, ...releaseCases].sort());
-    assert.equal(names.length, 14);
+    assert.equal(names.length, 16);
   });
 
   it('include every case that approves when the users cannot', async () => {

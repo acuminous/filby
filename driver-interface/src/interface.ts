@@ -33,6 +33,12 @@ export type Draft = {
   hints?: Hints;
 };
 
+export type ChangeRelease = {
+  proposer: User;
+  approver: User;
+  approvedAt: string;
+};
+
 export type Change = {
   id: string;
   title: string;
@@ -43,6 +49,7 @@ export type Change = {
   author: User;
   approver?: User;
   since: string;
+  release?: ChangeRelease;
 };
 
 export const ReleaseState = {

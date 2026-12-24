@@ -189,6 +189,17 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
       if (before && time < before.time) fail(`${path} reached ${name} before changes[${before.index}], and changes are listed oldest first`);
       latest.set(name, { index, time });
     }
+    const releasedBy = change.releasedBy === undefined ? {} : object(change.releasedBy, `${path}.releasedBy`, fail);
+    for (const name of Object.keys(releasedBy)) {
+      if (own(since, name) === undefined || servers.get(name)?.upstream === undefined) fail(`${path}.releasedBy names ${name}, which is not a server that the change reached by a release`);
+    }
+    for (const name of Object.keys(since)) {
+      if (servers.get(name)?.upstream === undefined) continue;
+      if (own(releasedBy, name) === undefined) fail(`${path}.releasedBy must name who proposed and who approved the release that carried the change to ${name}`);
+      const by = object(own(releasedBy, name), `${path}.releasedBy.${name}`, fail);
+      const proposer = user(by.proposer, `${path}.releasedBy.${name}.proposer`);
+      if (user(by.approver, `${path}.releasedBy.${name}.approver`) === proposer) fail(`${path}.releasedBy.${name}.approver is ${proposer}, who proposed the release`);
+    }
     reached.set(id, since);
   }
 
