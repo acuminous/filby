@@ -18,7 +18,7 @@ describe('The examples in the README', () => {
 
   it('create a driver that behaves as the README says', async () => {
     const driver = createDriver(configuration, { ...seed, ...releases }, quiet);
-    assert.deepEqual(await driver.capabilities(), { name: 'the example', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
     assert.deepEqual(await driver.access({ server: 'Staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'Production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'Production', listing: ChangeListing.PRESENT, page })).items), ['vat-rates']);

@@ -36,8 +36,8 @@ describe('The driver', () => {
     assert.equal(createDriver(everything, {}, quiet).interfaceVersion, interfaceVersion);
   });
 
-  it('signs in with a password and is named the example unless the configuration names it', async () => {
-    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'the example', signIn: SignInMethod.PASSWORD });
+  it('signs in with a password and is named In-Memory Repository unless the configuration names it', async () => {
+    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
     assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD });
   });
 });

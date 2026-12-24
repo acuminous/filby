@@ -52,7 +52,7 @@ The configuration lists the users who can sign in, the servers, and what each us
 
 ```json
 {
-  "name": "the example",
+  "name": "In-Memory Repository",
   "users": [
     { "userName": "ada", "name": "Ada Okafor", "password": "ada" },
     { "userName": "ben", "name": "Ben Hughes", "password": "ben" },
@@ -86,7 +86,7 @@ The configuration lists the users who can sign in, the servers, and what each us
 
 | Key | Required | Meaning |
 |-----|----------|---------|
-| `name` | No | What Filby UI calls the system that users sign in to, in text such as "Sign in to the example". The default is `the example` |
+| `name` | No | What Filby UI calls the system that users sign in to, in text such as "Sign in to In-Memory Repository". The default is `In-Memory Repository` |
 | `users` | Yes | The users who can sign in |
 | `servers` | Yes | The servers that requests can name |
 | `access` | No | What each user, and a visitor who has not signed in, may do on each server. Without it nobody can read or do anything |

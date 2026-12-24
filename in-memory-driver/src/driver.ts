@@ -49,7 +49,7 @@ function toChange({ change, since }: Present): Change {
 }
 
 export function createOperations(configuration: Configuration, store: Store): Driver {
-  const name = configuration.name ?? 'the example';
+  const name = configuration.name ?? 'In-Memory Repository';
   const nobody = granted(configuration.access?.nobody);
   const users = new Map(Object.entries(configuration.access?.users ?? {}).map(([userName, access]) => [userName, granted(access)]));
 
