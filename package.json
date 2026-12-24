@@ -6,6 +6,7 @@
   "workspaces": [
     "framework",
     "ui",
+    "driver-interface",
     "examples/holiday-park"
   ],
   "scripts": {

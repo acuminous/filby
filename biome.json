@@ -20,6 +20,9 @@
       "ui/test/**/*.ts",
       "ui/test/**/*.tsx",
       "ui/vite.config.ts",
+      "driver-interface/scripts/**/*.js",
+      "driver-interface/src/**/*.ts",
+      "driver-interface/test/**/*.ts",
       "examples/**/*.js",
       "examples/**/*.ts"
     ]
