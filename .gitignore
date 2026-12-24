@@ -7,3 +7,4 @@ examples/holiday-park/dist
 ui/dist
 driver-interface/dist
 driver-interface/build
+driver-interface/src/version.ts

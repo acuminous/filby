@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { contractVersion } from './index.js';
-import type { Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Page, PageRequest, Refusal, RefusalReason, Release, Result, User } from './index.js';
+import semver from 'semver';
+import { isCompatible } from './compatibility.js';
+import type { Access, Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Page, PageRequest, Refusal, RefusalReason, Release, Result, User } from './index.js';
+import { interfaceVersion } from './version.js';
 
 const signInMethods = ['password', 'device', 'redirect'];
+const accesses: Access[] = ['readChanges', 'readDrafts', 'propose', 'approve', 'withdraw'];
+const actions: Access[] = ['propose', 'approve', 'withdraw'];
 
 function always() {
   return true;
@@ -42,7 +46,7 @@ function describes(actual: Draft | Change, expected: Arrival) {
   assert.equal(actual.title, expected.title);
   assert.equal(actual.comment, expected.comment);
   assert.deepEqual(
-    actual.migrations.map((migration) => migration.name),
+    actual.migrations.map(({ level, name }) => ({ level, name })),
     expected.migrations,
   );
   assert.equal(actual.changesOtherThanMigrations, expected.changesOtherThanMigrations);
@@ -67,19 +71,31 @@ function ids(items: { id: string }[]) {
 
 async function everything<Item>(read: (page: PageRequest) => Promise<Result<Page<Item>>>, size = 2): Promise<Item[]> {
   const items: Item[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = accepted(await read(cursor === undefined ? { size } : { size, cursor }));
+  let number = 1;
+  let total: number | undefined;
+  let more = true;
+  while (more) {
+    const page = accepted(await read({ number, size }));
     assert.ok(page.items.length <= size, `Expected at most ${size} items in a page but was given ${page.items.length}`);
-    if (page.total !== undefined) assert.ok(page.total >= items.length + page.items.length);
+    assert.ok(Number.isInteger(page.total) && page.total >= 0, `Expected the total to be a whole number but was given ${page.total}`);
+    if (total !== undefined) assert.equal(page.total, total);
+    total = page.total;
     items.push(...page.items);
-    cursor = page.next;
-  } while (cursor !== undefined);
+    number += 1;
+    more = page.items.length > 0 && items.length < total;
+  }
+  assert.equal(items.length, total);
   return items;
 }
 
+function isAccess(list: Access[]) {
+  assert.ok(Array.isArray(list), 'Expected access to be a list');
+  for (const each of list) assert.ok(accesses.includes(each), `Expected ${each} to be one of ${accesses.join(', ')}`);
+  assert.deepEqual([...new Set(list)], list);
+}
+
 function arrival(author: FixtureUser, name: string, extra: Partial<Arrival> = {}): Arrival {
-  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [`${name}.yaml`], changesOtherThanMigrations: false, ...extra };
+  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ level: Number.parseInt(name, 10), name: `${name}.yaml` }], changesOtherThanMigrations: false, ...extra };
 }
 
 async function start(fixture: Fixture) {
@@ -109,21 +125,23 @@ function mayApprove(item: Draft | Release, expected: boolean) {
 
 export const cases: Case[] = [
   {
-    name: 'The driver states the contract version it implements',
+    name: 'The driver states the version of the interface it was built against',
     applies: always,
     async run(fixture) {
-      assert.equal(fixture.driver.contractVersion, contractVersion);
+      const version = fixture.driver.interfaceVersion;
+      assert.equal(typeof version, 'string');
+      assert.equal(semver.valid(version), version, `Expected ${version} to be a semantic version`);
+      assert.ok(isCompatible(version, interfaceVersion), `Expected ${version} to be compatible with ${interfaceVersion}, the version of these cases`);
     },
   },
   {
-    name: 'The driver gives its name, its sign-in method and whether it reads without a signed-in user',
+    name: 'The driver gives its name and its sign-in method',
     applies: always,
     async run(fixture) {
       const capabilities = await fixture.driver.capabilities();
       assert.equal(typeof capabilities.name, 'string');
       assert.notEqual(capabilities.name.trim(), '');
       assert.ok(signInMethods.includes(capabilities.signIn), `Expected the sign-in method to be one of ${signInMethods.join(', ')}`);
-      assert.equal(typeof capabilities.readsWithoutUser, 'boolean');
       assert.deepEqual(await fixture.driver.capabilities(), capabilities);
     },
   },
@@ -221,8 +239,36 @@ export const cases: Case[] = [
     },
   },
   {
-    name: 'A driver that reads without a signed-in user answers every read',
-    applies: (capabilities) => capabilities.readsWithoutUser,
+    name: 'Access for a signed-in user lists what that user may do on each server',
+    applies: always,
+    async run(fixture) {
+      const { driver, first, second, one, two } = await start(fixture);
+      for (const session of [one, two]) {
+        const onFirst = await driver.access({ session, server: first });
+        const onSecond = await driver.access({ session, server: second });
+        isAccess(onFirst);
+        isAccess(onSecond);
+        for (const each of accesses) assert.ok(onFirst.includes(each), `Expected a fixture user to have ${each} on the first server`);
+        for (const each of accesses) if (each !== 'readDrafts') assert.ok(onSecond.includes(each), `Expected a fixture user to have ${each} on the second server`);
+      }
+    },
+  },
+  {
+    name: 'Access without a signed-in user never includes proposing, approving or withdrawing',
+    applies: always,
+    async run(fixture) {
+      const { driver, first, second } = await start(fixture);
+      for (const server of [first, second]) {
+        const access = await driver.access({ server });
+        isAccess(access);
+        for (const each of actions) assert.ok(!access.includes(each), `Expected nobody to have ${each}`);
+        assert.deepEqual(await driver.access({ session: 'a session the driver never issued', server }), access);
+      }
+    },
+  },
+  {
+    name: 'Without a signed-in user, the driver answers the reads its access lists and refuses the rest',
+    applies: always,
     async run(fixture) {
       const { driver, first, second, one, two } = await start(fixture);
       const draft = await fixture.draftArrives(arrival('one', '001-draft'));
@@ -230,30 +276,35 @@ export const cases: Case[] = [
       const available = await fixture.changeArrives(arrival('one', '003-available'));
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: present }));
       accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
-      const page = { size: 10 };
-      assert.deepEqual(ids(accepted(await driver.listDrafts({ server: first, page })).items), [draft]);
-      assert.equal(accepted(await driver.getDraft({ server: first, draft })).id, draft);
-      assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'available', page })).items), [available]);
-      assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'present', page })).items), [present]);
-      assert.deepEqual(ids(accepted(await driver.listReleases({ server: second, page })).items), [release.id]);
-      assert.equal(accepted(await driver.getOrigin({ server: second, migration: '002-present.yaml' })).migration.name, '002-present.yaml');
-      accepted(await driver.waiting({ server: second }));
-    },
-  },
-  {
-    name: 'A driver that does not read without a signed-in user refuses every read',
-    applies: (capabilities) => !capabilities.readsWithoutUser,
-    async run(fixture) {
-      const { driver, first, second } = await start(fixture);
-      const draft = await fixture.draftArrives(arrival('one', '001-draft'));
-      await fixture.changeArrives(arrival('one', '002-change'));
-      const page = { size: 10 };
-      refused(await driver.listDrafts({ server: first, page }), 'notSignedIn');
-      refused(await driver.getDraft({ server: first, draft }), 'notSignedIn');
-      refused(await driver.listChanges({ server: second, listing: 'available', page }), 'notSignedIn');
-      refused(await driver.listChanges({ server: first, listing: 'present', page }), 'notSignedIn');
-      refused(await driver.listReleases({ server: second, page }), 'notSignedIn');
-      refused(await driver.getOrigin({ server: first, migration: '002-change.yaml' }), 'notSignedIn');
+      const page = { number: 1, size: 10 };
+
+      if ((await driver.access({ server: first })).includes('readDrafts')) {
+        assert.deepEqual(ids(accepted(await driver.listDrafts({ server: first, page })).items), [draft]);
+        assert.equal(accepted(await driver.getDraft({ server: first, draft })).id, draft);
+      } else {
+        refused(await driver.listDrafts({ server: first, page }), 'notSignedIn');
+        refused(await driver.getDraft({ server: first, draft }), 'notSignedIn');
+      }
+
+      if ((await driver.access({ server: first })).includes('readChanges')) {
+        assert.deepEqual(ids(accepted(await driver.listChanges({ server: first, listing: 'present', page })).items), [available, present]);
+      } else {
+        refused(await driver.listChanges({ server: first, listing: 'present', page }), 'notSignedIn');
+      }
+
+      if ((await driver.access({ server: second })).includes('readChanges')) {
+        assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'available', page })).items), [available]);
+        assert.deepEqual(ids(accepted(await driver.listChanges({ server: second, listing: 'present', page })).items), [present]);
+        assert.deepEqual(ids(accepted(await driver.listReleases({ server: second, page })).items), [release.id]);
+        assert.equal(accepted(await driver.getOrigin({ server: second, level: 2 })).migration.level, 2);
+      } else {
+        refused(await driver.listChanges({ server: second, listing: 'available', page }), 'notSignedIn');
+        refused(await driver.listChanges({ server: second, listing: 'present', page }), 'notSignedIn');
+        refused(await driver.listReleases({ server: second, page }), 'notSignedIn');
+        refused(await driver.getOrigin({ server: second, level: 2 }), 'notSignedIn');
+      }
+
+      refused(await driver.waiting({ server: first }), 'notSignedIn');
       refused(await driver.waiting({ server: second }), 'notSignedIn');
     },
   },
@@ -292,7 +343,13 @@ export const cases: Case[] = [
     async run(fixture) {
       const { userOne, userTwo, drafts } = await start(fixture);
       const older = arrival('one', '001-older');
-      const newer = arrival('two', '002-newer', { migrations: ['002-newer.yaml', '003-newer.yaml'], changesOtherThanMigrations: true });
+      const newer = arrival('two', '002-newer', {
+        migrations: [
+          { level: 2, name: '002-newer.yaml' },
+          { level: 3, name: '003-newer.yaml' },
+        ],
+        changesOtherThanMigrations: true,
+      });
       const olderId = await fixture.draftArrives(older);
       const newerId = await fixture.draftArrives(newer);
       const [first, second, ...rest] = await drafts();
@@ -324,31 +381,29 @@ export const cases: Case[] = [
     },
   },
   {
-    name: 'Lists are read a page at a time',
+    name: 'Lists are read a page at a time, by page number, with a total',
     applies: always,
     async run(fixture) {
       const { driver, first, one } = await start(fixture);
       const draftIds = [await fixture.draftArrives(arrival('one', '001-a')), await fixture.draftArrives(arrival('one', '002-b')), await fixture.draftArrives(arrival('one', '003-c'))].reverse();
       const changeIds = [await fixture.changeArrives(arrival('one', '004-d')), await fixture.changeArrives(arrival('one', '005-e')), await fixture.changeArrives(arrival('one', '006-f'))].reverse();
+      const drafts = async (number: number, size: number) => accepted(await driver.listDrafts({ session: one, server: first, page: { number, size } }));
+      const changes = async (number: number, size: number) => accepted(await driver.listChanges({ session: one, server: first, listing: 'present', page: { number, size } }));
 
-      const draftsStart = accepted(await driver.listDrafts({ session: one, server: first, page: { size: 2 } }));
-      assert.deepEqual(ids(draftsStart.items), draftIds.slice(0, 2));
-      if (draftsStart.next === undefined) assert.fail('Expected a cursor for the next page of drafts');
-      const draftsEnd = accepted(await driver.listDrafts({ session: one, server: first, page: { size: 2, cursor: draftsStart.next } }));
-      assert.deepEqual(ids(draftsEnd.items), draftIds.slice(2));
-      assert.equal(draftsEnd.next, undefined);
-
-      const changesStart = accepted(await driver.listChanges({ session: one, server: first, listing: 'present', page: { size: 2 } }));
-      assert.deepEqual(ids(changesStart.items), changeIds.slice(0, 2));
-      if (changesStart.next === undefined) assert.fail('Expected a cursor for the next page of changes');
-      const changesEnd = accepted(await driver.listChanges({ session: one, server: first, listing: 'present', page: { size: 2, cursor: changesStart.next } }));
-      assert.deepEqual(ids(changesEnd.items), changeIds.slice(2));
-      assert.equal(changesEnd.next, undefined);
-
-      const whole = accepted(await driver.listDrafts({ session: one, server: first, page: { size: 3 } }));
-      assert.deepEqual(ids(whole.items), draftIds);
-      assert.equal(whole.next, undefined);
-      for (const page of [draftsStart, draftsEnd, changesStart, changesEnd, whole]) if (page.total !== undefined) assert.equal(page.total, 3);
+      for (const [read, expected] of [
+        [drafts, draftIds],
+        [changes, changeIds],
+      ] as const) {
+        const pages = [await read(1, 2), await read(2, 2), await read(3, 2), await read(1, 3), await read(1, 5)];
+        assert.deepEqual(
+          pages.map((page) => ids(page.items)),
+          [expected.slice(0, 2), expected.slice(2), [], expected, expected],
+        );
+        assert.deepEqual(
+          pages.map((page) => page.total),
+          [3, 3, 3, 3, 3],
+        );
+      }
     },
   },
   {
@@ -402,8 +457,8 @@ export const cases: Case[] = [
       accepted(await driver.approveDraft({ session: two, server: first, draft }));
       await fixture.changeArrives(arrival('two', '002-arrived'));
 
-      const approved = accepted(await driver.getOrigin({ session: one, server: first, migration: '001-approved.yaml' }));
-      assert.equal(approved.migration.name, '001-approved.yaml');
+      const approved = accepted(await driver.getOrigin({ session: one, server: first, level: 1 }));
+      assert.deepEqual({ level: approved.migration.level, name: approved.migration.name }, { level: 1, name: '001-approved.yaml' });
       isLink(approved.migration.link);
       isLink(approved.link);
       isUser(approved.author, userOne);
@@ -411,11 +466,11 @@ export const cases: Case[] = [
       isUser(approved.approver, userTwo);
       isDate(approved.approvedAt);
 
-      const arrived = accepted(await driver.getOrigin({ session: one, server: first, migration: '002-arrived.yaml' }));
+      const arrived = accepted(await driver.getOrigin({ session: one, server: first, level: 2 }));
       isUser(arrived.author, userTwo);
       isDate(arrived.authoredAt);
 
-      refused(await driver.getOrigin({ session: one, server: first, migration: 'a migration the driver never held' }), 'notFound');
+      refused(await driver.getOrigin({ session: one, server: first, level: 999 }), 'notFound');
     },
   },
   {

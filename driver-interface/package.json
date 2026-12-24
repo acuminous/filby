@@ -28,14 +28,19 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
-    "pretest": "tsc",
+    "generate": "node scripts/generate-version.js",
+    "build": "npm run generate && tsc --project tsconfig.build.json",
+    "typecheck": "npm run generate && tsc --noEmit",
+    "pretest": "npm run generate && tsc",
     "test": "node --test 'build/test/*.test.js'",
     "prepack": "npm run build"
   },
+  "dependencies": {
+    "semver": "^7.7.2"
+  },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "@types/semver": "^7.7.0",
     "typescript": "^5.9.3"
   },
   "repository": {

@@ -11,7 +11,7 @@ This package holds what a driver author needs: the TypeScript definitions of the
 - [What a driver does](#what-a-driver-does)
 - [Concepts](#concepts)
 - [Requests and answers](#requests-and-answers)
-- [Capabilities, hints and refusals](#capabilities-hints-and-refusals)
+- [Capabilities, access, hints and refusals](#capabilities-access-hints-and-refusals)
 - [Operations](#operations)
   - [Describing the driver](#describing-the-driver)
   - [Signing in](#signing-in)
@@ -61,11 +61,13 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Draft | A change that someone has prepared for the first server and that has not yet been approved. Its state is `draft` until a user proposes it, and `proposed` while it waits for approval |
 | Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
 | Release | The changes carried to a server together. Its state is `proposed`, `approved` or `withdrawn` |
-| Migration | A migration that a draft or change adds, by name, with a link to it where the driver has one |
+| Migration | A migration that a draft or change adds. It has a `level`, a `name`, and a link where the driver has one |
 | Origin | Who authored a migration and who approved it |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
 A draft and a change both have a title, a comment, the migrations they add, and `changesOtherThanMigrations`, which says whether they alter anything else. Filby UI uses this to describe a row as migrations only, code only, or both.
+
+A migration's `level` is the number at the start of its file name, so `0012.add-park.yaml` has the level 12. Its `name` is the file name. Filby records the migrations a server has applied by level, so Filby UI uses the level to work out whether a server has applied a migration, and shows the name.
 
 A release is chosen by a point, not by a selection. The user picks one available change, and the release carries that change and every available change before it. A server has at most one proposed release at a time.
 
@@ -77,27 +79,41 @@ Every operation takes one request object and returns a promise. The request name
 
 Every operation that can be refused answers with a result, which is either `{ ok: true, value }` or `{ ok: false, refusal }`. Return a refusal when the system behind the driver declines a request. Throw only when something has failed, such as the system being unreachable. Filby UI shows a refusal's message to the user as an ordinary outcome, and reports a thrown error as a fault.
 
-Dates and times are ISO 8601 strings. A list is read a page at a time. The request gives `page.size`, and `page.cursor` when it continues an earlier read. The answer holds the `items`, a `next` cursor when more remain, and a `total` when the driver can count the list without reading all of it. A cursor means something only to the driver. Every list is ordered newest first.
+Dates and times are ISO 8601 strings.
 
-## Capabilities, hints and refusals
+A list is read a page at a time, and every list is ordered newest first. The request gives `page.number`, which starts at 1, and `page.size`. The answer holds the `items` of that page and the `total` number of items in the whole list. A page beyond the end of the list has no items and the same total. Filby UI shows the range and the total, as in "1–5 of 37", and works out from them whether there is a previous or a next page.
 
-These three answer different questions, and a driver keeps them apart.
+## Capabilities, access, hints and refusals
 
-| | Answers | When it is read | How far Filby UI trusts it |
-|---|---------|-----------------|----------------------------|
-| Capabilities | What the driver can ever do | Before anyone has signed in | Completely. It builds its screens from them, so they do not change while the driver runs |
-| Hints | What this user may probably do to this draft or release | With each draft and release | As a guide. A hint may be absent, and may be wrong |
-| Refusals | Why a request was declined | When the request is made | Completely. The system behind the driver has decided |
+These four answer different questions, and a driver keeps them apart.
 
-Capabilities hold three things.
+| | Answers | Scope | How far Filby UI trusts it |
+|---|---------|-------|----------------------------|
+| Capabilities | What the driver can ever do | The driver. They do not change while it runs | Completely. It builds its screens from them |
+| Access | What a user may do on a server | One user, or nobody, on one server | As the driver's best knowledge. A refusal can still follow |
+| Hints | What a user may do to one draft or release | One user and one item | As a guide. A hint may be absent, and may be wrong |
+| Refusals | Why a request was declined | One request | Completely. The system behind the driver has decided |
+
+Capabilities hold two things.
 
 | Field | Meaning |
 |-------|---------|
 | `name` | The name of the system the driver signs in to, such as the name of a source control service. Filby UI puts it in messages and buttons, as in "Sign in to Example" |
 | `signIn` | How users sign in: `password`, `device` or `redirect` |
-| `readsWithoutUser` | Whether the reading operations answer when nobody is signed in. Where they do not, Filby UI shows a prompt to sign in in place of the page |
 
-Hints are `mayPropose`, `mayApprove` and `mayWithdraw`. Leave one out when the driver cannot tell. Filby UI hides Approve where `mayApprove` is `false`. Because a hint can be wrong, the driver must still refuse the action when the system declines it.
+Access is a list of what the user of a session may do on a server. A request with no session asks what the driver allows when nobody is signed in.
+
+| Member | The user may |
+|--------|--------------|
+| `readChanges` | Read the server's changes, its releases and the origin of a migration |
+| `readDrafts` | Read the drafts for the server |
+| `propose` | Propose a draft or a release |
+| `approve` | Approve a draft or a release that they did not author |
+| `withdraw` | Withdraw a proposed draft or release |
+
+Filby UI shows the parts of a server's Releases page that the list allows. An empty list for a request with no session means the driver shows nothing until someone signs in, and Filby UI shows a prompt to sign in in place of the page. Access without a session never includes `propose`, `approve` or `withdraw`.
+
+A hint is carried by a draft or a release, and says what access cannot: something that depends on the item. There is one, `mayApprove`, because whether a user may approve a proposal depends on who authored it. Leave it out when the driver cannot tell. Filby UI hides Approve where `mayApprove` is `false`. Because access and hints can be wrong, the driver must still refuse an action when the system declines it.
 
 A refusal has a `reason`, a `message` written for the user, and an optional `link` to somewhere the user can find out more. Filby UI shows the message and the link. The reason is one of the codes below.
 
@@ -120,8 +136,8 @@ The definitions are in [src/index.ts](https://github.com/acuminous/filby/blob/ma
 
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
-| `contractVersion` | States the version of this interface that the driver implements. See [Versions](#versions) | Refuses to load a driver whose version differs from its own |
-| `capabilities()` | Returns the driver's [capabilities](#capabilities-hints-and-refusals) | Names the system in its messages, chooses the sign-in form, and decides what to show before anyone signs in |
+| `interfaceVersion` | States the version of this package that the driver was built against. See [Versions](#versions) | Refuses to load a driver whose version is not compatible with its own |
+| `capabilities()` | Returns the driver's [capabilities](#capabilities-access-hints-and-refusals) | Names the system in its messages and chooses the sign-in form |
 
 ### Signing in
 
@@ -152,15 +168,16 @@ Each method starts differently.
 
 ### Reading
 
-A driver whose `readsWithoutUser` capability is `false` refuses each of these with `notSignedIn` when the request has no session.
+`access` is never refused. A request with no session, or with a session that has ended, is answered as for nobody. Each of the other reading operations answers a request with no session when the driver's access for nobody includes it, and otherwise refuses with `notSignedIn`. `waiting` concerns one user, so it always refuses a request with no session.
 
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
+| `access` | Returns the [access](#capabilities-access-hints-and-refusals) of the session's user to a server | Decides which parts of the server's Releases page to show, and whether to ask the user to sign in |
 | `listDrafts` | Lists every open draft for the first server, whoever authored it and however it was prepared | Shows a row for each on the first server's Releases page, with its state, author and proposer |
 | `getDraft` | Returns one draft, or refuses with `notFound` | Uses it where it needs one draft and not the whole list |
 | `listChanges` | With `listing: 'present'`, lists the changes the server has. With `listing: 'available'`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
 | `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
-| `getOrigin` | Returns who authored and approved a migration, by the migration's name | Shows where a migration came from |
+| `getOrigin` | Returns who authored and approved a migration, by the migration's `level` | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a marker beside the server in its menu |
 
 Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no proposed release. `toApprove` is true when a draft or release is proposed and this user did not author it.
@@ -195,7 +212,7 @@ A release carries changes from a server's upstream to the server.
 
 The compliance cases check the behaviour that Filby UI relies on: the states a draft and a release move through, who may approve, what each list holds after each action, and what a driver does when nobody is signed in. They do not check how a driver stores anything.
 
-Each case is a plain object with a `name`, an `applies` function and a `run` function. The package's main entry point imports no test runner, so you can register the cases with whichever runner your driver uses. `applies` takes the driver's capabilities, because some cases concern one sign-in method or one answer to `readsWithoutUser`. `run` takes a fixture and rejects with an assertion error when the driver breaks the rule in the case's name.
+Each case is a plain object with a `name`, an `applies` function and a `run` function. The package's main entry point imports no test runner, so you can register the cases with whichever runner your driver uses. `applies` takes the driver's capabilities, because some cases concern one sign-in method. `run` takes a fixture and rejects with an assertion error when the driver breaks the rule in the case's name.
 
 ### The fixture
 
@@ -206,12 +223,12 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `driver` | The driver under test |
 | `servers` | The identifiers of two servers in one pipeline. `first` is the first server, and `second` receives releases from it |
 | `reset()` | Leaves the driver with no drafts, changes, releases or sessions. Every case calls it before doing anything else |
-| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires |
+| `signIn(user)` | Signs in one of two different users, `'one'` or `'two'`, and returns the session. It completes the sign-in however the driver's method requires. Both users must have every kind of access to both servers |
 | `password(user)` | Returns the user name and password of a user. Supply it only when the driver signs in with a password |
 | `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
 
-An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
+An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of levels and names, and can be empty. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 
@@ -247,17 +264,35 @@ The cases share the fixture and reset it as they start, so run them one at a tim
 
 ## Versions
 
-The package exports `contractVersion`, a whole number that identifies the behaviour every driver must have. A driver states the version it was written for by giving the same value as its own `contractVersion`. Filby UI refuses to load a driver whose value differs from the one it was built with.
+The package exports its own version as `interfaceVersion`. A driver states the version it was built against by giving that value as its own `interfaceVersion`.
 
 ```js
-import { contractVersion } from '@filby/driver-interface';
+import { interfaceVersion } from '@filby/driver-interface';
 
 export function createDriver(options) {
-  return { contractVersion, ...operations(options) };
+  return { interfaceVersion, ...operations(options) };
 }
 ```
 
-The contract version changes only with a major version of the package. A new behaviour that every driver must have is a new major version, and a driver must be updated to support it. An addition that a driver chooses to support through a capability is a minor version, so a driver that passes the cases of one minor version stays complete under the next.
+Filby UI compares the driver's `interfaceVersion` with the version of the package it was built against, and refuses to load a driver that is not compatible. The package exports the comparison as `isCompatible`, so a driver's own tests can use the same rule.
+
+```js
+import { isCompatible } from '@filby/driver-interface';
+
+isCompatible('1.4.0', '1.2.3'); // true
+isCompatible('1.4.0', '2.0.0'); // false
+isCompatible('0.1.3', '0.2.0'); // false
+```
+
+Two versions are compatible when one satisfies the caret range of the other, as semantic versioning defines it.
+
+| Versions | Compatible when |
+|----------|-----------------|
+| 1.0.0 and later | They have the same major version |
+| 0.1.0 to 0.x | They have the same minor version |
+| Earlier than 0.1.0 | They are the same version |
+
+From 1.0.0, a new behaviour that every driver must have is a new major version, and a driver must be updated to support it. An addition that a driver chooses to support through a capability is a minor version, so a driver that passes the cases of one minor version stays complete under the next.
 
 ## License
 

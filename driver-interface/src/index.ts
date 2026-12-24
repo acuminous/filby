@@ -1,6 +1,6 @@
 export { cases, casesFor } from './cases.js';
-
-export const contractVersion = 1;
+export { isCompatible } from './compatibility.js';
+export { interfaceVersion } from './version.js';
 
 export type User = {
   id: string;
@@ -9,6 +9,7 @@ export type User = {
 };
 
 export type Migration = {
+  level: number;
   name: string;
   link?: string;
 };
@@ -72,14 +73,13 @@ export type Waiting = {
 };
 
 export type PageRequest = {
+  number: number;
   size: number;
-  cursor?: string;
 };
 
 export type Page<Item> = {
   items: Item[];
-  next?: string;
-  total?: number;
+  total: number;
 };
 
 export type SignInMethod = 'password' | 'device' | 'redirect';
@@ -87,13 +87,12 @@ export type SignInMethod = 'password' | 'device' | 'redirect';
 export type Capabilities = {
   name: string;
   signIn: SignInMethod;
-  readsWithoutUser: boolean;
 };
 
+export type Access = 'readChanges' | 'readDrafts' | 'propose' | 'approve' | 'withdraw';
+
 export type Hints = {
-  mayPropose?: boolean;
   mayApprove?: boolean;
-  mayWithdraw?: boolean;
 };
 
 export type RefusalReason = 'notSignedIn' | 'credentialsRejected' | 'notPermitted' | 'authorCannotApprove' | 'proposalOpen' | 'notFound' | 'wrongState' | 'other';
@@ -121,7 +120,7 @@ export type ContinueSignInRequest = {
 export type ChangeListing = 'available' | 'present';
 
 export type Driver = {
-  contractVersion: number;
+  interfaceVersion: string;
   capabilities(): Promise<Capabilities>;
 
   signIn(request: SignInRequest): Promise<Result<SignInStep>>;
@@ -129,6 +128,7 @@ export type Driver = {
   signOut(request: { session: string }): Promise<void>;
   whoAmI(request: { session?: string }): Promise<Result<User>>;
 
+  access(request: { session?: string; server: string }): Promise<Access[]>;
   waiting(request: { session?: string; server: string }): Promise<Result<Waiting>>;
 
   listDrafts(request: { session?: string; server: string; page: PageRequest }): Promise<Result<Page<Draft>>>;
@@ -144,7 +144,7 @@ export type Driver = {
   approveRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
   withdrawRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
 
-  getOrigin(request: { session?: string; server: string; migration: string }): Promise<Result<Origin>>;
+  getOrigin(request: { session?: string; server: string; level: number }): Promise<Result<Origin>>;
 };
 
 export type FixtureUser = 'one' | 'two';
@@ -153,7 +153,7 @@ export type Arrival = {
   author: FixtureUser;
   title: string;
   comment: string;
-  migrations: string[];
+  migrations: { level: number; name: string }[];
   changesOtherThanMigrations: boolean;
 };
 
