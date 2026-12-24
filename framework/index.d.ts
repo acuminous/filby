@@ -8,7 +8,7 @@ declare class Filby {
     static MIGRATION_LOCK_KEY: number;
     constructor(config: Config);
     get config(): Config;
-    init({ migrate }?: {
+    init(options?: {
         migrate?: boolean;
     }): Promise<void>;
     startNotifications(): Promise<void>;
@@ -42,6 +42,7 @@ type PoolConfig = pg.PoolConfig;
 type Config = {
     database?: PoolConfig;
     localDateTypes?: "string" | "pg";
+    version?: string;
     migrations?: (string | {
         path: string;
         url: string;

@@ -7,6 +7,7 @@ import { describe, it, before, after } from 'node:test';
 import { Filby } from '@filby/framework';
 import config from '../config';
 import ui from '../filby-ui.json';
+import pkg from '../package.json';
 import Application from '../lib/Application';
 
 const earlierThan = (date: string) => Date.now() < Date.parse(date);
@@ -94,6 +95,15 @@ describe('API', () => {
       eq(response.status, 200);
       const [{ migration }] = await response.json();
       deq(migration, { name: '0002.parks.yaml', url: 'https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml' });
+    });
+  });
+
+  describe('GET /admin/instances', () => {
+    it('should list the running instance with the version in package.json', async () => {
+      const response = await get('/admin/instances');
+      eq(response.status, 200);
+      const instances = await response.json();
+      eq(instances.at(-1).version, pkg.version);
     });
   });
 

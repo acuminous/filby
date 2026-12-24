@@ -10,6 +10,9 @@ const schema = {
     localDateTypes: {
       enum: ['string', 'pg'],
     },
+    version: {
+      type: 'string',
+    },
     migrations: {
       type: 'array',
       items: {

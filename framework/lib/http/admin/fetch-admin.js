@@ -9,6 +9,7 @@ import * as enums from '../declarations/enums.js';
 import * as hooks from '../declarations/hooks.js';
 import * as status from '../status/hooks.js';
 import * as appliedMigrations from '../migrations/applied.js';
+import * as instances from '../instances/list.js';
 
 export const fetchAdmin = createFetch({
   resources: [
@@ -21,6 +22,7 @@ export const fetchAdmin = createFetch({
     { ...hooks, cacheControl: 'no-cache' },
     { ...status, cacheControl: 'no-store' },
     { ...appliedMigrations, cacheControl: 'no-cache' },
+    { ...instances, cacheControl: 'no-cache' },
   ],
   schemas: { EntityReference: ENTITY_REFERENCE, ProjectionReference: PROJECTION_REFERENCE, Error: ERROR },
 });

@@ -47,6 +47,7 @@ This reference accompanies the [Filby Framework guide](https://github.com/acumin
   - [Hook declarations](#hook-declarations)
   - [Status](#status)
   - [Applied migrations](#applied-migrations)
+  - [Instances](#instances)
 - [Command line](#command-line)
   - [Validate migrations](#validate-migrations)
   - [Preview SQL](#preview-sql)
@@ -66,6 +67,7 @@ Pass these settings to `new Filby(config)` or put them in the JSON file you give
 | database | object | node-pg defaults | Connection options for node-pg's pool. Settings you omit can come from PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE |
 | localDateTypes | 'string' or 'pg' | 'string' | How Filby reads [dates and local timestamps](#date-types) |
 | migrations | list of paths or { path, url } entries | \['migrations'\] | Migration directories, relative to the working directory |
+| version | string | version in package.json | The version the instance records for the [list of running instances](#instances). The default is read from the package.json in the working directory. Without that file or its version, the instance records no version |
 | notifications.interval | duration | 1m | How often Filby polls for notifications |
 | notifications.initialDelay | duration | 10s | Delay before the first poll after startNotifications. Use 0s to poll immediately |
 | notifications.maxAttempts | integer | 10 | Maximum delivery attempts per notification |
@@ -301,7 +303,7 @@ const filby = new Filby(config);
 
 #### `filby.init`
 
-Connects to the database and applies Filby's migrations, followed by your application's migrations. It rejects if a migration fails or the checksum of one of Filby's own migrations has changed.
+Connects to the database and applies Filby's migrations, followed by your application's migrations. It rejects if a migration fails or the checksum of one of Filby's own migrations has changed. It then records the instance among the [running instances](#instances).
 
 ```js
 await filby.init();
@@ -327,7 +329,7 @@ await filby.stopNotifications();
 
 #### `filby.stop`
 
-Stops notifications and closes the connection pool.
+Stops notifications, removes the instance from the [running instances](#instances) and closes the connection pool.
 
 ```js
 await filby.stop();
@@ -756,9 +758,10 @@ The `DATE` and `TIMESTAMP WITHOUT TIME ZONE` schemas describe the strings Filby 
 | /hooks/&lt;name&gt;/status | 200 with the delivery status of the hook. |
 | /status | 200 with the delivery status of every hook and the notification figures for all hooks together, as { hooks, notifications }. |
 | /migrations | 200 with the migrations applied to the database, most recently applied first, each with the time it was applied. |
+| /instances | 200 with the running instances of the application, in the order they started, each with the version it is running. |
 | /openapi.json | 200 with an OpenAPI 3.1 document describing these routes and their response schemas. |
 
-Declaration, change set, aggregate, delta, applied migration and OpenAPI responses use `Cache-Control: no-cache` so clients revalidate them before reuse. Delivery status can change on each attempt. Both `/status` and `/hooks/<name>/status` use `Cache-Control: no-store` on success.
+Declaration, change set, aggregate, delta, applied migration, instance and OpenAPI responses use `Cache-Control: no-cache` so clients revalidate them before reuse. Delivery status can change on each attempt. Both `/status` and `/hooks/<name>/status` use `Cache-Control: no-store` on success.
 
 An unknown projection produces a `404`. A dropped projection produces a `410`, because dropping a projection removes its declaration. `HEAD` requests, `405` responses, names that cannot be URL-decoded and errors behave as they do for [`fetchProjections`](#error-responses). An error therefore carries `Cache-Control: no-cache` on every route, including the status routes.
 
@@ -1056,6 +1059,40 @@ Directories that share a namespace are not told apart in the list, so give each 
 
 The route is paged with `fby_page` and `fby_page_size`, which work as they do for [entity aggregates and deltas](#paging-and-csv), with the same default and maximum page size. `X-Total-Count` counts every applied migration. A `fby_page` or `fby_page_size` that is not a positive integer produces a `400`.
 
+### Instances
+
+`/instances` lists the instances of the application that are running against the database, in the order they started. Use it to see which versions are live, for example to check that every instance has moved to a new build. Any instance can answer, because the list is read from the database. Two instances, one of them started by a deployment in progress, are listed as:
+
+```json
+[
+  {
+    "id": "0b0e4c4e-7a55-4a0e-9d55-0f3a4a2f6c1e",
+    "version": "1.3.0",
+    "started": "2026-12-21T08:02:11.482Z",
+    "refreshed": "2026-12-24T10:15:11.611Z"
+  },
+  {
+    "id": "5d2b7a90-3c1f-4f57-8a43-9a1de0c8b2f4",
+    "version": "1.4.0",
+    "started": "2026-12-24T10:14:57.120Z",
+    "refreshed": "2026-12-24T10:14:57.120Z"
+  }
+]
+```
+
+| Property | Value |
+| -------- | ----- |
+| id | An identifier the instance generates each time it starts. |
+| version | The [version](#configuration) the instance is running, exactly as it was configured or read from package.json, or null when the instance has none. |
+| started | When `filby.init()` first recorded the instance, as an ISO 8601 string in UTC. |
+| refreshed | When the instance last refreshed its record, as an ISO 8601 string in UTC. |
+
+An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves the list once its record has gone three minutes without a refresh. Until then it is still listed with its version. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
+
+Filby stores and returns the version as text. It does not parse it or put the versions in order, so any scheme works. An entry carries no application name, so two different applications that share a database appear in one list.
+
+If the database cannot be written to when `filby.init()` records the instance, `init()` still resolves, and the instance tries again each minute. It is missing from the list until an attempt succeeds. The same applies to a refresh that fails. The `filby migrate` and `filby export` commands are not listed.
+
 ## Command line
 
 Use Filby's command line tool to check migration files without a database, to apply migrations, and to export a projection as JSON. Commands exit with code 0 on success or 1 on failure.
@@ -1125,7 +1162,7 @@ Values are represented as described under [JSON types](#json-types). Timestamps 
 
 Filby creates and manages:
 
-- Internal tables prefixed `fby_`, holding definitions, change history and notification state.
+- Internal tables prefixed `fby_`, holding definitions, change history, notification state and the running instances.
 - A data table and aggregate function for each entity version.
 - A query function for each projection declared with a `root`. A custom SQL projection's function is written by its author.
 

@@ -851,7 +851,7 @@ To read the current data, follow the redirect to the active change set. To repro
 
 #### Admin API
 
-Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records, [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status) and the [migrations applied to the database](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
+Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records, [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status), the [migrations applied to the database](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) and the [version each instance is running](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
 
 ##### Reading an entity's data
 
@@ -1031,7 +1031,15 @@ Multiple Filby instances can safely share a database. If several instances start
 
 By default, `filby.init()` applies pending migrations at startup. To apply them explicitly, run [`npx filby migrate --config filby.json`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#apply-migrations). Then call `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
-Every instance that serves HTTP requests needs a read-write connection to the primary database, even if it never applies migrations. A route that reads a projection or an entity locks its row in `fby_projection` or `fby_entity` for the length of the request, so a migration cannot drop it part-way through. The lock requires the `UPDATE` privilege on those two tables and cannot be taken on a read replica. Methods such as `getDocuments()` and `getAggregates()` take no lock, so they work with `SELECT` alone and on a replica.
+Each instance records the version it is running when `filby.init()` completes, and removes the record when `filby.stop()` completes. The admin API's [`/instances` route](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances) lists the running instances with their versions. During a rolling deployment it shows which instances have moved to the new build, and the lowest version listed is one that every running instance has reached.
+
+The version defaults to the `version` in the `package.json` of the directory the application starts in. Set [`version`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#configuration) in the configuration when that file belongs to something else, as it can in a monorepo, or when a bundled build has no `package.json`. Bump the version and tag the commit in one step when you release, so that each recorded version leads back to the commit it was built from. `npm version` does both. This command raises `1.3.0` to `1.4.0` in `package.json`, commits the change and tags the commit `v1.4.0`.
+
+```bash
+npm version minor
+```
+
+Every instance that serves HTTP requests needs a read-write connection to the primary database, even if it never applies migrations. A route that reads a projection or an entity locks its row in `fby_projection` or `fby_entity` for the length of the request, so a migration cannot drop it part-way through. The lock requires the `UPDATE` privilege on those two tables and cannot be taken on a read replica. Methods such as `getDocuments()` and `getAggregates()` take no lock, so they work with `SELECT` alone and on a replica. An instance that cannot write to the database still starts, but `/instances` does not list it.
 
 ### Exporting projections
 

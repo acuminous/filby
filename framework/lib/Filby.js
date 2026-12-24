@@ -3,6 +3,7 @@ import { Pool, TypeOverrides, escapeIdentifier } from 'pg';
 
 import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations } from './migrations/run-migrations.js';
 import { Notifier } from './notifications/notifier.js';
+import { InstanceRecord } from './instances/instance-record.js';
 import { getDocuments } from './documents/get-documents.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
@@ -23,6 +24,8 @@ import { sql } from './database/sql.js';
  * @typedef {(notification: T, context: HandlerContext) => void | Promise<void>} Handler
  */
 
+const UNRECORDED = Symbol('unrecorded');
+
 class Filby {
 
   #config;
@@ -30,6 +33,7 @@ class Filby {
   #pool;
   #emitter;
   #notifier;
+  #instance;
   #migrationUrls = new Map();
   #migrationFile = () => null;
   #initialised = false;
@@ -57,6 +61,7 @@ class Filby {
       onError: (event) => this.#emitNotificationError(event),
       onExhausted: (event) => this.#emitNotificationError(event, Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED),
     });
+    this.#instance = new InstanceRecord({ config, withTransaction: (callback) => this.withTransaction(callback) });
     this.#pool.on('error', (error) => this.#emitNotificationError({ error }));
   }
 
@@ -65,7 +70,9 @@ class Filby {
     return this.#config;
   }
 
-  async init({ migrate = true } = {}) {
+  /** @param {{ migrate?: boolean }} [options] */
+  async init(options = {}) {
+    const { migrate = true } = options;
     const migrations = await scanMigrations(this.#config);
     this.#migrationUrls = locateMigrations(migrations);
     this.#migrationFile = indexMigrationFiles(migrations);
@@ -79,6 +86,7 @@ class Filby {
     } finally {
       client.release();
     }
+    if (!options[UNRECORDED]) await this.#instance.start();
   }
 
   async startNotifications() {
@@ -151,7 +159,7 @@ class Filby {
 
   /** @returns {Promise<void>} */
   stop() {
-    this.#stopped ??= this.stopNotifications().then(() => this.#pool.end());
+    this.#stopped ??= this.stopNotifications().then(() => this.#instance.stop()).then(() => this.#pool.end());
     return this.#stopped;
   }
 
@@ -314,4 +322,4 @@ class Filby {
 
 function noop() {}
 
-export { Filby };
+export { Filby, UNRECORDED };

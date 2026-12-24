@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import marv from 'marv/api/promise.js';
 
-import { Filby } from '../index.js';
+import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { renderMigration } from '../lib/migrations/render-migration.js';
 
 const USAGE = [
@@ -47,7 +47,7 @@ async function migrateCommand(args) {
   const { config: configFile } = requiredOptions(args, ['config']);
   const filby = new Filby(readJson(configFile, 'config'));
   try {
-    await filby.init();
+    await filby.init({ [UNRECORDED]: true });
   } finally {
     await filby.stop();
   }
@@ -60,7 +60,7 @@ async function exportCommand(args) {
   if (!name) throw new UsageError(`Projection '${reference}' must be given as name@version`);
   const filby = new Filby(readJson(configFile, 'config'));
   try {
-    await filby.init();
+    await filby.init({ [UNRECORDED]: true });
     const version = Number(digits);
     const projection = await filby.getProjection(name, version);
     if (!projection) throw new Error(`Projection '${name} v${version}' does not exist`);

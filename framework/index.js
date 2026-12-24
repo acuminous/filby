@@ -6,6 +6,7 @@ import { Filby } from './lib/Filby.js';
  * @typedef {object} Config
  * @property {PoolConfig} [database]
  * @property {'string' | 'pg'} [localDateTypes]
+ * @property {string} [version]
  * @property {(string | { path: string, url: string })[]} [migrations]
  * @property {object} [notifications]
  * @property {string} [notifications.interval]
