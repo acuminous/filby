@@ -1,10 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import pipsqueak from 'pipsqueak';
 
 import { sql } from '../database/sql.js';
 
-const REFRESH_INTERVAL = 60000;
+const NAME = 'filby-instance';
+const REFRESH_INTERVAL = '1m';
+const STOP_TIMEOUT = '5s';
 const STALE_AFTER = '3 minutes';
 
 class InstanceRecord {
@@ -14,8 +17,7 @@ class InstanceRecord {
   #withTransaction;
   #version;
   #started = null;
-  #timer;
-  #refreshing;
+  #scheduler;
   #stopped = false;
 
   constructor({ config, withTransaction }) {
@@ -25,22 +27,17 @@ class InstanceRecord {
 
   async start() {
     if (this.#stopped) return;
-    this.#timer ??= setInterval(() => this.#refresh(), REFRESH_INTERVAL).unref();
-    await this.#refresh();
+    this.#scheduler ??= pipsqueak.promiseApi({ name: NAME, factory: () => this.#write(), interval: REFRESH_INTERVAL, delay: REFRESH_INTERVAL, timeout: STOP_TIMEOUT }).on('error', noop).start();
+    await new Promise((resolve) => {
+      this.#scheduler.once('end', resolve);
+      this.#scheduler.poke(NAME);
+    });
   }
 
   async stop() {
     this.#stopped = true;
-    clearInterval(this.#timer);
-    await this.#refreshing;
+    await this.#scheduler?.stop().catch(noop);
     if (this.#started) await this.#withTransaction((tx) => tx.query(sql.instances.delete, [this.#id])).catch(noop);
-  }
-
-  #refresh() {
-    this.#refreshing ??= this.#write().catch(noop).finally(() => {
-      this.#refreshing = undefined;
-    });
-    return this.#refreshing;
   }
 
   async #write() {

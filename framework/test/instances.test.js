@@ -10,7 +10,6 @@ import addFormats from 'ajv-formats';
 import { Filby } from '../index.js';
 import { UNRECORDED } from '../lib/Filby.js';
 import TestFilby from './TestFilby.js';
-import { until } from './until.js';
 
 const database = { user: 'fby_test', password: 'fby_test' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -204,7 +203,7 @@ describe('Instances', () => {
     });
 
     it('should remove an instance that stops while it is refreshing', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       const instance = await start({ version: '1.2.3' });
       let stopped;
 
@@ -232,8 +231,8 @@ describe('Instances', () => {
   describe('Refreshing', () => {
 
     it('should refresh the record every minute', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
-      await start({ version: '1.2.3' });
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const instance = await start({ version: '1.2.3' });
       const [{ id, started }] = await list();
       await age(id, '2 minutes');
       const aged = await refreshed(id);
@@ -242,30 +241,35 @@ describe('Instances', () => {
       eq(await refreshed(id), aged);
 
       mock.timers.tick(1);
-      await until(async () => (await refreshed(id)) > aged);
+      await eventually(async () => (await refreshed(id)) > aged);
 
+      await instance.init();
       await age(id, '2 minutes');
-      mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await refreshed(id)) > aged);
+      const agedAgain = await refreshed(id);
+      mock.timers.tick(ONE_MINUTE - 1);
+      eq(await refreshed(id), agedAgain);
+
+      mock.timers.tick(1);
+      await eventually(async () => (await refreshed(id)) > agedAgain);
 
       deq((await list()).map((entry) => entry.started), [started]);
     });
 
     it('should list a record that has not been refreshed for three minutes until a refresh removes it', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       await start({ version: '1.3.0' });
       await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
 
       deq(await versions(), ['1.2.3', '1.3.0']);
 
       mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await countRecords()) === 1);
+      await eventually(async () => (await countRecords()) === 1);
 
       deq(await versions(), ['1.3.0']);
     });
 
     it('should remove the record of an instance that was killed when another instance refreshes', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.3', now() - INTERVAL '1 hour', now() - INTERVAL '3 minutes 1 second')");
       await query("INSERT INTO fby_instance (id, version, started, refreshed) VALUES (gen_random_uuid(), '1.2.4', now() - INTERVAL '1 hour', now() - INTERVAL '2 minutes')");
       await start({ version: '1.3.0' });
@@ -273,7 +277,7 @@ describe('Instances', () => {
       eq(await countRecords(), 3);
 
       mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await countRecords()) === 2);
+      await eventually(async () => (await countRecords()) === 2);
 
       deq(await versions(), ['1.2.4', '1.3.0']);
     });
@@ -288,19 +292,19 @@ describe('Instances', () => {
     });
 
     it('should record an instance again when its record was removed while it was still running', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       await start({ version: '1.2.3' });
       const [{ id, started }] = await list();
       await query('DELETE FROM fby_instance');
 
       mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await countRecords()) === 1);
+      await eventually(async () => (await countRecords()) === 1);
 
       deq((await list()).map((entry) => ({ id: entry.id, version: entry.version, started: entry.started })), [{ id, version: '1.2.3', started }]);
     });
 
     it('should start an instance whose record cannot be written and record it at the next refresh', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       await query('ALTER TABLE fby_instance RENAME TO fby_instance_hidden');
 
       const instance = await start({ version: '1.2.3' });
@@ -308,13 +312,13 @@ describe('Instances', () => {
 
       await query('ALTER TABLE fby_instance_hidden RENAME TO fby_instance');
       mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await countRecords()) === 1);
+      await eventually(async () => (await countRecords()) === 1);
 
       deq(await versions(), ['1.2.3']);
     });
 
     it('should carry on when a refresh fails and refresh again a minute later', async () => {
-      mock.timers.enable({ apis: ['setInterval'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       await start({ version: '1.2.3' });
       const [{ id }] = await list();
       await age(id, '2 minutes');
@@ -324,12 +328,14 @@ describe('Instances', () => {
         mock.timers.tick(ONE_MINUTE);
         const pid = await blocked(tx);
         await tx.query('SELECT pg_terminate_backend($1)', [pid]);
-        await until(async () => (await tx.query('SELECT 1 FROM pg_stat_activity WHERE pid = $1', [pid])).rowCount === 0);
+        await eventually(async () => (await tx.query('SELECT 1 FROM pg_stat_activity WHERE pid = $1', [pid])).rowCount === 0);
       });
       eq(await refreshed(id), aged);
 
-      mock.timers.tick(ONE_MINUTE);
-      await until(async () => (await refreshed(id)) > aged);
+      await eventually(async () => {
+        mock.timers.tick(ONE_MINUTE);
+        return (await refreshed(id)) > aged;
+      });
     });
 
     it('should stop an instance whose record cannot be removed', async () => {
@@ -438,6 +444,14 @@ describe('Instances', () => {
     return time.getTime();
   }
 
+  async function eventually(predicate) {
+    const deadline = Date.now() + 5000;
+    while (!(await predicate())) {
+      if (Date.now() > deadline) throw new Error('Condition not met within 5000ms');
+      await new Promise(setImmediate);
+    }
+  }
+
   async function whileLocked(fn) {
     await filby.withTransaction(async (tx) => {
       await tx.query('LOCK TABLE fby_instance IN ACCESS EXCLUSIVE MODE');
@@ -447,7 +461,7 @@ describe('Instances', () => {
 
   async function blocked(tx) {
     let pid;
-    await until(async () => {
+    await eventually(async () => {
       const { rows } = await tx.query("SELECT l.pid FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND l.relation = 'fby_instance'::regclass AND NOT l.granted");
       pid = rows[0]?.pid;
       return pid !== undefined;
