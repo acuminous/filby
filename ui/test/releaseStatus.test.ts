@@ -279,6 +279,11 @@ describe('summarise with package versions', () => {
       expect(standings([code('fix')], [], packages('1.5.0', { fix: null }))).toEqual([['MERGED', MERGED]]);
     });
 
+    it('is merged while either version is not a semantic version, because the two cannot be compared', () => {
+      for (const running of ['v1.5.0', '1.5', '1.5.0.123', 'main']) expect(standings([code('fix')], [], packages(running, { fix: '1.5.0' }))).toEqual([['MERGED', MERGED]]);
+      for (const version of ['v1.5.0', '1.5', '1.5.0.123', 'main']) expect(standings([code('fix')], [], packages('1.5.0', { fix: version }))).toEqual([['MERGED', MERGED]]);
+    });
+
     it('is merged with a driver that reads no package versions', () => {
       expect(standings([code('fix')], [], undefined)).toEqual([['MERGED', MERGED]]);
     });
@@ -354,6 +359,46 @@ describe('summarise with package versions', () => {
       const { rows, pending, exact, more: further } = summarise(changes, reported, ended, packages(running, versions));
       return { shown: rows.map(({ change: { id }, status }) => [id, status]), pending, exact, more: further };
     }
+
+    it('end where they would without package versions while no change that was read has a version', () => {
+      for (const none of [{}, { 'change-19': null, fix: null, 'change-18': null, tidy: null, 'change-17': null }]) {
+        const { rows, pending, exact, more: further } = summarise(held, [applied(18), applied(17)], false, packages('1.5.0', none));
+        expect({ shown: rows.map(({ change: { id }, status }) => [id, status]), pending, exact, more: further }).toEqual({
+          shown: [
+            ['change-19', 'AWAITING'],
+            ['fix', 'MERGED'],
+            ['change-18', 'DEPLOYED'],
+          ],
+          pending: 1,
+          exact: true,
+          more: false,
+        });
+      }
+    });
+
+    it('end where they would without package versions while the server runs a version that is not a semantic version', () => {
+      expect(summary('v1.5.0', [applied(18), applied(17)])).toEqual({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['fix', 'MERGED'],
+          ['change-18', 'DEPLOYED'],
+        ],
+        pending: 1,
+        exact: true,
+        more: false,
+      });
+    });
+
+    it('pass over a change whose version is not a semantic version when looking for the version the server runs', () => {
+      const { rows, exact } = summarise(held, [applied(18), applied(17)], false, packages('1.5.1', { ...versions, 'change-18': 'next' }));
+      expect(rows.map(({ change: { id }, status }) => [id, status])).toEqual([
+        ['change-19', 'AWAITING'],
+        ['fix', 'AWAITING'],
+        ['change-18', 'DEPLOYED'],
+        ['tidy', 'DEPLOYED'],
+      ]);
+      expect(exact).toBe(true);
+    });
 
     it('count a change that is code only and awaiting deployment', () => {
       expect(summary('1.5.1', [applied(18), applied(17)])).toMatchObject({ pending: 2, exact: true });

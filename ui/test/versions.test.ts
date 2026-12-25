@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareVersions, lowestVersion, versionRange } from '../src/versions';
+import { compareVersions, isSemantic, lowestVersion, versionRange } from '../src/versions';
 
 describe('versionRange', () => {
   it('is nothing when no instance reports a version', () => {
@@ -77,5 +77,15 @@ describe('compareVersions', () => {
     expect(compareVersions('main', '0.0.1')).toBeLessThan(0);
     expect(compareVersions('b', 'a')).toBeGreaterThan(0);
     expect(compareVersions('a', 'a')).toBe(0);
+  });
+});
+
+describe('isSemantic', () => {
+  it('accepts a semantic version, with or without a prerelease and build metadata', () => {
+    for (const version of ['1.5.0', '0.0.0', '1.5.0-rc.1', '1.5.0+build.7', '1.5.0-rc.1+build.7']) expect(isSemantic(version)).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    for (const version of ['v1.5.0', '1.5', '1.5.0.123', 'main', '']) expect(isSemantic(version)).toBe(false);
   });
 });

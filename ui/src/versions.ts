@@ -13,6 +13,10 @@ export function lowestVersion(reported: (string | null)[]): string | undefined {
   return reported.filter((version) => version !== null).sort(compare)[0];
 }
 
+export function isSemantic(version: string) {
+  return SEMANTIC.test(version);
+}
+
 export function compareVersions(one: string, other: string) {
   const [a, b] = [parse(one), parse(other)];
   if (a && b) return compareSemantic(a, b);

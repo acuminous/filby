@@ -144,6 +144,12 @@ describe('the rows for what is on its way to a server', () => {
         ]);
       });
 
+      it('gives no warning about code while either version is not a semantic version', () => {
+        expect(noted([fix], packages('v1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', []]);
+        expect(noted([fix], packages('1.5.1', { fix: '1.5.2.1' }))[1]).toEqual(['fix', '1.5.2.1', []]);
+        expect(noted([both], packages('1.5', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+      });
+
       it('warns of a change that includes code with a package version above the lowest version the upstream server runs', () => {
         expect(noted([fix], packages('1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE']]);
         expect(noted([fix], packages('1.9.0', { fix: '1.10.0' }))[1]).toEqual(['fix', '1.10.0', ['CODE']]);

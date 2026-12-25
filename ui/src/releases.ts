@@ -1,6 +1,6 @@
 import type { Change, Draft, Migration, User, Waiting } from '@filby/driver-interface';
 
-import { compareVersions } from './versions';
+import { compareVersions, isSemantic } from './versions';
 
 export type Applied = { namespace: string; level: number; applied: string };
 
@@ -117,8 +117,8 @@ function tailOf(changes: Change[], reported: Applied[] | undefined, packages: Pa
   if (!reported) return undefined;
   const applied = new Set(own(reported).map(key));
   const migrated = changes.findIndex(({ migrations }) => migrations.length > 0 && migrations.every((migration) => applied.has(key(migration))));
-  const running = packages?.running;
-  const run = running === undefined ? 0 : changes.findIndex((change) => reaches(running, versionOf(change, packages)));
+  const compared = changes.map((change) => reached(packages?.running, versionOf(change, packages)));
+  const run = compared.some((each) => each !== undefined) ? compared.indexOf(true) : 0;
   if (migrated < 0 || run < 0) return undefined;
   const first = Math.max(migrated, run);
   const release = changes[first]?.release;
@@ -150,13 +150,14 @@ function statusOf(migrations: ChangeMigration[], code: Code): ChangeStatus {
 
 function codeOf(change: Subject, packages: Packages | undefined): Code {
   if (!change.changesOtherThanMigrations) return 'NONE';
-  const version = versionOf(change, packages);
-  if (version === undefined || packages?.running === undefined) return 'UNKNOWN';
-  return reaches(packages.running, version) ? 'DEPLOYED' : 'AWAITING';
+  const running = reached(packages?.running, versionOf(change, packages));
+  if (running === undefined) return 'UNKNOWN';
+  return running ? 'DEPLOYED' : 'AWAITING';
 }
 
-function reaches(running: string, version: string | undefined) {
-  return version !== undefined && compareVersions(version, running) <= 0;
+function reached(running: string | undefined, version: string | undefined) {
+  if (running === undefined || version === undefined || !isSemantic(running) || !isSemantic(version)) return undefined;
+  return compareVersions(version, running) <= 0;
 }
 
 function versionOf(change: Subject | undefined, packages: Packages | undefined) {
