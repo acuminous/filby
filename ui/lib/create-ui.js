@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
 import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
+import { FRAMING } from './headers.js';
 import { createReleases } from './releases.js';
 import { createServers } from './servers.js';
 
@@ -25,7 +26,7 @@ export function createUi({ servers, drivers, releases, basePath = '', dist = fil
     if (pathname === undefined) return json(404, { error: `No route for ${url.pathname}` });
     if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes(request, pathname);
     if (!METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
-    if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' } });
+    if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
     const [path, id, kind] = pathname.match(SERVER_PATH) ?? [];
     if (!path) return files(pathname);
     const server = list.find((candidate) => candidate.id === id);
@@ -56,5 +57,5 @@ function within(pathname, base) {
 }
 
 function json(status, body, headers) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...headers } });
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING, ...headers } });
 }

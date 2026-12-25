@@ -1,3 +1,4 @@
+import { FRAMING } from './headers.js';
 import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
@@ -78,7 +79,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   async function signOut(request, entry) {
     const session = sessionOf(request, entry);
     if (session !== undefined) await entry.driver.signOut({ session });
-    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', 'Set-Cookie': cookie(request, entry) } });
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', ...FRAMING, 'Set-Cookie': cookie(request, entry) } });
   }
 
   async function read(request, id, reading) {
@@ -238,5 +239,5 @@ function notAllowed(request, methods) {
 }
 
 function json(status, body, headers) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...FRAMING, ...headers } });
 }

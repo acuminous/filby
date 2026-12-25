@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 
+import { FRAMING } from './headers.js';
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -37,7 +39,7 @@ function locate(root, pathname) {
 }
 
 function respond(body, extension, cacheControl) {
-  return new Response(body, { headers: { 'Content-Type': TYPES[extension] ?? 'application/octet-stream', 'Cache-Control': cacheControl } });
+  return new Response(body, { headers: { 'Content-Type': TYPES[extension] ?? 'application/octet-stream', 'Cache-Control': cacheControl, ...FRAMING } });
 }
 
 function escapeAttribute(text) {

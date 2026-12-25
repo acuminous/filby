@@ -368,6 +368,17 @@ describe('createUi', () => {
     });
   });
 
+  describe('framing', () => {
+    it("lets only a page of the UI's own origin frame a page, the configuration or the answer of a driver route", async () => {
+      const ui = createUi({ dist: DIST, basePath: '/filby', servers: [{ name: 'Production', filby: instance() }] });
+      for (const route of ['/filby/', '/filby/production/releases', '/filby/config.json', '/filby/missing.js', '/elsewhere', '/filby/servers/staging/api/echo']) {
+        const response = await get(ui, route);
+        expect(response.headers.get('Content-Security-Policy'), route).toBe("frame-ancestors 'self'");
+      }
+      expect((await get(ui, '/filby/config.json', { method: 'POST' })).headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
+    });
+  });
+
   describe('methods and unknown servers', () => {
     const calls: Call[] = [];
     const ui = createUi({ dist: DIST, servers: [{ name: 'Production', filby: instance(calls) }] });

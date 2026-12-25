@@ -199,6 +199,14 @@ describe('the routes that propose, approve and withdraw', () => {
     });
   });
 
+  it.each(ROUTES)('%s forbids a page of another site to frame its answer', async (route) => {
+    const made = ui();
+    const server = route.endsWith('draft') ? 'staging' : 'production';
+    const answered = await send(made, `/servers/${server}/${route}`, { method: 'POST', headers: { ...OWN_PAGE, ...(await signedIn(made, 'ada')) }, body: JSON.stringify(BODIES[route]) });
+    expect(answered.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
+    expect((await send(made, `/servers/${server}/${route}`)).headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
+  });
+
   it('are served under a base path, and by the development server', async () => {
     const made = ui(memory(), '/filby');
     const response = await send(made, '/filby/servers/staging/propose-draft', { method: 'POST', headers: { ...OWN_PAGE, ...(await signedIn(made, 'ada', '/filby')) }, body: JSON.stringify({ draft: 'draft-1' }) });
