@@ -3,8 +3,8 @@ import { ChevronDown, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, S
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
-import { useReleasesMarker } from '../markers';
-import { latest, useLists, useStatus } from '../model';
+import { useHookStatus, useReleasesMarker } from '../markers';
+import { latest, useLists } from '../model';
 import type { Marker as ReleasesMarker } from '../releases';
 import { KINDS, type Kind, LABELS, homePath, indexPath, releasesPath } from '../routes';
 import { useDrivers } from '../session';
@@ -51,7 +51,7 @@ export function Menu({ servers, viewed, section }: Props) {
 }
 
 function Entry({ server, open, current, onToggle }: { server: Server; open: boolean; current: Section | undefined; onToggle: () => void }) {
-  const status = useStatus(server.id);
+  const status = useHookStatus(server);
   const [session] = useDrivers([server]);
   const user = session?.state.status === 'ready' ? (session.state.user?.id ?? null) : undefined;
   const releases = useReleasesMarker(server, user, current === 'releases');
