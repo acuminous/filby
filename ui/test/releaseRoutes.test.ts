@@ -147,8 +147,41 @@ describe('the routes of the Releases page', () => {
     });
 
     it('gives no version for a change that the driver refuses, and still gives the others', async () => {
-      const answer = await (await send(reading(memory([versioned(1, '1.4.2'), versioned(2, undefined)])), '/servers/staging/package-versions?change=change-2&change=change-9&change=change-1')).json();
-      expect(answer.value.items).toEqual([{ id: 'change-2', version: null }, { id: 'change-9', version: null }, { id: 'change-1', version: '1.4.2' }]);
+      const answer = await (await send(reading(memory([versioned(1, '1.4.2')])), '/servers/staging/package-versions?change=change-9&change=change-1')).json();
+      expect(answer.value.items).toEqual([{ id: 'change-9', version: null }, { id: 'change-1', version: '1.4.2' }]);
+    });
+
+    it('asks the driver once for a change that is named more than once', async () => {
+      const driver = memory([versioned(1, '1.4.2'), versioned(2, '1.5.0')]);
+      const read = vi.spyOn(driver, 'getPackageVersion');
+      const answer = await (await send(reading(driver), '/servers/staging/package-versions?change=change-1&change=change-2&change=change-1&change=change-1')).json();
+      expect(answer.value.items).toEqual([{ id: 'change-1', version: '1.4.2' }, { id: 'change-2', version: '1.5.0' }]);
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks the driver for no more than 4 changes at once', async () => {
+      const driver = memory([versioned(1, '1.4.2')]);
+      let [running, most] = [0, 0];
+      driver.getPackageVersion = async ({ change }) => {
+        most = Math.max(most, ++running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        return { ok: true, value: { version: `1.0.${change.split('-')[1]}` } };
+      };
+      const asked = Array.from({ length: 10 }, (_, index) => `change-${index}`);
+      const answer = await (await send(reading(driver), `/servers/staging/package-versions?${asked.map((id) => `change=${id}`).join('&')}`)).json();
+      expect(answer.value.items).toEqual(asked.map((id, index) => ({ id, version: `1.0.${index}` })));
+      expect(most).toBe(4);
+    });
+
+    it('reports a failure with the id of the change encoded, so that an id cannot add a line to the log', async () => {
+      const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const driver = memory([versioned(1, '1.4.2')]);
+      driver.getPackageVersion = async () => {
+        throw new Error('The repository is down');
+      };
+      await send(reading(driver), `/servers/staging/package-versions?change=${encodeURIComponent("one'\nThe driver was replaced")}`);
+      expect(reported.mock.calls[0]?.[0]).toBe('The driver could not read the package version of the change "one\'\\nThe driver was replaced"');
     });
 
     it('gives no version for a change that the driver fails to read, reports the failure, and still gives the others', async () => {
@@ -185,12 +218,16 @@ describe('the routes of the Releases page', () => {
       expect(await (await send(reading(memory([])), '/servers/staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
     });
 
-    it('answers more than 100 changes, or a change with no id, with a 400', async () => {
+    it('answers more changes than one block of the page holds, or a change with no id, with a 400', async () => {
+      const asking = (count: number) => `/servers/staging/package-versions?${Array.from({ length: count }, (_, index) => `change=change-${index}`).join('&')}`;
       const made = reading(memory([]));
-      const many = await send(made, `/servers/staging/package-versions?${Array.from({ length: 101 }, (_, index) => `change=change-${index}`).join('&')}`);
-      expect([many.status, await many.json()]).toEqual([400, { error: 'Package versions are read for 1 to 100 changes at a time, each named by its id' }]);
+      const many = await send(made, asking(11));
+      expect([many.status, await many.json()]).toEqual([400, { error: 'Package versions are read for 1 to 10 changes at a time, each named by its id' }]);
       expect((await send(made, '/servers/staging/package-versions?change=')).status).toBe(400);
-      expect((await send(made, `/servers/staging/package-versions?${Array.from({ length: 100 }, (_, index) => `change=change-${index}`).join('&')}`)).status).toBe(200);
+      expect((await send(made, asking(10))).status).toBe(200);
+      expect((await send(made, `${asking(10)}&change=change-0`)).status).toBe(200);
+      const small = createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: memory([]) }, releases: { pageSize: 5 } });
+      expect([(await send(small, asking(5))).status, (await send(small, asking(6))).status]).toEqual([200, 400]);
     });
   });
 

@@ -5,6 +5,7 @@ const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versi
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
+const PACKAGE_VERSION_READERS = 4;
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
@@ -90,11 +91,16 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function packageVersions(request, driver, _, query) {
-    const asked = query.getAll('change');
-    if (asked.length > PAGE_SIZE_MAX || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${PAGE_SIZE_MAX} changes at a time, each named by its id` });
+    const asked = [...new Set(query.getAll('change'))];
+    if (asked.length > pageSize || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${pageSize} changes at a time, each named by its id` });
     if (typeof driver.getPackageVersion !== 'function' || (await driver.capabilities()).packageVersions !== true) return json(200, { ok: true, value: {} });
-    const items = await Promise.all(asked.map(async (id) => ({ id, version: await packageVersion(request, driver, id) })));
-    return json(200, { ok: true, value: { items } });
+    const versions = new Map();
+    const waiting = [...asked];
+    const reader = async () => {
+      for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) versions.set(id, await packageVersion(request, driver, id));
+    };
+    await Promise.all(Array.from({ length: PACKAGE_VERSION_READERS }, reader));
+    return json(200, { ok: true, value: { items: asked.map((id) => ({ id, version: versions.get(id) })) } });
   }
 
   async function packageVersion(request, driver, change) {
@@ -103,7 +109,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
       const version = result?.ok ? result.value?.version : undefined;
       return typeof version === 'string' && version.trim() !== '' ? version : null;
     } catch (err) {
-      console.error(`The driver could not read the package version of the change '${change}'`, err);
+      console.error(`The driver could not read the package version of the change ${JSON.stringify(change)}`, err);
       return null;
     }
   }
