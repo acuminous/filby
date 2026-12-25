@@ -33,7 +33,7 @@ type Coming = Arriving & { ended: boolean };
 
 type Held = { changes: Change[]; ended: boolean; coming: Coming };
 
-type Branch = { status: 'unread' } | { status: 'read' } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
+type Branch = { status: 'unread' } | { status: 'read'; trouble?: ApiError } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
 type Version = { status: 'read' | 'error'; range: string | undefined };
 
@@ -67,9 +67,13 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, timings };
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
+  const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended)) : undefined;
   useEffect(() => {
-    if (data) publish(server.id, data.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended)) : undefined);
-  }, [data]);
+    if (data) publish(server.id, standing);
+  }, [data?.branch]);
+  useEffect(() => {
+    if (data) publish(server.id, standing, false);
+  }, [standing === undefined, standing?.partial, standing?.awaiting]);
   useEffect(() => () => withdraw(server.id), []);
   if (!data) return <Frame server={server} />;
   const { branches, branch, confirmed, version } = data;
@@ -138,6 +142,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
       {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
+      {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
     </>
   );
 }
@@ -413,9 +418,10 @@ async function readBranch(source: Source, signedIn: boolean, held: Signal<Held |
   try {
     if (!signedIn && !(await getAccess(server)).includes('READ_CHANGES')) return unread(held, { status: 'signed-out' });
     const before = held.value;
-    const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, NOTHING), readComing(source, before?.coming)]);
-    held.value = { ...present, coming };
-    return { status: 'read' };
+    const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, NOTHING), readComing(source, before?.coming).catch(toApiError)]);
+    const failed = coming instanceof ApiError;
+    held.value = { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming };
+    return failed ? { status: 'read', trouble: coming } : { status: 'read' };
   } catch (err) {
     if (!(err instanceof RefusedError)) return unread(held, { status: 'error', error: toApiError(err) });
     return unread(held, err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal });
@@ -464,7 +470,8 @@ async function readFurther(source: Source, held: Held): Promise<Held> {
 
 async function readComing(source: Source, before: Coming | undefined): Promise<Coming> {
   const { server, upstream, timings } = source;
-  const pages = Math.max(1, Math.ceil(((before?.drafts.length ?? 0) + (before?.available.length ?? 0)) / timings.pageSize));
+  const count = (before?.drafts.length ?? 0) + (before?.available.length ?? 0);
+  const pages = before?.ended ? Math.floor(count / timings.pageSize) + 1 : Math.max(1, Math.ceil(count / timings.pageSize));
   const [proposal, { items, ended }] = await Promise.all([upstream === undefined ? undefined : readProposal(server), readListed(listingOf(source), timings.pageSize, 1, [], pages)]);
   return { ...sorted(items), proposal, ended };
 }
@@ -482,6 +489,7 @@ async function readListed(list: (page: number) => Promise<Listed<{ items: (Draft
   const items = [...held];
   for (let number = first; number <= last; number++) {
     const answer = await list(number);
+    if (!answer.ok && number > 1) throw new RefusedError(answer.refusal);
     if (!answer.ok) return { items: [], ended: true };
     items.push(...unheld(items, answer.value.items));
     if (answer.value.items.length < size) return { items, ended: true };
