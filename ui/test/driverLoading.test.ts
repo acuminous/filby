@@ -151,7 +151,46 @@ describe('loading drivers', () => {
       expect(await (await made.fetch(new Request('http://ui.test/servers/example/branches'))).json()).toEqual({ ok: true, value: { branch: 'main' } });
       const { items: value } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
       expect(value.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
-      expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Retry failed webhooks for longer']);
+      expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Shorten the webhook timeout', 'Add examples to the OpenAPI document', 'Retry failed webhooks for longer']);
+    });
+
+    it('has a second server, Production, which receives releases from Example and has every migration on its branch', async () => {
+      const made = await ui();
+      const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/production/${route}`))).json();
+      expect(await read('branches')).toEqual({ ok: true, value: { branch: 'production', upstream: 'main' } });
+      expect(await read('access')).toEqual(['READ_CHANGES']);
+      const { items } = (await read('changes?size=100')).value;
+      expect(items.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
+      expect(items.every((change: { release?: unknown }) => change.release !== undefined)).toBe(true);
+    });
+
+    it('has two changes available to Production that add no migrations, because both servers are the one service and report the same migrations', async () => {
+      const made = await ui();
+      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/production/available'))).json()).value;
+      expect(items.map(({ title, migrations }: { title: string; migrations: unknown[] }) => [title, migrations.length])).toEqual([
+        ['Shorten the webhook timeout', 0],
+        ['Add examples to the OpenAPI document', 0],
+      ]);
+      expect(await (await made.fetch(new Request('http://ui.test/servers/production/proposal'))).json()).toEqual({ ok: true, value: {} });
+      const { servers } = JSON.parse(fs.readFileSync(example, 'utf8'));
+      expect(servers.map(({ name, url }: { name: string; url: string }) => [name, url])).toEqual([
+        ['Example', 'http://localhost:3000'],
+        ['Production', 'http://localhost:3000'],
+      ]);
+    });
+
+    it('lets each user of the example propose, approve and withdraw a release to Production, and shows them its drafts on Example', async () => {
+      const made = await ui();
+      const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ben', password: 'ben' }) }));
+      const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
+      const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
+      expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE']);
+      expect(await read('production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false } });
+      expect((await read('example/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
+        ['Time out the health check', 'DRAFT'],
+        ['Log the response of a failed webhook', 'PROPOSED'],
+      ]);
+      expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true } });
     });
   });
 

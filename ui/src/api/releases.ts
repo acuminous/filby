@@ -1,11 +1,11 @@
-import type { Access, Change, Refusal } from '@filby/driver-interface';
+import type { Access, Change, Draft, Refusal, Waiting } from '@filby/driver-interface';
 
 import { basePath } from '../base';
-import type { Applied } from '../releases';
+import type { Applied, Proposal } from '../releases';
 import type { Answer } from './drivers';
 import { ApiError, adminUrl, getJson, getPage } from './http';
 
-export type { Access, Change, Refusal };
+export type { Access, Change, Draft, Refusal, Waiting };
 
 export type Branches = { branch: string; upstream?: string };
 
@@ -21,6 +21,26 @@ export function getBranches(server: string) {
 
 export function getChanges(server: string, page: number, size: number) {
   return getJson<Answer<{ items: Change[] }>>(serverUrl(server, `/changes?page=${page}&size=${size}`));
+}
+
+export function getNewestChanges(server: string) {
+  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, '/changes'));
+}
+
+export function getDrafts(server: string, page: number, size: number) {
+  return getJson<Answer<{ items: Draft[] }>>(serverUrl(server, `/drafts?page=${page}&size=${size}`));
+}
+
+export function getAvailable(server: string, page: number, size: number) {
+  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, `/available?page=${page}&size=${size}`));
+}
+
+export function getProposal(server: string) {
+  return getJson<Answer<{ proposal?: Proposal }>>(serverUrl(server, '/proposal'));
+}
+
+export function getWaiting(server: string) {
+  return getJson<Answer<Waiting>>(serverUrl(server, '/waiting'));
 }
 
 export class MalformedError extends ApiError {}

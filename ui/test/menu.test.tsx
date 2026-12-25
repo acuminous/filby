@@ -29,7 +29,7 @@ function menu() {
 function servers() {
   return menu()
     .getAllByRole('button')
-    .map((button) => [button.textContent, button.getAttribute('aria-expanded')]);
+    .map((button) => [button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent, button.getAttribute('aria-expanded')]);
 }
 
 async function kinds(server: string) {
@@ -40,7 +40,7 @@ async function kinds(server: string) {
     .map((link) => ({ label: link.querySelector('span')?.textContent, count: link.querySelector('.count')?.textContent, warning: link.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, href: link.getAttribute('href') }));
 }
 
-async function triangle() {
+async function marker() {
   return (await menu().findByRole('img', { name: 'A hook needs attention' })).className;
 }
 
@@ -69,45 +69,51 @@ describe('Menu', () => {
     expect(menu().queryByRole('list', { name: 'Staging' })).toBeNull();
   });
 
-  it('replaces the Hooks count with a warning triangle while a hook is failing, for that server only', async () => {
+  it('replaces the Hooks count with a red marker while a hook is failing, for that server only', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/production/projections');
     fireEvent.click(await menu().findByRole('button', { name: 'Staging' }));
     await waitFor(async () => expect((await kinds('Production')).at(-1)).toEqual({ label: 'Hooks', count: undefined, warning: 'A hook needs attention', href: '/production/hooks' }));
     expect((await kinds('Staging')).at(-1)).toEqual({ label: 'Hooks', count: '1', warning: undefined, href: '/staging/hooks' });
+    expect(await marker()).toBe('marker red');
   });
 
-  it('colours the triangle as the hooks table colours the worst hook: red for one that is failing', async () => {
-    stubApi({ ...production(), ...staging() });
-    renderAt('/production/projections');
-    expect(await triangle()).toBe('warning failing');
-  });
-
-  it('colours the triangle red while a hook has failed', async () => {
+  it('shows the red marker while a hook has failed', async () => {
     stubApi({ ...production(pending({ attempts: 10, exhausted: true })), ...staging() });
     renderAt('/production/projections');
-    expect(await triangle()).toBe('warning gave-up');
+    expect(await marker()).toBe('marker red');
   });
 
-  it('colours the triangle orange while the worst hook is overdue', async () => {
+  it('shows the same red marker while the worst hook is overdue', async () => {
     stubApi({ ...production(pending({ scheduledFor: '2026-07-01T00:58:00.000Z' })), ...staging() });
     renderAt('/production/projections');
-    expect(await triangle()).toBe('warning overdue');
+    expect(await marker()).toBe('marker red');
   });
 
-  it('colours the triangle red while one hook is overdue and another is failing', async () => {
-    const late = hook({ name: 'aaa/late' });
-    const routes = serverRoutes('production', { hooks: [late, TROUBLED], status: [hookStatus(late, [delivery({ pending: [pending({ scheduledFor: '2026-07-01T00:58:00.000Z' })] })]), hookStatus(TROUBLED, [delivery({ pending: [pending({ attempts: 3 })] })])] });
-    stubApi({ ...routes, ...staging() });
-    renderAt('/production/hooks');
-    expect(await triangle()).toBe('warning failing');
-  });
-
-  it('colours the triangle red while a hook was due at the last failed poll', async () => {
+  it('shows the red marker while a hook was due at the last failed poll', async () => {
     const instance = polling({ failuresSinceLastSuccess: 1, lastError: { at: '2026-07-01T01:00:10.000Z', message: 'canceling statement due to statement timeout' } });
     stubApi({ ...production(pending(), instance), ...staging() });
     renderAt('/production/projections');
-    expect(await triangle()).toBe('warning error');
+    expect(await marker()).toBe('marker red');
+  });
+
+  it('shows the red marker on the icon of a server with a hook that needs attention, whether or not the server is open', async () => {
+    stubApi({ ...production(), ...staging() });
+    renderAt('/staging/projections');
+    const closed = await menu().findByRole('button', { name: 'Production A hook needs attention' });
+    expect(closed.getAttribute('aria-expanded')).toBe('false');
+    expect(closed.querySelector('.icon .marker')?.className).toBe('marker red');
+    expect(menu().getByRole('button', { name: 'Staging' }).querySelector('.marker')).toBeNull();
+    fireEvent.click(closed);
+    await waitFor(() => expect(closed.getAttribute('aria-expanded')).toBe('true'));
+    expect(closed.querySelector('.icon .marker')?.className).toBe('marker red');
+  });
+
+  it('shows no marker on a server whose hooks are working', async () => {
+    stubApi({ ...production(pending()), ...staging() });
+    renderAt('/production/projections');
+    await kinds('Production');
+    expect(screen.getByRole('complementary').querySelector('.marker')).toBeNull();
   });
 
   it('opens and closes a server', async () => {
@@ -120,7 +126,7 @@ describe('Menu', () => {
       ['Enums', '0'],
       ['Hooks', '1'],
     ]);
-    fireEvent.click(menu().getByRole('button', { name: 'Production' }));
+    fireEvent.click(menu().getByRole('button', { name: /^Production/ }));
     expect(servers()).toEqual([
       ['Production', 'false'],
       ['Staging', 'true'],

@@ -1,4 +1,4 @@
-import type { Change, Migration } from '@filby/driver-interface';
+import type { Change, Draft, Migration, User, Waiting } from '@filby/driver-interface';
 
 export type Applied = { namespace: string; level: number; applied: string };
 
@@ -6,17 +6,41 @@ export type Level = { namespace?: string; text: string };
 
 export type ChangeStatus = 'AWAITING' | 'DEPLOYED' | 'MERGED' | 'PARTIAL';
 
+export type ArrivingStatus = 'DRAFT' | 'AVAILABLE' | 'PROPOSED' | 'BLOCKED_BY_PROPOSAL' | 'BLOCKED_BY_DEPLOYMENT' | 'BLOCKED_BY_PARTIAL';
+
+export type Proposal = { id: string; proposer: User; proposedAt: string; changes: string[] };
+
+export type Arriving = { drafts: Draft[]; available: Change[]; proposal?: Proposal };
+
+export type Standing = { partial: boolean; awaiting: boolean };
+
+export type Marker = 'amber' | 'blue';
+
+export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changesOtherThanMigrations' | 'link' | 'author' | 'approver' | 'release'>;
+
 export type ChangeType = 'Migrations only' | 'Code only' | 'Migrations and code';
 
 export type ChangeMigration = Migration & { applied: boolean };
 
-export type Row = { change: Change; type: ChangeType | undefined; levels: Level[]; migrations: ChangeMigration[]; status: ChangeStatus; at: string };
+export type Row = { key: string; change: Subject; type: ChangeType | undefined; levels: Level[]; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; warned?: boolean };
 
 export type Summary = { rows: Row[]; branch: Level[]; server: Level[] | undefined; pending: number | undefined; exact: boolean; more: boolean };
 
-export const STATUS_LABELS: Record<ChangeStatus, string> = { AWAITING: 'Awaiting deployment', DEPLOYED: 'Deployed', MERGED: 'Merged', PARTIAL: 'Partially deployed' };
+export const STATUS_LABELS: Record<ChangeStatus | ArrivingStatus, string> = {
+  AWAITING: 'Awaiting deployment',
+  DEPLOYED: 'Deployed',
+  MERGED: 'Merged',
+  PARTIAL: 'Partially deployed',
+  DRAFT: 'Draft',
+  AVAILABLE: 'Available',
+  PROPOSED: 'Awaiting approval',
+  BLOCKED_BY_PROPOSAL: 'Blocked by proposal',
+  BLOCKED_BY_DEPLOYMENT: 'Blocked by deployment',
+  BLOCKED_BY_PARTIAL: 'Blocked by partially deployed release',
+};
 
 const OWN_NAMESPACE = 'filby';
+const PRESENT: string[] = ['AWAITING', 'DEPLOYED', 'MERGED', 'PARTIAL'];
 
 type Place = { namespace: string; level: number };
 
@@ -29,6 +53,54 @@ export function summarise(changes: Change[], reported: Applied[] | undefined, en
   const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change) => toRow(change, times, named));
   const pending = applied && rows.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
   return { rows, branch: highest(added, named), server: applied && highest(applied, named), pending, exact: ended || tail !== undefined, more: !ended && !tail?.closed };
+}
+
+export function arrive({ drafts, available, proposal }: Arriving, summary: Summary, upstream: Applied[] | undefined): Row[] {
+  const held = new Set(summary.rows.map(({ change }) => change.id));
+  const fresh = [...drafts, ...available].filter(({ id }) => !held.has(id));
+  const named = summary.branch.some(({ namespace }) => namespace !== undefined) || new Set([...fresh, ...summary.rows.map(({ change }) => change)].flatMap(({ migrations }) => migrations).map(({ namespace }) => namespace)).size > 1;
+  const describe = (subject: Subject) => ({ change: subject, type: typeOf(subject), levels: added(subject.migrations, named), migrations: subject.migrations.map((migration) => ({ ...migration, applied: false })) });
+  const there = upstream && new Set(upstream.map(key));
+  const carried = new Set(proposal?.changes);
+  const blocked = blockOf(summary, proposal);
+  const drafted = fresh.filter(isDraft).map((draft): Row => {
+    const proposed = draft.state === 'PROPOSED' && draft.proposedAt !== undefined;
+    return { key: `draft/${draft.id}`, ...describe(draft), status: proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), warned: false };
+  });
+  const offered = fresh.filter((each): each is Change => !isDraft(each)).map((change): Row => {
+    const warned = there !== undefined && change.migrations.some((migration) => !there.has(key(migration)));
+    if (proposal && carried.has(change.id)) return { key: `available/${change.id}`, ...describe(change), status: 'PROPOSED', at: proposal.proposedAt, proposer: proposal.proposer, warned };
+    return { key: `available/${change.id}`, ...describe(change), status: blocked, at: change.since, warned };
+  });
+  return [...drafted, ...offered];
+}
+
+export function isArriving(status: ChangeStatus | ArrivingStatus): status is ArrivingStatus {
+  return !PRESENT.includes(status);
+}
+
+export function standingOf({ rows, server, exact }: Summary): Standing | undefined {
+  if (!server) return undefined;
+  const standing = { partial: rows.some(({ status }) => status === 'PARTIAL'), awaiting: rows.some(({ status }) => status === 'AWAITING') };
+  return exact || standing.partial || standing.awaiting ? standing : undefined;
+}
+
+export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean): Marker | undefined {
+  if (standing?.partial) return 'amber';
+  if (waiting?.toApprove) return 'blue';
+  return waiting?.toPropose && !(upstream && standing?.awaiting) ? 'blue' : undefined;
+}
+
+function isDraft(subject: Draft | Change): subject is Draft {
+  return 'preparedAt' in subject;
+}
+
+function blockOf(summary: Summary, proposal: Proposal | undefined): ArrivingStatus | undefined {
+  const standing = standingOf(summary);
+  if (standing?.partial) return 'BLOCKED_BY_PARTIAL';
+  if (proposal) return 'BLOCKED_BY_PROPOSAL';
+  if (!standing) return undefined;
+  return standing.awaiting ? 'BLOCKED_BY_DEPLOYMENT' : 'AVAILABLE';
 }
 
 function tailOf(changes: Change[], reported: Applied[] | undefined) {
@@ -54,7 +126,7 @@ function toRow(change: Change, times: Map<string, string>, named: boolean): Row 
   const migrations = change.migrations.map((migration) => ({ ...migration, applied: times.has(key(migration)) }));
   const status = statusOf(migrations);
   const at = status === 'DEPLOYED' ? latest(migrations.map((migration) => times.get(key(migration)) as string)) : change.since;
-  return { change, type: typeOf(change), levels: added(change.migrations, named), migrations, status, at };
+  return { key: `present/${change.id}`, change, type: typeOf(change), levels: added(change.migrations, named), migrations, status, at };
 }
 
 function statusOf(migrations: ChangeMigration[]): ChangeStatus {
@@ -63,7 +135,7 @@ function statusOf(migrations: ChangeMigration[]): ChangeStatus {
   return migrations.some(({ applied }) => applied) ? 'PARTIAL' : 'AWAITING';
 }
 
-function typeOf({ migrations, changesOtherThanMigrations }: Change): ChangeType | undefined {
+function typeOf({ migrations, changesOtherThanMigrations }: Subject): ChangeType | undefined {
   if (migrations.length === 0) return changesOtherThanMigrations ? 'Code only' : undefined;
   return changesOtherThanMigrations ? 'Migrations and code' : 'Migrations only';
 }

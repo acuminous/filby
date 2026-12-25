@@ -168,8 +168,19 @@ code,
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.sidebar .server svg:last-child {
+.sidebar .server > svg:last-child {
   margin-left: auto;
+}
+
+.sidebar .server .icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.sidebar .server .icon .marker {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
 }
 
 .sidebar ul {
@@ -207,8 +218,40 @@ code,
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.sidebar .warning {
+.sidebar li a .marker {
   margin-left: auto;
+}
+
+.marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  font-size: 0.5rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.marker.blue {
+  background: var(--color-info);
+}
+
+.marker.amber {
+  background: var(--color-warning);
+  color: var(--color-warning-content);
+}
+
+.marker.red {
+  background: var(--color-error);
+  color: var(--color-error-content);
+}
+
+.marker.amber::before,
+.marker.red::before {
+  content: '!';
 }
 
 .sidebar .foot {
@@ -1963,6 +2006,46 @@ table.index.releases .settled {
   content: '!';
 }
 
+.notice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  width: fit-content;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid color-mix(in oklab, var(--color-warning) 40%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--color-warning) 8%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-warning);
+}
+
+.notice.error {
+  border-color: color-mix(in oklab, var(--color-error) 45%, transparent);
+  background: color-mix(in oklab, var(--color-error) 8%, transparent);
+  color: var(--color-error);
+}
+
+.notice svg {
+  flex: none;
+  width: 0.875em;
+  height: 0.875em;
+  width: 1.2cap;
+  height: 1.2cap;
+  transform: translateY(8.33%);
+}
+
+table.index.releases tr.warned td {
+  padding-bottom: 0.4375rem;
+  border-bottom: 0;
+}
+
+table.index.releases tr.notices td {
+  width: auto;
+  padding-top: 0;
+  padding-bottom: 0.75rem;
+}
+
 .sign-in-banner {
   position: sticky;
   top: 0;
@@ -2128,6 +2211,12 @@ table.index.releases .settled {
   .server-bar .pending {
     flex-basis: 100%;
     margin-left: 0;
+  }
+
+  table.index.releases tr.notices .notice {
+    position: sticky;
+    left: 0.875rem;
+    max-width: calc(100vw - 4rem);
   }
 
   main {

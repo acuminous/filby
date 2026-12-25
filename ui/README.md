@@ -48,7 +48,7 @@ The UI needs a running Filby service to display data. The supplied configuration
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `ada` and the password `ada`.
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `ada` and the password `ada`. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
 
 ## Configuration
 
@@ -156,28 +156,50 @@ The UI's server keeps each driver's session in a cookie that scripts in the page
 
 ### Releases
 
-A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Use it to see what a server has been given and whether it has applied it.
+A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Above those it lists what is on its way to the branch. Use it to see what a server is about to be given, what it has been given and whether it has applied it.
 
-The list starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change.
+What is on its way depends on where the server is in its pipeline. The first server lists every open draft for its branch, whoever prepared it. A server with an upstream lists every available change, which is a change that is on the upstream's branch and not yet on its own. A change is available as soon as it reaches the upstream's branch, whether or not the upstream server has applied it. Both lists are newest first. The page reads and changes nothing in the system that holds them.
 
-Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, after an upward arrow, or a tick and Up to date when there are none.
+The list of changes on the branch starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change.
 
-When the page opens it asks the driver once, for the newest ten changes. If those reach the end of the most recent deployed release, or the end of the branch, the list is complete. Otherwise Next on the last page asks the driver for ten more, so every change that is not yet deployed can be reached. Until the list is complete the paging control shows the rows in view without a total. A server applies migrations in level order, so the count is exact once the page has read one deployed change. Before that it is a minimum, as in 10+ changes pending. The bar shows no count while the page has read neither a pending change nor a deployed one. The branch's migration levels come from the changes the page has read, so a namespace appears there once one of its changes has been read.
+Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, after an upward arrow, or a tick and Up to date when there are none. Drafts and available changes are not on the branch, so they are left out of the level and of the count.
 
-Each row is one change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether the change holds migrations, code or both.
+When the page opens it asks the driver once for the newest ten drafts or available changes, and once for the newest ten changes on the branch. Where there are more than ten drafts or available changes, Next on the last page asks for ten more, and the changes on the branch follow the last of them. If the changes on the branch reach the end of the most recent deployed release, or the end of the branch, the list is complete. Otherwise Next on the last page asks the driver for ten more, so every change that is not yet deployed can be reached. Until the list is complete the paging control shows the rows in view without a total. A server applies migrations in level order, so the count is exact once the page has read one deployed change. Before that it is a minimum, as in 10+ changes pending. The bar shows no count while the page has read neither a pending change nor a deployed one. The branch's migration levels come from the changes the page has read, so a namespace appears there once one of its changes has been read.
 
-| Status | Meaning | Time beneath |
+Each row is one draft or change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether it holds migrations, code or both.
+
+| Status | Meaning | Line beneath |
 | --- | --- | --- |
+| Draft | A draft that has not been proposed. | Prepared, and when. |
+| Awaiting approval | A draft that has been proposed, or an available change that the server's proposed release carries. | Proposed by and who, or Proposed by you, and when. |
+| Available | An available change that can be proposed. | Merged, and when the change reached the upstream's branch. |
+| Blocked by proposal | An available change that the server's proposed release does not carry. A server has one proposed release at a time. | As for Available. |
+| Blocked by deployment | An available change, while a change on the server's branch is awaiting deployment. | As for Available. |
+| Blocked by partially deployed release | An available change, while a change on the server's branch is partially deployed. | As for Available. |
 | Awaiting deployment | The change adds migrations, and the server has applied none of them. | When the change was merged. |
 | Partially deployed | The change adds several migrations, and the server has applied some of them. Each migration that is not applied has an amber mark. | When the change was merged. |
 | Deployed | The server has applied every migration the change adds. | When the server applied them. |
 | Merged | The change adds no migrations. | When the change was merged. |
 
-A status describes migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
+An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "This change includes migrations not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning while the upstream server does not answer.
 
-The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, including those reached with Next, so a refresh asks the driver only for the changes that are newer than those. Signing in or out starts the reading again.
+The statuses of the changes on a branch describe migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
 
-What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table.
+The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, including those reached with Next, so a refresh asks the driver only for the changes that are newer than those. Drafts and available changes move on, so a refresh reads them again, as far as the reader has paged. Signing in or out starts the reading again.
+
+What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table. Where it shows the changes and not the drafts, the page lists the changes alone.
+
+A marker on a server's icon in the menu, 10 pixels across, says that the server needs someone. The Releases and Hooks entries carry the same marker at their right.
+
+| Marker | On | Shown while |
+| --- | --- | --- |
+| Blue | The server's icon and its Releases entry | The signed-in user can propose a draft or a release, or can approve one that someone else proposed. |
+| Amber, with an exclamation mark | The server's icon and its Releases entry | A change on the server's branch is partially deployed. |
+| Red, with an exclamation mark | The server's icon and its Hooks entry | A hook on the server is overdue, failing, in error or has failed. It takes the place of the Hooks count. |
+
+A server's icon shows one marker, which is red before amber and amber before blue. The blue marker depends on who is signed in, so two users can see different markers for one server. It is not shown for a proposal that the user cannot approve, or while a server with an upstream has a change awaiting deployment, because nothing can then be proposed to it. A visitor who has not signed in never sees the blue marker, sees the amber one where the driver lets a visitor read the changes, and always sees the red one.
+
+For each server with a `source`, the menu asks the driver what is waiting for the signed-in user and for the newest ten changes on the branch, and asks the server for its applied migrations. It asks again every 60 seconds while the browser tab is in view. While a server's Releases page is on screen, the menu takes the changes and the migrations from that page. When none of those ten changes adds a migration and the branch has older changes, the menu cannot tell whether a change is awaiting deployment. It then shows the blue marker for anything the driver says is waiting.
 
 A server that stops answering may be restarting after a deployment. The page treats a refused connection, a request that times out and a 502, 503 or 504 response in this way. It keeps the rows, the statuses and the server's migration level as it last confirmed them, and the bar above the table says Not responding in place of the count. The page then asks the server again every 10 seconds, without asking the driver, and counts down to each attempt. It returns to normal as soon as the server answers. After 1 minute without an answer it shows the error in place of the table and stops asking, and Refresh starts again. A page that opens while the server is not answering lists the changes with no status until the server answers. Any other failure, such as a 404 or a 500, is shown as an error at once.
 
@@ -185,10 +207,10 @@ The `releases` option changes these figures for every server. Write a duration a
 
 | Property | Default | Purpose |
 | --- | --- | --- |
-| refreshInterval | 1m | How often a Releases page reads the branch and the server again. Use 0s to stop it refreshing by itself. The page then has no countdown, and reads again only when Refresh is pressed. |
+| refreshInterval | 1m | How often a Releases page reads the branch and the server again, and how often the menu reads for its markers. Use 0s to stop both refreshing by themselves. The page then has no countdown, and reads again only when Refresh is pressed. |
 | retryInterval | 10s | How often the page asks a server that is not responding. These requests go to the server and not to the driver, so they continue when refreshInterval is 0s. |
 | retryTimeout | 1m | How long the page keeps asking a server that is not responding before it shows the error. |
-| pageSize | 10 | How many changes the page asks the driver for at a time, as a whole number from 5 to 100. |
+| pageSize | 10 | How many drafts or changes the page asks the driver for at a time, as a whole number from 5 to 100. |
 
 ```json
 {

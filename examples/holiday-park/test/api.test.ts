@@ -681,6 +681,7 @@ describe('API', () => {
 
   describe('The Filby UI tour', () => {
     const [{ tour }] = ui.servers;
+    if (!tour) throw new Error('The first server of the example has no tour');
 
     for (const [index, step] of tour.steps.entries()) {
       it(`step ${index + 1}, ${step.title}, opens something the service holds`, async () => {

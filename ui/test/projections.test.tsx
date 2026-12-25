@@ -53,7 +53,7 @@ describe('Projections', () => {
     expect(screen.getByRole('heading').textContent).toBe('Projections');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
     expect(requests.map(String)).toContain('http://localhost/servers/production/api/changelog?projection=VAT+Rates&version=1');
-    expect(requests.some(({ pathname }) => pathname.startsWith('/servers/staging/'))).toBe(false);
+    expect(requests.filter(({ pathname }) => pathname.startsWith('/servers/staging/')).map(({ pathname }) => pathname)).toEqual(['/servers/staging/admin/status']);
   });
 
   it('links a root entity to its page at the version the projection reads, outside the link that opens the projection', async () => {
