@@ -67,8 +67,8 @@ type Wait = { operation: Operation; finish(): void };
 
 type Call = (...parameters: unknown[]) => Promise<unknown>;
 
-export function createControlled(configuration: Configuration, seed?: Seed, options?: Options): { driver: Driver; controller: Controller; store: Store } {
-  const { driver: inner, store } = createMemory(configuration, seed, options);
+export function createControlled(configuration: Configuration, seed?: Seed, options?: Options, reading?: boolean): { driver: Driver; controller: Controller; store: Store } {
+  const { driver: inner, store, versioned: versions } = createMemory(configuration, seed, options, reading);
   const servers = structuredClone(configuration.servers);
   const operations = Object.keys(inner).filter((key) => typeof inner[key as keyof Driver] === 'function') as Operation[];
   const faults = new Map<Operation, Fault>();
@@ -120,13 +120,13 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
 
     changeArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, versions);
       return store.changeArrives(server, arriving);
     },
 
     draftArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, versions);
       return store.draftArrives(server, arriving);
     },
 

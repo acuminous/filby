@@ -102,13 +102,16 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
   return { author, migrations };
 }
 
-export function validateArriving(configuration: Configuration, arriving: unknown): asserts arriving is Arriving {
+export function validateArriving(configuration: Configuration, arriving: unknown, versioned: boolean): asserts arriving is Arriving {
   const fail = failing('The arrival is not valid: ');
   const users = new Set(configuration.users.map((user) => user.userName));
-  described(object(arriving, 'the arrival', fail), '', fail, (value, path) => {
+  const arrival = object(arriving, 'the arrival', fail);
+  described(arrival, '', fail, (value, path) => {
     if (typeof value !== 'string' || !users.has(value)) return fail(`${path} is ${String(value)}, who is not a user`);
     return value;
   });
+  if (versioned && arrival.packageVersion === undefined) fail('packageVersion is missing, and every change and draft of this driver has a package version');
+  if (!versioned && arrival.packageVersion !== undefined) fail('packageVersion is given, and no change or draft of this driver has a package version');
 }
 
 export function validateConfiguration(configuration: unknown): asserts configuration is Configuration {
@@ -151,7 +154,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
   }
 }
 
-export function validateSeed(configuration: Configuration, seed: unknown): void {
+export function validateSeed(configuration: Configuration, seed: unknown, versioned?: boolean): boolean {
   const fail: Fail = failing('The seed of the in-memory driver is not valid: ');
   if (!isObject(seed)) fail('the seed must be an object');
 
@@ -245,4 +248,10 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     const since = typeof release.upTo === 'string' ? reached.get(release.upTo) : undefined;
     if (!since || own(since, upstream) === undefined || own(since, name) !== undefined) fail(`${path}.upTo is ${String(release.upTo)}, which is not a change that is available to ${name}`);
   }
+
+  const items = [...list(seed.changes ?? [], 'changes', fail).map((each, index) => ({ each, path: `changes[${index}]` })), ...list(seed.drafts ?? [], 'drafts', fail).map((each, index) => ({ each, path: `drafts[${index}]` }))];
+  const reading = versioned ?? items.some(({ each }) => (each as Loose).packageVersion !== undefined);
+  const missing = reading ? items.find(({ each }) => (each as Loose).packageVersion === undefined) : undefined;
+  if (missing) fail(`${missing.path}.packageVersion is missing, and every change and draft has a package version when any has one`);
+  return reading;
 }

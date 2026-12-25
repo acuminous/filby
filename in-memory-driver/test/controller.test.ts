@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ChangeListing, DraftState, RefusalReason, ReleaseState } from '@filby/driver-interface';
-import type { Arriving, Operation } from '../src/index.js';
+import type { Arriving, Operation, Seed } from '../src/index.js';
 import { createControlledDriver, FaultKind } from '../src/index.js';
-import { accepted, everything, ids, page, quiet, refused, seeded, signIn } from './support.js';
+import { accepted, everything, ids, page, quiet, refused, seeded, signIn, unversioned } from './support.js';
 
 const times = ['2027-01-01T00:00:00.000Z', '2027-01-02T00:00:00.000Z', '2027-01-03T00:00:00.000Z', '2027-01-04T00:00:00.000Z'];
 
-function controlled(seed = seeded()) {
+function controlled(seed: Seed = seeded()) {
   let tick = 0;
   return createControlledDriver(everything, seed, { ...quiet, now: () => new Date(times[tick++] ?? times.at(-1) ?? '') });
 }
 
 function arriving(extra: Partial<Arriving> = {}): Arriving {
-  return { author: 'ada', title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changesOtherThanMigrations: false, ...extra };
+  return { author: 'ada', title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changesOtherThanMigrations: false, packageVersion: '1.6.0', ...extra };
 }
 
 describe('A change that the controller makes arrive', () => {
@@ -34,6 +34,20 @@ describe('A change that the controller makes arrive', () => {
     assert.equal(controller.state().servers[0]?.changes[0]?.packageVersion, '1.6.0');
     assert.equal(controller.state().servers[1]?.available[0]?.packageVersion, '1.6.0');
     assert.throws(() => controller.changeArrives('Staging', arriving({ packageVersion: ' ' })), { message: 'The arrival is not valid: packageVersion must be a string that is not blank' });
+  });
+
+  it('must have a package version when the changes of the seed have them, and must have none when they have none', async () => {
+    const { packageVersion, ...plain } = arriving();
+    const versioned = controlled();
+    assert.throws(() => versioned.controller.changeArrives('Staging', plain), { message: 'The arrival is not valid: packageVersion is missing, and every change and draft of this driver has a package version' });
+    assert.throws(() => versioned.controller.draftArrives('Staging', plain), { message: 'The arrival is not valid: packageVersion is missing, and every change and draft of this driver has a package version' });
+    for (const seed of [unversioned(), {}]) {
+      const without = controlled(seed);
+      assert.throws(() => without.controller.changeArrives('Staging', arriving()), { message: 'The arrival is not valid: packageVersion is given, and no change or draft of this driver has a package version' });
+      assert.equal(typeof without.controller.changeArrives('Staging', plain), 'string');
+      assert.equal(without.controller.operations.includes('getPackageVersion'), false);
+      assert.equal(without.driver.getPackageVersion, undefined);
+    }
   });
 
   it('can add no migrations', async () => {
@@ -232,19 +246,19 @@ describe('The state the controller reports', () => {
     const [staging, production] = controller.state().servers;
     assert.deepEqual(
       staging?.changes.map(({ packageVersion }) => packageVersion),
-      ['1.5.0', undefined, '1.4.1', '1.4.0'],
+      ['1.5.0', '1.4.1', '1.4.1', '1.4.0'],
     );
     assert.deepEqual(
       staging?.drafts.map(({ id: draft, packageVersion }) => [draft, packageVersion]),
       [
         [id, '1.7.0'],
         ['summer-offers', '1.6.0'],
-        ['opening-dates', undefined],
+        ['opening-dates', '1.5.1'],
       ],
     );
     assert.deepEqual(
       production?.available.map(({ packageVersion }) => packageVersion),
-      ['1.5.0', undefined],
+      ['1.5.0', '1.4.1'],
     );
   });
 

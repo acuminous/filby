@@ -58,7 +58,7 @@ export function describeRelease(release: StoredRelease): Release {
   return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt });
 }
 
-export function createOperations(configuration: Configuration, store: Store): Driver {
+export function createOperations(configuration: Configuration, store: Store, versioned: boolean): Driver {
   const name = configuration.name ?? 'In-Memory Repository';
   const nobody = granted(configuration.access?.nobody);
   const users = new Map(Object.entries(configuration.access?.users ?? {}).map(([userName, access]) => [userName, granted(access)]));
@@ -122,7 +122,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     interfaceVersion,
 
     async capabilities() {
-      return { name, signIn: SignInMethod.PASSWORD, packageVersions: true };
+      return { name, signIn: SignInMethod.PASSWORD, ...(versioned && { packageVersions: true }) };
     },
 
     async signIn(request) {
@@ -238,14 +238,15 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       return paged(newestFirst(listed).map(toChange), page);
     },
 
-    async getPackageVersion({ session, server, change: id }) {
-      const reading = reader(session, server, Access.READ_CHANGES);
-      if (!reading.ok) return reading;
-      const found = [...store.present(server), ...store.available(server)].find((each) => each.change.id === id);
-      if (!found) return refuse(RefusalReason.NOT_FOUND, `There is no change ${id} on ${server} or available to it`);
-      const version = found.change.packageVersion;
-      return version === undefined ? refuse(RefusalReason.NOT_FOUND, `The change ${id} has no package version`) : answer({ version });
-    },
+    ...(versioned && {
+      async getPackageVersion({ session, server, change: id }: { session?: string; server: string; change: string }) {
+        const reading = reader(session, server, Access.READ_CHANGES);
+        if (!reading.ok) return reading;
+        const found = [...store.present(server), ...store.available(server)].find((each) => each.change.id === id);
+        if (!found) return refuse(RefusalReason.NOT_FOUND, `There is no change ${id} on ${server} or available to it`);
+        return answer({ version: found.change.packageVersion as string });
+      },
+    }),
 
     async listReleases({ session, server, state, page }) {
       const reading = reader(session, server, Access.READ_CHANGES);
