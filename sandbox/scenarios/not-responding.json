@@ -1,0 +1,5 @@
+{
+  "description": "Staging accepts no connection, as while it is being deployed. A release is waiting for it",
+  "extends": "awaiting-deployment",
+  "state": {"staging": {"mode": "SILENT"}}
+}

@@ -1,0 +1,19 @@
+{
+  "description": "Nobody can read the changes without signing in, and Cy can read and cannot act",
+  "extends": "awaiting-approval",
+  "access": {
+    "users": {
+      "ada": {
+        "development": ["READ_CHANGES", "READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
+        "staging": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"],
+        "production": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
+      },
+      "ben": {
+        "development": ["READ_CHANGES", "READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
+        "staging": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"],
+        "production": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
+      },
+      "cy": {"development": ["READ_CHANGES", "READ_DRAFTS"], "staging": ["READ_CHANGES"], "production": ["READ_CHANGES"]}
+    }
+  }
+}

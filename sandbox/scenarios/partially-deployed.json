@@ -1,0 +1,44 @@
+{
+  "description": "Staging has applied one of the two migrations in the Catalogue 2027 change. Two newer changes on Development wait behind it",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "catalogue-2027",
+      "title": "Catalogue 2027",
+      "comment": "Grades, models and attributes for the 2027 season",
+      "author": "ada",
+      "approver": "cy",
+      "migrations": [
+        {"namespace": "default", "level": 7, "name": "0007.catalogue-grades-2027.yaml"},
+        {"namespace": "default", "level": 8, "name": "0008.catalogue-models-2027.yaml"}
+      ],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-4d", "staging": "-1d"},
+      "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}}
+    },
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "ada",
+      "approver": "ben",
+      "migrations": [{"namespace": "default", "level": 9, "name": "0009.pitch-prices.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-2d"}
+    },
+    {
+      "id": "summer-offers",
+      "title": "Summer offers",
+      "comment": "Offers for the 2027 school holidays, and the page that shows them",
+      "author": "cy",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 10, "name": "0010.summer-offers.yaml"}],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-6h"}
+    }
+  ],
+  "state": {"development": {"versions": ["1.5.0"]}, "staging": {"level": 7, "versions": ["1.5.0"]}}
+}

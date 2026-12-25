@@ -1,0 +1,30 @@
+{
+  "description": "The driver cannot read the package version of Booking emails, which is on Development and available to Staging",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "ada",
+      "approver": "ben",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-2d"}
+    },
+    {
+      "id": "booking-emails",
+      "title": "Booking emails",
+      "comment": "Sends the confirmation email as soon as a booking is paid for",
+      "author": "cy",
+      "approver": "ada",
+      "migrations": [],
+      "changesOtherThanMigrations": true,
+      "since": {"development": "-1d"}
+    }
+  ],
+  "state": {
+    "development": {"versions": ["1.5.0"]}
+  }
+}

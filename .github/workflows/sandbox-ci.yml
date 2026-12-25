@@ -1,0 +1,42 @@
+name: Sandbox CI
+
+on:
+  push:
+    paths:
+      - 'sandbox/**'
+      - 'in-memory-driver/**'
+      - 'driver-interface/**'
+      - 'ui/lib/**'
+      - 'ui/package.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - '.github/workflows/sandbox-ci.yml'
+  pull_request:
+    paths:
+      - 'sandbox/**'
+      - 'in-memory-driver/**'
+      - 'driver-interface/**'
+      - 'ui/lib/**'
+      - 'ui/package.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - '.github/workflows/sandbox-ci.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        node-version: [22.15.0, 22.x, 24.x, 26.x]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test --workspace sandbox
