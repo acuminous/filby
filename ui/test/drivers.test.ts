@@ -82,6 +82,7 @@ describe('drivers', () => {
           { id: 'staging', name: 'Staging', driver: 'example-repository' },
           { id: 'local', name: 'Local' },
         ],
+        releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 },
       });
       for (const kept of ['token', 'hunter2', 'reference-data', 'branch', 'main', '@example']) expect(body, kept).not.toContain(kept);
     });

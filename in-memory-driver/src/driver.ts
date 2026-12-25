@@ -140,6 +140,10 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       return user ? answer(user) : refuse(RefusalReason.NOT_SIGNED_IN, 'Nobody is signed in');
     },
 
+    async branch({ server }) {
+      return store.hasServer(server) ? answer({ name: store.branch(server) }) : missing(server);
+    },
+
     async access({ session, server }) {
       return accessOf(userOf(session), server);
     },

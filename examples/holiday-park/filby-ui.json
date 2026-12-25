@@ -4,7 +4,8 @@
       "name": "Example",
       "url": "http://localhost:3000",
       "source": {
-        "driver": "@filby/in-memory-driver"
+        "driver": "@filby/in-memory-driver",
+        "branch": "main"
       },
       "tour": {
         "steps": [
@@ -413,15 +414,13 @@
             "since": {
               "example": "2026-11-26T14:05:00Z"
             }
-          }
-        ],
-        "drafts": [
+          },
           {
             "id": "park-opening-dates",
-            "server": "example",
             "title": "Park opening dates",
             "comment": "The date each park opened, from 1 February 2027",
             "author": "cy",
+            "approver": "ada",
             "migrations": [
               {
                 "namespace": "default",
@@ -431,16 +430,16 @@
               }
             ],
             "changesOtherThanMigrations": false,
-            "preparedAt": "2026-12-07T11:20:00Z",
-            "proposer": "cy",
-            "proposedAt": "2026-12-08T09:00:00Z"
+            "since": {
+              "example": "2026-12-09T10:15:00Z"
+            }
           },
           {
             "id": "seasons-by-year",
-            "server": "example",
             "title": "Seasons by year",
             "comment": "A season for each year, from 1 March 2027",
             "author": "ada",
+            "approver": "ben",
             "migrations": [
               {
                 "namespace": "default",
@@ -450,7 +449,33 @@
               }
             ],
             "changesOtherThanMigrations": false,
-            "preparedAt": "2026-12-15T16:30:00Z"
+            "since": {
+              "example": "2026-12-16T14:30:00Z"
+            }
+          }
+        ],
+        "drafts": [
+          {
+            "id": "log-failed-webhooks",
+            "server": "example",
+            "title": "Log the response of a failed webhook",
+            "comment": "The status and the first line of the body, for each attempt",
+            "author": "cy",
+            "migrations": [],
+            "changesOtherThanMigrations": true,
+            "preparedAt": "2026-12-18T11:20:00Z",
+            "proposer": "cy",
+            "proposedAt": "2026-12-21T09:00:00Z"
+          },
+          {
+            "id": "health-check-timeout",
+            "server": "example",
+            "title": "Time out the health check",
+            "comment": "",
+            "author": "ada",
+            "migrations": [],
+            "changesOtherThanMigrations": true,
+            "preparedAt": "2026-12-22T16:30:00Z"
           }
         ]
       }

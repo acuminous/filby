@@ -20,6 +20,7 @@ Copy the API request to run it yourself. You can copy or download the results as
 - [Drivers](#drivers)
   - [Installing a driver](#installing-a-driver)
   - [Signing in](#signing-in)
+  - [Releases](#releases)
 - [Embedding](#embedding)
 - [Tutorial](#tutorial)
 - [Development](#development)
@@ -72,6 +73,7 @@ The launcher and `createUi` use the same options.
 | servers | Required | Services in menu order. Opening the UI at its root shows the first service's projections. |
 | basePath | Root | Mount path of the UI itself, for example /ui. Set this to match the path your application serves. |
 | drivers | | Options for each driver that a server's source names, keyed by the driver's name. See [Drivers](#drivers). |
+| releases | | How the Releases pages read and refresh. See [Releases](#releases). |
 
 Each server entry takes a `name` and either `filby` or `url`.
 
@@ -151,6 +153,51 @@ How a user signs in depends on the driver.
 When a sign-in is refused, the banner shows the reason that the system gave. Once a user is signed in, the foot of the menu shows their name with Sign out beside it.
 
 The UI's server keeps each driver's session in a cookie that scripts in the page cannot read, limited to the UI's base path. The cookie lasts until the user signs out or closes the browser. Serve the UI over https anywhere other than a developer's own machine. Behind a proxy that ends the https connection, have the proxy send `X-Forwarded-Proto: https`, so that the cookie is marked as secure.
+
+### Releases
+
+A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Use it to see what a server has been given and whether it has applied it.
+
+The list starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change.
+
+Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, after an upward arrow, or a tick and Up to date when there are none.
+
+When the page opens it asks the driver once, for the newest ten changes. If those reach the end of the most recent deployed release, or the end of the branch, the list is complete. Otherwise Next on the last page asks the driver for ten more, so every change that is not yet deployed can be reached. Until the list is complete the paging control shows the rows in view without a total. A server applies migrations in level order, so the count is exact once the page has read one deployed change. Before that it is a minimum, as in 10+ changes pending. The bar shows no count while the page has read neither a pending change nor a deployed one. The branch's migration levels come from the changes the page has read, so a namespace appears there once one of its changes has been read.
+
+Each row is one change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether the change holds migrations, code or both.
+
+| Status | Meaning | Time beneath |
+| --- | --- | --- |
+| Awaiting deployment | The change adds migrations, and the server has applied none of them. | When the change was merged. |
+| Partially deployed | The change adds several migrations, and the server has applied some of them. Each migration that is not applied has an amber mark. | When the change was merged. |
+| Deployed | The server has applied every migration the change adds. | When the server applied them. |
+| Merged | The change adds no migrations. | When the change was merged. |
+
+A status describes migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
+
+The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, including those reached with Next, so a refresh asks the driver only for the changes that are newer than those. Signing in or out starts the reading again.
+
+What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table.
+
+A server that stops answering may be restarting after a deployment. The page treats a refused connection, a request that times out and a 502, 503 or 504 response in this way. It keeps the rows, the statuses and the server's migration level as it last confirmed them, and the bar above the table says Not responding in place of the count. The page then asks the server again every 10 seconds, without asking the driver, and counts down to each attempt. It returns to normal as soon as the server answers. After 1 minute without an answer it shows the error in place of the table and stops asking, and Refresh starts again. A page that opens while the server is not answering lists the changes with no status until the server answers. Any other failure, such as a 404 or a 500, is shown as an error at once.
+
+The `releases` option changes these figures for every server. Write a duration as a string such as `30s` or `5m`, in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax. Filby UI checks each value as it starts, and stops with a message that names the option, the value it was given and what is allowed.
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| refreshInterval | 1m | How often a Releases page reads the branch and the server again. Use 0s to stop it refreshing by itself. The page then has no countdown, and reads again only when Refresh is pressed. |
+| retryInterval | 10s | How often the page asks a server that is not responding. These requests go to the server and not to the driver, so they continue when refreshInterval is 0s. |
+| retryTimeout | 1m | How long the page keeps asking a server that is not responding before it shows the error. |
+| pageSize | 10 | How many changes the page asks the driver for at a time, as a whole number from 5 to 100. |
+
+```json
+{
+  "servers": [{ "name": "Staging", "url": "https://staging.example.com", "source": { "driver": "@example/repository-driver" } }],
+  "releases": { "refreshInterval": "5m", "pageSize": 20 }
+}
+```
+
+The server must run Filby Framework 1.1 or later, which adds the [list of applied migrations](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) that the page reads. A migration is matched by its namespace and level. With more than one namespace, each level on the page is shown with its namespace. Filby's own migrations are not counted.
 
 ## Embedding
 

@@ -101,6 +101,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
     const server = object(each, `servers[${index}]`, fail);
     const name = text(server.name, `servers[${index}].name`, fail);
     if (servers.has(name)) fail(`more than one server is named ${name}`);
+    if (server.branch !== undefined) text(server.branch, `servers[${index}].branch`, fail);
     if (server.upstream === undefined) {
       servers.set(name, { name });
       continue;

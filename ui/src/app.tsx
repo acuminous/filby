@@ -8,7 +8,7 @@ import { TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { timeZone } from './format';
 import { useServers } from './model';
-import { kindIn, pattern, serverIn } from './routes';
+import { kindIn, pattern, releasesIn, serverIn } from './routes';
 import { EntityData } from './screens/entities/Data';
 import { Entity } from './screens/entities/Entity';
 import { EntitiesIndex } from './screens/entities/Index';
@@ -19,6 +19,7 @@ import { HooksIndex } from './screens/hooks/Index';
 import { Documents } from './screens/projections/Documents';
 import { ProjectionsIndex } from './screens/projections/Index';
 import { Projection } from './screens/projections/Projection';
+import { Releases } from './screens/releases/Releases';
 import { ServerContext } from './server';
 
 export function App() {
@@ -37,7 +38,7 @@ function Shell() {
   const server = id === undefined ? servers[0] : servers.find((candidate) => candidate.id === id);
   return (
     <div class="shell">
-      <Menu servers={servers} viewed={server} kind={kindIn(path)} />
+      <Menu servers={servers} viewed={server} section={releasesIn(path) ? 'releases' : kindIn(path)} />
       <SignInBanner servers={servers} />
       <div class="page">
         <header class="topbar">
@@ -75,6 +76,7 @@ function Pages() {
       <Route path={pattern('/:server/enums/:name')} component={Enum} />
       <Route path={pattern('/:server/hooks')} component={HooksIndex} />
       <Route path={pattern('/:server/hooks/:name')} component={Hook} />
+      <Route path={pattern('/:server/releases')} component={Releases} />
       <Route default component={NotFound} />
     </Router>
   );

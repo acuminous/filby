@@ -9,6 +9,7 @@ export type UserConfiguration = {
 export type ServerConfiguration = {
   name: string;
   upstream?: string;
+  branch?: string;
 };
 
 export type ServerAccess = Record<string, Access[]>;

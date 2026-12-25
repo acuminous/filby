@@ -66,6 +66,7 @@ export type Store = {
   user(userName: string): User;
   password(userName: string): string | undefined;
   upstream(server: string): string | undefined;
+  branch(server: string): string;
   hasServer(server: string): boolean;
   present(server: string): Present[];
   available(server: string): Present[];
@@ -165,6 +166,10 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
 
     upstream(server) {
       return servers.get(server)?.upstream;
+    },
+
+    branch(server) {
+      return servers.get(server)?.branch ?? server;
     },
 
     hasServer(server) {

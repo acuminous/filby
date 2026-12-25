@@ -7,7 +7,7 @@ import { type Answer, type AwaitingCode, type Capabilities, type Step, continueS
 import { basePath } from '../base';
 import { toApiError } from '../hooks';
 import { homePath } from '../routes';
-import { type DriverSession, setUser, useDrivers } from '../session';
+import { type DriverSession, clearSignInRequest, setUser, signInRequested, useDrivers } from '../session';
 import { SIGN_IN_TEXT as TEXT } from '../signInText';
 import type { Server } from '../types';
 import { CopyButton } from './CopyButton';
@@ -93,6 +93,13 @@ function Prompt({ id, capabilities }: { id: string; capabilities: Capabilities }
     awaiting.value = undefined;
     problem.value = undefined;
   };
+
+  const asked = signInRequested(id);
+  useEffect(() => {
+    if (!asked) return;
+    clearSignInRequest();
+    if (!open.value && !awaiting.value && !busy.value) start();
+  }, [asked]);
 
   useEffect(() => {
     const returned = new URLSearchParams(location.search);

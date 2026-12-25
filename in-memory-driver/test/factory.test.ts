@@ -63,6 +63,13 @@ describe('The factory that Filby UI calls', () => {
     assert.deepEqual(ids(accepted(await driver.listReleases({ session, server: 'production', page })).items[0]?.changes ?? []), ['parks']);
   });
 
+  it('takes the branch of each server from its source, and names it after the identifier of the server without one', async () => {
+    const driver = createFilbyDriver({ options, servers: [servers[0] as DriverServer, { id: 'staging', name: 'Staging', source: {} }] });
+    assert.deepEqual(accepted(await driver.branch({ server: 'production' })), { name: 'production' });
+    assert.deepEqual(accepted(await driver.branch({ server: 'staging' })), { name: 'staging' });
+    assert.deepEqual(accepted(await createFilbyDriver({ options, servers }).branch({ server: 'staging' })), { name: 'main' });
+  });
+
   it('refuses a request that names a server Filby UI did not give it', async () => {
     const driver = createFilbyDriver({ options, servers });
     const session = await signIn(driver, 'ada');
@@ -90,5 +97,6 @@ describe('The factory that Filby UI calls', () => {
     assert.throws(create({ ...options, access: { nobody: { Staging: [Access.READ_CHANGES] } } }), /access\.nobody names Staging, which is not a server/);
     assert.throws(create({ ...options, seed: { drafts: [{ ...options.seed?.drafts?.[0], server: 'production' }] } }), /drafts\[0\]\.server is production, and drafts belong to a server with no upstream/);
     assert.throws(create(options, [servers[1] as DriverServer]), /access\.users\.ada names production, which is not a server/);
+    assert.throws(create(options, [servers[0] as DriverServer, { id: 'staging', name: 'Staging', source: { branch: 7 } }]), /servers\[0\]\.branch must be a string that is not blank/);
   });
 });

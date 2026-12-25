@@ -6,6 +6,8 @@ export type Fault =
   | 'invalidInterfaceVersion'
   | 'namelessDriver'
   | 'acceptsAnyPassword'
+  | 'namelessBranch'
+  | 'branchForAnyServer'
   | 'signOutKeepsSession'
   | 'readsWhenItSaysItCannot'
   | 'refusesReadsItSaysItAllows'
@@ -198,6 +200,11 @@ export function createStub(options: StubOptions = {}): Fixture {
     async whoAmI({ session }) {
       const current = user(session);
       return current ? answer(current) : refusal(RefusalReason.NOT_SIGNED_IN, 'Nobody is signed in');
+    },
+
+    async branch({ server }) {
+      if (!Object.values(servers).includes(server) && fault !== 'branchForAnyServer') return refusal(RefusalReason.NOT_FOUND, 'No such server');
+      return answer({ name: fault === 'namelessBranch' ? ' ' : `branch-of-${server}` });
     },
 
     async access({ session, server }) {

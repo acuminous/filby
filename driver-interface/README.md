@@ -51,7 +51,7 @@ Filby UI  <->  driver  <->  the system that holds the changes
 
 The driver acts as the signed-in user, with that user's own credentials. The system behind the driver decides what each user may do, including every approval. Filby UI stores nothing about drafts, changes or releases. It asks the driver each time it draws a page.
 
-The interface names nothing that belongs to one kind of system. Every identifier is a string that only the driver interprets, and every link is a URL that the driver supplies. A driver that keeps its state in database tables can implement all of it.
+The interface names nothing that only one kind of system has. Every identifier is a string that only the driver interprets, and every link is a URL that the driver supplies. A branch is a name that Filby UI shows and never interprets. A driver that keeps its state in database tables can implement all of it.
 
 ## Concepts
 
@@ -63,6 +63,7 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Change | Something a server has, or something its upstream has that it lacks. An approved draft becomes a change on the first server |
 | Release | The changes carried to a server together. Its state is `PROPOSED`, `APPROVED` or `WITHDRAWN` |
 | Migration | A migration that a draft or change adds. It has a `namespace`, a `level`, a `name`, and a link where the driver has one |
+| Branch | Where the system behind the driver keeps the changes a server has. It has a `name`, which is all that Filby UI knows about it. A driver for a system without branches gives whatever name its users know that place by |
 | Origin | Who authored a migration, who approved it, and who proposed and approved the release that carried it to a server |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
@@ -205,10 +206,11 @@ Each method starts differently.
 
 ### Reading
 
-`access` is never refused. A request with no session, or with a session that has ended, is answered as for nobody. Each of the other reading operations answers a request with no session when the driver's access for nobody includes it, and otherwise refuses with `NOT_SIGNED_IN`. `waiting` concerns one user, so it always refuses a request with no session.
+`branch` takes no session, and names a server's branch for anyone. `access` is never refused. A request with no session, or with a session that has ended, is answered as for nobody. Each of the other reading operations answers a request with no session when the driver's access for nobody includes it, and otherwise refuses with `NOT_SIGNED_IN`. `waiting` concerns one user, so it always refuses a request with no session.
 
 | Operation | What it does | What Filby UI does with the answer |
 |-----------|--------------|------------------------------------|
+| `branch` | Returns the name of a server's branch | Shows it under the title of the server's Releases page, after the name of the upstream's branch when the server has an upstream |
 | `access` | Returns the [access](#capabilities-access-hints-and-refusals) of the session's user to a server | Decides which parts of the server's Releases page to show, and whether to ask the user to sign in |
 | `listDrafts` | Lists every open draft for the first server, whoever authored it and however it was prepared | Shows a row for each on the first server's Releases page, with its state, author and proposer |
 | `getDraft` | Returns one draft, or refuses with `NOT_FOUND` | Uses it where it needs one draft and not the whole list |

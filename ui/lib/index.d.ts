@@ -48,9 +48,17 @@ export interface FilbyServer {
 
 export type SuppliedDriver = Driver | DriverFactory<never> | { factory: DriverFactory<never>; options?: unknown };
 
+export interface ReleasesOptions {
+  retryInterval?: string;
+  retryTimeout?: string;
+  refreshInterval?: string;
+  pageSize?: number;
+}
+
 export interface UiOptions {
   servers: Array<UrlServer | FilbyServer>;
   drivers?: Record<string, SuppliedDriver>;
+  releases?: ReleasesOptions;
   basePath?: string;
   dist?: string;
 }

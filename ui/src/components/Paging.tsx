@@ -3,9 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-preact';
 import { plural } from '../format';
 import type { ProjectionPaging } from '../types';
 
-type Props = { paging: ProjectionPaging | null; page: number; size: number | undefined; total: number; prev: boolean; next: boolean; noun?: string; onPage: (page: number) => void; onSize: (size: number | undefined) => void };
+type Props = { paging: ProjectionPaging | null; page: number; size: number | undefined; total: number; prev: boolean; next: boolean; more?: boolean; noun?: string; onPage: (page: number) => void; onSize: (size: number | undefined) => void };
 
-export function Paging({ paging, page, size, total, prev, next, noun, onPage, onSize }: Props) {
+export function Paging({ paging, page, size, total, prev, next, more, noun, onPage, onSize }: Props) {
   if (!prev && !next) return noun && total > 0 ? <div class="pager">{plural(total, noun)}</div> : null;
   const before = size === undefined ? (page === 1 ? 0 : total) : (page - 1) * size;
   const last = Math.min(total, size === undefined ? total : before + size);
@@ -20,7 +20,8 @@ export function Paging({ paging, page, size, total, prev, next, noun, onPage, on
         <input class="input input-xs w-16" type="number" min={1} max={paging?.pageMax} value={size ?? ''} placeholder="all" onChange={changeSize} />
       </label>
       <span>
-        {before < last ? before + 1 : 0}–{before < last ? last : 0} of {total}
+        {before < last ? before + 1 : 0}–{before < last ? last : 0}
+        {!more && ` of ${total}`}
       </span>
       <div class="join">
         <button type="button" class="btn btn-xs btn-ghost btn-square join-item" aria-label="Previous page" disabled={!prev} onClick={() => onPage(page - 1)}>

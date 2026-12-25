@@ -51,6 +51,7 @@
     "driver.js": "^1.14.0",
     "hono": "^4.13.13",
     "lucide-preact": "^1.61.0",
+    "parse-duration": "^2.2.0",
     "preact": "^11.0.1",
     "preact-iso": "^2.12.2"
   },

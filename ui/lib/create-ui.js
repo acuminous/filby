@@ -3,19 +3,21 @@ import { fileURLToPath } from 'node:url';
 import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
 import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
+import { createReleases } from './releases.js';
 import { createServers } from './servers.js';
 
 const METHODS = ['GET', 'HEAD'];
 const CONFIG_PATH = '/config.json';
 const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
-export function createUi({ servers, drivers, basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = {}) {
+export function createUi({ servers, drivers, releases, basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = {}) {
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
   const loaded = createDrivers(list, drivers);
-  const driverRoutes = createDriverRoutes(list, loaded, base);
+  const timings = createReleases(releases);
+  const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), ...(loaded.list.length > 0 && { releases: timings }) });
 
   async function respond(request) {
     const url = new URL(request.url);

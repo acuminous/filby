@@ -1,20 +1,23 @@
+import { PAGE_SIZE_MAX } from './releases.js';
+
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const ACCESS_PATH = /^\/servers\/([^/]+)\/access$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes)$/;
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
-  return DRIVER_PATH.test(pathname) || ACCESS_PATH.test(pathname);
+  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname);
 }
 
-export function createDriverRoutes(servers, drivers, base) {
+export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
+  const readings = { access, branches, changes };
 
   async function respond(request, pathname) {
-    const [accessed, serverId] = pathname.match(ACCESS_PATH) ?? [];
-    if (accessed) return READ.includes(request.method) ? access(request, serverId) : notAllowed(request, READ);
+    const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
+    if (served) return READ.includes(request.method) ? read(request, serverId, readings[reading]) : notAllowed(request, READ);
     const [, id, action] = pathname.match(DRIVER_PATH);
     const entry = drivers.list.find((candidate) => candidate.id === id);
     if (!entry) return json(404, { error: `Driver '${id}' does not exist` });
@@ -22,7 +25,7 @@ export function createDriverRoutes(servers, drivers, base) {
     if (request.method !== 'POST') return notAllowed(request, ['POST']);
     if (!isFromOwnPage(request)) return json(403, { error: 'This request is accepted only from a page of this Filby UI' });
     if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
-    const body = await read(request);
+    const body = await parse(request);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
     return actions[action](request, entry, body);
   }
@@ -61,12 +64,33 @@ export function createDriverRoutes(servers, drivers, base) {
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', 'Set-Cookie': cookie(request, entry) } });
   }
 
-  async function access(request, id) {
+  async function read(request, id, reading) {
     const server = servers.find((candidate) => candidate.id === id);
     if (!server) return json(404, { error: `Server '${id}' does not exist` });
-    const entry = drivers.of(server)?.driver;
-    if (!entry) return json(404, { error: `Server '${id}' has no source` });
-    return guarded(entry, async () => json(200, await entry.driver.access({ ...withSession(sessionOf(request, entry)), server: id })));
+    const placed = drivers.of(server);
+    if (!placed) return json(404, { error: `Server '${id}' has no source` });
+    const entry = placed.driver;
+    return guarded(entry, async () => reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, placed.upstream, new URL(request.url).searchParams));
+  }
+
+  async function access(request, driver) {
+    return json(200, await driver.access(request));
+  }
+
+  async function branches({ server }, driver, upstream) {
+    const own = await driver.branch({ server });
+    if (!own.ok) return json(200, refused(own));
+    if (upstream === undefined) return json(200, { ok: true, value: { branch: own.value.name } });
+    const before = await driver.branch({ server: upstream });
+    return json(200, before.ok ? { ok: true, value: { branch: own.value.name, upstream: before.value.name } } : refused(before));
+  }
+
+  async function changes(request, driver, _, query) {
+    const number = whole(query.get('page') ?? '1');
+    const size = whole(query.get('size') ?? String(pageSize));
+    if (!number || !size || size > PAGE_SIZE_MAX) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${PAGE_SIZE_MAX}` });
+    const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size } });
+    return json(200, result.ok ? { ok: true, value: { items: result.value.items } } : refused(result));
   }
 
   function step(request, entry, result) {
@@ -112,6 +136,10 @@ function sessionOf(request, { id }) {
   return undefined;
 }
 
+function whole(text) {
+  return /^[1-9]\d*$/.test(text) ? Number(text) : undefined;
+}
+
 function decode(value) {
   try {
     return decodeURIComponent(value) || undefined;
@@ -144,7 +172,7 @@ function isJson(request) {
   return (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
 }
 
-async function read(request) {
+async function parse(request) {
   const text = await request.text();
   if (text.length > MAX_BODY) return undefined;
   try {

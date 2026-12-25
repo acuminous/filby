@@ -1,10 +1,10 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronRight, Database, Layers, Layers2, List, RadioTower, Table2 } from 'lucide-preact';
+import { ChevronDown, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2 } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
 import { latest, useLists, useStatus } from '../model';
-import { KINDS, type Kind, LABELS, homePath, indexPath } from '../routes';
+import { KINDS, type Kind, LABELS, homePath, indexPath, releasesPath } from '../routes';
 import type { Server } from '../types';
 import { Account, useAccounts } from './SignIn';
 import { TourButton } from './Tour';
@@ -12,9 +12,11 @@ import { Warning } from './Warning';
 
 const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: RadioTower };
 
-type Props = { servers: Server[]; viewed: Server | undefined; kind: Kind | undefined };
+type Section = Kind | 'releases';
 
-export function Menu({ servers, viewed, kind }: Props) {
+type Props = { servers: Server[]; viewed: Server | undefined; section: Section | undefined };
+
+export function Menu({ servers, viewed, section }: Props) {
   const chosen = useSignal<Record<string, boolean>>({});
   useEffect(() => {
     if (viewed) chosen.value = { ...chosen.value, [viewed.id]: true };
@@ -31,11 +33,11 @@ export function Menu({ servers, viewed, kind }: Props) {
         {servers.map((server) => (
           <div key={server.id}>
             <button type="button" class="server" aria-expanded={isOpen(server)} onClick={() => (chosen.value = { ...chosen.value, [server.id]: !isOpen(server) })}>
-              <Database size={18} aria-hidden="true" />
+              <ServerIcon size={18} aria-hidden="true" />
               <span>{server.name}</span>
               {isOpen(server) ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
             </button>
-            {isOpen(server) && <Kinds server={server} current={server.id === viewed?.id ? kind : undefined} />}
+            {isOpen(server) && <Kinds server={server} current={server.id === viewed?.id ? section : undefined} />}
           </div>
         ))}
       </nav>
@@ -51,7 +53,7 @@ export function Menu({ servers, viewed, kind }: Props) {
   );
 }
 
-function Kinds({ server, current }: { server: Server; current: Kind | undefined }) {
+function Kinds({ server, current }: { server: Server; current: Section | undefined }) {
   const lists = useLists(server.id);
   const status = useStatus(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
@@ -70,6 +72,14 @@ function Kinds({ server, current }: { server: Server; current: Kind | undefined 
           </li>
         );
       })}
+      {server.driver && (
+        <li>
+          <a href={releasesPath(server.id)} aria-current={current === 'releases' ? 'page' : undefined}>
+            <Rocket size={18} aria-hidden="true" />
+            <span>Releases</span>
+          </a>
+        </li>
+      )}
     </ul>
   );
 }

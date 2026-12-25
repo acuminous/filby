@@ -11,6 +11,7 @@ export type DriverState = { status: 'loading' } | { status: 'error'; error: ApiE
 export type DriverSession = { id: string; state: DriverState };
 
 const states = signal<Record<string, DriverState>>({});
+const requested = signal<string | undefined>(undefined);
 const started = new Set<string>();
 
 export function useDrivers(servers: Server[]): DriverSession[] {
@@ -26,9 +27,22 @@ export function setUser(id: string, user: User | null) {
   if (state?.status === 'ready') put(id, { ...state, user });
 }
 
+export function requestSignIn(id: string) {
+  requested.value = id;
+}
+
+export function signInRequested(id: string) {
+  return requested.value === id;
+}
+
+export function clearSignInRequest() {
+  requested.value = undefined;
+}
+
 export function reset() {
   started.clear();
   states.value = {};
+  requested.value = undefined;
 }
 
 function load(id: string) {
