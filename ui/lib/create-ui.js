@@ -1,23 +1,27 @@
 import { fileURLToPath } from 'node:url';
 
+import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
+import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
 import { createServers } from './servers.js';
 
 const METHODS = ['GET', 'HEAD'];
 const CONFIG_PATH = '/config.json';
 const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
-const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 
-export function createUi({ servers, basePath = '', dist = DIST } = {}) {
+export function createUi({ servers, drivers, basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = {}) {
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
+  const loaded = createDrivers(list, drivers);
+  const driverRoutes = createDriverRoutes(list, loaded, base);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map(({ id, name, apiUrl, tour }) => ({ id, name, apiUrl, tour })) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))) });
 
   async function respond(request) {
     const url = new URL(request.url);
     const pathname = within(url.pathname, base);
     if (pathname === undefined) return json(404, { error: `No route for ${url.pathname}` });
+    if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes(request, pathname);
     if (!METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
     if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' } });
     const [path, id, kind] = pathname.match(SERVER_PATH) ?? [];
@@ -37,7 +41,11 @@ export function createUi({ servers, basePath = '', dist = DIST } = {}) {
 }
 
 export function isDataRoute(pathname) {
-  return pathname === CONFIG_PATH || SERVER_PATH.test(pathname);
+  return pathname === CONFIG_PATH || SERVER_PATH.test(pathname) || isDriverRoute(pathname);
+}
+
+function describe({ id, name, apiUrl, tour }, placed) {
+  return { id, name, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
 }
 
 function within(pathname, base) {

@@ -1,6 +1,7 @@
 import { cleanup } from '@testing-library/preact';
 import { afterEach, vi } from 'vitest';
 
+import { reset as resetSession } from '../src/session';
 import { reset } from '../src/store';
 import { reset as resetTour } from '../src/tour';
 
@@ -10,6 +11,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
+  resetSession();
   resetTour();
   reset();
   history.replaceState(null, '', '/');

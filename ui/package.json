@@ -1,6 +1,6 @@
 {
   "name": "@filby/ui",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A read-only web UI for any application that mounts Filby's HTTP handlers",
   "type": "module",
   "author": "Stephen Cresswell",
@@ -29,16 +29,21 @@
     "access": "public"
   },
   "scripts": {
+    "interface": "npm run build --workspace @filby/driver-interface",
+    "drivers": "npm run build --workspace @filby/in-memory-driver",
+    "predev": "npm run drivers",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "pretest": "npm run build",
+    "build": "npm run interface && tsc --noEmit && vite build",
+    "pretest": "npm run drivers && npm run build",
     "test": "vitest run",
-    "precoverage": "npm run build",
+    "precoverage": "npm run drivers && npm run build",
     "coverage": "vitest run --coverage",
+    "prestart": "npm run interface",
     "start": "node bin/filby-ui.js",
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@filby/driver-interface": "^0.1.0",
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@hono/node-server": "^2.1.5",
@@ -50,6 +55,7 @@
     "preact-iso": "^2.12.2"
   },
   "devDependencies": {
+    "@filby/in-memory-driver": "*",
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/preact": "^3.2.4",

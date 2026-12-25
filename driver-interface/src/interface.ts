@@ -204,6 +204,20 @@ export type Driver = {
   getOrigin(request: { session?: string; server: string; namespace: string; level: number }): Promise<Result<Origin>>;
 };
 
+export type DriverServer = {
+  id: string;
+  name: string;
+  source: Record<string, unknown>;
+  upstream?: string;
+};
+
+export type DriverSetup<Options = unknown> = {
+  options: Options;
+  servers: DriverServer[];
+};
+
+export type DriverFactory<Options = unknown> = (setup: DriverSetup<Options>) => Driver;
+
 export type FixtureUser = 'one' | 'two';
 
 export type Arrival = {

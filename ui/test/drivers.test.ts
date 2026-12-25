@@ -1,0 +1,422 @@
+import path from 'node:path';
+import { interfaceVersion } from '@filby/driver-interface';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { isDataRoute } from '../lib/create-ui.js';
+import { createUi } from '../lib/index.js';
+import { ADA, AUTHORIZE_LINK, CODE, DEVICE_LINK, type Method, PASSWORD, REJECTION, type StubDriver, stubDriver } from './stubDriver.js';
+import { instance } from './upstream.js';
+
+type Ui = ReturnType<typeof createUi>;
+type Setup = { options: unknown; servers: unknown[] };
+
+const DIST = path.resolve('test/fixtures/dist');
+const ORIGIN = 'http://ui.test';
+const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
+const COOKIE = 'filby-ui-session-example-repository';
+
+const staging = { name: 'Staging', filby: instance(), source: { driver: '@example/repository', repository: 'example/reference-data', branch: 'main' } };
+const production = { name: 'Production (EU)', filby: instance(), source: { driver: '@example/repository', repository: 'example/reference-data', branch: 'production' }, release: { from: 'Staging' } };
+const local = { name: 'Local', filby: instance() };
+
+function ui(method: Method = 'PASSWORD', basePath = '') {
+  const driver = stubDriver(interfaceVersion, method);
+  return { driver, ui: createUi({ dist: DIST, basePath, servers: [production, staging, local], drivers: { '@example/repository': driver } }) };
+}
+
+function send(to: Ui, route: string, init: RequestInit = {}) {
+  return to.fetch(new Request(`${ORIGIN}${route}`, init));
+}
+
+function post(to: Ui, route: string, body: unknown = {}, headers: Record<string, string> = {}) {
+  return send(to, route, { method: 'POST', headers: { ...OWN_PAGE, ...headers }, body: JSON.stringify(body) });
+}
+
+function cookieOf(response: Response) {
+  return (response.headers.get('Set-Cookie') ?? '').split('; ')[0] ?? '';
+}
+
+async function signedIn(to: Ui, base = '') {
+  const response = await post(to, `${base}/drivers/example-repository/sign-in`, { userName: ADA.id, password: PASSWORD });
+  return cookieOf(response);
+}
+
+describe('drivers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('the configuration', () => {
+    it('calls the factory of each driver once, with its options and the servers that name it', () => {
+      const setups: Record<string, Setup[]> = { first: [], second: [] };
+      const factory = (name: string) => (setup: Setup) => {
+        setups[name]?.push(setup);
+        return stubDriver(interfaceVersion);
+      };
+      const other = { name: 'Preview', filby: instance(), source: { driver: 'other-driver', project: 7 } };
+      createUi({ dist: DIST, servers: [production, other, local, staging], drivers: { '@example/repository': { factory: factory('first'), options: { token: 'hunter2' } }, 'other-driver': factory('second') } });
+      expect(setups.first).toEqual([
+        {
+          options: { token: 'hunter2' },
+          servers: [
+            { id: 'production-eu', name: 'Production (EU)', source: { repository: 'example/reference-data', branch: 'production' }, upstream: 'staging' },
+            { id: 'staging', name: 'Staging', source: { repository: 'example/reference-data', branch: 'main' } },
+          ],
+        },
+      ]);
+      expect(setups.second).toEqual([{ options: {}, servers: [{ id: 'preview', name: 'Preview', source: { project: 7 } }] }]);
+    });
+
+    it('uses a driver that is passed ready made', async () => {
+      const { driver, ui: made } = ui();
+      expect(await (await send(made, '/drivers/example-repository/capabilities')).json()).toEqual({ name: 'Example Repository', signIn: 'PASSWORD' });
+      expect(driver.calls).toEqual([]);
+    });
+
+    it('tells the browser the driver and the upstream of each server that has a source, and nothing else about them', async () => {
+      const made = createUi({ dist: DIST, servers: [production, staging, local], drivers: { '@example/repository': { factory: () => stubDriver(interfaceVersion), options: { token: 'hunter2' } } } });
+      const body = await (await send(made, '/config.json')).text();
+      expect(JSON.parse(body)).toEqual({
+        servers: [
+          { id: 'production-eu', name: 'Production (EU)', driver: 'example-repository', upstream: 'staging' },
+          { id: 'staging', name: 'Staging', driver: 'example-repository' },
+          { id: 'local', name: 'Local' },
+        ],
+      });
+      for (const kept of ['token', 'hunter2', 'reference-data', 'branch', 'main', '@example']) expect(body, kept).not.toContain(kept);
+    });
+
+    it('rejects a source or a release it cannot use', () => {
+      const driver = stubDriver(interfaceVersion);
+      const drivers = { '@example/repository': driver };
+      const invalid = (servers: unknown[], supplied: unknown = drivers) => () => createUi({ servers, drivers: supplied } as never);
+      const other = { name: 'Preview', filby: instance(), source: { driver: 'other-driver' } };
+      expect(invalid([{ ...staging, source: 'main' }])).toThrow("Server 'Staging' has a source that is not an object");
+      expect(invalid([{ ...staging, source: { branch: 'main' } }])).toThrow("Server 'Staging' has a source that names no driver");
+      expect(invalid([{ ...staging, source: { driver: '' } }])).toThrow("Server 'Staging' has a source that names no driver");
+      expect(invalid([staging, { ...production, release: 'Staging' }])).toThrow("Server 'Production (EU)' has a release that does not say which server it is from");
+      expect(invalid([staging, { ...production, release: {} }])).toThrow("Server 'Production (EU)' has a release that does not say which server it is from");
+      expect(invalid([staging, { ...local, release: { from: 'Staging' } }])).toThrow("Server 'Local' has a release and no source");
+      expect(invalid([staging, { ...production, release: { from: 'staging' } }])).toThrow("Server 'Production (EU)' receives releases from 'staging', which is not a server");
+      expect(invalid([{ ...staging, release: { from: 'Staging' } }])).toThrow("Server 'Staging' receives releases from itself");
+      expect(invalid([local, { ...production, release: { from: 'Local' } }])).toThrow("Server 'Production (EU)' receives releases from 'Local', which has no source");
+      expect(invalid([other, { ...production, release: { from: 'Preview' } }], { ...drivers, 'other-driver': driver })).toThrow("Server 'Production (EU)' receives releases from 'Preview', which is on the driver 'other-driver' and not '@example/repository'");
+      expect(invalid([production, { ...staging, release: { from: 'Production (EU)' } }])).toThrow("Server 'Production (EU)' receives releases from itself, through 'Staging'");
+      expect(invalid([staging, other])).toThrow("Server 'Preview' names the driver 'other-driver', which was not supplied in the drivers option");
+      expect(() => createUi({ servers: [staging] })).toThrow("Server 'Staging' names the driver '@example/repository', which was not supplied in the drivers option");
+      expect(invalid([staging], { ...drivers, 'other-driver': driver })).toThrow("The drivers option holds 'other-driver', which no server names in its source");
+      expect(invalid([local], drivers)).toThrow("The drivers option holds '@example/repository', which no server names in its source");
+      expect(invalid([staging], [driver])).toThrow('The drivers option must be an object keyed by the name of each driver');
+      expect(invalid([staging], { '@example/repository': { token: 'hunter2' } })).toThrow("The driver '@example/repository' was given options and no factory");
+      expect(invalid([staging], { '@example/repository': () => ({ token: 'hunter2' }) })).toThrow("The factory of the driver '@example/repository' did not return a driver");
+      expect(invalid([staging, { ...other, source: { driver: 'example repository' } }], { ...drivers, 'example repository': driver })).toThrow("Drivers '@example/repository' and 'example repository' have the same id 'example-repository'");
+      expect(invalid([{ ...staging, source: { driver: '@/' } }], { '@/': driver })).toThrow("The driver '@/' has a name that gives an empty id");
+    });
+
+    it('rejects a driver built against a version of the interface that is not compatible with its own', () => {
+      const made = (version: string) => () => createUi({ servers: [staging], drivers: { '@example/repository': () => stubDriver(version) } });
+      expect(made('99.0.0')).toThrow(`The driver '@example/repository' was built against version 99.0.0 of @filby/driver-interface, which is not compatible with version ${interfaceVersion} that Filby UI uses`);
+      expect(made('nonsense')).toThrow("The driver '@example/repository' was built against version nonsense of @filby/driver-interface");
+      expect(made(interfaceVersion)).not.toThrow();
+    });
+  });
+
+  describe('signing in with a password', () => {
+    it('says that nobody is signed in, as an ordinary answer', async () => {
+      const response = await send(ui().ui, '/drivers/example-repository/user');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+      expect(await response.json()).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } });
+    });
+
+    it("keeps the driver's session in a cookie that scripts cannot read, and out of the answer", async () => {
+      const { driver, ui: made } = ui();
+      const response = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD });
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(JSON.parse(body)).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: ADA } });
+      expect(body).not.toContain('session');
+      expect(body).not.toContain(PASSWORD);
+      expect(response.headers.get('Set-Cookie')).toBe(`${COOKIE}=session%201%3B%3D; Path=/; HttpOnly; SameSite=Lax`);
+      expect(driver.calls).toEqual([{ operation: 'signIn', request: { method: 'PASSWORD', userName: ADA.id, password: PASSWORD } }]);
+    });
+
+    it('acts as the signed-in user on later requests', async () => {
+      const { driver, ui: made } = ui();
+      const cookie = await signedIn(made);
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: `theme=dark; ${cookie}; other=1` } })).json()).toEqual({ ok: true, value: ADA });
+      expect(await (await send(made, '/servers/staging/access', { headers: { Cookie: cookie } })).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS']);
+      expect(driver.calls.slice(1)).toEqual([
+        { operation: 'whoAmI', request: { session: 'session 1;=' } },
+        { operation: 'access', request: { session: 'session 1;=', server: 'staging' } },
+      ]);
+    });
+
+    it('answers a rejected password with the reason, the message and the link, and sets no cookie', async () => {
+      const response = await post(ui().ui, '/drivers/example-repository/sign-in', { userName: ADA.id, password: 'wrong horse' });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+      const body = await response.text();
+      expect(JSON.parse(body)).toEqual({ ok: false, refusal: REJECTION });
+      expect(body).not.toContain('wrong horse');
+    });
+
+    it('needs a user name and a password', async () => {
+      const { driver, ui: made } = ui();
+      for (const body of [{}, { userName: ADA.id }, { password: PASSWORD }, { userName: 7, password: PASSWORD }]) {
+        const response = await post(made, '/drivers/example-repository/sign-in', body);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({ error: 'A sign-in with a password needs a userName and a password' });
+      }
+      expect(driver.calls).toEqual([]);
+    });
+
+    it('limits the cookie to the base path, and to https when the request came by https', async () => {
+      const { ui: mounted } = ui('PASSWORD', '/filby/');
+      const credentials = JSON.stringify({ userName: ADA.id, password: PASSWORD });
+      const plain = await send(mounted, '/filby/drivers/example-repository/sign-in', { method: 'POST', headers: OWN_PAGE, body: credentials });
+      expect(plain.headers.get('Set-Cookie')).toBe(`${COOKIE}=session%201%3B%3D; Path=/filby; HttpOnly; SameSite=Lax`);
+      const secure = await mounted.fetch(new Request('https://ui.test/filby/drivers/example-repository/sign-in', { method: 'POST', headers: OWN_PAGE, body: credentials }));
+      expect(secure.headers.get('Set-Cookie')).toBe(`${COOKIE}=session%202%3B%3D; Path=/filby; HttpOnly; SameSite=Lax; Secure`);
+      const proxied = await send(mounted, '/filby/drivers/example-repository/sign-in', { method: 'POST', headers: { ...OWN_PAGE, 'X-Forwarded-Proto': 'https' }, body: credentials });
+      expect(proxied.headers.get('Set-Cookie')).toBe(`${COOKIE}=session%203%3B%3D; Path=/filby; HttpOnly; SameSite=Lax; Secure`);
+    });
+
+    it('signs out by ending the session and removing the cookie', async () => {
+      const { driver, ui: made } = ui();
+      const cookie = await signedIn(made);
+      const response = await post(made, '/drivers/example-repository/sign-out', undefined, { Cookie: cookie });
+      expect(response.status).toBe(204);
+      expect(response.headers.get('Set-Cookie')).toBe(`${COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+      expect(driver.calls.at(-1)).toEqual({ operation: 'signOut', request: { session: 'session 1;=' } });
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: cookie } })).json()).toMatchObject({ ok: false, refusal: { reason: 'NOT_SIGNED_IN' } });
+    });
+
+    it('signs out without asking the driver when there is no session', async () => {
+      const { driver, ui: made } = ui();
+      const response = await send(made, '/drivers/example-repository/sign-out', { method: 'POST', headers: OWN_PAGE });
+      expect(response.status).toBe(204);
+      expect(driver.calls).toEqual([]);
+    });
+
+    it('removes the cookie of a session that the driver no longer knows', async () => {
+      const { driver, ui: made } = ui();
+      const cookie = await signedIn(made);
+      driver.forget();
+      const response = await send(made, '/drivers/example-repository/user', { headers: { Cookie: cookie } });
+      expect(await response.json()).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } });
+      expect(response.headers.get('Set-Cookie')).toBe(`${COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+    });
+
+    it('keeps one cookie for each driver', async () => {
+      const first = stubDriver(interfaceVersion);
+      const second = stubDriver(interfaceVersion, 'PASSWORD', 'Other Repository');
+      const other = { name: 'Preview', filby: instance(), source: { driver: 'other-driver' } };
+      const made = createUi({ dist: DIST, servers: [staging, other], drivers: { '@example/repository': first, 'other-driver': second } });
+      const cookie = await signedIn(made);
+      const response = await post(made, '/drivers/other-driver/sign-in', { userName: ADA.id, password: PASSWORD });
+      expect(cookieOf(response)).toBe('filby-ui-session-other-driver=session%201%3B%3D');
+      expect(await (await send(made, '/drivers/other-driver/user', { headers: { Cookie: cookie } })).json()).toMatchObject({ ok: false });
+      expect(second.calls.at(-1)).toEqual({ operation: 'whoAmI', request: {} });
+      expect(await (await send(made, '/servers/preview/access', { headers: { Cookie: `${cookie}; ${cookieOf(response)}` } })).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS']);
+    });
+  });
+
+  describe('signing in on another device', () => {
+    it('answers with the code and the link, and sets the cookie once the driver says the user is signed in', async () => {
+      const { driver, ui: made } = ui('DEVICE');
+      const started = await post(made, '/drivers/example-repository/sign-in');
+      const awaiting = { status: 'AWAITING_CODE', attempt: 'attempt-1', code: CODE, link: DEVICE_LINK, expiresAt: '2026-07-01T01:15:00.000Z', retryAfterSeconds: 5 };
+      expect(await started.json()).toEqual({ ok: true, value: awaiting });
+      expect(started.headers.get('Set-Cookie')).toBeNull();
+
+      const waiting = await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1' });
+      expect(await waiting.json()).toEqual({ ok: true, value: awaiting });
+      expect(waiting.headers.get('Set-Cookie')).toBeNull();
+
+      driver.approve();
+      const finished = await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1' });
+      expect(await finished.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: ADA } });
+      expect(cookieOf(finished)).toBe(`${COOKIE}=session%202%3B%3D`);
+      expect(driver.calls.map(({ request }) => request)).toEqual([{ method: 'DEVICE' }, { attempt: 'attempt-1' }, { attempt: 'attempt-1' }]);
+    });
+
+    it('answers a sign-in that cannot be continued with the refusal', async () => {
+      const response = await post(ui('DEVICE').ui, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-9' });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: false, refusal: { reason: 'NOT_FOUND', message: 'There is no such sign-in' } });
+    });
+
+    it('needs the attempt to continue', async () => {
+      const { driver, ui: made } = ui('DEVICE');
+      for (const body of [{}, { attempt: '' }, { attempt: 7 }]) expect((await post(made, '/drivers/example-repository/sign-in/continue', body)).status).toBe(400);
+      expect((await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1', returned: { code: 7 } })).status).toBe(400);
+      expect(driver.calls).toEqual([]);
+    });
+  });
+
+  describe('signing in by redirect', () => {
+    it('gives the driver an address of its own to return to, and passes on the link to follow', async () => {
+      const { driver, ui: made } = ui('REDIRECT', '/filby');
+      const returnTo = `${ORIGIN}/filby/?fby_sign_in=example-repository`;
+      const response = await post(made, '/filby/drivers/example-repository/sign-in', { returnTo }, { Origin: ORIGIN });
+      expect(await response.json()).toEqual({ ok: true, value: { status: 'AWAITING_RETURN', attempt: 'attempt-1', link: `${AUTHORIZE_LINK}?return=${encodeURIComponent(returnTo)}` } });
+      expect(driver.calls).toEqual([{ operation: 'signIn', request: { method: 'REDIRECT', returnTo } }]);
+    });
+
+    it('refuses to return to an address that is not its own', async () => {
+      const { driver, ui: made } = ui('REDIRECT', '/filby');
+      for (const returnTo of [undefined, 'nonsense', '/filby/', 'https://elsewhere.example.com/filby/', `${ORIGIN}/`, `${ORIGIN}/filbyx/`, 'https://ui.test/filby/']) {
+        const response = await post(made, '/filby/drivers/example-repository/sign-in', { returnTo }, { Origin: ORIGIN });
+        expect(response.status, String(returnTo)).toBe(400);
+        expect(await response.json()).toEqual({ error: 'A sign-in by redirect needs a returnTo that is an address of this Filby UI' });
+      }
+      expect(driver.calls).toEqual([]);
+    });
+
+    it('finishes the sign-in with the parameters of the address the user returned to', async () => {
+      const { driver, ui: made } = ui('REDIRECT');
+      await post(made, '/drivers/example-repository/sign-in', { returnTo: `${ORIGIN}/` });
+      const declined = await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1', returned: { error: 'access_denied' } });
+      expect(await declined.json()).toEqual({ ok: false, refusal: { reason: 'CREDENTIALS_REJECTED', message: 'The sign-in was declined' } });
+      const finished = await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1', returned: { code: 'granted', state: 'abc' } });
+      expect(await finished.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: ADA } });
+      expect(cookieOf(finished)).toBe(`${COOKIE}=session%202%3B%3D`);
+      expect(driver.calls.at(-1)).toEqual({ operation: 'continueSignIn', request: { attempt: 'attempt-1', returned: { code: 'granted', state: 'abc' } } });
+    });
+  });
+
+  describe('requests that change something', () => {
+    const credentials = JSON.stringify({ userName: ADA.id, password: PASSWORD });
+    const routes = ['/drivers/example-repository/sign-in', '/drivers/example-repository/sign-in/continue', '/drivers/example-repository/sign-out'];
+
+    async function refusedWith(driver: StubDriver, made: Ui, headers: Record<string, string>, status: number, error: string, body = credentials) {
+      for (const route of routes) {
+        const response = await send(made, route, { method: 'POST', headers, body });
+        expect(response.status, route).toBe(status);
+        expect(await response.json()).toEqual({ error });
+        expect(response.headers.get('Set-Cookie')).toBeNull();
+      }
+      expect(driver.calls).toEqual([]);
+    }
+
+    it('are accepted from a page of the same origin, by what the browser says of the request', async () => {
+      const { ui: made } = ui();
+      expect(cookieOf(await send(made, routes[0] as string, { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json; charset=utf-8' }, body: credentials }))).not.toBe('');
+      expect(cookieOf(await send(made, routes[0] as string, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: credentials }))).not.toBe('');
+    });
+
+    it('are refused from another site', async () => {
+      const error = 'This request is accepted only from a page of this Filby UI';
+      for (const site of ['cross-site', 'same-site', 'none']) {
+        const { driver, ui: made } = ui();
+        await refusedWith(driver, made, { 'Sec-Fetch-Site': site, Origin: ORIGIN, 'Content-Type': 'application/json' }, 403, error);
+      }
+      for (const origin of ['https://elsewhere.example.com', 'http://ui.test:8080', 'null', 'nonsense']) {
+        const { driver, ui: made } = ui();
+        await refusedWith(driver, made, { Origin: origin, 'Content-Type': 'application/json' }, 403, error);
+      }
+    });
+
+    it('are refused when the request says nothing of where it came from', async () => {
+      const { driver, ui: made } = ui();
+      await refusedWith(driver, made, { 'Content-Type': 'application/json' }, 403, 'This request is accepted only from a page of this Filby UI');
+    });
+
+    it('are refused unless the body is JSON', async () => {
+      const error = 'The body of this request must be JSON, with the content type application/json';
+      for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']) {
+        const { driver, ui: made } = ui();
+        await refusedWith(driver, made, { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': type }, 415, error);
+      }
+      const { driver, ui: made } = ui();
+      await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', '{"userName":');
+      await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', '["ada"]');
+      await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', JSON.stringify({ userName: 'a'.repeat(20000), password: PASSWORD }));
+    });
+
+    it('are the only requests that may be posted, and may only be posted', async () => {
+      const { driver, ui: made } = ui();
+      for (const route of routes) {
+        const response = await send(made, route);
+        expect(response.status, route).toBe(405);
+        expect(response.headers.get('Allow')).toBe('POST');
+      }
+      for (const route of ['/drivers/example-repository/capabilities', '/drivers/example-repository/user', '/servers/staging/access', '/config.json', '/servers/staging/api/echo', '/']) {
+        const response = await post(made, route);
+        expect(response.status, route).toBe(405);
+        expect(response.headers.get('Allow')).toBe('GET, HEAD');
+        expect(await response.json()).toEqual({ error: 'Method POST is not allowed' });
+      }
+      expect(driver.calls).toEqual([]);
+    });
+  });
+
+  describe('faults and unknown names', () => {
+    it('answers 502 without the cause when a driver throws, and logs the cause', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const fault = new Error('connect ECONNREFUSED 10.0.0.7:443 with token hunter2');
+      const failing = (operation: string) => ({ ...stubDriver(interfaceVersion), [operation]: () => Promise.reject(fault) });
+      const made = (operation: string) => createUi({ dist: DIST, servers: [staging], drivers: { '@example/repository': failing(operation) } });
+      const responses = [
+        await send(made('capabilities'), '/drivers/example-repository/capabilities'),
+        await send(made('whoAmI'), '/drivers/example-repository/user'),
+        await send(made('access'), '/servers/staging/access'),
+        await post(made('signIn'), '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD }),
+        await post(made('continueSignIn'), '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-1' }),
+      ];
+      for (const response of responses) {
+        expect(response.status).toBe(502);
+        expect(await response.text()).toBe(JSON.stringify({ error: "The driver '@example/repository' failed" }));
+      }
+      expect(logged.mock.calls).toEqual(responses.map(() => ["The driver '@example/repository' failed", fault]));
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(PASSWORD);
+    });
+
+    it('answers 404 for a driver or a server it does not have, and for a server with no source', async () => {
+      const { ui: made } = ui();
+      const expectations: [string, string][] = [
+        ['/drivers/other-driver/capabilities', "Driver 'other-driver' does not exist"],
+        ['/drivers/@example%2Frepository/user', "Driver '@example%2Frepository' does not exist"],
+        ['/servers/preview/access', "Server 'preview' does not exist"],
+        ['/servers/local/access', "Server 'local' has no source"],
+      ];
+      for (const [route, error] of expectations) {
+        const response = await send(made, route);
+        expect(response.status, route).toBe(404);
+        expect(await response.json()).toEqual({ error });
+      }
+      const posted = await post(made, '/drivers/other-driver/sign-in', { userName: ADA.id, password: PASSWORD });
+      expect(posted.status).toBe(404);
+    });
+
+    it('answers HEAD without a body', async () => {
+      const response = await send(ui().ui, '/drivers/example-repository/capabilities', { method: 'HEAD' });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('');
+    });
+  });
+
+  describe('with no source on any server', () => {
+    it('serves the page at the addresses of the driver routes, and refuses to be posted to, as it did before', async () => {
+      const made = createUi({ dist: DIST, servers: [local] });
+      for (const route of ['/drivers/example-repository/capabilities', '/drivers/enums/user', '/servers/local/access']) {
+        const response = await send(made, route);
+        expect(response.status, route).toBe(200);
+        expect(await response.text(), route).toContain('<div id="app">');
+      }
+      const posted = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD });
+      expect(posted.status).toBe(405);
+      expect(posted.headers.get('Allow')).toBe('GET, HEAD');
+      expect(await (await send(made, '/config.json')).json()).toEqual({ servers: [{ id: 'local', name: 'Local' }] });
+    });
+  });
+
+  describe('the development server', () => {
+    it('passes the routes of a driver to the handler, and leaves the pages to Vite', () => {
+      for (const route of ['/drivers/example-repository/capabilities', '/drivers/example-repository/user', '/drivers/example-repository/sign-in', '/drivers/example-repository/sign-in/continue', '/drivers/example-repository/sign-out', '/servers/staging/access']) expect(isDataRoute(route), route).toBe(true);
+      for (const route of ['/drivers', '/drivers/projections', '/drivers/example-repository', '/drivers/example-repository/sign-in/again', '/servers/staging/access/all', '/staging/access']) expect(isDataRoute(route), route).toBe(false);
+    });
+  });
+});
