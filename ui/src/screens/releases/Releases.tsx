@@ -1,6 +1,6 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, Package, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
@@ -86,6 +86,17 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
     if (data) publish(server.id, standing, false);
   }, [standing === undefined, standing?.partial, standing?.awaiting]);
   useEffect(() => () => withdraw(server.id), []);
+  const live = useRef(true);
+  useEffect(
+    () => () => {
+      live.current = false;
+    },
+    [],
+  );
+  const tabled = data !== undefined && data.server.status !== 'failed';
+  useEffect(() => {
+    if (!tabled) asking.value = undefined;
+  }, [tabled]);
   if (!data) return <Frame server={server} />;
   const { branches, branch, confirmed, version } = data;
   const silent = data.server.status === 'silent';
@@ -103,17 +114,17 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
   const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
-  const carried = async ({ target }: Action) => {
-    let all = held.value ?? NOTHING;
-    while (!('draft' in target) && !all.coming.ended) all = held.value = await readFurther(source, all);
-    const found = carriedBy(arrive(all.coming, summary, data.upstream), target);
+  const carried = async ({ target }: Action, wanted: () => boolean) => {
+    const every = 'draft' in target ? undefined : sorted(await readEvery(listingOf(source), timings.pageSize, wanted));
+    const { coming: current } = held.value ?? NOTHING;
+    const found = carriedBy(arrive(every ? { ...every, proposal: current.proposal } : current, summary, data.upstream), target);
     if (found.length === 0) throw new ApiError(0, 'The changes could not be read');
     return found;
   };
   const ask: Ask = async (action, opener) => {
     const asked: Asking = { action, opener, busy: false };
     asking.value = asked;
-    const answer = await carried(action).then(
+    const answer = await carried(action, () => live.current && asking.value === asked).then(
       (found) => ({ rows: found }),
       (err) => ({ error: toApiError(err).message }),
     );
@@ -128,10 +139,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
     if (!asked || asked.busy) return;
     const { error: _, ...sent } = asked;
     asking.value = { ...sent, busy: true };
-    const refused = await act(server.id, asked.action.verb, asked.action.target).then(
-      (answer) => (answer.ok ? undefined : answer.refusal.message),
-      (err) => toApiError(err).message,
-    );
+    const refused = await acted(server.id, asked.action);
     const open = asking.value?.action === asked.action;
     if (refused !== undefined && open) asking.value = { ...sent, error: refused };
     if (refused !== undefined && !open) trouble.value = new ApiError(0, refused);
@@ -619,6 +627,27 @@ async function readFurther(source: Source, held: Held): Promise<Held> {
   const { drafts, available, proposal } = held.coming;
   const further = await readListed(listingOf(source), timings.pageSize, Math.floor((drafts.length + available.length) / timings.pageSize) + 1, [...drafts, ...available]);
   return { ...held, coming: { ...sorted(further.items), proposal, ended: further.ended } };
+}
+
+async function acted(server: string, { verb, target }: Action) {
+  try {
+    const answer = await act(server, verb, target);
+    return answer.ok ? undefined : answer.refusal.message;
+  } catch (err) {
+    return toApiError(err).message;
+  }
+}
+
+async function readEvery(list: (page: number) => Promise<Listed<{ items: (Draft | Change)[] }>>, size: number, wanted: () => boolean) {
+  const items: (Draft | Change)[] = [];
+  for (let number = 1; wanted(); number++) {
+    const answer = await list(number);
+    if (!answer.ok) throw new RefusedError(answer.refusal);
+    const fresh = unheld(items, answer.value.items);
+    items.push(...fresh);
+    if (fresh.length === 0 || answer.value.items.length < size) break;
+  }
+  return items;
 }
 
 async function readComing(source: Source, before: Coming | undefined): Promise<Coming> {

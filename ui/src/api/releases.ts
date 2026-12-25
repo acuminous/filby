@@ -10,6 +10,7 @@ export type { Access, Change, Draft, Refusal, Waiting };
 export type Branches = { branch: string; upstream?: string };
 
 const APPLIED_PAGE_SIZE = 1000;
+const ACTION_TIMEOUT = 30000;
 
 export function getAccess(server: string) {
   return getJson<Access[]>(serverUrl(server, '/access'));
@@ -44,7 +45,23 @@ export function getWaiting(server: string) {
 }
 
 export async function act(server: string, verb: 'propose' | 'approve' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
-  return (await post(serverUrl(server, `/${verb}-${'draft' in target ? 'draft' : 'release'}`), target)).json();
+  const control = new AbortController();
+  const sent = post(serverUrl(server, `/${verb}-${'draft' in target ? 'draft' : 'release'}`), target, control.signal).then((response) => response.json().catch(() => undefined));
+  sent.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const unanswered = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      control.abort();
+      reject(new ApiError(0, `No answer within ${ACTION_TIMEOUT / 1000} seconds`));
+    }, ACTION_TIMEOUT);
+  });
+  try {
+    const answer = await Promise.race([sent, unanswered]);
+    if (answer?.ok === true || (answer?.ok === false && typeof answer.refusal?.message === 'string')) return answer;
+    throw new MalformedError(0, 'The answer could not be read');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export class MalformedError extends ApiError {}

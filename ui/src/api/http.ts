@@ -24,8 +24,8 @@ export async function get(url: string, signal?: AbortSignal) {
   throw new ApiError(response.status, await errorMessage(response));
 }
 
-export async function post(url: string, body: unknown = {}) {
-  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export async function post(url: string, body: unknown = {}, signal?: AbortSignal) {
+  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal && { signal }) });
   if (response.ok) return response;
   throw new ApiError(response.status, await errorMessage(response));
 }

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Setup, applied, change, draft, menu, migration, open, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
+import { type Setup, applied, change, draft, menu, migration, open, pager, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
 
 const WARNING = 'This change includes migrations not yet deployed to Development';
 const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
@@ -49,6 +49,11 @@ function confirm(dialogue: HTMLElement, name: string) {
 
 async function closed() {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
+async function until(met: () => boolean) {
+  for (let tries = 0; tries < 200 && !met(); tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(met()).toBe(true);
 }
 
 function icon(server: string) {
@@ -228,7 +233,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const before = sent.length;
       const dialogue = await ask('Change 30', 'Propose');
       expect(listed(dialogue).map(([title]) => title)).toEqual(['Change 30', 'Change 29', 'Change 28', 'Change 27', 'Change 26', 'Change 25', 'Change 24', 'Change 23', 'Change 22', 'Change 21', 'Change 20']);
-      expect(sent.slice(before).map(({ path }) => path).filter((path) => path.includes('/available'))).toEqual(['/servers/staging/available?page=2&size=5', '/servers/staging/available?page=3&size=5']);
+      expect(sent.slice(before).map(({ path }) => path).filter((path) => path.includes('/available'))).toEqual(['/servers/staging/available?page=1&size=5', '/servers/staging/available?page=2&size=5', '/servers/staging/available?page=3&size=5']);
     });
 
     it('proposes up to the chosen change when it is confirmed, and the page and the menu then show the proposal at once', async () => {
@@ -452,6 +457,154 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const dialogue = await screen.findByRole('dialog');
       expect(text(await within(dialogue).findByRole('alert'))).toBe("The driver '@filby/in-memory-driver' failed");
       expect((within(dialogue).getByRole('button', { name: 'Propose' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+
+  describe('reading the changes a dialogue lists', () => {
+    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; total: number } }> };
+    const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, user: 'ada', options: { pageSize: 5 } };
+    const available = (sent: { path: string }[]) => sent.map(({ path }) => path).filter((path) => path.includes('/available'));
+
+    function arriving(title: string) {
+      let reads = 0;
+      return (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (request.listing !== 'AVAILABLE' || ++reads > 1) return listChanges(request);
+          const every = await listChanges({ ...request, page: { number: 1, size: 1000 } });
+          const seen = every.value.items.filter((each) => each.title !== title);
+          return { ok: true, value: { items: seen.slice(0, request.page.size), total: seen.length } };
+        };
+      };
+    }
+
+    it('ends, and lists every change once, when a change has arrived since the table read its first page', async () => {
+      const { sent } = await open({ ...LONG, alter: arriving('Change 31') as never });
+      expect(await titles()).toEqual(['Change 30', 'Change 29', 'Change 28', 'Change 27', 'Change 26']);
+      const dialogue = await ask('Change 30', 'Propose');
+      expect(listed(dialogue).map(([title]) => title)).toEqual([30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((number) => `Change ${number}`));
+      const asked = available(sent).length;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(available(sent)).toHaveLength(asked);
+    });
+
+    it('leaves the table as it was: the rows, and a paging control with no total', async () => {
+      await open(LONG);
+      await table();
+      expect(pager()).toBe('1–5');
+      await ask('Change 30', 'Propose');
+      expect(pager()).toBe('1–5');
+      expect(await titles()).toEqual(['Change 31', 'Change 30', 'Change 29', 'Change 28', 'Change 27']);
+    });
+
+    it('stops asking the driver once the dialogue is cancelled', async () => {
+      let release: () => void = () => {};
+      let reads = 0;
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (request.listing === 'AVAILABLE' && ++reads === 2) await new Promise<void>((resolve) => (release = resolve));
+          return listChanges(request);
+        };
+      };
+      const { sent } = await open({ ...LONG, alter: alter as never });
+      await table();
+      fireEvent.click(await button('Change 30', 'Propose'));
+      const dialogue = await screen.findByRole('dialog');
+      await until(() => reads === 2);
+      confirm(dialogue, 'Cancel');
+      await closed();
+      const asked = available(sent).length;
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(available(sent)).toHaveLength(asked);
+    });
+
+    it('shows the reason the driver gave when it refuses to list them', async () => {
+      let reads = 0;
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => (request.listing === 'AVAILABLE' && ++reads > 1 ? ({ ok: false, refusal: { reason: 'OTHER', message: 'The repository is being moved' } } as never) : listChanges(request));
+      };
+      await open({ ...LONG, alter: alter as never });
+      fireEvent.click(await button('Change 30', 'Propose'));
+      expect(text(await within(await screen.findByRole('dialog')).findByRole('alert'))).toBe('The repository is being moved');
+    });
+  });
+
+  describe('a dialogue and the page behind it', () => {
+    it('does not come back by itself after the page has shown an error in place of the table', async () => {
+      const { staging } = await open({ ...OFFER, user: 'ada' });
+      await ask('Change 18', 'Propose');
+      staging.down = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(document.querySelector('table.releases')).toBeNull());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      staging.down = undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await table();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('shows what the action did even when a refresh that started before it answers after it', async () => {
+      let armed = false;
+      let release: () => void = () => {};
+      const alter = (driver: { listReleases: (request: never) => Promise<unknown> }) => {
+        const listReleases = driver.listReleases.bind(driver);
+        driver.listReleases = async (request) => {
+          const answer = await listReleases(request);
+          if (!armed) return answer;
+          armed = false;
+          await new Promise<void>((resolve) => (release = resolve));
+          return answer;
+        };
+      };
+      await open({ ...OFFER, user: 'ada', alter: alter as never });
+      const dialogue = await ask('Change 18', 'Propose');
+      armed = true;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await until(() => !armed);
+      confirm(dialogue, 'Propose');
+      await closed();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitFor(async () => expect((await statuses())[1]?.[1]).toBe('Awaiting approval'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Blocked by proposal', 'Awaiting approval', 'Awaiting approval']);
+    });
+  });
+
+  describe('an answer that does not come, or cannot be read', () => {
+    function answering(route: string, answer: () => Promise<Response>) {
+      const real = fetch;
+      vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => (String(input).endsWith(route) ? answer() : real(input, init)));
+    }
+
+    it('gives up after 30 seconds, says so in the dialogue and lets the user cancel', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      const real = setTimeout;
+      vi.stubGlobal('setTimeout', (run: () => void, delay?: number) => real(run, delay === 30000 ? 10 : delay));
+      answering('/propose-release', () => new Promise(() => {}));
+      confirm(dialogue, 'Propose');
+      const failure = await within(dialogue).findByRole('alert');
+      expect([failure.className, text(failure)]).toEqual(['notice error', 'No answer within 30 seconds']);
+      const [cancel, propose] = within(dialogue).getAllByRole('button') as HTMLButtonElement[];
+      expect([cancel?.disabled, propose?.disabled]).toEqual([false, false]);
+      confirm(dialogue, 'Cancel');
+      await closed();
+    });
+
+    it('shows an error in the dialogue, and is not left busy, when the answer is not one it understands', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      answering('/propose-release', async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      confirm(dialogue, 'Propose');
+      const failure = await within(dialogue).findByRole('alert');
+      expect([failure.className, text(failure)]).toEqual(['notice error', 'The answer could not be read']);
+      expect((within(dialogue).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(false);
     });
   });
 });

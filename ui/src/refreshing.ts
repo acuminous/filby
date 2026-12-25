@@ -14,7 +14,12 @@ export function useRefreshing<T>(load: Load<T>, key: string, delayOf: (data: T) 
 
   useEffect(() => {
     let current = true;
+    let running = false;
+    let queued = false;
     const start = (asked: boolean) => {
+      queued = running;
+      if (running) return;
+      running = true;
       busy.value = true;
       load(read.value?.key === key ? read.value.data : undefined, asked)
         .then((data) => {
@@ -25,7 +30,9 @@ export function useRefreshing<T>(load: Load<T>, key: string, delayOf: (data: T) 
           read.value = { key, data };
         })
         .finally(() => {
-          if (current) busy.value = false;
+          running = false;
+          if (current && queued) start(true);
+          else if (current) busy.value = false;
         });
     };
     const tick = () => {

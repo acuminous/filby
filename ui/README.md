@@ -197,7 +197,7 @@ Propose takes a point in the list and not a selection, so every available change
 
 Each button opens a dialogue, and nothing changes until the user confirms there. The dialogues for Propose and Approve name the server in their titles, as in Propose a release to Staging. The dialogue names the branches, with the migration level and the version that the bar above the table gives for the server. It lists every change the action carries, including those on later pages of the table, each with its type and its author. For Propose and Approve, each change has its warning beneath it. Cancel and the Escape key close the dialogue without changing anything.
 
-The page offers a button only where the driver says the user may act, and offers none to a visitor who has not signed in. The system behind the driver decides who may approve. With the in-memory driver, the author of a draft and the user who proposed a release cannot approve it, and see Withdraw without Approve. A user who proposes a draft that someone else authored can approve it. The system judges every request when it is made, so it can refuse one that the page offered. The dialogue then stays open and shows the reason it gave. Once an action succeeds, the page and the markers in the menu are read again at once.
+The page offers a button only where the driver says the user may act, and offers none to a visitor who has not signed in. The system behind the driver decides who may approve. With the in-memory driver, the author of a draft and the user who proposed a release cannot approve it, and see Withdraw without Approve. A user who proposes a draft that someone else authored can approve it. The system judges every request when it is made, so it can refuse one that the page offered. The dialogue then stays open and shows the reason it gave. When no answer comes within 30 seconds the dialogue says so and can be closed. The page cannot tell whether the action took effect, so it reads again when the dialogue closes. Once an action succeeds, the page and the markers in the menu are read again at once.
 
 The statuses of the changes on a branch describe migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
 
@@ -270,7 +270,7 @@ const ui = createUi({
 
 A driver with no options can be passed as the function alone. A driver that the application has already created can be passed in place of the function, and must then know each server by the id in its UI links, such as `reference-data`.
 
-The routes that sign a user in and out, and those that propose, approve and withdraw, accept a request only from a page of the UI itself, so serve the UI and its routes from one origin.
+The routes that sign a user in and out, and those that propose, approve and withdraw, accept a request only from a page of the UI itself, so serve the UI and its routes from one origin. The handler sends `Content-Security-Policy: frame-ancestors 'self'` with every page and with every answer of its own, so only a page of the same origin can show the UI in a frame. What it passes on from a server's API has the headers that server sent.
 
 ## Tutorial
 
