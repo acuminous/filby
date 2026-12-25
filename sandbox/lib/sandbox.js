@@ -36,9 +36,19 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       if (unknown) throw new Error(`The scenario '${name}' gives '${loaded.servers[each.index].id}' a '${unknown}', which is not one of level, versions, hooks, mode, routes`);
       const added = migrationsOf(branches[each.index].changes);
       const limits = typeof level === 'object' && level !== null ? level : { default: level };
-      const kept = added.filter(({ migration }) => within(migration, limits[migration.namespace] ?? 'ALL'));
+      const fallback = typeof level === 'string' ? level : 'ALL';
+      const kept = added.filter(({ migration }) => within(migration, limits[migration.namespace] ?? fallback));
       await each.stub.set({ applied: [...OWN, ...kept.map(({ migration, since }) => toRow(migration, Math.min(Date.parse(since) + DEPLOYMENT, Date.now())))], versions, hooks, mode, routes });
     }
+
+    const uiFor = (urls) =>
+      createUi({
+        servers: loaded.servers.map(({ name: title, url, branch, upstream }, index) => ({ name: title, url: url ?? urls[index], source: { driver: DRIVER, ...(branch !== undefined && { branch }) }, ...(upstream !== undefined && { release: { from: loaded.servers.find(({ id }) => id === upstream).name } }) })),
+        drivers: { [DRIVER]: driver },
+        ...loaded.ui,
+        ...(dist !== undefined && { dist }),
+      });
+    uiFor(loaded.servers.map(() => `http://${HOST}`));
 
     await Promise.all((current?.servers ?? []).map(({ stub }) => stub?.stop()));
     current?.controller.restore();
@@ -52,12 +62,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       throw err;
     }
     const placed = loaded.servers.map((server, index) => ({ ...server, stub: stubs[index]?.stub, url: server.url ?? stubs[index].stub.url }));
-    const ui = createUi({
-      servers: placed.map(({ name: title, url, branch, upstream }) => ({ name: title, url, source: { driver: DRIVER, ...(branch !== undefined && { branch }) }, ...(upstream !== undefined && { release: { from: placed.find(({ id }) => id === upstream).name } }) })),
-      drivers: { [DRIVER]: driver },
-      ...loaded.ui,
-      ...(dist !== undefined && { dist }),
-    });
+    const ui = uiFor(placed.map(({ url }) => url));
     current = { scenario: loaded, driver, controller, ui, servers: placed };
   }
 

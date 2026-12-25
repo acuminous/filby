@@ -159,6 +159,9 @@ describe('A scenario', () => {
     await write('bad-upstream', { users: USERS, servers: [{ name: 'Live', from: 'Test' }] });
     await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], since: { live: '-1d' } }] });
     await write('real-server', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'http://127.0.0.1:9' }, { name: 'Live', from: 'Test (EU)' }] });
+    await write('bad-ui', { extends: 'base', ui: { releases: { pageSize: 1 } } });
+    await write('bad-url', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'ftp://example.com' }, { name: 'Live', from: 'Test (EU)' }] });
+    await write('nothing-applied', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }], since: { 'test-eu': '-1d' } }] });
     await write('broken', '{');
   });
 
@@ -240,9 +243,18 @@ describe('A scenario', () => {
       assert.equal(Date.parse(stub.applied[0].applied) - Date.parse(parks.since), 600_000);
     });
 
+    it('applies nothing in any namespace where the level is NONE', async () => {
+      await sandbox.loadScenario('nothing-applied');
+      const [{ levels }] = (await sandbox.state()).servers;
+      assert.deepEqual(levels, { branch: { default: 1, prices: 1 }, server: {} });
+      await sandbox.loadScenario('twice');
+    });
+
     it('keeps the scenario it has when another is refused', async () => {
       await assert.rejects(sandbox.loadScenario('bad-seed'), { message: 'The seed of the in-memory driver is not valid: changes[1] is on live and not on test-eu, its upstream' });
       await assert.rejects(sandbox.loadScenario('unknown-setting'), { message: "The scenario 'unknown-setting' gives 'live' a 'version', which is not one of level, versions, hooks, mode, routes" });
+      await assert.rejects(sandbox.loadScenario('bad-ui'), { message: "The releases option 'pageSize' is 1, and must be a whole number from 5 to 100" });
+      await assert.rejects(sandbox.loadScenario('bad-url'), { message: "Server 'Test (EU)' has an invalid url 'ftp://example.com'; it must start with http:// or https://" });
       const { scenario, servers } = await sandbox.state();
       assert.equal(scenario.name, 'twice');
       assert.equal((await fetch(`${servers[0].stub.url}/admin/migrations`)).status, 200);
