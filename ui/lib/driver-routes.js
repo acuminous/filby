@@ -2,13 +2,15 @@ import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
 const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|drafts|available|proposal|waiting)$/;
+const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|withdraw-draft|propose-release|approve-release|withdraw-release)$/;
+const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
-  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname);
+  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname);
 }
 
 export function createDriverRoutes(servers, drivers, base, pageSize) {
@@ -18,16 +20,31 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
     if (served) return READ.includes(request.method) ? read(request, serverId, readings[reading]) : notAllowed(request, READ);
+    const [acted, actedOn, verb] = pathname.match(ACTION_PATH) ?? [];
+    if (acted) return posted(request, (body) => act(request, actedOn, verb, body));
     const [, id, action] = pathname.match(DRIVER_PATH);
     const entry = drivers.list.find((candidate) => candidate.id === id);
     if (!entry) return json(404, { error: `Driver '${id}' does not exist` });
     if (!POSTED.includes(action)) return READ.includes(request.method) ? actions[action](request, entry) : notAllowed(request, READ);
+    return posted(request, (body) => actions[action](request, entry, body));
+  }
+
+  async function posted(request, answer) {
     if (request.method !== 'POST') return notAllowed(request, ['POST']);
     if (!isFromOwnPage(request)) return json(403, { error: 'This request is accepted only from a page of this Filby UI' });
     if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
     const body = await parse(request);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
-    return actions[action](request, entry, body);
+    return answer(body);
+  }
+
+  async function act(request, id, verb, body) {
+    const [operation, subject] = SUBJECTS[verb];
+    if (typeof body[subject] !== 'string' || !body[subject]) return json(400, { error: `This request needs '${subject}', as text` });
+    return placedAt(id, async (entry) => {
+      const result = await entry.driver[operation]({ ...withSession(sessionOf(request, entry)), server: id, [subject]: body[subject] });
+      return json(200, result.ok ? { ok: true, value: {} } : refused(result));
+    });
   }
 
   async function capabilities(_, { driver }) {
@@ -65,12 +82,15 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function read(request, id, reading) {
+    return placedAt(id, (entry, upstream) => reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, upstream, new URL(request.url).searchParams));
+  }
+
+  async function placedAt(id, answer) {
     const server = servers.find((candidate) => candidate.id === id);
     if (!server) return json(404, { error: `Server '${id}' does not exist` });
     const placed = drivers.of(server);
     if (!placed) return json(404, { error: `Server '${id}' has no source` });
-    const entry = placed.driver;
-    return guarded(entry, async () => reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, placed.upstream, new URL(request.url).searchParams));
+    return guarded(placed.driver, async () => answer(placed.driver, placed.upstream));
   }
 
   async function access(request, driver) {
@@ -110,8 +130,8 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
     if (!result.ok) return json(200, refused(result));
     const [release] = result.value.items;
     if (!release) return json(200, { ok: true, value: {} });
-    const { id, proposer, proposedAt } = release;
-    return json(200, { ok: true, value: { proposal: { id, proposer, proposedAt, changes: release.changes.map((change) => change.id) } } });
+    const { id, proposer, proposedAt, hints } = release;
+    return json(200, { ok: true, value: { proposal: { id, proposer, proposedAt, changes: release.changes.map((change) => change.id), ...(typeof hints?.mayApprove === 'boolean' && { hints: { mayApprove: hints.mayApprove } }) } } });
   }
 
   async function waiting(request, driver) {

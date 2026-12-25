@@ -48,7 +48,7 @@ The UI needs a running Filby service to display data. The supplied configuration
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `ada` and the password `ada`. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `ada` and the password `ada`. The users `ben` and `cy` sign in the same way, so that one user can propose a release and another can approve it. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
 
 ## Configuration
 
@@ -156,9 +156,9 @@ The UI's server keeps each driver's session in a cookie that scripts in the page
 
 ### Releases
 
-A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Above those it lists what is on its way to the branch. Use it to see what a server is about to be given, what it has been given and whether it has applied it.
+A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Above those it lists what is on its way to the branch. Use it to see what a server is about to be given, what it has been given and whether it has applied it, and to propose, approve and withdraw a release.
 
-What is on its way depends on where the server is in its pipeline. The first server lists every open draft for its branch, whoever prepared it. A server with an upstream lists every available change, which is a change that is on the upstream's branch and not yet on its own. A change is available as soon as it reaches the upstream's branch, whether or not the upstream server has applied it. Both lists are newest first. The page reads and changes nothing in the system that holds them.
+What is on its way depends on where the server is in its pipeline. The first server lists every open draft for its branch, whoever prepared it. A server with an upstream lists every available change, which is a change that is on the upstream's branch and not yet on its own. A change is available as soon as it reaches the upstream's branch, whether or not the upstream server has applied it. Both lists are newest first.
 
 The list of changes on the branch starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change.
 
@@ -184,6 +184,20 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 | Merged | The change adds no migrations. | When the change was merged. |
 
 An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "This change includes migrations not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning while the upstream server does not answer.
+
+A signed-in user moves a draft or a change forward with the buttons in the last column. Filby pushes nothing to a server. A release is a request in the system behind the driver, such as a pull request into the server's branch, and the team's deployment pipeline applies it once it has merged.
+
+| Button | On | What it does |
+| --- | --- | --- |
+| Propose | A draft with the status Draft, and each change with the status Available | Proposes the draft. On an available change, proposes a release to the server that carries that change and every available change before it. |
+| Approve | A proposed draft, and the newest change of a proposed release | Approves and merges. An approved draft becomes a change on the branch. The changes of an approved release move to the server's branch. |
+| Withdraw | A proposed draft, and the newest change of a proposed release | Returns the draft to Draft, or closes the proposed release so that its changes are Available again. Nothing has been merged, so nothing is rolled back. |
+
+Propose takes a point in the list and not a selection, so every available change before the chosen one comes with it. While the pointer or the keyboard focus is on a button, the rows it acts on are tinted.
+
+Each button opens a dialogue, and nothing changes until the user confirms there. The dialogues for Propose and Approve name the server in their titles, as in Propose a release to Staging. The dialogue names the branches, with the migration level and the version that the bar above the table gives for the server. It lists every change the action carries, including those on later pages of the table, each with its type and its author. For Propose and Approve, each change has its warning beneath it. Cancel and the Escape key close the dialogue without changing anything.
+
+The page offers a button only where the driver says the user may act, and offers none to a visitor who has not signed in. The system behind the driver decides who may approve. With the in-memory driver, the author of a draft and the user who proposed a release cannot approve it, and see Withdraw without Approve. A user who proposes a draft that someone else authored can approve it. The system judges every request when it is made, so it can refuse one that the page offered. The dialogue then stays open and shows the reason it gave. Once an action succeeds, the page and the markers in the menu are read again at once.
 
 The statuses of the changes on a branch describe migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
 
@@ -256,7 +270,7 @@ const ui = createUi({
 
 A driver with no options can be passed as the function alone. A driver that the application has already created can be passed in place of the function, and must then know each server by the id in its UI links, such as `reference-data`.
 
-The sign-in routes accept a request only from a page of the UI itself, so serve the UI and its routes from one origin.
+The routes that sign a user in and out, and those that propose, approve and withdraw, accept a request only from a page of the UI itself, so serve the UI and its routes from one origin.
 
 ## Tutorial
 

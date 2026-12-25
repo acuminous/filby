@@ -81,7 +81,6 @@ describe('What is on its way to a server, on the Releases page', () => {
       expect(text(found.querySelector('.comment'))).toBe('Offers for the Easter fortnight');
       expect([...found.querySelectorAll('.files a')].map((link) => [text(link), link.getAttribute('href')])).toEqual([['0020.easter-offers.yaml', 'https://repository.example.com/migrations/0020.easter-offers.yaml']]);
       expect([text(found.querySelector('td.type')), text(found.querySelector('td.author'))]).toEqual(['Migrations only', 'Cy Thomas']);
-      expect(found.querySelector('td:last-child')?.childNodes.length).toBe(0);
       expect(text((await row('Draft 2')).querySelector('td.type'))).toBe('Code only');
     });
 
@@ -210,13 +209,6 @@ describe('What is on its way to a server, on the Releases page', () => {
       const releases = [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }];
       await open({ ...setup, releases, user: 'ben' });
       expect((await statuses())[1]?.[2]).toBe(`Proposed by you 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`);
-    });
-
-    it('shows no button, because nothing on the page changes anything', async () => {
-      await open({ ...setup, user: 'ada' });
-      const found = await table();
-      expect(found.querySelectorAll('button')).toHaveLength(0);
-      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     describe('the warning', () => {

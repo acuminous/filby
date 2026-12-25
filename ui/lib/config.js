@@ -16,7 +16,7 @@ export function usage() {
   return [
     'Usage: filby-ui --config <file>',
     '',
-    'Serves a read-only UI for the Filby applications that the file lists.',
+    'Serves a UI for the Filby applications that the file lists.',
     'The file holds the options for createUi, as JSON or as the default export of a JavaScript module:',
     '',
     '  { "servers": [{ "name": "Production", "url": "https://refdata.example.com" }] }',

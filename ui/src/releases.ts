@@ -1,4 +1,4 @@
-import type { Change, Draft, Migration, User, Waiting } from '@filby/driver-interface';
+import type { Change, Draft, Hints, Migration, User, Waiting } from '@filby/driver-interface';
 
 export type Applied = { namespace: string; level: number; applied: string };
 
@@ -8,7 +8,7 @@ export type ChangeStatus = 'AWAITING' | 'DEPLOYED' | 'MERGED' | 'PARTIAL';
 
 export type ArrivingStatus = 'DRAFT' | 'AVAILABLE' | 'PROPOSED' | 'BLOCKED_BY_PROPOSAL' | 'BLOCKED_BY_DEPLOYMENT' | 'BLOCKED_BY_PARTIAL';
 
-export type Proposal = { id: string; proposer: User; proposedAt: string; changes: string[] };
+export type Proposal = { id: string; proposer: User; proposedAt: string; changes: string[]; hints?: Hints };
 
 export type Arriving = { drafts: Draft[]; available: Change[]; proposal?: Proposal };
 

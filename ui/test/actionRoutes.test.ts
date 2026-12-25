@@ -1,0 +1,209 @@
+import path from 'node:path';
+import { createFilbyDriver } from '@filby/in-memory-driver';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { isDataRoute } from '../lib/create-ui.js';
+import { createUi } from '../lib/index.js';
+import { instance } from './upstream.js';
+
+type Ui = ReturnType<typeof createUi>;
+
+const DIST = path.resolve('test/fixtures/dist');
+const ORIGIN = 'http://ui.test';
+const DRIVER = '@filby/in-memory-driver';
+const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const ROUTES = ['propose-draft', 'approve-draft', 'withdraw-draft', 'propose-release', 'approve-release', 'withdraw-release'];
+const BODIES: Record<string, Record<string, string>> = { 'propose-draft': { draft: 'draft-1' }, 'approve-draft': { draft: 'draft-1' }, 'withdraw-draft': { draft: 'draft-1' }, 'propose-release': { upTo: 'change-2' }, 'approve-release': { release: 'release-1' }, 'withdraw-release': { release: 'release-1' } };
+
+const staging = { name: 'Staging', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
+const production = { name: 'Production', filby: instance(), source: { driver: DRIVER }, release: { from: 'Staging' } };
+const local = { name: 'Local', filby: instance() };
+
+function change(number: number) {
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, since: { staging: `2026-12-0${number}T09:00:00.000Z` } };
+}
+
+function memory() {
+  const options = {
+    users: ['ada', 'ben', 'cy'].map((userName) => ({ userName, name: { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' }[userName] as string, password: userName })),
+    access: { nobody: { staging: ['READ_CHANGES'], production: ['READ_CHANGES'] }, users: { ada: { staging: FIRST, production: LATER }, ben: { staging: FIRST, production: LATER }, cy: { staging: ['READ_CHANGES', 'READ_DRAFTS'], production: ['READ_CHANGES'] } } },
+    seed: { changes: [change(1), change(2), change(3)], drafts: [{ id: 'draft-1', server: 'staging', title: 'Draft 1', comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, preparedAt: '2026-12-08T09:00:00.000Z' }] },
+  };
+  return createFilbyDriver({ options: options as never, servers: [{ id: 'staging', name: 'Staging', source: { branch: 'main' } }, { id: 'production', name: 'Production', source: {}, upstream: 'staging' }] });
+}
+
+function ui(driver = memory(), basePath = '') {
+  return createUi({ dist: DIST, basePath, servers: [production, staging, local], drivers: { [DRIVER]: driver } });
+}
+
+function send(to: Ui, route: string, init: RequestInit = {}) {
+  return to.fetch(new Request(`${ORIGIN}${route}`, init));
+}
+
+async function signedIn(to: Ui, userName: string, base = '') {
+  const response = await send(to, `${base}/drivers/filby-in-memory-driver/sign-in`, { method: 'POST', headers: OWN_PAGE, body: JSON.stringify({ userName, password: userName }) });
+  return { Cookie: (response.headers.get('Set-Cookie') ?? '').split('; ')[0] ?? '' };
+}
+
+async function act(to: Ui, userName: string | undefined, route: string, body: unknown) {
+  const response = await send(to, route, { method: 'POST', headers: { ...OWN_PAGE, ...(userName && (await signedIn(to, userName))) }, body: JSON.stringify(body) });
+  return [response.status, await response.json()];
+}
+
+async function read(to: Ui, userName: string, route: string) {
+  return (await (await send(to, route, { headers: await signedIn(to, userName) })).json()).value;
+}
+
+describe('the routes that propose, approve and withdraw', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('a draft', () => {
+    it('is proposed as the signed-in user', async () => {
+      const made = ui();
+      expect(await act(made, 'ben', '/servers/staging/propose-draft', { draft: 'draft-1' })).toEqual([200, { ok: true, value: {} }]);
+      const [draft] = (await read(made, 'ada', '/servers/staging/drafts')).items;
+      expect([draft.state, draft.proposer]).toEqual(['PROPOSED', { id: 'ben', name: 'Ben Hughes' }]);
+    });
+
+    it('is approved by a user who did not author it, and is then a change on the branch', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/staging/propose-draft', { draft: 'draft-1' });
+      expect(await act(made, 'ben', '/servers/staging/approve-draft', { draft: 'draft-1' })).toEqual([200, { ok: true, value: {} }]);
+      expect((await read(made, 'ada', '/servers/staging/drafts')).items).toEqual([]);
+      expect((await read(made, 'ada', '/servers/staging/changes')).items[0].title).toBe('Draft 1');
+    });
+
+    it('is not approved by its author, and the refusal of the driver is passed on', async () => {
+      const made = ui();
+      await act(made, 'ben', '/servers/staging/propose-draft', { draft: 'draft-1' });
+      expect(await act(made, 'ada', '/servers/staging/approve-draft', { draft: 'draft-1' })).toEqual([200, { ok: false, refusal: { reason: 'AUTHOR_CANNOT_APPROVE', message: 'The author of a draft cannot approve it' } }]);
+      expect((await read(made, 'ada', '/servers/staging/drafts')).items).toHaveLength(1);
+    });
+
+    it('is a draft again once it is withdrawn', async () => {
+      const made = ui();
+      await act(made, 'ben', '/servers/staging/propose-draft', { draft: 'draft-1' });
+      expect(await act(made, 'ada', '/servers/staging/withdraw-draft', { draft: 'draft-1' })).toEqual([200, { ok: true, value: {} }]);
+      const [draft] = (await read(made, 'ada', '/servers/staging/drafts')).items;
+      expect([draft.state, draft.proposer]).toEqual(['DRAFT', undefined]);
+    });
+  });
+
+  describe('a release', () => {
+    it('is proposed up to a change, as the signed-in user, and carries every available change before it', async () => {
+      const made = ui();
+      expect(await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' })).toEqual([200, { ok: true, value: {} }]);
+      expect((await read(made, 'ben', '/servers/production/proposal')).proposal).toMatchObject({ id: 'release-1', proposer: { id: 'ada', name: 'Ada Okafor' }, changes: ['change-2', 'change-1'] });
+    });
+
+    it('is approved by a user who did not propose it, and its changes are then on the branch', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect(await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' })).toEqual([200, { ok: true, value: {} }]);
+      expect((await read(made, 'ada', '/servers/production/changes')).items.map(({ id }: { id: string }) => id)).toEqual(['change-2', 'change-1']);
+      expect(await read(made, 'ada', '/servers/production/proposal')).toEqual({});
+    });
+
+    it('is not approved by the user who proposed it', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect(await act(made, 'ada', '/servers/production/approve-release', { release: 'release-1' })).toEqual([200, { ok: false, refusal: { reason: 'AUTHOR_CANNOT_APPROVE', message: 'The user who proposed a release cannot approve it' } }]);
+      expect((await read(made, 'ada', '/servers/production/changes')).items).toEqual([]);
+    });
+
+    it('is closed once it is withdrawn, and its changes are available again', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect(await act(made, 'ben', '/servers/production/withdraw-release', { release: 'release-1' })).toEqual([200, { ok: true, value: {} }]);
+      expect(await read(made, 'ada', '/servers/production/proposal')).toEqual({});
+      expect((await read(made, 'ada', '/servers/production/available')).items).toHaveLength(3);
+    });
+  });
+
+  describe('the proposed release that the page reads', () => {
+    it('says whether the signed-in user may approve it, as the driver hints', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: false });
+      expect((await read(made, 'ben', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: true });
+      expect((await (await send(made, '/servers/production/proposal')).json()).value.proposal.hints).toBeUndefined();
+    });
+  });
+
+  describe('what every one of them refuses', () => {
+    it.each(ROUTES)('%s passes on the refusal of the driver for a visitor who has not signed in, and for a user who is not permitted', async (route) => {
+      const made = ui();
+      const server = route.endsWith('draft') ? 'staging' : 'production';
+      const [status, nobody] = await act(made, undefined, `/servers/${server}/${route}`, BODIES[route]);
+      expect([status, nobody.ok, nobody.refusal.reason]).toEqual([200, false, 'NOT_SIGNED_IN']);
+      const [, cy] = await act(made, 'cy', `/servers/${server}/${route}`, BODIES[route]);
+      expect([cy.ok, cy.refusal.reason, cy.refusal.message]).toEqual([false, 'NOT_PERMITTED', expect.stringContaining('Cy Thomas is not permitted to')]);
+    });
+
+    it.each(ROUTES)('%s accepts only POST', async (route) => {
+      const response = await send(ui(), `/servers/staging/${route}`);
+      expect([response.status, response.headers.get('Allow'), await response.json()]).toEqual([405, 'POST', { error: 'Method GET is not allowed' }]);
+    });
+
+    it.each(ROUTES)('%s accepts a request only from a page of the same origin', async (route) => {
+      const driver = memory();
+      const called = vi.fn();
+      for (const operation of ['proposeDraft', 'approveDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'withdrawRelease'] as const) driver[operation] = called;
+      const made = ui(driver);
+      const cookie = await signedIn(made, 'ada');
+      const body = JSON.stringify(BODIES[route]);
+      const from: Record<string, string>[] = [{ 'Content-Type': 'application/json' }, { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'cross-site' }, { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-site' }, { 'Content-Type': 'application/json', Origin: 'http://elsewhere.test' }];
+      for (const headers of from) {
+        const response = await send(made, `/servers/staging/${route}`, { method: 'POST', headers: { ...headers, ...cookie }, body });
+        expect([response.status, await response.json()]).toEqual([403, { error: 'This request is accepted only from a page of this Filby UI' }]);
+      }
+      expect(called).not.toHaveBeenCalled();
+    });
+
+    it.each(ROUTES)('%s accepts only a JSON object, of the content type application/json, that names what to act on', async (route) => {
+      const made = ui();
+      const cookie = await signedIn(made, 'ada');
+      const post = async (headers: Record<string, string>, body: string) => {
+        const response = await send(made, `/servers/staging/${route}`, { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', ...headers, ...cookie }, body });
+        return [response.status, (await response.json()).error];
+      };
+      const [key] = Object.keys(BODIES[route] as Record<string, string>);
+      expect(await post({ 'Content-Type': 'text/plain' }, JSON.stringify(BODIES[route]))).toEqual([415, 'The body of this request must be JSON, with the content type application/json']);
+      expect(await post({ 'Content-Type': 'application/json' }, '[]')).toEqual([400, 'The body of this request must be a JSON object']);
+      expect(await post({ 'Content-Type': 'application/json' }, JSON.stringify({ [key as string]: 'x'.repeat(20000) }))).toEqual([400, 'The body of this request must be a JSON object']);
+      for (const value of [undefined, '', 7, null]) expect(await post({ 'Content-Type': 'application/json' }, JSON.stringify({ [key as string]: value }))).toEqual([400, `This request needs '${key}', as text`]);
+    });
+
+    it.each(ROUTES)('%s answers a server that does not exist or has no source with a 404', async (route) => {
+      const made = ui();
+      expect(await act(made, 'ada', `/servers/preview/${route}`, BODIES[route])).toEqual([404, { error: "Server 'preview' does not exist" }]);
+      expect(await act(made, 'ada', `/servers/local/${route}`, BODIES[route])).toEqual([404, { error: "Server 'local' has no source" }]);
+    });
+
+    it.each(ROUTES)('%s answers with a 502 when the driver fails', async (route) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const driver = memory();
+      const failing = () => {
+        throw new Error('The repository is down');
+      };
+      for (const operation of ['proposeDraft', 'approveDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'withdrawRelease'] as const) driver[operation] = failing;
+      expect(await act(ui(driver), 'ada', `/servers/staging/${route}`, BODIES[route])).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
+    });
+  });
+
+  it('are served under a base path, and by the development server', async () => {
+    const made = ui(memory(), '/filby');
+    const response = await send(made, '/filby/servers/staging/propose-draft', { method: 'POST', headers: { ...OWN_PAGE, ...(await signedIn(made, 'ada', '/filby')) }, body: JSON.stringify({ draft: 'draft-1' }) });
+    expect(await response.json()).toEqual({ ok: true, value: {} });
+    for (const route of ROUTES) expect(isDataRoute(`/servers/staging/${route}`), route).toBe(true);
+    expect(isDataRoute('/servers/staging/propose')).toBe(false);
+  });
+});

@@ -1,0 +1,433 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { type Setup, applied, change, draft, menu, migration, open, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
+
+const WARNING = 'This change includes migrations not yet deployed to Development';
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+
+const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');
+const AWAITING = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z');
+const OFFERED = change(17, '2026-12-08T16:40:00.000Z');
+const NEWER = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy' });
+const CODE = change(19, '2026-12-10T09:00:00.000Z', { migrations: [], changesOtherThanMigrations: true });
+
+const PROPOSED = draft(1, '2026-12-08T13:10:00.000Z', { author: 'cy', proposer: 'ben', proposedAt: '2026-12-11T09:55:00.000Z', migrations: [migration(20, 'easter-offers')], changesOtherThanMigrations: false });
+const PREPARED = draft(2, '2026-12-11T09:40:00.000Z');
+
+const DRAFTS: Setup = { changes: [DEPLOYED], drafts: [PROPOSED, PREPARED], applied: { development: applied(15) }, url: '/development/releases' };
+const OFFER: Setup = { changes: [DEPLOYED, OFFERED, NEWER, CODE], applied: { development: applied(15, 17), staging: applied(15) } };
+const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
+
+function many(count: number, from = 20) {
+  return Array.from({ length: count }, (_, index) => change(from + index, new Date(Date.UTC(2026, 11, 10, 10) + index * 60000).toISOString()));
+}
+
+async function buttons() {
+  return (await rows()).map((each) => [text(each.querySelector('.name')), ...[...each.querySelectorAll('td.acts button')].map(text)]);
+}
+
+async function button(title: string, name: string) {
+  return within((await row(title)) as HTMLElement).getByRole('button', { name }) as HTMLButtonElement;
+}
+
+async function ask(title: string, name: string) {
+  fireEvent.click(await button(title, name));
+  const dialogue = await screen.findByRole('dialog');
+  await waitFor(() => expect(dialogue.querySelector('ol')).not.toBeNull());
+  return dialogue as HTMLDialogElement;
+}
+
+function listed(dialogue: HTMLElement) {
+  return [...dialogue.querySelectorAll('ol > li')].map((each) => [text(each.querySelector('.name')), text(each.querySelector('.type')), text(each.querySelector('.author')), ...texts(each, '.notice')]);
+}
+
+function confirm(dialogue: HTMLElement, name: string) {
+  fireEvent.click(within(dialogue).getByRole('button', { name }));
+}
+
+async function closed() {
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
+function icon(server: string) {
+  return menu().getByRole('button', { name: new RegExp(`^${server}`) }).querySelector('.icon .marker')?.className;
+}
+
+describe('Proposing, approving and withdrawing, on the Releases page', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-11T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('the buttons for a draft, on the first server of a pipeline', () => {
+    it('offers Propose on a draft, and Approve and Withdraw on a proposed draft that another user authored', async () => {
+      await open({ ...DRAFTS, user: 'ada' });
+      expect(await buttons()).toEqual([['Draft 2', 'Propose'], ['Draft 1', 'Approve', 'Withdraw'], ['Change 15']]);
+    });
+
+    it('offers Withdraw and not Approve to the author of a proposed draft', async () => {
+      await open({ ...DRAFTS, user: 'cy' });
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Withdraw']);
+    });
+
+    it('offers Approve to the user who proposed a draft that somebody else authored', async () => {
+      await open({ ...DRAFTS, user: 'ben' });
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Approve', 'Withdraw']);
+    });
+
+    it('offers only what the driver says the user may do', async () => {
+      await open({ ...DRAFTS, user: 'ada', access: { ada: { development: ['READ_CHANGES', 'READ_DRAFTS', 'WITHDRAW_DRAFT'], staging: LATER } } });
+      expect(await buttons()).toEqual([['Draft 2'], ['Draft 1', 'Withdraw'], ['Change 15']]);
+    });
+
+    it('offers nothing to a visitor who has not signed in', async () => {
+      await open({ ...DRAFTS, nobody: { development: ['READ_CHANGES', 'READ_DRAFTS'], staging: ['READ_CHANGES'] } });
+      expect(await buttons()).toEqual([['Draft 2'], ['Draft 1'], ['Change 15']]);
+    });
+
+    it('gives the three buttons one colour, and an icon each', async () => {
+      await open({ ...DRAFTS, user: 'ada' });
+      const found = [...(await table()).querySelectorAll('td.acts button')];
+      expect(found.map((each) => each.className)).toEqual(['btn btn-sm btn-primary', 'btn btn-sm btn-primary', 'btn btn-sm btn-primary']);
+      expect(found.map((each) => each.querySelector('svg')?.getAttribute('class'))).toEqual([expect.stringContaining('git-pull-request-arrow'), expect.stringContaining('lucide-check'), expect.stringContaining('undo-2')]);
+      expect(found.every((each) => !each.hasAttribute('title'))).toBe(true);
+    });
+  });
+
+  describe('the buttons for a release, on a server with an upstream', () => {
+    it('offers Propose on every available change, and nothing on a change that is on the branch', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
+    });
+
+    it('offers nothing on a change that is blocked', async () => {
+      await open({ changes: [DEPLOYED, AWAITING, OFFERED], applied: { development: applied(15, 16, 17), staging: applied(15) }, user: 'ada' });
+      expect((await statuses()).map(([title, status]) => [title, status]).slice(0, 2)).toEqual([['Change 17', 'Blocked by deployment'], ['Change 16', 'Awaiting deployment']]);
+      expect(await buttons()).toEqual([['Change 17'], ['Change 16'], ['Change 15']]);
+    });
+
+    it('offers Approve and Withdraw on the newest change of a proposal, to a user who did not propose it', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Approve', 'Withdraw'], ['Change 17'], ['Change 15']]);
+    });
+
+    it('offers Withdraw and not Approve to the user who proposed the release', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
+    });
+
+    it('offers only what the driver says the user may do', async () => {
+      await open({ ...OFFER, user: 'cy', access: { cy: { development: FIRST, staging: ['READ_CHANGES'] } } });
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18'], ['Change 17'], ['Change 15']]);
+    });
+
+    it('offers nothing to a visitor who has not signed in', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL] });
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18'], ['Change 17'], ['Change 15']]);
+    });
+  });
+
+  describe('the rows a button acts on', () => {
+    const tinted = async () => [...(await table()).querySelectorAll('tbody tr.chosen')].map((each) => (each.classList.contains('notices') ? 'notice' : text(each.querySelector('.name'))));
+
+    it('are tinted while the pointer is over Propose, which takes every earlier available change', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      fireEvent.mouseEnter(await button('Change 18', 'Propose'));
+      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+      fireEvent.mouseLeave(await button('Change 18', 'Propose'));
+      expect(await tinted()).toEqual([]);
+    });
+
+    it('are tinted while the keyboard focus is on the button', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      fireEvent.focus(await button('Change 19', 'Propose'));
+      expect(await tinted()).toEqual(['Change 19', 'Change 18', 'notice', 'Change 17']);
+      fireEvent.blur(await button('Change 19', 'Propose'));
+      expect(await tinted()).toEqual([]);
+    });
+
+    it('are every change of the proposal for Approve and for Withdraw', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
+      fireEvent.mouseEnter(await button('Change 18', 'Approve'));
+      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+      fireEvent.mouseLeave(await button('Change 18', 'Approve'));
+      fireEvent.focus(await button('Change 18', 'Withdraw'));
+      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+    });
+
+    it('are the draft alone for a draft', async () => {
+      await open({ ...DRAFTS, user: 'ada' });
+      fireEvent.mouseEnter(await button('Draft 1', 'Approve'));
+      expect(await tinted()).toEqual(['Draft 1']);
+    });
+  });
+
+  describe('proposing a release', () => {
+    it('asks first, in a dialogue that names the server and the branches and gives the level and the version of the server', async () => {
+      const { posted } = await open({ ...OFFER, user: 'ada', versions: ['1.5.0'] });
+      const dialogue = await ask('Change 18', 'Propose');
+      expect(dialogue.open).toBe(true);
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Propose a release to Staging');
+      expect(dialogue.getAttribute('aria-labelledby')).toBe(within(dialogue).getByRole('heading').id);
+      expect(texts(dialogue.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'staging', 'Migration level 15', 'Package version 1.5.0']);
+      expect(posted().filter(({ path }) => path.startsWith('/servers/'))).toEqual([]);
+    });
+
+    it('lists the chosen change and every available change before it, each with its type, its author and the warning it carries', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 19', 'Propose');
+      expect(listed(dialogue)).toEqual([
+        ['Change 19', 'Code only', 'Ada Okafor'],
+        ['Change 18', 'Migrations only', 'Cy Thomas', WARNING],
+        ['Change 17', 'Migrations only', 'Ada Okafor'],
+      ]);
+      const [, second] = [...dialogue.querySelectorAll('ol > li')];
+      expect(texts(second as Element, '.level')).toEqual(['Migration level 18']);
+      expect([...(second as Element).querySelectorAll('.files a')].map((link) => [text(link), link.getAttribute('href')])).toEqual([['0018.change.yaml', 'https://repository.example.com/migrations/0018.change.yaml']]);
+      expect((second as Element).querySelector('a.name')?.getAttribute('href')).toBe('https://repository.example.com/changes/18');
+    });
+
+    it('leaves out the available changes that are newer than the chosen one', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      expect(listed(await ask('Change 17', 'Propose')).map(([title]) => title)).toEqual(['Change 17']);
+    });
+
+    it('lists the changes that are on later pages of the table, and reads them from the driver when it is opened', async () => {
+      const { sent } = await open({ changes: [DEPLOYED, ...many(12)], applied: { development: applied(15, ...many(12).map((_, index) => 20 + index)), staging: applied(15) }, user: 'ada', options: { pageSize: 5 } });
+      expect(await titles()).toEqual(['Change 31', 'Change 30', 'Change 29', 'Change 28', 'Change 27']);
+      const before = sent.length;
+      const dialogue = await ask('Change 30', 'Propose');
+      expect(listed(dialogue).map(([title]) => title)).toEqual(['Change 30', 'Change 29', 'Change 28', 'Change 27', 'Change 26', 'Change 25', 'Change 24', 'Change 23', 'Change 22', 'Change 21', 'Change 20']);
+      expect(sent.slice(before).map(({ path }) => path).filter((path) => path.includes('/available'))).toEqual(['/servers/staging/available?page=2&size=5', '/servers/staging/available?page=3&size=5']);
+    });
+
+    it('proposes up to the chosen change when it is confirmed, and the page and the menu then show the proposal at once', async () => {
+      const { posted } = await open({ ...OFFER, user: 'ada' });
+      await table();
+      await waitFor(() => expect(icon('Staging')).toBe('marker blue'));
+      confirm(await ask('Change 18', 'Propose'), 'Propose');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/propose-release', body: { upTo: 'change-18' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal', expect.any(String)], ['Change 18', 'Awaiting approval', expect.stringContaining('Proposed by you')], ['Change 17', 'Awaiting approval', expect.stringContaining('Proposed by you')]]));
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
+      await waitFor(() => expect(icon('Staging')).toBeUndefined());
+    });
+
+    it('changes nothing when it is cancelled, and returns the focus to the button', async () => {
+      const { posted } = await open({ ...OFFER, user: 'ada' });
+      const opener = await button('Change 18', 'Propose');
+      opener.focus();
+      const dialogue = await ask('Change 18', 'Propose');
+      confirm(dialogue, 'Cancel');
+      await closed();
+      expect(document.activeElement).toBe(opener);
+      expect(posted().filter(({ path }) => path.startsWith('/servers/'))).toEqual([]);
+      expect((await statuses())[1]?.[1]).toBe('Available');
+    });
+
+    it('is cancelled by Escape', async () => {
+      const { posted } = await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      fireEvent(dialogue, new Event('cancel', { cancelable: true }));
+      await closed();
+      expect(posted().filter(({ path }) => path.startsWith('/servers/'))).toEqual([]);
+    });
+  });
+
+  describe('approving a release', () => {
+    it('asks first, naming the server, with every change of the proposal and the warnings that Propose showed', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
+      const dialogue = await ask('Change 18', 'Approve');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Approve the release to Staging');
+      expect(listed(dialogue)).toEqual([
+        ['Change 18', 'Migrations only', 'Cy Thomas', WARNING],
+        ['Change 17', 'Migrations only', 'Ada Okafor'],
+      ]);
+    });
+
+    it('lists the changes of the proposal that are on later pages of the table', async () => {
+      await open({ changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, releases: [{ ...PROPOSAL, upTo: 'change-26' }], user: 'ada', options: { pageSize: 5 } });
+      expect(await titles()).toEqual(['Change 31', 'Change 30', 'Change 29', 'Change 28', 'Change 27']);
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(async () => expect(await titles()).toContain('Change 26'));
+      const dialogue = await ask('Change 26', 'Approve');
+      expect(listed(dialogue).map(([title, , , warning]) => [title, warning])).toEqual([26, 25, 24, 23, 22, 21, 20].map((number) => [`Change ${number}`, WARNING]));
+    });
+
+    it('merges the release when it is confirmed, and its changes are then awaiting deployment', async () => {
+      const { posted } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
+      confirm(await ask('Change 18', 'Approve'), 'Approve');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment', expect.any(String)], ['Change 18', 'Awaiting deployment', expect.stringContaining('Released by Ben Hughes, approved by Ada Okafor')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Released by Ben Hughes, approved by Ada Okafor')]]));
+      expect((await buttons()).flat()).not.toContain('Approve');
+    });
+
+    it('shows the refusal of the driver in the dialogue, which stays open, when the hint was wrong', async () => {
+      const alter = (driver: { listReleases: (request: never) => Promise<unknown> }) => {
+        const listReleases = driver.listReleases.bind(driver);
+        driver.listReleases = async (request) => {
+          const answer = (await listReleases(request)) as { ok: boolean; value: { items: { hints?: unknown }[] } };
+          for (const item of answer.value.items) item.hints = { mayApprove: true };
+          return answer;
+        };
+      };
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ben', alter: alter as never });
+      const dialogue = await ask('Change 18', 'Approve');
+      confirm(dialogue, 'Approve');
+      const refusal = await within(dialogue).findByRole('alert');
+      expect([refusal.className, text(refusal)]).toEqual(['notice error', 'The user who proposed a release cannot approve it']);
+      expect(dialogue.open).toBe(true);
+      expect((within(dialogue).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+      expect((await statuses())[1]?.[1]).toBe('Awaiting approval');
+    });
+  });
+
+  describe('withdrawing a release', () => {
+    it('asks first, under a short title, with every change of the proposal and no warning', async () => {
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
+      const dialogue = await ask('Change 18', 'Withdraw');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Withdraw proposal');
+      expect(listed(dialogue)).toEqual([
+        ['Change 18', 'Migrations only', 'Cy Thomas'],
+        ['Change 17', 'Migrations only', 'Ada Okafor'],
+      ]);
+    });
+
+    it('closes the proposal when it is confirmed, and its changes are available again', async () => {
+      const { posted } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
+      confirm(await ask('Change 18', 'Withdraw'), 'Withdraw');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/withdraw-release', body: { release: 'release-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status]) => [title, status])).toEqual([['Change 19', 'Available'], ['Change 18', 'Available'], ['Change 17', 'Available']]));
+      expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
+    });
+  });
+
+  describe('a draft', () => {
+    it('is proposed from the dialogue that a release uses, with the same title, and is then awaiting approval', async () => {
+      const { posted } = await open({ ...DRAFTS, user: 'ada' });
+      const dialogue = await ask('Draft 2', 'Propose');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Propose a release to Development');
+      expect(texts(dialogue.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'Migration level 15']);
+      expect(listed(dialogue)).toEqual([['Draft 2', 'Code only', 'Ada Okafor']]);
+      confirm(dialogue, 'Propose');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/propose-draft', body: { draft: 'draft-2' } });
+      await waitFor(async () => expect((await statuses())[0]).toEqual(['Draft 2', 'Awaiting approval', expect.stringContaining('Proposed by you')]));
+      expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']);
+    });
+
+    it('is approved by a user who did not author it, and is then a change on the branch that is awaiting deployment', async () => {
+      const { posted } = await open({ ...DRAFTS, user: 'ada' });
+      const dialogue = await ask('Draft 1', 'Approve');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Approve the release to Development');
+      expect(listed(dialogue)).toEqual([['Draft 1', 'Migrations only', 'Cy Thomas']]);
+      confirm(dialogue, 'Approve');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
+      await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Draft 2', 'Draft'], ['Draft 1', 'Awaiting deployment'], ['Change 15', 'Deployed']]));
+      expect(text((await row('Draft 1')).querySelector('td.author'))).toBe('Cy ThomasApproved by Ada Okafor');
+    });
+
+    it('is a draft again once its proposal is withdrawn', async () => {
+      const { posted } = await open({ ...DRAFTS, user: 'cy' });
+      const dialogue = await ask('Draft 1', 'Withdraw');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Withdraw proposal');
+      confirm(dialogue, 'Withdraw');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/withdraw-draft', body: { draft: 'draft-1' } });
+      await waitFor(async () => expect((await statuses())[1]).toEqual(['Draft 1', 'Draft', expect.stringContaining('Prepared')]));
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Propose']);
+    });
+
+    it('cannot be approved by its author: the refusal of the driver is shown when the hint was wrong', async () => {
+      const alter = (driver: { listDrafts: (request: never) => Promise<unknown> }) => {
+        const listDrafts = driver.listDrafts.bind(driver);
+        driver.listDrafts = async (request) => {
+          const answer = (await listDrafts(request)) as { ok: boolean; value: { items: { hints?: unknown }[] } };
+          for (const item of answer.value.items) item.hints = { mayApprove: true };
+          return answer;
+        };
+      };
+      await open({ ...DRAFTS, user: 'cy', alter: alter as never });
+      const dialogue = await ask('Draft 1', 'Approve');
+      confirm(dialogue, 'Approve');
+      expect(text(await within(dialogue).findByRole('alert'))).toBe('The author of a draft cannot approve it');
+      expect((await statuses())[1]?.[1]).toBe('Awaiting approval');
+    });
+
+    it('marks the next server at once when it is approved, because the change is then available to it', async () => {
+      await open({ ...DRAFTS, applied: { development: applied(15), staging: applied(15) }, changes: [DEPLOYED], user: 'ada' });
+      await table();
+      expect(icon('Staging')).toBeUndefined();
+      confirm(await ask('Draft 1', 'Approve'), 'Approve');
+      await closed();
+      await waitFor(() => expect(icon('Staging')).toBe('marker blue'));
+    });
+  });
+
+  describe('while an action is on its way, and when it fails', () => {
+    function held(operation: 'proposeRelease') {
+      let release: () => void = () => {};
+      const alter = (driver: Record<string, (request: never) => Promise<unknown>>) => {
+        const real = (driver[operation] as (request: never) => Promise<unknown>).bind(driver);
+        driver[operation] = (request) => new Promise((resolve) => (release = () => resolve(real(request))));
+      };
+      return { alter: alter as never, release: () => release() };
+    }
+
+    it('disables both buttons of the dialogue until the driver answers', async () => {
+      const { alter, release } = held('proposeRelease');
+      await open({ ...OFFER, user: 'ada', alter });
+      const dialogue = await ask('Change 18', 'Propose');
+      const [cancel, propose] = within(dialogue).getAllByRole('button') as HTMLButtonElement[];
+      confirm(dialogue, 'Propose');
+      await waitFor(() => expect([cancel?.disabled, propose?.disabled]).toEqual([true, true]));
+      fireEvent(dialogue, new Event('cancel', { cancelable: true }));
+      expect(screen.queryByRole('dialog')).not.toBeNull();
+      release();
+      await closed();
+    });
+
+    it('leaves the dialogue open with the error in it when the driver fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const alter = (driver: { proposeRelease: () => never }) => {
+        driver.proposeRelease = () => {
+          throw new Error('The repository is down');
+        };
+      };
+      await open({ ...OFFER, user: 'ada', alter: alter as never });
+      const dialogue = await ask('Change 18', 'Propose');
+      confirm(dialogue, 'Propose');
+      const failure = await within(dialogue).findByRole('alert');
+      expect([failure.className, text(failure)]).toEqual(['notice error', "The driver '@filby/in-memory-driver' failed"]);
+      expect(dialogue.open).toBe(true);
+      expect(listed(dialogue)).toHaveLength(2);
+    });
+
+    it('shows the error in the dialogue when the changes it would carry cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      let pages = 0;
+      const alter = (driver: { listChanges: (request: { listing: string }) => Promise<unknown> }) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (request.listing === 'AVAILABLE' && ++pages > 1) throw new Error('The repository is down');
+          return listChanges(request);
+        };
+      };
+      await open({ changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, user: 'ada', options: { pageSize: 5 }, alter: alter as never });
+      fireEvent.click(await button('Change 30', 'Propose'));
+      const dialogue = await screen.findByRole('dialog');
+      expect(text(await within(dialogue).findByRole('alert'))).toBe("The driver '@filby/in-memory-driver' failed");
+      expect((within(dialogue).getByRole('button', { name: 'Propose' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+});

@@ -5,7 +5,7 @@ import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, P
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
-import { type Branches, type Change, type Draft, MalformedError, type Refusal, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getVersions } from '../../api/releases';
+import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getVersions } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
 import { Notice } from '../../components/Notice';
 import { Paging } from '../../components/Paging';
@@ -14,7 +14,7 @@ import { Trail } from '../../components/Trail';
 import { formatAgo, formatDateTime, plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
-import { publish, withdraw } from '../../markers';
+import { nudge, publish, withdraw } from '../../markers';
 import { useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
 import { type Applied, type Arriving, type Level, type Row, STATUS_LABELS, type Summary, arrive, isArriving, standingOf, summarise } from '../../releases';
@@ -23,6 +23,8 @@ import { requestSignIn, useDrivers } from '../../session';
 import { versionRange } from '../../versions';
 import { SIGN_IN_TEXT } from '../../signInText';
 import type { ReleaseTimings, Server } from '../../types';
+import { type Action, actionsOf, carriedBy } from './actions';
+import { Confirm, VERBS } from './Confirm';
 import { VersionError } from './VersionError';
 
 const PAGE_SIZE = 5;
@@ -43,9 +45,17 @@ type Unanswered = Silent | { status: 'failed'; error: ApiError };
 
 type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Unanswered;
 
-type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
+type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
 
 type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
+
+type Asking = { action: Action; opener: HTMLElement; rows?: Row[]; error?: string; busy: boolean };
+
+type Ask = (action: Action, opener: HTMLElement) => void;
+
+type Notified = { kind: 'warning' | 'error'; text: string };
+
+const NO_ACTIONS = new Map<string, Action[]>();
 
 const NOTHING: Held = { changes: [], ended: false, coming: { drafts: [], available: [], ended: true } };
 
@@ -64,6 +74,7 @@ export function Releases() {
 function Page({ server, from, timings, driver, system, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
   const held = useSignal<Held | undefined>(undefined);
   const trouble = useSignal<ApiError | undefined>(undefined);
+  const asking = useSignal<Asking | undefined>(undefined);
   const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, timings };
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
@@ -91,6 +102,44 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   const arriving = coming ? arrive(coming, summary, data.upstream) : [];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
+  const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
+  const carried = async ({ target }: Action) => {
+    let all = held.value ?? NOTHING;
+    while (!('draft' in target) && !all.coming.ended) all = held.value = await readFurther(source, all);
+    const found = carriedBy(arrive(all.coming, summary, data.upstream), target);
+    if (found.length === 0) throw new ApiError(0, 'The changes could not be read');
+    return found;
+  };
+  const ask: Ask = async (action, opener) => {
+    const asked: Asking = { action, opener, busy: false };
+    asking.value = asked;
+    const answer = await carried(action).then(
+      (found) => ({ rows: found }),
+      (err) => ({ error: toApiError(err).message }),
+    );
+    if (asking.value === asked) asking.value = { ...asked, ...answer };
+  };
+  const dismiss = () => {
+    if (asking.value?.error) refresh();
+    asking.value = undefined;
+  };
+  const confirm = async () => {
+    const asked = asking.value;
+    if (!asked || asked.busy) return;
+    const { error: _, ...sent } = asked;
+    asking.value = { ...sent, busy: true };
+    const refused = await act(server.id, asked.action.verb, asked.action.target).then(
+      (answer) => (answer.ok ? undefined : answer.refusal.message),
+      (err) => toApiError(err).message,
+    );
+    const open = asking.value?.action === asked.action;
+    if (refused !== undefined && open) asking.value = { ...sent, error: refused };
+    if (refused !== undefined && !open) trouble.value = new ApiError(0, refused);
+    if (refused !== undefined) return;
+    if (open) asking.value = undefined;
+    nudge();
+    refresh();
+  };
   const older = async () => {
     trouble.value = undefined;
     try {
@@ -106,14 +155,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
         <div>
           <h1>Releases</h1>
           <p class="branches">
-            <GitBranch size={14} aria-hidden="true" />
-            {branches?.upstream && (
-              <>
-                <span>{branches.upstream}</span>
-                <ArrowRight size={14} role="img" aria-label="to" />
-              </>
-            )}
-            {branches && <span>{branches.branch}</span>}
+            <Line branches={branches} />
             {listed && <Levels levels={summary.branch} />}
           </p>
         </div>
@@ -126,23 +168,38 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
       <section class="server-bar" aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
-        {summary.server && <Levels levels={summary.server} />}
-        {version?.range && (
-          <span class="version">
-            <Package size={11} aria-hidden="true" />
-            <span class="sr-only">Package version </span>
-            {version.range}
-          </span>
-        )}
+        <Running levels={summary.server} version={version} />
         {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} actions={actions} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
+      {asking.value && (
+        <Confirm
+          verb={asking.value.action.verb}
+          server={server.name}
+          opener={asking.value.opener}
+          ready={asking.value.rows !== undefined}
+          busy={asking.value.busy}
+          error={asking.value.error}
+          onConfirm={confirm}
+          onCancel={dismiss}
+          line={
+            <>
+              <Line branches={branches} />
+              <Running levels={summary.server} version={version} />
+            </>
+          }
+        >
+          {asking.value.rows?.map((row) => (
+            <Carried key={row.key} row={row} notices={noticesOf(row, from).filter(({ kind }) => kind === 'error' || asking.value?.action.verb !== 'withdraw')} />
+          ))}
+        </Confirm>
+      )}
     </>
   );
 }
@@ -158,6 +215,36 @@ function Frame({ server, error, aside }: { server: Server; error?: ApiError; asi
         {aside && <div class="aside refresh">{aside}</div>}
       </header>
       {error ? <ErrorMessage error={error} /> : <Loading />}
+    </>
+  );
+}
+
+function Line({ branches }: { branches: Branches | undefined }) {
+  return (
+    <>
+      <GitBranch size={14} aria-hidden="true" />
+      {branches?.upstream && (
+        <>
+          <span>{branches.upstream}</span>
+          <ArrowRight size={14} role="img" aria-label="to" />
+        </>
+      )}
+      {branches && <span>{branches.branch}</span>}
+    </>
+  );
+}
+
+function Running({ levels, version }: { levels: Level[] | undefined; version: Version | undefined }) {
+  return (
+    <>
+      {levels && <Levels levels={levels} />}
+      {version?.range && (
+        <span class="version">
+          <Package size={11} aria-hidden="true" />
+          <span class="sr-only">Package version </span>
+          {version.range}
+        </span>
+      )}
     </>
   );
 }
@@ -225,9 +312,10 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, more, known, now, user, from, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; onMore: () => Promise<void> }) {
+function Changes({ rows, more, known, now, user, from, actions, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Map<string, Action[]>; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
+  const tinted = useSignal<string[]>([]);
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const shown = Math.min(page, pages);
   const go = async (to: number) => {
@@ -253,7 +341,7 @@ function Changes({ rows, more, known, now, user, from, onMore }: { rows: Row[]; 
           </thead>
           <tbody>
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
-              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} />
+              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} actions={actions.get(row.key) ?? []} chosen={tinted.value.includes(row.key)} onAsk={onAsk} onTint={(keys) => (tinted.value = keys)} />
             ))}
           </tbody>
         </table>
@@ -263,26 +351,17 @@ function Changes({ rows, more, known, now, user, from, onMore }: { rows: Row[]; 
   );
 }
 
-function ChangeRow({ row, known, now, user, from }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined }) {
-  const { change, type, levels, migrations, status, at } = row;
-  const warned = Boolean(row.warned && from);
+function ChangeRow({ row, known, now, user, from, actions, chosen, onAsk, onTint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Action[]; chosen: boolean; onAsk: Ask; onTint: (keys: string[]) => void }) {
+  const { change, type, status, at } = row;
+  const notices = noticesOf(row, from);
+  const classes = [notices.length > 0 && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
   return (
     <>
-      <tr class={warned ? 'warned' : undefined}>
+      <tr class={classes || undefined}>
         <td class="change">
-          <Title title={change.title} link={change.link} />
-          <Levels levels={levels} />
+          <Named row={row} />
           {change.comment && <div class="detail comment">{change.comment}</div>}
-          {migrations.length > 0 && (
-            <ul class="files">
-              {migrations.map(({ namespace, level, name, link, applied }) => (
-                <li key={`${namespace}/${level}`}>
-                  <MigrationFile migration={{ name, url: link ?? null }} />
-                  {known && status === 'PARTIAL' && !applied && <span class="unapplied" role="img" aria-label="Not applied" />}
-                </li>
-              ))}
-            </ul>
-          )}
+          <Files row={row} known={known} />
         </td>
         <td class="type">{type}</td>
         <td class="author">
@@ -300,17 +379,86 @@ function ChangeRow({ row, known, now, user, from }: { row: Row; known: boolean; 
             </>
           )}
         </td>
-        <td />
+        <td class="acts">
+          {actions.map((action) => (
+            <ActButton key={action.verb} action={action} onAsk={onAsk} onTint={onTint} />
+          ))}
+        </td>
       </tr>
-      {warned && (
-        <tr class="notices">
+      {notices.length > 0 && (
+        <tr class={chosen ? 'notices chosen' : 'notices'}>
           <td colSpan={5}>
-            <Notice kind="warning">This change includes migrations not yet deployed to {from}</Notice>
+            <Notices notices={notices} />
           </td>
         </tr>
       )}
     </>
   );
+}
+
+function ActButton({ action, onAsk, onTint }: { action: Action; onAsk: Ask; onTint: (keys: string[]) => void }) {
+  const { label, Icon } = VERBS[action.verb];
+  const tint = () => onTint(action.carries);
+  const clear = () => onTint([]);
+  return (
+    <button type="button" class="btn btn-sm btn-primary" onClick={(event) => onAsk(action, event.currentTarget)} onMouseEnter={tint} onMouseLeave={clear} onFocus={tint} onBlur={clear}>
+      <Icon size={14} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
+function Carried({ row, notices }: { row: Row; notices: Notified[] }) {
+  return (
+    <li>
+      <div class="change">
+        <Named row={row} />
+        <Files row={row} known={false} />
+      </div>
+      <span class="type">{row.type}</span>
+      <span class="author">{row.change.author.name}</span>
+      <Notices notices={notices} />
+    </li>
+  );
+}
+
+function Named({ row: { change, levels } }: { row: Row }) {
+  return (
+    <>
+      <Title title={change.title} link={change.link} />
+      <Levels levels={levels} />
+    </>
+  );
+}
+
+function Files({ row: { migrations, status }, known }: { row: Row; known: boolean }) {
+  if (migrations.length === 0) return null;
+  return (
+    <ul class="files">
+      {migrations.map(({ namespace, level, name, link, applied }) => (
+        <li key={`${namespace}/${level}`}>
+          <MigrationFile migration={{ name, url: link ?? null }} />
+          {known && status === 'PARTIAL' && !applied && <span class="unapplied" role="img" aria-label="Not applied" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Notices({ notices }: { notices: Notified[] }) {
+  return (
+    <>
+      {notices.map(({ kind, text }) => (
+        <Notice key={text} kind={kind}>
+          {text}
+        </Notice>
+      ))}
+    </>
+  );
+}
+
+function noticesOf(row: Row, from: string | undefined): Notified[] {
+  return row.warned && from ? [{ kind: 'warning', text: `This change includes migrations not yet deployed to ${from}` }] : [];
 }
 
 function Title({ title, link }: { title: string; link: string | undefined }) {
@@ -352,16 +500,16 @@ async function read(source: Source, previous: Reading | undefined, asked: boolea
   const answer = await readServer(source.server, source.timings.retryInterval);
   if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range } : answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
-  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: answer };
+  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
-  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: { status: 'failed', error: answer.error } };
+  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: { status: 'failed', error: answer.error } };
   return { ...(kept ?? { ...(await readDriver(source)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since } };
 }
 
 async function readDriver(source: Source) {
   const { server, signedIn, held, timings } = source;
-  const [branches, branch, upstream] = await Promise.all([readBranches(server), readBranch(source, signedIn, held, timings.pageSize), readUpstream(source)]);
-  return { branches, branch, upstream };
+  const [branches, branch, upstream, access] = await Promise.all([readBranches(server), readBranch(source, signedIn, held, timings.pageSize), readUpstream(source), signedIn ? getAccess(server).catch(() => []) : []]);
+  return { branches, branch, upstream, access };
 }
 
 async function readUpstream({ upstream, timings }: Source) {

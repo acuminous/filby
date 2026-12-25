@@ -70,6 +70,7 @@ describe('config', () => {
     expect(usage()).toMatch(/npx @filby\/ui --config filby-ui\.json$/);
     expect(usage()).toContain('PORT');
     expect(usage()).not.toMatch(/FILBY_|filby\.fetch\b|github:/);
+    expect(usage()).toContain('Serves a UI for the Filby applications that the file lists.');
   });
 });
 

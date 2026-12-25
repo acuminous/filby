@@ -11,7 +11,12 @@ type Published = { standing: Standing | undefined; reading: number };
 type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined };
 
 const published = signal<Record<string, Published>>({});
+const acted = signal(0);
 let readings = 0;
+
+export function nudge() {
+  acted.value += 1;
+}
 
 export function publish(server: string, standing: Standing | undefined, asked = true) {
   const before = published.value[server];
@@ -29,7 +34,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
   const read = useSignal<Read | undefined>(undefined);
   const page = onScreen ? published.value[server.id] : undefined;
   const scope = `${server.id}/${user}/${onScreen}`;
-  const key = `${scope}/${page?.reading}`;
+  const key = `${scope}/${page?.reading}/${acted.value}`;
   const timings = server.driver ? server.releases : undefined;
 
   useEffect(() => {

@@ -3,7 +3,7 @@ import type { Access, Change, Draft, Refusal, Waiting } from '@filby/driver-inte
 import { basePath } from '../base';
 import type { Applied, Proposal } from '../releases';
 import type { Answer } from './drivers';
-import { ApiError, adminUrl, get, getJson, getPage } from './http';
+import { ApiError, adminUrl, get, getJson, getPage, post } from './http';
 
 export type { Access, Change, Draft, Refusal, Waiting };
 
@@ -41,6 +41,10 @@ export function getProposal(server: string) {
 
 export function getWaiting(server: string) {
   return getJson<Answer<Waiting>>(serverUrl(server, '/waiting'));
+}
+
+export async function act(server: string, verb: 'propose' | 'approve' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
+  return (await post(serverUrl(server, `/${verb}-${'draft' in target ? 'draft' : 'release'}`), target)).json();
 }
 
 export class MalformedError extends ApiError {}

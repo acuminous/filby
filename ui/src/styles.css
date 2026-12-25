@@ -635,6 +635,7 @@ main {
 
 a.ref,
 table.index a.name,
+dialog.confirm a.name,
 .dependencies a,
 .structure a,
 .documents-note a,
@@ -645,6 +646,7 @@ table.index a.name,
 
 a.ref:hover,
 table.index a.name:hover,
+dialog.confirm a.name:hover,
 table.index tr.row:hover a.name,
 .dependencies a:hover,
 .structure a:hover,
@@ -753,7 +755,8 @@ table.index tr:last-child td {
   border-bottom: 0;
 }
 
-table.index .name {
+table.index .name,
+dialog.confirm .name {
   font-weight: 600;
 }
 
@@ -919,7 +922,8 @@ table.index .detail {
 
 .history .file,
 .change-set-details .file,
-table.index.releases .file {
+table.index.releases .file,
+dialog.confirm .file {
   font-family: var(--font-mono);
 }
 
@@ -930,13 +934,15 @@ table.index.releases .file {
 
 .history a.file:hover,
 .change-set-details a.file:hover,
-table.index.releases a.file:hover {
+table.index.releases a.file:hover,
+dialog.confirm a.file:hover {
   text-decoration: underline;
 }
 
 .history a.file svg,
 .change-set-details a.file svg,
-table.index.releases a.file svg {
+table.index.releases a.file svg,
+dialog.confirm a.file svg {
   display: inline;
   margin-left: 0.125rem;
   vertical-align: -0.0625rem;
@@ -1928,14 +1934,17 @@ table.index.releases td.change {
   min-width: 16rem;
 }
 
-table.index.releases a.name svg {
+table.index.releases a.name svg,
+dialog.confirm a.name svg {
   display: inline;
   margin-left: 0.25rem;
   vertical-align: -0.0625rem;
 }
 
 table.index.releases .name + .level,
-table.index.releases .level + .level {
+table.index.releases .level + .level,
+dialog.confirm .name + .level,
+dialog.confirm li .level + .level {
   margin-left: 0.5rem;
   border-color: var(--color-base-300);
   background: transparent;
@@ -1943,7 +1952,8 @@ table.index.releases .level + .level {
   color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
 }
 
-table.index.releases .level + .level {
+table.index.releases .level + .level,
+dialog.confirm li .level + .level {
   margin-left: 0.25rem;
 }
 
@@ -1954,22 +1964,26 @@ table.index.releases .comment {
   white-space: nowrap;
 }
 
-table.index.releases .files {
+table.index.releases .files,
+dialog.confirm .files {
   margin: 0.125rem 0 0 0.875rem;
   font-size: 0.75rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-table.index.releases .files li::before {
+table.index.releases .files li::before,
+dialog.confirm .files li::before {
   content: '- ';
   font-family: var(--font-mono);
 }
 
-table.index.releases a.file {
+table.index.releases a.file,
+dialog.confirm a.file {
   color: inherit;
 }
 
-table.index.releases a.file:hover {
+table.index.releases a.file:hover,
+dialog.confirm a.file:hover {
   color: var(--color-primary);
 }
 
@@ -1982,8 +1996,19 @@ table.index.releases td.standing {
   width: 19rem;
 }
 
-table.index.releases td:last-child {
-  width: 6.5rem;
+table.index.releases td.acts {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+table.index.releases td.acts .btn + .btn {
+  margin-left: 0.375rem;
+}
+
+table.index.releases td.acts .btn svg,
+dialog.confirm .actions .btn svg {
+  flex: none;
 }
 
 table.index.releases .when {
@@ -2053,6 +2078,107 @@ table.index.releases tr.notices td {
   width: auto;
   padding-top: 0;
   padding-bottom: 0.75rem;
+}
+
+table.index.releases tr.chosen td {
+  background: color-mix(in oklab, var(--color-info) 9%, transparent);
+}
+
+table.index.releases tr.chosen td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-info);
+}
+
+html:has(dialog.confirm[open]) {
+  overflow: hidden;
+}
+
+dialog.confirm {
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  margin: auto;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+}
+
+dialog.confirm[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.confirm::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+dialog.confirm h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+dialog.confirm .branches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.25rem 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+
+dialog.confirm ol {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+}
+
+dialog.confirm ol > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 1rem;
+  row-gap: 0.25rem;
+  align-items: start;
+  padding: 0.5rem 0.75rem;
+}
+
+dialog.confirm ol > li + li {
+  border-top: 1px solid var(--color-base-300);
+}
+
+dialog.confirm ol > li > .type,
+dialog.confirm ol > li > .author {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+dialog.confirm ol > li > .author {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+dialog.confirm ol > li > .notice {
+  grid-column: 1 / -1;
+}
+
+dialog.confirm > .notice {
+  flex: none;
+  margin-top: 0.75rem;
+}
+
+dialog.confirm > .state {
+  padding: 0.5rem 0;
+}
+
+dialog.confirm .actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
 }
 
 .sign-in-banner {
