@@ -149,6 +149,67 @@ describe('the routes of the Releases page', () => {
     expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
   });
 
+  describe('the releases option', () => {
+    const config = async (releases?: unknown) => (await (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } }, releases } as never), '/config.json')).json()).releases;
+
+    it('tells the browser to retry a server that is not responding every 10 seconds for 1 minute, unless the options say otherwise', async () => {
+      expect(await config()).toEqual({ refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 });
+      expect(await config({})).toEqual({ refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 });
+      expect(await config({ retryInterval: '2s' })).toEqual({ refreshInterval: 60000, retryInterval: 2000, retryTimeout: 60000, pageSize: 10 });
+      expect(await config({ retryInterval: '500ms', retryTimeout: '5m', refreshInterval: '30s' })).toEqual({ refreshInterval: 30000, retryInterval: 500, retryTimeout: 300000, pageSize: 10 });
+      expect((await config({ refreshInterval: '0s' })).refreshInterval).toBe(0);
+    });
+
+    it('tells the browser to ask for 10 changes at a time unless the options say otherwise', async () => {
+      expect((await config({ pageSize: 25 })).pageSize).toBe(25);
+      expect((await config({ pageSize: 100 })).pageSize).toBe(100);
+      expect((await config({ pageSize: 5 })).pageSize).toBe(5);
+    });
+
+    it('gives as many changes as the option says when no page size is asked for', async () => {
+      const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { staging: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
+      const options = { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { staging: ['READ_CHANGES'] } }, seed: { changes } };
+      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: { factory: createFilbyDriver, options } }, releases: { pageSize: 7 } } as never);
+      expect((await (await send(made, '/servers/staging/changes')).json()).value.items).toHaveLength(7);
+    });
+
+    it('tells the browser nothing about releases when no server has a source', async () => {
+      expect(await (await send(createUi({ dist: DIST, servers: [local], releases: { retryInterval: '2s' } }), '/config.json')).json()).toEqual({ servers: [{ id: 'local', name: 'Local' }] });
+    });
+
+    it('rejects a releases option that is not an object, or holds something it does not know', () => {
+      const made = (releases: unknown) => () => createUi({ dist: DIST, servers: [local], releases } as never);
+      expect(made([])).toThrow('The releases option must be an object');
+      expect(made('10s')).toThrow('The releases option must be an object');
+      expect(made(null)).toThrow('The releases option must be an object');
+      expect(made({ retryEvery: '10s' })).toThrow("The releases option holds 'retryEvery', which is not one of refreshInterval, retryInterval, retryTimeout, pageSize");
+    });
+
+    it.each([
+      ['refreshInterval', 60, "is 60, and must be a duration such as '1m'"],
+      ['refreshInterval', '-1s', "is \"-1s\", and must be a duration such as '1m'"],
+      ['refreshInterval', 'often', "is \"often\", and must be a duration such as '1m'"],
+      ['refreshInterval', null, "is null, and must be a duration such as '1m'"],
+      ['retryInterval', 10, "is 10, and must be a duration such as '10s'"],
+      ['retryInterval', 'soon', "is \"soon\", and must be a duration such as '10s'"],
+      ['retryInterval', '-10s', "is \"-10s\", and must be a duration such as '10s'"],
+      ['retryInterval', '0s', 'is "0s", and must be greater than zero'],
+      ['retryTimeout', true, "is true, and must be a duration such as '1m'"],
+      ['retryTimeout', '-1m', "is \"-1m\", and must be a duration such as '1m'"],
+      ['retryTimeout', '', "is \"\", and must be a duration such as '1m'"],
+      ['retryTimeout', '0s', 'is "0s", and must be greater than zero'],
+      ['pageSize', 4, 'is 4, and must be a whole number from 5 to 100'],
+      ['pageSize', 0, 'is 0, and must be a whole number from 5 to 100'],
+      ['pageSize', -10, 'is -10, and must be a whole number from 5 to 100'],
+      ['pageSize', 101, 'is 101, and must be a whole number from 5 to 100'],
+      ['pageSize', 7.5, 'is 7.5, and must be a whole number from 5 to 100'],
+      ['pageSize', '10', 'is "10", and must be a whole number from 5 to 100'],
+      ['pageSize', null, 'is null, and must be a whole number from 5 to 100'],
+    ])('stops as it starts when %s is %j, naming the option, the value and what is allowed', (key, value, problem) => {
+      expect(() => createUi({ dist: DIST, servers: [local], releases: { [key]: value } } as never)).toThrow(`The releases option '${key}' ${problem}`);
+    });
+  });
+
   it('serves both routes from the development server', () => {
     for (const route of ['/servers/staging/branches', '/servers/staging/changes']) expect(isDataRoute(route), route).toBe(true);
     for (const route of ['/servers/staging/changes/1', '/staging/changes', '/servers/staging/releases']) expect(isDataRoute(route), route).toBe(false);

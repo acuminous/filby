@@ -1,57 +1,73 @@
+import { type Signal, useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { ArrowRight, ArrowUpRight, Check, Database, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
-import { useRef } from 'preact/hooks';
-
 import { ApiError } from '../../api/http';
-import { type Branches, type Change, type Refusal, getAccess, getApplied, getBranches, getChanges } from '../../api/releases';
+import { type Branches, type Change, MalformedError, type Refusal, getAccess, getApplied, getBranches, getChanges } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
+import { Paging } from '../../components/Paging';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
 import { formatAgo, formatDateTime, plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { useRefreshing } from '../../refreshing';
-import { type Applied, type Level, READING, type Row, STATUS_LABELS, type Summary, summarise, wanted } from '../../releases';
+import { type Applied, type Level, type Row, STATUS_LABELS, type Summary, summarise } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, useDrivers } from '../../session';
 import { SIGN_IN_TEXT } from '../../signInText';
-import type { Server } from '../../types';
+import type { ReleaseTimings, Server } from '../../types';
 
 const PAGE_SIZE = 5;
 const WEB_ADDRESS = /^https?:\/\//i;
-const UNANSWERED = [0, 502, 503, 504];
+const RESTARTING = [0, 502, 503, 504];
 
 type Held = { changes: Change[]; ended: boolean };
 
-type Branch = ({ status: 'read' } & Held) | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
+type Branch = { status: 'unread' } | { status: 'read' } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
-type Silence = 'Not responding' | 'Migrations unavailable';
+type Answer = { status: 'answered'; applied: Applied[] } | { status: 'silent'; error: ApiError } | { status: 'failed'; error: ApiError };
 
-type Reading = { branches: Branches | undefined; branch: Branch; applied: Applied[] | Silence };
+type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
+
+type Source = { server: string; signedIn: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
 
 export function Releases() {
   const server = useServer();
   const [session] = useDrivers([server]);
-  if (!server.driver || !session) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
+  if (!server.driver || !server.releases || !session) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
   const user = session.state.user?.id;
-  return <Page key={`${server.id}/${user ?? ''}`} server={server} driver={session.id} system={session.state.capabilities.name} user={user} />;
+  return <Page key={`${server.id}/${user ?? ''}`} server={server} timings={server.releases} driver={session.id} system={session.state.capabilities.name} user={user} />;
 }
 
-function Page({ server, driver, system, user }: { server: Server; driver: string; system: string; user: string | undefined }) {
-  const held = useRef<Held | undefined>(undefined);
-  const load = async () => {
-    const reading = await read(server.id, user !== undefined, held.current);
-    held.current = reading.branch.status === 'read' ? { changes: reading.branch.changes, ended: reading.branch.ended } : undefined;
-    return reading;
-  };
-  const { data, busy, now, seconds, refresh } = useRefreshing(load, `${server.id}/${user ?? ''}`);
+function Page({ server, timings, driver, system, user }: { server: Server; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
+  const held = useSignal<Held | undefined>(undefined);
+  const trouble = useSignal<ApiError | undefined>(undefined);
+  const source = { server: server.id, signedIn: user !== undefined, held, timings };
+  const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
+  const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
   if (!data) return <Frame server={server} />;
-  const { branches, branch, applied } = data;
-  const silence = typeof applied === 'string' ? applied : undefined;
-  const listed = branch.status === 'read';
-  const summary = summarise(listed ? branch.changes : [], silence ? undefined : (applied as Applied[]), !listed || branch.ended);
+  const { branches, branch, confirmed } = data;
+  const silent = data.server.status === 'silent';
+  const button = (
+    <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
+      <RefreshCw size={14} aria-hidden="true" />
+      Refresh
+    </button>
+  );
+  if (data.server.status === 'failed') return <Frame server={server} error={data.server.error} aside={button} />;
+  const listed = branch.status === 'read' && held.value !== undefined;
+  const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended));
+  const older = async () => {
+    trouble.value = undefined;
+    try {
+      held.value = await readOlder(server.id, timings.pageSize, held.value ?? { changes: [], ended: false });
+    } catch (err) {
+      trouble.value = toApiError(err);
+    }
+  };
   return (
     <>
       <Trail server={server} />
@@ -71,29 +87,27 @@ function Page({ server, driver, system, user }: { server: Server; driver: string
           </p>
         </div>
         <div class="aside refresh">
-          <span>{busy ? 'Refreshing' : `Refreshes in ${seconds}s`}</span>
-          <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
-            <RefreshCw size={14} aria-hidden="true" />
-            Refresh
-          </button>
+          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
+          {button}
         </div>
       </header>
       <section class="server-bar" aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
-        {summary.server && <Levels levels={summary.server} />}
-        <Pending summary={summary} listed={listed} silence={silence} />
+        {!silent && summary.server && <Levels levels={summary.server} />}
+        {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && summary.rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && summary.rows.length > 0 && <Changes rows={summary.rows} now={now} />}
+      {listed && summary.rows.length > 0 && <Changes rows={summary.rows} more={summary.more} known={confirmed !== undefined} now={now} onMore={older} />}
+      {trouble.value && <ErrorMessage error={trouble.value} />}
     </>
   );
 }
 
-function Frame({ server, error }: { server: Server; error?: ApiError }) {
+function Frame({ server, error, aside }: { server: Server; error?: ApiError; aside?: ComponentChildren }) {
   return (
     <>
       <Trail server={server} />
@@ -101,6 +115,7 @@ function Frame({ server, error }: { server: Server; error?: ApiError }) {
         <div>
           <h1>Releases</h1>
         </div>
+        {aside && <div class="aside refresh">{aside}</div>}
       </header>
       {error ? <ErrorMessage error={error} /> : <Loading />}
     </>
@@ -122,10 +137,9 @@ function Levels({ levels }: { levels: Level[] }) {
   );
 }
 
-function Pending({ summary, listed, silence }: { summary: Summary; listed: boolean; silence: Silence | undefined }) {
-  if (silence) return <span class="pending">{silence}</span>;
-  if (!listed || summary.pending === undefined) return null;
-  if (summary.atLeast && summary.pending > 0) return <span class="pending">{summary.pending}+ changes pending</span>;
+function Pending({ summary }: { summary: Summary }) {
+  if (summary.pending === undefined) return null;
+  if (summary.more) return <span class="pending">{summary.pending}+ changes pending</span>;
   if (summary.pending > 0) return <span class="pending">{plural(summary.pending, 'change')} pending</span>;
   return (
     <span class="pending">
@@ -165,8 +179,19 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, now }: { rows: Row[]; now: number }) {
-  const listing = useListing(PAGE_SIZE);
+function Changes({ rows, more, known, now, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; onMore: () => Promise<void> }) {
+  const { page, size, turn, resize } = useListing(PAGE_SIZE);
+  const fetching = useSignal(false);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const shown = Math.min(page, pages);
+  const go = async (to: number) => {
+    if (to > pages && more) {
+      fetching.value = true;
+      await onMore();
+      fetching.value = false;
+    }
+    turn(to);
+  };
   return (
     <>
       <div class="panel scrolls">
@@ -181,18 +206,18 @@ function Changes({ rows, now }: { rows: Row[]; now: number }) {
             </tr>
           </thead>
           <tbody>
-            {listing.paged(rows).map((row) => (
-              <ChangeRow key={row.change.id} row={row} now={now} />
+            {rows.slice((shown - 1) * size, shown * size).map((row) => (
+              <ChangeRow key={row.change.id} row={row} known={known} now={now} />
             ))}
           </tbody>
         </table>
       </div>
-      {listing.pager(rows.length)}
+      <Paging paging={null} page={shown} size={size} total={rows.length} prev={shown > 1} next={!fetching.value && (shown < pages || more)} more={more} onPage={go} onSize={resize} />
     </>
   );
 }
 
-function ChangeRow({ row, now }: { row: Row; now: number }) {
+function ChangeRow({ row, known, now }: { row: Row; known: boolean; now: number }) {
   const { change, type, levels, migrations, status, at } = row;
   return (
     <tr>
@@ -205,7 +230,7 @@ function ChangeRow({ row, now }: { row: Row; now: number }) {
             {migrations.map(({ namespace, level, name, link, applied }) => (
               <li key={`${namespace}/${level}`}>
                 <MigrationFile migration={{ name, url: link ?? null }} />
-                {status === 'PARTIAL' && !applied && <span class="unapplied" role="img" aria-label="Not applied" />}
+                {known && status === 'PARTIAL' && !applied && <span class="unapplied" role="img" aria-label="Not applied" />}
               </li>
             ))}
           </ul>
@@ -217,11 +242,15 @@ function ChangeRow({ row, now }: { row: Row; now: number }) {
         {change.approver && <div class="detail">Approved by {change.approver.name}</div>}
       </td>
       <td class="standing">
+        {known && (
+          <>
         <div class={status === 'DEPLOYED' || status === 'MERGED' ? 'settled' : undefined}>
           {STATUS_LABELS[status]}
           {status === 'PARTIAL' && <span class="unapplied" aria-hidden="true" />}
         </div>
         <When row={row} at={at} now={now} />
+          </>
+        )}
       </td>
       <td />
     </tr>
@@ -256,16 +285,27 @@ function When({ row: { change, status }, at, now }: { row: Row; at: string; now:
   );
 }
 
-async function read(server: string, signedIn: boolean, held: Held | undefined): Promise<Reading> {
-  const [branches, { branch, applied }] = await Promise.all([readBranches(server), readApplied(server).then(async (applied) => ({ applied, branch: await readBranch(server, signedIn, held, typeof applied === 'string' ? undefined : applied) }))]);
-  return { branches, branch, applied };
+async function read(source: Source, previous: Reading | undefined, asked: boolean): Promise<Reading> {
+  const answer = await readApplied(source.server, source.timings.retryInterval);
+  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, server: { status: 'answered' } };
+  const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
+  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, server: answer };
+  const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
+  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, server: { status: 'failed', error: answer.error } };
+  return { ...(kept ?? { ...(await readDriver(source)), confirmed: undefined }), server: { status: 'silent', since } };
 }
 
-async function readApplied(server: string): Promise<Applied[] | Silence> {
+async function readDriver({ server, signedIn, held, timings }: Source) {
+  const [branches, branch] = await Promise.all([readBranches(server), readBranch(server, signedIn, held, timings.pageSize)]);
+  return { branches, branch };
+}
+
+async function readApplied(server: string, timeout: number): Promise<Answer> {
   try {
-    return await getApplied(server);
+    return { status: 'answered', applied: await getApplied(server, timeout) };
   } catch (err) {
-    return UNANSWERED.includes(toApiError(err).status) ? 'Not responding' : 'Migrations unavailable';
+    const error = toApiError(err);
+    return { status: !(err instanceof MalformedError) && RESTARTING.includes(error.status) ? 'silent' : 'failed', error };
   }
 }
 
@@ -283,44 +323,47 @@ class RefusedError extends Error {
   }
 }
 
-async function readBranch(server: string, signedIn: boolean, held: Held | undefined, applied: Applied[] | undefined): Promise<Branch> {
+async function readBranch(server: string, signedIn: boolean, held: Signal<Held | undefined>, size: number): Promise<Branch> {
   try {
-    if (!signedIn && !(await getAccess(server)).includes('READ_CHANGES')) return { status: 'signed-out' };
-    return { status: 'read', ...(await readDown(server, held?.changes.length ? await readTop(server, held) : { changes: [], ended: false }, applied)) };
+    if (!signedIn && !(await getAccess(server)).includes('READ_CHANGES')) return unread(held, { status: 'signed-out' });
+    held.value = held.value?.changes.length ? await readNewer(server, size, held.value) : await readOlder(server, size, { changes: [], ended: false });
+    return { status: 'read' };
   } catch (err) {
-    if (!(err instanceof RefusedError)) return { status: 'error', error: toApiError(err) };
-    return err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal };
+    if (!(err instanceof RefusedError)) return unread(held, { status: 'error', error: toApiError(err) });
+    return unread(held, err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal });
   }
 }
 
-async function readPage(server: string, number: number) {
-  const answer = await getChanges(server, number, READING.size);
+function unread(held: Signal<Held | undefined>, branch: Branch) {
+  held.value = undefined;
+  return branch;
+}
+
+async function readPage(server: string, number: number, size: number) {
+  const answer = await getChanges(server, number, size);
   if (!answer.ok) throw new RefusedError(answer.refusal);
   return answer.value.items;
 }
 
-async function readTop(server: string, held: Held): Promise<Held> {
+async function readNewer(server: string, size: number, held: Held): Promise<Held> {
   const known = new Set(held.changes.map(({ id }) => id));
   const arrived: Change[] = [];
-  for (let number = 1; number <= READING.pages; number++) {
-    const items = await readPage(server, number);
+  for (let number = 1; ; number++) {
+    const items = await readPage(server, number, size);
     const met = items.findIndex(({ id }) => known.has(id));
     arrived.push(...unheld(arrived, met < 0 ? items : items.slice(0, met)));
     if (met >= 0) return { changes: [...arrived, ...held.changes], ended: held.ended };
-    if (items.length < READING.size) return { changes: arrived, ended: true };
+    if (items.length < size) return { changes: arrived, ended: true };
   }
-  return { changes: arrived, ended: false };
 }
 
-async function readDown(server: string, held: Held, applied: Applied[] | undefined): Promise<Held> {
-  const changes = [...held.changes];
-  let ended = held.ended;
-  for (let number = Math.floor(changes.length / READING.size) + 1; !ended && number <= READING.pages && wanted(changes, applied); number++) {
-    const items = await readPage(server, number);
-    changes.push(...unheld(changes, items));
-    ended = items.length < READING.size;
+async function readOlder(server: string, size: number, held: Held): Promise<Held> {
+  for (let number = Math.floor(held.changes.length / size) + 1; ; number++) {
+    const items = await readPage(server, number, size);
+    const older = unheld(held.changes, items);
+    const ended = items.length < size;
+    if (older.length > 0 || ended) return { changes: [...held.changes, ...older], ended };
   }
-  return { changes, ended };
 }
 
 function unheld(held: Change[], items: Change[]) {

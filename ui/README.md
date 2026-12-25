@@ -73,6 +73,7 @@ The launcher and `createUi` use the same options.
 | servers | Required | Services in menu order. Opening the UI at its root shows the first service's projections. |
 | basePath | Root | Mount path of the UI itself, for example /ui. Set this to match the path your application serves. |
 | drivers | | Options for each driver that a server's source names, keyed by the driver's name. See [Drivers](#drivers). |
+| releases | | How the Releases pages read and refresh. See [Releases](#releases). |
 
 Each server entry takes a `name` and either `filby` or `url`.
 
@@ -161,7 +162,7 @@ The list starts at the newest change and ends with the most recent deployed rele
 
 Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, or Up to date when there are none.
 
-The page asks the driver for ten changes at a time and stops when it has reached the end of the most recent deployed release. It reads no more than the newest 30 changes this way. A page that reaches that limit without meeting a deployed change shows what it read, and its count is then a minimum, as in 30+ changes pending. A branch can have a migration namespace whose newest migration is older than the changes on the page. The page shows that namespace on the branch at the level the server has applied.
+When the page opens it asks the driver once, for the newest ten changes. If those reach the end of the most recent deployed release, or the end of the branch, the list is complete. Otherwise Next on the last page asks the driver for ten more, so every change that is not yet deployed can be reached. Until the list is complete the paging control shows the rows in view without a total, and the count is a minimum, as in 10+ changes pending. The branch's migration levels come from the changes the page has read, so a namespace appears there once one of its changes has been read.
 
 Each row is one change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether the change holds migrations, code or both.
 
@@ -174,11 +175,29 @@ Each row is one change, with the levels of the migrations it adds, a link to eac
 
 A status describes migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
 
-The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, so a refresh asks the driver only for the changes that are newer than those. Signing in or out starts the reading again.
+The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, including those reached with Next, so a refresh asks the driver only for the changes that are newer than those. Signing in or out starts the reading again.
 
-What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table. When the server does not answer, nothing can be called deployed. The page then lists the newest 30 changes on its branch, and those that add migrations are Awaiting deployment. The bar above the table then says Not responding in place of a count.
+What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table.
 
-The server must run Filby Framework 1.1 or later, which adds the [list of applied migrations](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) that the page reads. For a server that answers without that list, the bar says Migrations unavailable. A migration is matched by its namespace and level. With more than one namespace, each level on the page is shown with its namespace. Filby's own migrations are not counted.
+A server that stops answering may be restarting after a deployment. The page treats a refused connection, a request that times out and a 502, 503 or 504 response in this way. It keeps the rows and statuses it last confirmed, and the bar above the table says Not responding in place of the server's figures. The page then asks the server again every 10 seconds, without asking the driver, and counts down to each attempt. It returns to normal as soon as the server answers. After 1 minute without an answer it shows the error in place of the table and stops asking, and Refresh starts again. A page that opens while the server is not answering lists the changes with no status until the server answers. Any other failure, such as a 404 or a 500, is shown as an error at once.
+
+The `releases` option changes these figures for every server. Write a duration as a string such as `30s` or `5m`, in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax. Filby UI checks each value as it starts, and stops with a message that names the option, the value it was given and what is allowed.
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| refreshInterval | 1m | How often a Releases page reads the branch and the server again. Use 0s to stop it refreshing by itself. The page then has no countdown, and reads again only when Refresh is pressed. |
+| retryInterval | 10s | How often the page asks a server that is not responding. These requests go to the server and not to the driver, so they continue when refreshInterval is 0s. |
+| retryTimeout | 1m | How long the page keeps asking a server that is not responding before it shows the error. |
+| pageSize | 10 | How many changes the page asks the driver for at a time, as a whole number from 5 to 100. |
+
+```json
+{
+  "servers": [{ "name": "Staging", "url": "https://staging.example.com", "source": { "driver": "@example/repository-driver" } }],
+  "releases": { "refreshInterval": "5m", "pageSize": 20 }
+}
+```
+
+The server must run Filby Framework 1.1 or later, which adds the [list of applied migrations](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) that the page reads. A migration is matched by its namespace and level. With more than one namespace, each level on the page is shown with its namespace. Filby's own migrations are not counted.
 
 ## Embedding
 

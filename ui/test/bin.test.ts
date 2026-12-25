@@ -207,7 +207,7 @@ describe('bin', () => {
       const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
       const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server] });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
     });
   });
 });

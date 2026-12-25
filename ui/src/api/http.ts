@@ -18,8 +18,8 @@ export function apiUrl(server: string, path: string) {
   return `${basePath()}/servers/${encodeURIComponent(server)}/api${path}`;
 }
 
-export async function get(url: string) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+export async function get(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, ...(signal && { signal }) });
   if (response.ok) return response;
   throw new ApiError(response.status, await errorMessage(response));
 }
@@ -35,8 +35,8 @@ export async function getJson<T>(url: string): Promise<T> {
   return response.json();
 }
 
-export async function getPage(url: string): Promise<Page> {
-  const response = await get(url);
+export async function getPage(url: string, signal?: AbortSignal): Promise<Page> {
+  const response = await get(url, signal);
   const links = parseLink(response.headers.get('Link'));
   return { body: await response.text(), total: Number(response.headers.get('X-Total-Count')), prev: 'prev' in links, next: 'next' in links };
 }

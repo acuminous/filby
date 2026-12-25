@@ -12,9 +12,7 @@ export type ChangeMigration = Migration & { applied: boolean };
 
 export type Row = { change: Change; type: ChangeType | undefined; levels: Level[]; migrations: ChangeMigration[]; status: ChangeStatus; at: string };
 
-export type Summary = { rows: Row[]; branch: Level[]; server: Level[] | undefined; pending: number | undefined; atLeast: boolean };
-
-export const READING = { size: 10, pages: 3 };
+export type Summary = { rows: Row[]; branch: Level[]; server: Level[] | undefined; pending: number | undefined; more: boolean };
 
 export const STATUS_LABELS: Record<ChangeStatus, string> = { AWAITING: 'Awaiting deployment', DEPLOYED: 'Deployed', MERGED: 'Merged', PARTIAL: 'Partially deployed' };
 
@@ -22,21 +20,15 @@ const OWN_NAMESPACE = 'filby';
 
 type Place = { namespace: string; level: number };
 
-export function wanted(changes: Change[], reported: Applied[] | undefined): boolean {
-  return !tailOf(changes, reported)?.closed;
-}
-
 export function summarise(changes: Change[], reported: Applied[] | undefined, ended = true): Summary {
   const applied = reported && own(reported);
   const tail = tailOf(changes, reported);
   const added = changes.flatMap(({ migrations }) => migrations);
-  const met = new Set(added.map(({ namespace }) => namespace));
-  const older = tail && !ended ? (applied ?? []).filter(({ namespace }) => !met.has(namespace)) : [];
   const named = new Set([...added, ...(applied ?? [])].map(({ namespace }) => namespace)).size > 1;
   const times = new Map((applied ?? []).map((each) => [key(each), each.applied]));
   const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change) => toRow(change, times, named));
   const pending = applied && rows.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
-  return { rows, branch: highest([...added, ...older], named), server: applied && highest(applied, named), pending, atLeast: Boolean(applied) && !tail && !ended };
+  return { rows, branch: highest(added, named), server: applied && highest(applied, named), pending, more: !ended && !tail?.closed };
 }
 
 function tailOf(changes: Change[], reported: Applied[] | undefined) {

@@ -1,26 +1,28 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 
-export const REFRESH_INTERVAL = 60000;
-
 const TICK = 1000;
 
-export function useRefreshing<T>(load: () => Promise<T>, key: string) {
+type Load<T> = (previous: T | undefined, asked: boolean) => Promise<T>;
+
+export function useRefreshing<T>(load: Load<T>, key: string, delayOf: (data: T) => number | undefined) {
   const read = useSignal<{ key: string; data: T } | undefined>(undefined);
   const busy = useSignal(false);
   const now = useSignal(Date.now());
-  const due = useSignal(Date.now() + REFRESH_INTERVAL);
+  const due = useSignal<number | undefined>(undefined);
   const refresh = useRef(() => {});
 
   useEffect(() => {
     let current = true;
-    const start = () => {
-      now.value = Date.now();
-      due.value = now.value + REFRESH_INTERVAL;
+    const start = (asked: boolean) => {
       busy.value = true;
-      load()
+      load(read.value?.key === key ? read.value.data : undefined, asked)
         .then((data) => {
-          if (current) read.value = { key, data };
+          if (!current) return;
+          const delay = delayOf(data);
+          now.value = Date.now();
+          due.value = delay === undefined ? undefined : now.value + delay;
+          read.value = { key, data };
         })
         .finally(() => {
           if (current) busy.value = false;
@@ -28,10 +30,10 @@ export function useRefreshing<T>(load: () => Promise<T>, key: string) {
     };
     const tick = () => {
       now.value = Date.now();
-      if (document.visibilityState !== 'hidden' && !busy.value && now.value >= due.value) start();
+      if (document.visibilityState !== 'hidden' && !busy.value && due.value !== undefined && now.value >= due.value) start(false);
     };
-    refresh.current = start;
-    start();
+    refresh.current = () => start(true);
+    start(false);
     const timer = setInterval(tick, TICK);
     document.addEventListener('visibilitychange', tick);
     return () => {
@@ -45,7 +47,7 @@ export function useRefreshing<T>(load: () => Promise<T>, key: string) {
     data: read.value?.key === key ? read.value.data : undefined,
     busy: busy.value,
     now: now.value,
-    seconds: Math.max(0, Math.ceil((due.value - now.value) / TICK)),
+    seconds: due.value === undefined ? undefined : Math.max(0, Math.ceil((due.value - now.value) / TICK)),
     refresh: () => refresh.current(),
   };
 }

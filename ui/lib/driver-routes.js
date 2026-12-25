@@ -1,6 +1,7 @@
+import { PAGE_SIZE_MAX } from './releases.js';
+
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
 const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes)$/;
-const CHANGES_PAGE = { size: 10, max: 100 };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
@@ -10,7 +11,7 @@ export function isDriverRoute(pathname) {
   return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname);
 }
 
-export function createDriverRoutes(servers, drivers, base) {
+export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
   const readings = { access, branches, changes };
 
@@ -86,8 +87,8 @@ export function createDriverRoutes(servers, drivers, base) {
 
   async function changes(request, driver, _, query) {
     const number = whole(query.get('page') ?? '1');
-    const size = whole(query.get('size') ?? String(CHANGES_PAGE.size));
-    if (!number || !size || size > CHANGES_PAGE.max) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${CHANGES_PAGE.max}` });
+    const size = whole(query.get('size') ?? String(pageSize));
+    if (!number || !size || size > PAGE_SIZE_MAX) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${PAGE_SIZE_MAX}` });
     const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size } });
     return json(200, result.ok ? { ok: true, value: { items: result.value.items } } : refused(result));
   }

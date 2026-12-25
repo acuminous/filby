@@ -24,6 +24,10 @@ export function useListing(pageSize = PAGE_SIZE) {
     });
   const everyVersion = query.get('fby_versions') === 'all';
   return {
+    page,
+    size,
+    turn,
+    resize,
     everyVersion,
     toggleVersions: () =>
       go((next) => {

@@ -2,7 +2,9 @@ export type TourStep = { path: string; target?: string; title: string; text: str
 
 export type Tour = { steps: TourStep[] };
 
-export type Server = { id: string; name: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string };
+export type ReleaseTimings = { refreshInterval: number; retryInterval: number; retryTimeout: number; pageSize: number };
+
+export type Server = { id: string; name: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string; releases?: ReleaseTimings };
 
 export type Reference = { name: string; version: number };
 
