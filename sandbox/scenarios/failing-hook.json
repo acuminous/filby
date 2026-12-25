@@ -1,0 +1,40 @@
+{
+  "description": "A hook on Production has given up on a notification, and one on Staging is failing and will be tried again",
+  "extends": "up-to-date",
+  "state": {
+    "staging": {
+      "hooks": [
+        {
+          "name": "booking-system/add-change-set/parks-v1",
+          "description": "Tells the booking system when the parks change",
+          "event": "ADD_CHANGE_SET",
+          "projection": {"name": "Parks", "version": 1},
+          "state": "FAILING"
+        },
+        {
+          "name": "website/commence-change-set/catalogue-v1",
+          "description": "Tells the website when a new catalogue takes effect",
+          "event": "COMMENCE_CHANGE_SET",
+          "projection": {"name": "Catalogue", "version": 1}
+        }
+      ]
+    },
+    "production": {
+      "hooks": [
+        {
+          "name": "booking-system/add-change-set/parks-v1",
+          "description": "Tells the booking system when the parks change",
+          "event": "ADD_CHANGE_SET",
+          "projection": {"name": "Parks", "version": 1}
+        },
+        {
+          "name": "website/commence-change-set/catalogue-v1",
+          "description": "Tells the website when a new catalogue takes effect",
+          "event": "COMMENCE_CHANGE_SET",
+          "projection": {"name": "Catalogue", "version": 1},
+          "state": "GAVE_UP"
+        }
+      ]
+    }
+  }
+}

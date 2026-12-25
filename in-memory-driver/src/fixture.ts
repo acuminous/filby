@@ -1,6 +1,6 @@
 import type { Fixture, FixtureUser } from '@filby/driver-interface';
 import { SignInMethod, SignInStatus } from '@filby/driver-interface';
-import { createMemory } from './memory.js';
+import { createControlled } from './controlled.js';
 import type { Configuration, Options } from './types.js';
 
 export type Roles = {
@@ -9,7 +9,7 @@ export type Roles = {
 };
 
 export function createFixture(configuration: Configuration, roles: Roles, options?: Options): Fixture {
-  const { driver, store } = createMemory(configuration, {}, options);
+  const { driver, controller, store } = createControlled(configuration, {}, options);
   const { users, servers } = roles;
 
   for (const userName of [users.one, users.two]) if (store.password(userName) === undefined) throw new Error(`The fixture names ${userName}, who is not a user`);
@@ -27,7 +27,7 @@ export function createFixture(configuration: Configuration, roles: Roles, option
     servers: { first: servers.first, second: servers.second },
 
     async reset() {
-      store.reset();
+      controller.reset();
     },
 
     async signIn(user) {
@@ -39,11 +39,11 @@ export function createFixture(configuration: Configuration, roles: Roles, option
     password,
 
     async draftArrives({ author, ...arrival }) {
-      return store.draftArrives(servers.first, { ...arrival, author: users[author] });
+      return controller.draftArrives(servers.first, { ...arrival, author: users[author] });
     },
 
     async changeArrives({ author, ...arrival }) {
-      return store.changeArrives(servers.first, { ...arrival, author: users[author] });
+      return controller.changeArrives(servers.first, { ...arrival, author: users[author] });
     },
   };
 }

@@ -1,0 +1,5 @@
+{
+  "description": "Staging answers for its migrations and fails when asked for its instances, so its version cannot be read",
+  "extends": "up-to-date",
+  "state": {"staging": {"routes": {"instances": {"kind": "STATUS", "status": 500}}}}
+}
