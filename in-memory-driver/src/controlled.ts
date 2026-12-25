@@ -1,0 +1,184 @@
+import { randomUUID } from 'node:crypto';
+import type { Change, Draft, Driver, Release, Result } from '@filby/driver-interface';
+import { describeDraft, describeRelease, toChange } from './driver.js';
+import { createMemory } from './memory.js';
+import type { Arriving, Store } from './store.js';
+import type { Configuration, Options, Seed } from './types.js';
+import { validateArriving } from './validate.js';
+
+export type Operation = Exclude<keyof Driver, 'interfaceVersion'>;
+
+export const FaultKind = {
+  FAIL: 'FAIL',
+  SLOW: 'SLOW',
+} as const;
+
+export type FaultKind = (typeof FaultKind)[keyof typeof FaultKind];
+
+export type Fault = { kind: typeof FaultKind.FAIL; message: string } | { kind: typeof FaultKind.SLOW; milliseconds: number };
+
+export type Actor = {
+  proposeDraft(server: string, draft: string): Promise<Result<Draft>>;
+  approveDraft(server: string, draft: string): Promise<Result<Change>>;
+  withdrawDraft(server: string, draft: string): Promise<Result<Draft>>;
+  proposeRelease(server: string, upTo: string): Promise<Result<Release>>;
+  approveRelease(server: string, release: string): Promise<Result<Release>>;
+  withdrawRelease(server: string, release: string): Promise<Result<Release>>;
+};
+
+export type ServerState = {
+  name: string;
+  branch: string;
+  upstream?: string;
+  changes: Change[];
+  available: Change[];
+  drafts: Draft[];
+  releases: Release[];
+};
+
+export type State = {
+  servers: ServerState[];
+  faults: Partial<Record<Operation, Fault>>;
+};
+
+export type Controller = {
+  operations: Operation[];
+  changeArrives(server: string, arriving: Arriving): string;
+  draftArrives(server: string, arriving: Arriving): string;
+  as(userName: string): Actor;
+  fail(operation: Operation, message?: string): void;
+  slow(operation: Operation, milliseconds: number): void;
+  restore(operation?: Operation): void;
+  reset(): void;
+  state(): State;
+};
+
+type Wait = { operation: Operation; finish(): void };
+
+type Call = (...parameters: unknown[]) => Promise<unknown>;
+
+export function createControlled(configuration: Configuration, seed?: Seed, options?: Options): { driver: Driver; controller: Controller; store: Store } {
+  const { driver: inner, store } = createMemory(configuration, seed, options);
+  const servers = structuredClone(configuration.servers);
+  const operations = Object.keys(inner).filter((key) => typeof inner[key as keyof Driver] === 'function') as Operation[];
+  const faults = new Map<Operation, Fault>();
+  const waits = new Set<Wait>();
+
+  function waiting(operation: Operation, milliseconds: number) {
+    return new Promise<void>((resolve) => {
+      const wait: Wait = {
+        operation,
+        finish() {
+          clearTimeout(timer);
+          waits.delete(wait);
+          resolve();
+        },
+      };
+      const timer = setTimeout(wait.finish, milliseconds);
+      waits.add(wait);
+    });
+  }
+
+  function faulted(operation: Operation): Call {
+    const call = inner[operation] as Call;
+    return async (...parameters) => {
+      const fault = faults.get(operation);
+      if (fault?.kind === FaultKind.FAIL) throw new Error(fault.message);
+      if (fault?.kind === FaultKind.SLOW) await waiting(operation, fault.milliseconds);
+      return call(...parameters);
+    };
+  }
+
+  function known(operation: Operation) {
+    if (!operations.includes(operation)) throw new Error(`${String(operation)} is not an operation of a driver. The operations are ${operations.join(', ')}`);
+  }
+
+  function placed(server: string) {
+    if (!store.hasServer(server)) throw new Error(`There is no server named ${server}`);
+    const upstream = store.upstream(server);
+    if (upstream !== undefined) throw new Error(`Nothing arrives on ${server}, which receives its changes in releases from ${upstream}`);
+  }
+
+  function restore(operation?: Operation) {
+    if (operation !== undefined) known(operation);
+    for (const each of operation === undefined ? [...faults.keys()] : [operation]) faults.delete(each);
+    for (const wait of [...waits]) if (operation === undefined || wait.operation === operation) wait.finish();
+  }
+
+  const controller: Controller = {
+    operations: [...operations],
+
+    changeArrives(server, arriving) {
+      placed(server);
+      validateArriving(configuration, arriving);
+      return store.changeArrives(server, arriving);
+    },
+
+    draftArrives(server, arriving) {
+      placed(server);
+      validateArriving(configuration, arriving);
+      return store.draftArrives(server, arriving);
+    },
+
+    as(userName) {
+      const user = store.user(userName);
+
+      async function acting<Value>(act: (session: string) => Promise<Value>): Promise<Value> {
+        const session = randomUUID();
+        store.sessions.set(session, user);
+        try {
+          return await act(session);
+        } finally {
+          store.sessions.delete(session);
+        }
+      }
+
+      return {
+        proposeDraft: (server, draft) => acting((session) => inner.proposeDraft({ session, server, draft })),
+        approveDraft: (server, draft) => acting((session) => inner.approveDraft({ session, server, draft })),
+        withdrawDraft: (server, draft) => acting((session) => inner.withdrawDraft({ session, server, draft })),
+        proposeRelease: (server, upTo) => acting((session) => inner.proposeRelease({ session, server, upTo })),
+        approveRelease: (server, release) => acting((session) => inner.approveRelease({ session, server, release })),
+        withdrawRelease: (server, release) => acting((session) => inner.withdrawRelease({ session, server, release })),
+      };
+    },
+
+    fail(operation, message = `The in-memory driver was told to fail ${operation}`) {
+      known(operation);
+      restore(operation);
+      faults.set(operation, { kind: FaultKind.FAIL, message });
+    },
+
+    slow(operation, milliseconds) {
+      known(operation);
+      if (!Number.isFinite(milliseconds) || milliseconds <= 0) throw new Error('A slow operation waits for a number of milliseconds above zero');
+      restore(operation);
+      faults.set(operation, { kind: FaultKind.SLOW, milliseconds });
+    },
+
+    restore,
+
+    reset() {
+      restore();
+      store.reset();
+    },
+
+    state() {
+      return structuredClone({
+        servers: servers.map(({ name, upstream }) => ({
+          name,
+          branch: store.branch(name),
+          ...(upstream !== undefined && { upstream }),
+          changes: [...store.present(name)].reverse().map(toChange),
+          available: [...store.available(name)].reverse().map(toChange),
+          drafts: store.drafts.filter((draft) => draft.server === name).reverse().map(describeDraft),
+          releases: store.releases.filter((release) => release.server === name).reverse().map(describeRelease),
+        })),
+        faults: Object.fromEntries(faults),
+      });
+    },
+  };
+
+  const driver = { ...inner, ...Object.fromEntries(operations.map((operation) => [operation, faulted(operation)])) } as Driver;
+  return { driver, controller, store };
+}
