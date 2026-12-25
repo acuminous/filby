@@ -56,7 +56,7 @@ Everything listens on the local machine only. The sandbox stops with an error wh
 
 ## The control page
 
-The control page shows what the driver and each stub hold, and changes them. Filby UI shows the result at its next refresh. Its Releases page refreshes once a minute, and at once when you press Refresh.
+The control page shows what the driver and each stub hold, and changes them. The Releases page of Filby UI shows the result at its next refresh, which is once a minute, and at once when you press Refresh. Filby UI reads the state of the hooks when a page is loaded, so reload it to see a hook change.
 
 The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both replace the driver, which ends every session. Reload Filby UI afterwards and sign in again, because its Releases page keeps the changes it has already read and a refresh alone would leave the old ones listed. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
 
@@ -74,7 +74,7 @@ Each server has a panel. The lines at its top give the level its branch has reac
 | Mode | Makes the server answer as usual, accept no connection, answer every request with an HTTP status, or answer with a body that is not valid JSON. "For" limits a status or a malformed body to one group of routes |
 | Applied up to | Applies the migrations on the server's branch up to the one chosen, and removes any above it. Choosing the first migration of a change that adds two leaves the change partly applied |
 | Versions | Sets the version that each instance reports, separated by commas. Write `none` for an instance that reports no version, and leave the box empty for a server with no instances |
-| Hook state | Makes a hook deliver, fail, or give up |
+| Hook state | Makes a hook deliver, fail, or give up. Reload Filby UI to see it |
 | Propose, Approve, Withdraw | Acts on a draft, on the changes available from the upstream server, or on the release awaiting approval, as the user chosen in "Act as" |
 
 A change reaches a later server only in a release. To put a new change on Staging, make it arrive on Development, propose a release up to it on the Staging panel, choose another user and approve the release.

@@ -333,7 +333,7 @@ function stubControls(id, name, stub, changes) {
             'tr',
             {},
             h('td', {}, h('code', {}, hook.name)),
-            h('td', {}, select(key(`hook.${hook.name}`), HOOKS, hook.state, { 'aria-label': `State of ${hook.name}`, onChange: (event) => post(api('hooks'), { name: hook.name, state: event.target.value }, () => `${hook.name} on ${name}: ${HOOKS[event.target.value].toLowerCase()}`, key(`hook.${hook.name}`)) })),
+            h('td', {}, select(key(`hook.${hook.name}`), HOOKS, hook.state, { 'aria-label': `State of ${hook.name}`, onChange: (event) => post(api('hooks'), { name: hook.name, state: event.target.value }, () => `${hook.name} on ${name}: ${HOOKS[event.target.value].toLowerCase()}. Reload Filby UI to see it`, key(`hook.${hook.name}`)) })),
           ),
         ),
       ),
