@@ -18,9 +18,10 @@ const SIGN_IN = 'Sign in to In-Memory Repository';
 const READ = ['READ_CHANGES'];
 
 type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changesOtherThanMigrations: boolean; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
-type Target = { applied: Applied[]; down?: number | 'no connection' | 'timeout' | 'malformed'; pageMax?: number; reads: string[] };
+type Down = number | 'no connection' | 'timeout' | 'malformed';
+type Target = { applied: Applied[]; down?: Down; pageMax?: number; reads: string[]; versions?: (string | null)[]; instances?: Down | { body: unknown } };
 type Memory = { arrive(title: string): void };
-type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string; hidden?: string[]; releases?: Record<string, string | number>; between?: (page: number, memory: Memory) => void };
+type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string; hidden?: string[]; releases?: Record<string, string | number>; between?: (page: number, memory: Memory) => void; versions?: Target['versions']; instances?: Target['instances'] };
 
 function migration(level: number, slug: string, namespace = 'default') {
   const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
@@ -48,12 +49,16 @@ function filby(target: Target) {
     fetchAdmin: async (request: Request) => {
       const url = new URL(request.url);
       if (url.pathname.endsWith('/status')) return answer({ hooks: [], notifications: { instance: polling() } });
-      if (!url.pathname.endsWith('/migrations')) return answer([]);
-      target.reads.push(url.search);
-      if (target.down === 'no connection') throw new TypeError('fetch failed');
-      if (target.down === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError');
-      if (target.down === 'malformed') return new Response('<html>Welcome</html>', { headers: { 'Content-Type': 'text/html' } });
-      if (target.down) return answer({ error: `No answer for ${url.pathname}` }, {}, target.down);
+      const instances = url.pathname.endsWith('/instances');
+      if (!instances && !url.pathname.endsWith('/migrations')) return answer([]);
+      if (!instances) target.reads.push(url.search);
+      const down = target.down ?? (instances ? target.instances : undefined);
+      if (down === 'no connection') throw new TypeError('fetch failed');
+      if (down === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError');
+      if (down === 'malformed') return new Response('<html>Welcome</html>', { headers: { 'Content-Type': 'text/html' } });
+      if (typeof down === 'object') return answer(down.body);
+      if (down) return answer({ error: `No answer for ${url.pathname}` }, {}, down);
+      if (instances) return answer((target.versions ?? []).map((version, index) => ({ id: `00000000-0000-4000-8000-00000000000${index}`, version, started: APPLIED, refreshed: NOW })));
       const size = Math.min(Number(url.searchParams.get('fby_page_size') ?? 100), target.pageMax ?? 1000);
       const number = Number(url.searchParams.get('fby_page') ?? 1);
       const rows = target.applied.slice((number - 1) * size, number * size).map((each) => ({ ...each, comment: '', file: null }));
@@ -63,9 +68,9 @@ function filby(target: Target) {
   };
 }
 
-async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between }: Setup = {}) {
-  const development: Target = { applied: reported, reads: [] };
-  const staging: Target = { applied: reported, reads: [] };
+async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances }: Setup = {}) {
+  const development: Target = { applied: reported, reads: [], versions, instances };
+  const staging: Target = { applied: reported, reads: [], versions, instances };
   const options = {
     users: ['ada', 'ben', 'cy'].map((userName) => ({ userName, name: { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' }[userName], password: userName })),
     access: { nobody, users: { ada: { development: READ, staging: READ }, cy } },
@@ -1032,6 +1037,219 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe("Error 502 Server 'Staging' could not be reached");
       expect(document.querySelector('table.releases')).toBeNull();
+    });
+  });
+
+  describe('the version the server is running', () => {
+    const BAR = ['Staging', 'Migration level 15', '1 change pending'];
+    const ERROR = 'Error retrieving Staging server package version';
+
+    function versionError() {
+      return document.querySelector('.version-error-row .notice.error');
+    }
+
+    async function bar(expected: string[]) {
+      await table();
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(expected));
+    }
+
+    it('shows the version alone in a tag after the migration level, behind a package icon hidden from assistive technology and with no title', async () => {
+      await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      const tag = serverBar().querySelector('.version') as HTMLElement;
+      expect(tag.querySelector(':scope > .lucide-package:first-child')?.getAttribute('aria-hidden')).toBe('true');
+      expect(text(tag.querySelector('.sr-only'))).toBe('Package version');
+      expect(tag.lastChild?.textContent).toBe('1.5.0');
+      expect(serverBar().querySelector('[title], title')).toBeNull();
+      expect(versionError()).toBeNull();
+    });
+
+    it('shows the version nowhere but the server bar', async () => {
+      await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      expect(document.querySelectorAll('.version')).toHaveLength(1);
+      expect(document.body.textContent?.match(/1\.5\.0/g)).toHaveLength(1);
+    });
+
+    it('shows one version when every instance reports the same one', async () => {
+      await open({ versions: ['1.5.0', '1.5.0', '1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+    });
+
+    it('shows the lowest then the highest when the instances differ, ordered as semantic versions', async () => {
+      await open({ versions: ['1.10.0', '1.9.0', '1.9.3', '1.10.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.9.0 – 1.10.0', '1 change pending']);
+    });
+
+    it('leaves out an instance that reports no version', async () => {
+      await open({ versions: [null, '1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+    });
+
+    it.each([
+      ['no instances', { versions: [] }],
+      ['instances with no version', { versions: [null, null] }],
+      ['a framework without the route', { versions: ['1.5.0'], instances: 404 }],
+    ] as [string, Setup][])('has no version tag and no error for a server that reports %s, and goes on refreshing', async (_, setup) => {
+      await open(setup);
+      await bar(BAR);
+      expect(versionError()).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(countdown()).toBe('Refreshes in 60s');
+    });
+
+    it.each([
+      ['a 500', 500],
+      ['a 401', 401],
+      ['an answer that is not JSON', 'malformed'],
+      ['an answer that is not a list', { body: { instances: [] } }],
+      ['an instance whose version is not text', { body: [{ id: 'one', version: 150 }] }],
+      ['an instance that is not an object', { body: [null] }],
+    ] as [string, Target['instances']][])('has no version tag, and an error under the line of branches that names the server, after %s', async (_, instances) => {
+      await open({ versions: ['1.5.0'], instances });
+      await bar(BAR);
+      expect(text(versionError())).toBe(ERROR);
+      const header = document.querySelector('header.page-header') as HTMLElement;
+      expect([...header.children].map((child) => child.contains(branches()) || child.className)).toEqual([true, 'aside refresh', 'version-error-row']);
+      expect(header.lastElementChild?.firstElementChild).toBe(versionError());
+      expect(versionError()?.getAttribute('role')).toBe('alert');
+      expect(versionError()?.querySelector(':scope > .lucide-triangle-alert:first-child')?.getAttribute('aria-hidden')).toBe('true');
+      expect(versionError()?.querySelector('[title], title')).toBeNull();
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
+      expect(countdown()).toBe('Refreshes in 60s');
+    });
+
+    it('names the server of the page in the error', async () => {
+      await open({ instances: 500, url: '/development/releases' });
+      await table();
+      await waitFor(() => expect(text(versionError())).toBe('Error retrieving Development server package version'));
+    });
+
+    it('reads the version again on every refresh', async () => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.versions = ['1.5.0', '1.6.0'];
+      await vi.advanceTimersByTimeAsync(60000);
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0 – 1.6.0', '1 change pending']);
+      staging.versions = ['1.6.0'];
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
+    });
+
+    it.each([
+      ['a 500', 500],
+      ['an answer that is not JSON', 'malformed'],
+      ['an answer that is not a list', { body: {} }],
+    ] as [string, Target['instances']][])('keeps the version it last confirmed and shows the error after %s, until the version is read again', async (_, instances) => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = instances;
+      staging.versions = ['1.6.0'];
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      await vi.advanceTimersByTimeAsync(60000);
+      await waitFor(() => expect(countdown()).toBe('Refreshes in 60s'));
+      expect(text(versionError())).toBe(ERROR);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
+      expect(versionError()).toBeNull();
+    });
+
+    it('keeps the version and the error while the server is not responding after a failed read', async () => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      staging.down = 503;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
+      expect(text(versionError())).toBe(ERROR);
+    });
+
+    it('drops the version it kept once the server has no list of instances', async () => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      staging.instances = 404;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(BAR);
+      expect(versionError()).toBeNull();
+    });
+
+    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('keeps the version it last confirmed, with no error, while the server is not responding after %s', async (down) => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.down = down;
+      staging.versions = ['1.6.0'];
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
+      expect(versionError()).toBeNull();
+      staging.down = undefined;
+      await vi.advanceTimersByTimeAsync(10000);
+      await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
+    });
+
+    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('says Not responding, and not the error, when only the request for the version meets %s', async (instances) => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = instances;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
+      expect(versionError()).toBeNull();
+      expect(countdown()).toBe('Retrying in 10s');
+      expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
+    });
+
+    it('gives up after 1 minute when only the request for the version goes unanswered, and shows what the server said', async () => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = 503;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(text(await screen.findByRole('alert'))).toBe('Error 503 No answer for /servers/staging/admin/instances');
+      expect(document.querySelector('table.releases')).toBeNull();
+    });
+
+    it('shows the level and the statuses, with no version, when only the request for the version goes unanswered as the page opens', async () => {
+      const { staging } = await open({ versions: ['1.5.0'], instances: 503 });
+      await bar(['Staging', 'Migration level 15', 'Not responding']);
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Summer season dates', 'Blocked by deployment'],
+        ['New parks and their prices', 'Awaiting deployment'],
+        ['Update dependencies', 'Merged'],
+        ['Winter offers', 'Deployed'],
+      ]);
+      expect(versionError()).toBeNull();
+      expect(countdown()).toBe('Retrying in 10s');
+      staging.instances = undefined;
+      await vi.advanceTimersByTimeAsync(10000);
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+    });
+
+    it('keeps the error while the server is not responding', async () => {
+      const { staging } = await open({ instances: 500 });
+      await bar(BAR);
+      staging.down = 503;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Not responding']);
+      expect(text(versionError())).toBe(ERROR);
+    });
+
+    it('shows the error of the page alone when the migrations cannot be read either', async () => {
+      const { staging } = await open({ instances: 500 });
+      await bar(BAR);
+      staging.down = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(versionError()).toBeNull());
+      expect(screen.getAllByRole('alert').map(text)).toEqual(['Error 500 No answer for /servers/staging/admin/migrations']);
     });
   });
 
