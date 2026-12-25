@@ -1,20 +1,22 @@
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const ACCESS_PATH = /^\/servers\/([^/]+)\/access$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes)$/;
+const CHANGES_PAGE_SIZE = 100;
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
-  return DRIVER_PATH.test(pathname) || ACCESS_PATH.test(pathname);
+  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname);
 }
 
 export function createDriverRoutes(servers, drivers, base) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
+  const readings = { access, branches, changes };
 
   async function respond(request, pathname) {
-    const [accessed, serverId] = pathname.match(ACCESS_PATH) ?? [];
-    if (accessed) return READ.includes(request.method) ? access(request, serverId) : notAllowed(request, READ);
+    const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
+    if (served) return READ.includes(request.method) ? read(request, serverId, readings[reading]) : notAllowed(request, READ);
     const [, id, action] = pathname.match(DRIVER_PATH);
     const entry = drivers.list.find((candidate) => candidate.id === id);
     if (!entry) return json(404, { error: `Driver '${id}' does not exist` });
@@ -22,7 +24,7 @@ export function createDriverRoutes(servers, drivers, base) {
     if (request.method !== 'POST') return notAllowed(request, ['POST']);
     if (!isFromOwnPage(request)) return json(403, { error: 'This request is accepted only from a page of this Filby UI' });
     if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
-    const body = await read(request);
+    const body = await parse(request);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
     return actions[action](request, entry, body);
   }
@@ -61,12 +63,35 @@ export function createDriverRoutes(servers, drivers, base) {
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', 'Set-Cookie': cookie(request, entry) } });
   }
 
-  async function access(request, id) {
+  async function read(request, id, reading) {
     const server = servers.find((candidate) => candidate.id === id);
     if (!server) return json(404, { error: `Server '${id}' does not exist` });
-    const entry = drivers.of(server)?.driver;
-    if (!entry) return json(404, { error: `Server '${id}' has no source` });
-    return guarded(entry, async () => json(200, await entry.driver.access({ ...withSession(sessionOf(request, entry)), server: id })));
+    const placed = drivers.of(server);
+    if (!placed) return json(404, { error: `Server '${id}' has no source` });
+    const entry = placed.driver;
+    return guarded(entry, async () => json(200, await reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, placed.upstream)));
+  }
+
+  function access(request, driver) {
+    return driver.access(request);
+  }
+
+  async function branches({ server }, driver, upstream) {
+    const own = await driver.branch({ server });
+    if (!own.ok) return refused(own);
+    if (upstream === undefined) return { ok: true, value: { branch: own.value.name } };
+    const before = await driver.branch({ server: upstream });
+    return before.ok ? { ok: true, value: { branch: own.value.name, upstream: before.value.name } } : refused(before);
+  }
+
+  async function changes(request, driver) {
+    const listed = [];
+    for (let number = 1; ; number++) {
+      const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size: CHANGES_PAGE_SIZE } });
+      if (!result.ok) return refused(result);
+      listed.push(...result.value.items);
+      if (result.value.items.length === 0 || listed.length >= result.value.total) return { ok: true, value: listed };
+    }
   }
 
   function step(request, entry, result) {
@@ -144,7 +169,7 @@ function isJson(request) {
   return (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
 }
 
-async function read(request) {
+async function parse(request) {
   const text = await request.text();
   if (text.length > MAX_BODY) return undefined;
   try {

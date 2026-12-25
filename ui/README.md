@@ -20,6 +20,7 @@ Copy the API request to run it yourself. You can copy or download the results as
 - [Drivers](#drivers)
   - [Installing a driver](#installing-a-driver)
   - [Signing in](#signing-in)
+  - [Releases](#releases)
 - [Embedding](#embedding)
 - [Tutorial](#tutorial)
 - [Development](#development)
@@ -151,6 +152,29 @@ How a user signs in depends on the driver.
 When a sign-in is refused, the banner shows the reason that the system gave. Once a user is signed in, the foot of the menu shows their name with Sign out beside it.
 
 The UI's server keeps each driver's session in a cookie that scripts in the page cannot read, limited to the UI's base path. The cookie lasts until the user signs out or closes the browser. Serve the UI over https anywhere other than a developer's own machine. Behind a proxy that ends the https connection, have the proxy send `X-Forwarded-Proto: https`, so that the cookie is marked as secure.
+
+### Releases
+
+A server with a `source` has a Releases entry in its menu. The page lists the changes that the driver finds on the server's branch, newest first, and compares them with the migrations the server reports as applied. Use it to see what a server has been given and whether it has applied it.
+
+Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, or Up to date when there are none.
+
+Each row is one change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether the change holds migrations, code or both.
+
+| Status | Meaning | Time beneath |
+| --- | --- | --- |
+| Awaiting deployment | The change adds migrations, and the server has applied none of them. | When the change was merged. |
+| Partially deployed | The change adds several migrations, and the server has applied some of them. Each migration that is not applied has an amber mark. | When the change was merged. |
+| Deployed | The server has applied every migration the change adds. | When the server applied them. |
+| Merged | The change adds no migrations. | When the change was merged. |
+
+A status describes migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
+
+The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again.
+
+What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table. When the server does not answer, the page still lists the changes on its branch, and those that add migrations are Awaiting deployment. The bar above the table then says Not responding in place of a count.
+
+The server must run Filby Framework 1.1 or later, which adds the [list of applied migrations](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) that the page reads. For a server that answers without that list, the bar says Migrations unavailable. A migration is matched by its namespace and level. With more than one namespace, each level on the page is shown with its namespace. Filby's own migrations are not counted.
 
 ## Embedding
 

@@ -5,10 +5,10 @@ import { useQuery } from './hooks';
 
 const PAGE_SIZE = 25;
 
-export function useListing() {
+export function useListing(pageSize = PAGE_SIZE) {
   const { path, route } = useLocation();
   const query = useQuery();
-  const size = natural(query.get('fby_page_size')) ?? PAGE_SIZE;
+  const size = natural(query.get('fby_page_size')) ?? pageSize;
   const page = natural(query.get('fby_page')) ?? 1;
   const go = (change: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(query);
@@ -19,7 +19,7 @@ export function useListing() {
   const resize = (chosen: number | undefined) =>
     go((next) => {
       next.delete('fby_page');
-      if (chosen && chosen !== PAGE_SIZE) next.set('fby_page_size', String(chosen));
+      if (chosen && chosen !== pageSize) next.set('fby_page_size', String(chosen));
       else next.delete('fby_page_size');
     });
   const everyVersion = query.get('fby_versions') === 'all';

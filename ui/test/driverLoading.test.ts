@@ -143,7 +143,15 @@ describe('loading drivers', () => {
         expect(link).toBe(`https://github.com/acuminous/filby/blob/main/examples/migrations/${name}`);
       }
       expect(fs.existsSync(path.resolve('../examples/migrations/.marvrc'))).toBe(false);
-      expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['park-opening-dates', 'cy'], ['seasons-by-year', undefined]]);
+      expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['log-failed-webhooks', 'cy'], ['health-check-timeout', undefined]]);
+    });
+
+    it('has every migration of the example on the branch of Example, which is main, and none in a draft', async () => {
+      const made = await ui();
+      expect(await (await made.fetch(new Request('http://ui.test/servers/example/branches'))).json()).toEqual({ ok: true, value: { branch: 'main' } });
+      const { value } = await (await made.fetch(new Request('http://ui.test/servers/example/changes'))).json();
+      expect(value.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
+      expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Retry failed webhooks for longer']);
     });
   });
 

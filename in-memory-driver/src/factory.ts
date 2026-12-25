@@ -4,11 +4,11 @@ import type { Configuration, FactoryOptions, ServerConfiguration } from './types
 
 function upstreamFirst(servers: DriverServer[]): ServerConfiguration[] {
   const ordered: ServerConfiguration[] = [];
-  const place = ({ id, upstream }: DriverServer) => {
+  const place = ({ id, upstream, source }: DriverServer) => {
     if (ordered.some((server) => server.name === id)) return;
     const before = servers.find((server) => server.id === upstream);
     if (before) place(before);
-    ordered.push(upstream === undefined ? { name: id } : { name: id, upstream });
+    ordered.push({ name: id, ...(upstream !== undefined && { upstream }), ...(source.branch !== undefined && { branch: source.branch as string }) });
   };
   servers.forEach(place);
   return ordered;

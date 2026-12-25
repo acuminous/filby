@@ -83,6 +83,10 @@ export type Origin = {
   link?: string;
 };
 
+export type Branch = {
+  name: string;
+};
+
 export type Waiting = {
   toPropose: boolean;
   toApprove: boolean;
@@ -185,6 +189,7 @@ export type Driver = {
   signOut(request: { session: string }): Promise<void>;
   whoAmI(request: { session?: string }): Promise<Result<User>>;
 
+  branch(request: { server: string }): Promise<Result<Branch>>;
   access(request: { session?: string; server: string }): Promise<Access[]>;
   waiting(request: { session?: string; server: string }): Promise<Result<Waiting>>;
 

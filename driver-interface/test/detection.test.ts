@@ -15,6 +15,8 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   invalidInterfaceVersion: { names: ['The driver states the version of the interface it was built against'] },
   namelessDriver: { names: ['The driver gives its name and its sign-in method'] },
   acceptsAnyPassword: { names: ['A wrong password is refused'] },
+  namelessBranch: { names: ['Each server names its branch'] },
+  branchForAnyServer: { names: ['A server the driver was not given has no branch'] },
   signOutKeepsSession: { names: ['Signing out ends one session and leaves the others'] },
   readsWhenItSaysItCannot: { names: [changesWithoutUser, draftsWithoutUser] },
   refusesReadsItSaysItAllows: { names: [changesWithoutUser, draftsWithoutUser], options: { anonymous: [Access.READ_CHANGES, Access.READ_DRAFTS] } },
@@ -116,20 +118,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 16);
-    assert.equal(passed.length, 31);
+    assert.equal(passed.length, 33);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 15);
-    assert.equal(passed.length, 32);
+    assert.equal(passed.length, 34);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 47);
+    assert.equal(passed.length, 49);
   });
 
   it('names each member that is missing', async () => {

@@ -26,6 +26,10 @@ export function indexPath(server: string, kind: Kind) {
   return `${basePath()}/${encodeURIComponent(server)}/${kind}`;
 }
 
+export function releasesPath(server: string) {
+  return `${basePath()}/${encodeURIComponent(server)}/releases`;
+}
+
 export function entityPath(server: string, name: string, version: number, tab: EntityTab = 'timeline', query?: URLSearchParams) {
   return `${indexPath(server, 'entities')}/${encodeURIComponent(name)}/v${version}${tab === 'timeline' ? '' : `/${tab}`}${search(query)}`;
 }
@@ -61,6 +65,10 @@ export function serverIn(path: string) {
 export function kindIn(path: string) {
   const [server, kind] = segments(path);
   return KINDS.find((candidate) => candidate === (server === undefined ? 'projections' : kind));
+}
+
+export function releasesIn(path: string) {
+  return segments(path)[1] === 'releases';
 }
 
 export function parseVersion(segment: string) {

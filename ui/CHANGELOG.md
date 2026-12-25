@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-Filby UI can load drivers, which connect it to the system that holds a team's changes, and users can sign in to that system. With no driver configured, the UI behaves as it did in 1.0.0.
+Filby UI can load drivers, which connect it to the system that holds a team's changes, and users can sign in to that system. A server with a driver has a Releases page, which lists the changes on the server's branch and says which of them the server has applied. With no driver configured, the UI behaves as it did in 1.0.0, apart from the two changes to every page that end this list.
 
 - A server entry can have a `source`, which names a driver's package as `driver` and holds whatever the driver needs for that server, such as a repository and a branch. It can also have a `release`, as `{ from: <server name> }`, which names the server it receives releases from. The new `drivers` option holds the options for each driver as a whole, keyed by the name that `source.driver` gives.
 - `npx @filby/ui --config <file>` imports each package that a `source` names before it serves the UI, looking from the directory of the file and then beside Filby UI. The package exports a `createFilbyDriver` function, which the UI calls once with the driver's options and the servers that name the driver. When a package is not installed, the launcher stops and prints the commands that install it.
@@ -15,7 +15,15 @@ Filby UI can load drivers, which connect it to the system that holds a team's ch
 - A driver's session is kept in a cookie named `filby-ui-session-<id>`, one for each driver. Scripts in the page cannot read it, it is limited to the UI's base path, and it is marked secure when the request came by https. The browser is never sent the session, a driver's options or the rest of a server's `source`.
 - `/config.json` gives the id of the driver and of the upstream for each server that has them.
 - `@filby/ui` now depends on `@filby/driver-interface`.
-- The holiday park example is configured with the in-memory driver, with three users, a history of changes that names the example's migrations, and two drafts.
+- The holiday park example is configured with the in-memory driver, with three users, a history of changes that names every one of the example's migrations, and two drafts that add none. Its branch is named `main`.
+- A server whose configuration has a `source` has a Releases entry in its menu, below Hooks. The page lists each change on the server's branch, newest first and five to a page, with the migrations it adds, whether it holds migrations, code or both, its author and its approver (#499).
+- Each change on the Releases page has a status. It is Awaiting deployment while the server has applied none of the change's migrations, Partially deployed while it has applied some, and Deployed once it has applied them all. A change that adds no migrations is Merged. The time beneath is when the change was merged, or when the server applied it for a deployed change. A change that a release carried to the server also names who proposed and who approved the release.
+- Under its title, the Releases page names the server's branch, after the branch of its upstream where it has one, with the highest migration level on the branch. A bar above the table names the server with the highest migration level it has applied, and says how many changes are pending or that the server is up to date. A level is shown beside a database icon. Levels are named by namespace when the branch or the server has more than one, and Filby's own migrations are left out.
+- The Releases page reads the branch and the server again every 60 seconds, and counts down to the next reading beside a Refresh button, which reads at once. It does not read while the browser tab is hidden.
+- Where the driver shows nothing to a visitor who has not signed in, the Releases page shows a sign-in button in place of the table. Where the driver refuses to read the branch, the page shows the reason it gave. Where the server does not answer, the page still lists the changes, those that add migrations are Awaiting deployment, and the bar says Not responding. It says Migrations unavailable for a server that answers without its applied migrations, as one running a framework older than 1.1.0 does.
+- The handler serves the names of a server's branch and of its upstream's branch at `/servers/<id>/branches`, and every change on the server's branch at `/servers/<id>/changes`, read as the signed-in user. The Releases page needs a server running `@filby/framework` 1.1.0 or later, which reports the migrations it has applied.
+- The search box is at the right of the bar above every page.
+- Each server in the menu has a server icon in place of the database icon.
 
 ## 1.0.0
 

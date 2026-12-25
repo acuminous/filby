@@ -119,6 +119,8 @@ The driver's servers are the servers in Filby UI's configuration whose `source` 
 
 The options and the seed refer to a server by its identifier, which is the one in the server's addresses in Filby UI. Filby UI makes it from the server's name in lower case, with a hyphen for each run of characters other than letters and digits. Staging is `staging`, and Staging (EU) is `staging-eu`.
 
+Filby UI shows the name of each server's branch on its Releases page. Give a server's `source` a `branch` to name it, as in `{ "driver": "@filby/in-memory-driver", "branch": "main" }`. Without one, the branch has the server's identifier as its name.
+
 ### Access
 
 `access.users` gives the access of each user on each server, by user name and then by the server's identifier. `access.nobody` gives the access of a visitor who has not signed in, by the server's identifier. A user or a server that is left out has no access.
@@ -286,7 +288,7 @@ The driver also has no way to prepare a new draft. The drafts are the ones in th
 
 A test that needs a driver without Filby UI calls `createDriver`, which takes a configuration, a seed and a third argument for the two things a test usually wants to control. The seed is optional.
 
-The configuration holds the same `name`, `users` and `access` as the options, and lists the servers itself, because Filby UI is not there to supply them. Each server has a `name`, which is the identifier that requests, access and the seed give for it, and an optional `upstream`, which names the server it receives releases from. An upstream must be listed before the servers that name it.
+The configuration holds the same `name`, `users` and `access` as the options, and lists the servers itself, because Filby UI is not there to supply them. Each server has a `name`, which is the identifier that requests, access and the seed give for it, and an optional `upstream`, which names the server it receives releases from. An upstream must be listed before the servers that name it. A server can also have a `branch`, which names its branch.
 
 | Option | Default | Meaning |
 |--------|---------|---------|

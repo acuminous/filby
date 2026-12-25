@@ -276,6 +276,30 @@ export const cases: Case[] = [
     },
   },
   {
+    name: 'Each server names its branch',
+    applies: always,
+    needs: [],
+    async run(fixture) {
+      await fixture.reset();
+      const { driver, servers } = fixture;
+      for (const server of [servers.first, servers.second]) {
+        const branch = accepted(await driver.branch({ server }));
+        assert.equal(typeof branch.name, 'string');
+        assert.notEqual(branch.name.trim(), '');
+        assert.deepEqual(accepted(await driver.branch({ server })), branch);
+      }
+    },
+  },
+  {
+    name: 'A server the driver was not given has no branch',
+    applies: always,
+    needs: [],
+    async run(fixture) {
+      await fixture.reset();
+      refused(await fixture.driver.branch({ server: 'a server the driver was never given' }), RefusalReason.NOT_FOUND);
+    },
+  },
+  {
     name: 'Access for a signed-in user is a list of distinct members that includes reading changes',
     applies: always,
     needs: [],

@@ -40,6 +40,13 @@ describe('The driver', () => {
     assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
     assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD });
   });
+
+  it('names the branch of a server after the server unless the configuration names it', async () => {
+    const driver = createDriver({ ...everything, servers: [{ name: 'Staging', branch: 'main' }, { name: 'Production', upstream: 'Staging' }] }, {}, quiet);
+    assert.deepEqual(accepted(await driver.branch({ server: 'Staging' })), { name: 'main' });
+    assert.deepEqual(accepted(await driver.branch({ server: 'Production' })), { name: 'Production' });
+    refused(await driver.branch({ server: 'Preview' }), RefusalReason.NOT_FOUND);
+  });
 });
 
 describe('Signing in', () => {
