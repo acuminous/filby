@@ -22,7 +22,9 @@ export function createControl(sandbox) {
   let queue = Promise.resolve();
 
   async function respond(request) {
-    const { pathname } = new URL(request.url, 'http://localhost');
+    const target = URL.parse(request.url, 'http://localhost');
+    if (!target) return json(400, { error: `The sandbox cannot read the request target ${request.url}` });
+    const { pathname } = target;
     if (pathname === '/api/state') return request.method === 'GET' ? json(200, { state: await sandbox.state() }) : notAllowed(request, 'GET');
     const route = routes.find(([, pattern]) => pattern.test(pathname));
     if (route) return request.method === route[0] ? change(request, route, pathname) : notAllowed(request, route[0]);
@@ -37,8 +39,10 @@ export function createControl(sandbox) {
     if ((request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() !== 'application/json') return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
     const body = await parse(request);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
-    const [, id] = pathname.match(pattern);
-    const turn = queue.then(async () => ({ ...(await act(body, id && decodeURIComponent(id))), state: await sandbox.state() }));
+    const [, encoded] = pathname.match(pattern);
+    const id = decode(encoded);
+    if (encoded && id === undefined) return json(400, { error: `The sandbox cannot read the server id ${encoded}` });
+    const turn = queue.then(async () => ({ ...(await act(body, id)), state: await sandbox.state() }));
     queue = turn.catch(() => {});
     return turn.then(
       (answer) => json(200, answer),
@@ -62,6 +66,14 @@ async function parse(request) {
   try {
     const body = JSON.parse(text || '{}');
     return typeof body === 'object' && body !== null && !Array.isArray(body) ? body : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function decode(encoded) {
+  try {
+    return encoded && decodeURIComponent(encoded);
   } catch {
     return undefined;
   }

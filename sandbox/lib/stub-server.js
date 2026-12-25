@@ -71,7 +71,8 @@ export function createStubServer({ name, port = 0, host = '127.0.0.1', now = () 
   }
 
   function handle(request, response) {
-    const { status, headers, body } = respond(request.method, new URL(request.url, `http://${request.headers.host}`));
+    const url = URL.parse(request.url, `http://${host}`);
+    const { status, headers, body } = url ? respond(request.method, url) : json(400, { error: `The stub for ${name} cannot read the request target ${request.url}` });
     response.writeHead(status, headers);
     response.end(request.method === 'HEAD' ? undefined : body);
   }
@@ -114,9 +115,10 @@ export function createStubServer({ name, port = 0, host = '127.0.0.1', now = () 
       return `http://${host}:${assigned}`;
     },
 
-    start() {
+    async start() {
+      await listen();
       started = true;
-      return arrange();
+      await arrange();
     },
 
     stop() {

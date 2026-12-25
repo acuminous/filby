@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { request as send } from 'node:http';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { createStubServer } from '../lib/index.js';
@@ -166,14 +167,20 @@ describe('The Filby server stub', () => {
       assert.equal((await get('/admin/migrations')).body.length, 3);
     });
 
-    it('can start that way', async () => {
+    it('can start that way, on the port it answers on later', async () => {
       const silent = createStubServer({ name: 'Production' });
       await silent.set({ mode: 'SILENT' });
       await silent.start();
-      assert.equal(silent.port, 0);
-      await silent.setMode('ANSWERING');
-      assert.equal((await fetch(`${silent.url}/admin/enums`)).status, 200);
-      await silent.stop();
+      try {
+        const { port, url } = silent;
+        assert.notEqual(port, 0);
+        await assert.rejects(fetch(`${url}/admin/enums`));
+        await silent.setMode('ANSWERING');
+        assert.equal(silent.port, port);
+        assert.equal((await fetch(`${url}/admin/enums`)).status, 200);
+      } finally {
+        await silent.stop();
+      }
     });
   });
 
@@ -241,6 +248,21 @@ describe('The Filby server stub', () => {
       await assert.rejects(stub.set({ versions: ['2.0.0'], routes: { everything: 'MALFORMED' } }), /A mode can be set for/);
       assert.deepEqual(stub.state(), before);
     });
+  });
+
+  it('answers 400 for a request it cannot read, and carries on', async () => {
+    const statusOf = (options) =>
+      new Promise((resolve, reject) => {
+        send({ host: '127.0.0.1', port: stub.port, ...options }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        })
+          .on('error', reject)
+          .end();
+      });
+    assert.equal(await statusOf({ path: '//' }), 400);
+    assert.equal(await statusOf({ path: '/admin/instances', headers: { Host: 'not a host' } }), 200);
+    assert.equal((await get('/admin/instances')).status, 200);
   });
 
   it('reports that its port is in use', async () => {

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, request as send } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { createSandbox } from '../lib/index.js';
@@ -364,6 +367,13 @@ describe('The sandbox', () => {
       assert.equal((await request('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '[]' })).status, 400);
       assert.equal((await request('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
     });
+
+    it('and answers 400 for a request it cannot read, and carries on', async () => {
+      const { port } = new URL(sandbox.urls.control);
+      assert.equal(await statusOf({ port, path: '//' }), 400);
+      assert.equal(await statusOf({ port, path: '/api/servers/%E0%A4%A/mode', method: 'POST', headers: { 'Content-Type': 'application/json' } }), 400);
+      assert.equal((await request('/api/state')).status, 200);
+    });
   });
 });
 
@@ -378,7 +388,66 @@ describe('Starting the sandbox', () => {
     await assert.rejects(createSandbox({ ports: { ...EPHEMERAL, stubs: port } }).start(), { message: `Port ${port} is in use, so the stub for Development cannot listen on it` });
   });
 
+  it('gives a server that starts silent the port it answers on later', async (context) => {
+    const sandbox = await createSandbox({ scenario: 'not-responding', ports: EPHEMERAL }).start();
+    context.after(() => sandbox.stop());
+    const { staging } = sandbox.urls.servers;
+    assert.notEqual(new URL(staging).port, '0');
+    await assert.rejects(fetch(`${staging}/admin/instances`));
+    assert.equal((await fetch(`${sandbox.urls.ui}/servers/staging/admin/instances`)).status, 502);
+    await sandbox.setMode('staging', { kind: 'ANSWERING' });
+    assert.equal(sandbox.urls.servers.staging, staging);
+    assert.equal((await fetch(`${sandbox.urls.ui}/servers/staging/admin/instances`)).status, 200);
+  });
+
+  it('keeps the scenario it has working when the stubs of another cannot start', async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), 'filby-sandbox-'));
+    context.after(() => rm(directory, { recursive: true }));
+    const users = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
+    await writeFile(join(directory, 'one.json'), JSON.stringify({ users, servers: [{ name: 'Test' }], state: { test: { versions: ['1.0.0'] } } }));
+    await writeFile(join(directory, 'two.json'), JSON.stringify({ users, servers: [{ name: 'Test' }, { name: 'Live', branch: 'live', from: 'Test' }] }));
+    const taken = createServer();
+    context.after(() => taken.close());
+    const stubs = await beside(taken);
+    const sandbox = await createSandbox({ scenario: 'one', directory, ports: { ...EPHEMERAL, stubs } }).start();
+    context.after(() => sandbox.stop());
+    sandbox.fault({ operation: 'listChanges', kind: 'FAIL' });
+
+    await assert.rejects(sandbox.loadScenario('two'), { message: `Port ${stubs + 1} is in use, so the stub for Live cannot listen on it` });
+
+    const state = await sandbox.state();
+    assert.equal(state.scenario.name, 'one');
+    assert.deepEqual(Object.keys(state.faults), ['listChanges']);
+    assert.deepEqual((await (await fetch(`${sandbox.urls.ui}/servers/test/admin/instances`)).json()).map(({ version }) => version), ['1.0.0']);
+  });
+
   it('is refused for a scenario that does not exist', async () => {
     await assert.rejects(createSandbox({ scenario: 'missing', ports: EPHEMERAL }).start(), { message: "There is no scenario named 'missing'" });
   });
 });
+
+function statusOf(options) {
+  return new Promise((resolve, reject) => {
+    send({ host: '127.0.0.1', ...options }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    })
+      .on('error', reject)
+      .end(options.method === 'POST' ? '{}' : undefined);
+  });
+}
+
+async function beside(taken) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const free = createServer();
+    await new Promise((resolve) => free.listen(0, '127.0.0.1', resolve));
+    const { port } = free.address();
+    await new Promise((resolve) => free.close(resolve));
+    const listening = await new Promise((resolve) => {
+      taken.once('error', () => resolve(false));
+      taken.listen(port + 1, '127.0.0.1', () => resolve(true));
+    });
+    if (listening) return port;
+  }
+  throw new Error('No two neighbouring ports were free');
+}

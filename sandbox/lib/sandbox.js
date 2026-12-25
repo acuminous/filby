@@ -50,8 +50,8 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       });
     uiFor(loaded.servers.map(() => `http://${HOST}`));
 
-    await Promise.all((current?.servers ?? []).map(({ stub }) => stub?.stop()));
-    current?.controller.restore();
+    const previous = (current?.servers ?? []).flatMap(({ stub }) => stub ?? []);
+    await Promise.all(previous.map((stub) => stub.stop()));
     try {
       for (const each of stubs.filter(Boolean)) {
         await each.stub.start();
@@ -59,8 +59,10 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       }
     } catch (err) {
       await Promise.all(stubs.map((each) => each?.stub.stop()));
+      for (const stub of previous) await stub.start();
       throw err;
     }
+    current?.controller.restore();
     const placed = loaded.servers.map((server, index) => ({ ...server, stub: stubs[index]?.stub, url: server.url ?? stubs[index].stub.url }));
     const ui = uiFor(placed.map(({ url }) => url));
     current = { scenario: loaded, driver, controller, ui, servers: placed };
