@@ -1801,7 +1801,8 @@ table.documents .nest .panel {
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
 }
 
-.level {
+.level,
+.version {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1817,8 +1818,31 @@ table.documents .nest .panel {
   color: var(--color-base-content);
 }
 
-.level svg {
+.level svg,
+.version svg {
   flex: none;
+}
+
+.version-error {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  width: fit-content;
+  margin-top: 0.5rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid color-mix(in oklab, var(--color-error) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-error) 8%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-error);
+}
+
+.version-error svg {
+  flex: none;
+  width: 1.2cap;
+  height: 1.2cap;
+  transform: translateY(8.33%);
 }
 
 .server-bar {
@@ -1844,7 +1868,8 @@ table.documents .nest .panel {
   font-weight: 600;
 }
 
-.server-bar .level {
+.server-bar .level,
+.server-bar .version {
   background: var(--color-base-100);
 }
 

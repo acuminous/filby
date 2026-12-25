@@ -3,7 +3,7 @@ import type { Access, Change, Refusal } from '@filby/driver-interface';
 import { basePath } from '../base';
 import type { Applied } from '../releases';
 import type { Answer } from './drivers';
-import { ApiError, adminUrl, getJson, getPage } from './http';
+import { ApiError, adminUrl, get, getJson, getPage } from './http';
 
 export type { Access, Change, Refusal };
 
@@ -32,6 +32,21 @@ export async function getApplied(server: string, timeout: number): Promise<Appli
     applied.push(...parse(page.body));
     if (!page.next) return applied;
   }
+}
+
+export async function getVersions(server: string, timeout: number): Promise<(string | null)[] | undefined> {
+  const response = await get(adminUrl(server, '/instances'), AbortSignal.timeout?.(timeout)).catch((err) => {
+    if (err instanceof ApiError && err.status === 404) return undefined;
+    throw err;
+  });
+  if (!response) return undefined;
+  const instances = await response.json().catch(() => undefined);
+  if (!Array.isArray(instances)) throw new MalformedError(0, 'The server did not list its instances');
+  return instances.map((instance) => {
+    const version = instance?.version;
+    if (version !== null && typeof version !== 'string') throw new MalformedError(0, 'The server did not list its instances');
+    return version;
+  });
 }
 
 function parse(body: string): Applied[] {

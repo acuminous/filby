@@ -1,9 +1,9 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
+import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, Package, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
-import { type Branches, type Change, MalformedError, type Refusal, getAccess, getApplied, getBranches, getChanges } from '../../api/releases';
+import { type Branches, type Change, MalformedError, type Refusal, getAccess, getApplied, getBranches, getChanges, getVersions } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
 import { Paging } from '../../components/Paging';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
@@ -15,8 +15,10 @@ import { useRefreshing } from '../../refreshing';
 import { type Applied, type Level, type Row, STATUS_LABELS, type Summary, summarise } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, useDrivers } from '../../session';
+import { versionRange } from '../../versions';
 import { SIGN_IN_TEXT } from '../../signInText';
 import type { ReleaseTimings, Server } from '../../types';
+import { VersionError } from './VersionError';
 
 const PAGE_SIZE = 5;
 const WEB_ADDRESS = /^https?:\/\//i;
@@ -26,9 +28,15 @@ type Held = { changes: Change[]; ended: boolean };
 
 type Branch = { status: 'unread' } | { status: 'read' } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
-type Answer = { status: 'answered'; applied: Applied[] } | { status: 'silent'; error: ApiError } | { status: 'failed'; error: ApiError };
+type Version = { status: 'read'; range: string | undefined } | { status: 'error' };
 
-type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
+type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
+
+type Unanswered = Silent | { status: 'failed'; error: ApiError };
+
+type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Unanswered;
+
+type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
 
 type Source = { server: string; signedIn: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
 
@@ -49,7 +57,7 @@ function Page({ server, timings, driver, system, user }: { server: Server; timin
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
   if (!data) return <Frame server={server} />;
-  const { branches, branch, confirmed } = data;
+  const { branches, branch, confirmed, version } = data;
   const silent = data.server.status === 'silent';
   const button = (
     <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
@@ -85,6 +93,7 @@ function Page({ server, timings, driver, system, user }: { server: Server; timin
             {branches && <span>{branches.branch}</span>}
             {listed && <Levels levels={summary.branch} />}
           </p>
+          {version?.status === 'error' && <VersionError server={server.name} />}
         </div>
         <div class="aside refresh">
           {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
@@ -95,6 +104,13 @@ function Page({ server, timings, driver, system, user }: { server: Server; timin
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
+        {version?.status === 'read' && version.range && (
+          <span class="version">
+            <Package size={11} aria-hidden="true" />
+            <span class="sr-only">Package version </span>
+            {version.range}
+          </span>
+        )}
         {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
@@ -292,13 +308,13 @@ function When({ row: { change, status }, at, now }: { row: Row; at: string; now:
 }
 
 async function read(source: Source, previous: Reading | undefined, asked: boolean): Promise<Reading> {
-  const answer = await readApplied(source.server, source.timings.retryInterval);
-  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, server: { status: 'answered' } };
+  const answer = await readServer(source.server, source.timings.retryInterval);
+  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
-  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, server: answer };
+  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
-  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, server: { status: 'failed', error: answer.error } };
-  return { ...(kept ?? { ...(await readDriver(source)), confirmed: undefined }), server: { status: 'silent', since } };
+  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, version: kept?.version, server: { status: 'failed', error: answer.error } };
+  return { ...(kept ?? { ...(await readDriver(source)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since } };
 }
 
 async function readDriver({ server, signedIn, held, timings }: Source) {
@@ -306,13 +322,33 @@ async function readDriver({ server, signedIn, held, timings }: Source) {
   return { branches, branch };
 }
 
-async function readApplied(server: string, timeout: number): Promise<Answer> {
+async function readServer(server: string, timeout: number): Promise<Answer> {
+  const [applied, version] = await Promise.all([readApplied(server, timeout), readVersion(server, timeout)]);
+  if (applied.status !== 'answered') return applied;
+  if (version.status === 'silent') return { ...version, applied: applied.applied };
+  return { ...applied, version };
+}
+
+async function readApplied(server: string, timeout: number): Promise<{ status: 'answered'; applied: Applied[] } | Unanswered> {
   try {
     return { status: 'answered', applied: await getApplied(server, timeout) };
   } catch (err) {
-    const error = toApiError(err);
-    return { status: !(err instanceof MalformedError) && RESTARTING.includes(error.status) ? 'silent' : 'failed', error };
+    return unanswered(err);
   }
+}
+
+async function readVersion(server: string, timeout: number): Promise<Version | Silent> {
+  try {
+    return { status: 'read', range: versionRange((await getVersions(server, timeout)) ?? []) };
+  } catch (err) {
+    const answer = unanswered(err);
+    return answer.status === 'silent' ? answer : { status: 'error' };
+  }
+}
+
+function unanswered(err: unknown): Unanswered {
+  const error = toApiError(err);
+  return { status: !(err instanceof MalformedError) && RESTARTING.includes(error.status) ? 'silent' : 'failed', error };
 }
 
 async function readBranches(server: string) {
