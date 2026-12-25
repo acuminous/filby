@@ -185,8 +185,6 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 
 An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "This change includes migrations not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning about migrations while the upstream server does not answer.
 
-A change that a release carried to the server also names who proposed and who approved the release.
-
 A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. Several changes can share one. The driver reads it for each change on the branch and each available change, where the driver can, and the page shows it in a tag after the change's migration levels. A draft has no tag. The page asks for a change's version once and keeps it, so a refresh asks only for the changes it has not read.
 
 An applied migration shows that the migration reached the database. It does not show which build of the application is running, so the page uses the package version for code. A change that includes code is Awaiting deployment until the version the server is running reaches the change's package version, and Deployed after. When the server's instances report different versions, the page compares with the lowest. The two parts of a change are judged separately.
@@ -200,7 +198,7 @@ An applied migration shows that the migration reached the database. It does not 
 | Migrations and code | All | No | Awaiting deployment |
 | Migrations and code | All | Yes | Deployed |
 
-A change that is awaiting deployment for its code counts as pending in the bar, and blocks the available changes as any other does. Versions are compared as semantic versions, and build metadata is ignored.
+A change that is awaiting deployment for its code counts as pending in the bar, and blocks the available changes as any other does. A change that a release carried to the server also names who proposed and who approved the release. Versions are compared as semantic versions, and build metadata is ignored.
 
 A list that ended at the newest change with its migrations applied could hide an older change whose code the server does not run. So where the page compares versions, the list of changes on the branch also runs on until it reaches a change, of any type, whose package version is the version the server is running or a lower one. This relies on package versions never going down along a branch.
 
