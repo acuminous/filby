@@ -181,6 +181,23 @@ describe('summarise', () => {
     it('is unknown when the server did not answer', () => {
       expect(summarise([change([migration(1)])], undefined).pending).toBeUndefined();
     });
+
+    it('is exact once a deployed change is held, whether or not its release is held in full', () => {
+      const at = '2026-12-11T09:00:00.000Z';
+      const held = [change([migration(20)]), change([migration(19)]), change([], true), change([migration(18)], false, release(at))];
+      expect(summarise(held, [applied(18)], false)).toMatchObject({ pending: 2, exact: true, more: true });
+      expect(summarise(held.slice(3), [applied(18)], false)).toMatchObject({ pending: 0, exact: true, more: true });
+    });
+
+    it('is exact at the end of the branch', () => {
+      expect(summarise([change([migration(2)]), change([], true)], [], true)).toMatchObject({ pending: 1, exact: true });
+      expect(summarise([change([], true)], [], true)).toMatchObject({ pending: 0, exact: true });
+    });
+
+    it('is a minimum while no deployed change is held and the branch has not ended', () => {
+      expect(summarise([change([migration(2)]), change([], true)], [applied(1)], false)).toMatchObject({ pending: 1, exact: false });
+      expect(summarise([change([], true)], [applied(1)], false)).toMatchObject({ pending: 0, exact: false });
+    });
   });
 
   describe('migration levels', () => {

@@ -1858,6 +1858,9 @@ table.documents .nest .panel {
 
 .server-bar .pending svg {
   flex: none;
+}
+
+.server-bar .pending .tick {
   color: var(--color-success);
 }
 

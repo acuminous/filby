@@ -1,6 +1,6 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { ArrowRight, ArrowUpRight, Check, Database, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
+import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import { type Branches, type Change, MalformedError, type Refusal, getAccess, getApplied, getBranches, getChanges } from '../../api/releases';
@@ -138,13 +138,19 @@ function Levels({ levels }: { levels: Level[] }) {
 }
 
 function Pending({ summary }: { summary: Summary }) {
-  if (summary.pending === undefined) return null;
-  if (summary.more) return <span class="pending">{summary.pending}+ changes pending</span>;
-  if (summary.pending > 0) return <span class="pending">{plural(summary.pending, 'change')} pending</span>;
+  const { pending, exact } = summary;
+  if (pending === undefined || (pending === 0 && !exact)) return null;
+  if (pending === 0)
+    return (
+      <span class="pending">
+        <Check class="tick" size={14} aria-hidden="true" />
+        Up to date
+      </span>
+    );
   return (
     <span class="pending">
-      <Check size={14} aria-hidden="true" />
-      Up to date
+      <ArrowUp size={14} aria-hidden="true" />
+      {exact ? `${plural(pending, 'change')} pending` : `${pending}+ changes pending`}
     </span>
   );
 }

@@ -242,11 +242,21 @@ describe('Releases', () => {
       expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending');
     });
 
+    it('shows an upward arrow before the count, hidden from assistive technology and with no title', async () => {
+      await open({ applied: [applied(15)] });
+      await table();
+      const arrow = serverBar().querySelector('.pending > .lucide-arrow-up:first-child');
+      expect(arrow?.getAttribute('aria-hidden')).toBe('true');
+      expect(serverBar().querySelector('.pending [title], .pending title')).toBeNull();
+      expect(serverBar().querySelector('.pending .lucide-check')).toBeNull();
+    });
+
     it('says Up to date beside a tick when nothing is pending', async () => {
       await open({ applied: [applied(17), applied(16), applied(15)] });
       await table();
       expect(text(serverBar().querySelector('.pending'))).toBe('Up to date');
       expect(serverBar().querySelector('.pending .lucide-check')).toBeTruthy();
+      expect(serverBar().querySelector('.pending .lucide-arrow-up')).toBeNull();
     });
 
     it("leaves Filby's own migrations out of the level of the server", async () => {
@@ -570,6 +580,7 @@ describe('Releases', () => {
       const { sent } = await open({ changes: many(65), applied: levels(53, 1), url: '/development/releases?fby_page=2' });
       await table();
       expect([pager(), pending()]).toEqual(['6–10', '10+ changes pending']);
+      expect(serverBar().querySelector('.pending > .lucide-arrow-up:first-child')).toBeTruthy();
       expect(reads(sent)).toEqual(['page=1&size=10']);
       await turnTo('11–13 of 13');
       expect(await titles()).toEqual(['Change 55', 'Change 54', 'Change 53']);
@@ -672,7 +683,7 @@ describe('Releases', () => {
       const changes = carried(many(40), Object.fromEntries(Array.from({ length: 40 }, (_, index) => [index + 1, at(index + 1)])));
       const { sent } = await open20({ changes, applied: levels(25, 1), url: '/staging/releases?fby_page=4' });
       await table();
-      expect([pager(), pending()]).toEqual(['16–20', '15+ changes pending']);
+      expect([pager(), pending()]).toEqual(['16–20', '15 changes pending']);
       await turnTo('21–25 of 26');
       expect(pending()).toBe('15 changes pending');
       await turnTo('26–26 of 26');
@@ -753,11 +764,21 @@ describe('Releases', () => {
       expect(reads(sent)).toEqual([FIRST]);
     });
 
-    it('does not say Up to date for a long branch whose newest 20 changes add no migrations', async () => {
+    it('says Up to date once a deployed change is held, before the whole of its release is', async () => {
+      const changes = carried(many(40), Object.fromEntries(Array.from({ length: 40 }, (_, index) => [index + 1, '2026-12-05T09:00:00.000Z'])));
+      const { sent } = await open20({ changes, applied: levels(40, 1), url: '/staging/releases' });
+      await table();
+      expect([pager(), pending()]).toEqual(['1–5', 'Up to date']);
+      expect(next().disabled).toBe(false);
+      expect(reads(sent)).toEqual([FIRST]);
+    });
+
+    it('shows no count, and does not say Up to date, for a long branch whose newest 20 changes add no migrations', async () => {
       const { sent } = await open20({ changes: codeOnly(many(65), Array.from({ length: 65 }, (_, index) => index + 1)), applied: levels(65, 1), url: '/development/releases' });
       await table();
       expect(branches().querySelector('.level')).toBeNull();
-      expect(pending()).toBe('0+ changes pending');
+      expect(serverBar().querySelector('.pending')).toBeNull();
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Migration level 65']);
       expect(pager()).toBe('1–5');
       expect(reads(sent)).toEqual([FIRST]);
     });

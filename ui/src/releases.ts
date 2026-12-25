@@ -12,7 +12,7 @@ export type ChangeMigration = Migration & { applied: boolean };
 
 export type Row = { change: Change; type: ChangeType | undefined; levels: Level[]; migrations: ChangeMigration[]; status: ChangeStatus; at: string };
 
-export type Summary = { rows: Row[]; branch: Level[]; server: Level[] | undefined; pending: number | undefined; more: boolean };
+export type Summary = { rows: Row[]; branch: Level[]; server: Level[] | undefined; pending: number | undefined; exact: boolean; more: boolean };
 
 export const STATUS_LABELS: Record<ChangeStatus, string> = { AWAITING: 'Awaiting deployment', DEPLOYED: 'Deployed', MERGED: 'Merged', PARTIAL: 'Partially deployed' };
 
@@ -28,7 +28,7 @@ export function summarise(changes: Change[], reported: Applied[] | undefined, en
   const times = new Map((applied ?? []).map((each) => [key(each), each.applied]));
   const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change) => toRow(change, times, named));
   const pending = applied && rows.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
-  return { rows, branch: highest(added, named), server: applied && highest(applied, named), pending, more: !ended && !tail?.closed };
+  return { rows, branch: highest(added, named), server: applied && highest(applied, named), pending, exact: ended || tail !== undefined, more: !ended && !tail?.closed };
 }
 
 function tailOf(changes: Change[], reported: Applied[] | undefined) {
