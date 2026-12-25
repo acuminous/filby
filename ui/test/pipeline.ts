@@ -23,7 +23,7 @@ export type SeedMigration = { namespace: string; level: number; name: string; li
 export type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
 export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
 export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string };
-export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; reads: string[] };
+export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; statusDown?: number; reads: string[] };
 export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number> };
 
 export function migration(level: number, slug = 'change', namespace = 'default'): SeedMigration {
@@ -53,6 +53,7 @@ function filby(target: Target) {
     fetchProjections: async () => answer([]),
     fetchAdmin: async (request: Request) => {
       const url = new URL(request.url);
+      if (url.pathname.endsWith('/status') && target.statusDown) return answer({ error: `No answer for ${url.pathname}` }, {}, target.statusDown);
       if (url.pathname.endsWith('/status')) return answer({ hooks: target.hooks, notifications: { instance: polling({ lastSuccessfulPollAt: NOW }) } });
       if (!url.pathname.endsWith('/migrations')) return answer([]);
       target.reads.push(url.search);
