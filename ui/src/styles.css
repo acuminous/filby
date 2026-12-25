@@ -1979,6 +1979,7 @@ dialog.confirm .files li::before {
 
 table.index.releases a.file,
 dialog.confirm a.file {
+  white-space: nowrap;
   color: inherit;
 }
 
@@ -2126,6 +2127,11 @@ dialog.confirm .branches {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+
+dialog.confirm .version-error-row {
+  flex: none;
+  margin: -0.5rem 0 0.75rem;
 }
 
 dialog.confirm ol {

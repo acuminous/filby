@@ -194,9 +194,10 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
               <Running levels={summary.server} version={version} />
             </>
           }
+          notes={asking.value.action.verb !== 'withdraw' && version?.status === 'error' && <VersionError server={server.name} />}
         >
           {asking.value.rows?.map((row) => (
-            <Carried key={row.key} row={row} notices={noticesOf(row, from).filter(({ kind }) => kind === 'error' || asking.value?.action.verb !== 'withdraw')} />
+            <Carried key={row.key} row={row} notices={asking.value?.action.verb === 'withdraw' ? [] : noticesOf(row, from)} />
           ))}
         </Confirm>
       )}
@@ -400,8 +401,12 @@ function ActButton({ action, onAsk, onTint }: { action: Action; onAsk: Ask; onTi
   const { label, Icon } = VERBS[action.verb];
   const tint = () => onTint(action.carries);
   const clear = () => onTint([]);
+  const open = (opener: HTMLElement) => {
+    clear();
+    onAsk(action, opener);
+  };
   return (
-    <button type="button" class="btn btn-sm btn-primary" onClick={(event) => onAsk(action, event.currentTarget)} onMouseEnter={tint} onMouseLeave={clear} onFocus={tint} onBlur={clear}>
+    <button type="button" class="btn btn-sm btn-primary" onClick={(event) => open(event.currentTarget)} onMouseEnter={tint} onMouseLeave={clear} onFocus={(event) => event.currentTarget.matches(':focus-visible') && tint()} onBlur={clear}>
       <Icon size={14} aria-hidden="true" />
       {label}
     </button>

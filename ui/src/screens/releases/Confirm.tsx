@@ -12,9 +12,9 @@ export const VERBS = {
   withdraw: { label: 'Withdraw', Icon: Undo2 },
 };
 
-type Props = { verb: Verb; server: string; line: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
+type Props = { verb: Verb; server: string; line: ComponentChildren; notes: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
 
-export function Confirm({ verb, server, line, opener, ready, busy, error, onConfirm, onCancel, children }: Props) {
+export function Confirm({ verb, server, line, notes, opener, ready, busy, error, onConfirm, onCancel, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const left = useRef(false);
   useEffect(() => {
@@ -35,6 +35,7 @@ export function Confirm({ verb, server, line, opener, ready, busy, error, onConf
     <dialog ref={dialog} class="confirm" aria-labelledby="confirm-heading" onCancel={cancel} onClose={() => !left.current && onCancel()}>
       <h2 id="confirm-heading">{headingOf(verb, server)}</h2>
       <p class="branches">{line}</p>
+      {notes}
       {ready && <ol>{children}</ol>}
       {!ready && !error && <Loading />}
       {error && (

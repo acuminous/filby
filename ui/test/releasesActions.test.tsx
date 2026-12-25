@@ -147,10 +147,10 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
 
     it('are tinted while the keyboard focus is on the button', async () => {
       await open({ ...OFFER, user: 'ada' });
-      fireEvent.focus(await button('Change 19', 'Propose'));
-      expect(await tinted()).toEqual(['Change 19', 'Change 18', 'notice', 'Change 17']);
-      fireEvent.blur(await button('Change 19', 'Propose'));
-      expect(await tinted()).toEqual([]);
+      (await button('Change 19', 'Propose')).focus();
+      await waitFor(async () => expect(await tinted()).toEqual(['Change 19', 'Change 18', 'notice', 'Change 17']));
+      (await button('Change 19', 'Propose')).blur();
+      await waitFor(async () => expect(await tinted()).toEqual([]));
     });
 
     it('are every change of the proposal for Approve and for Withdraw', async () => {
@@ -158,8 +158,19 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       fireEvent.mouseEnter(await button('Change 18', 'Approve'));
       expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
       fireEvent.mouseLeave(await button('Change 18', 'Approve'));
-      fireEvent.focus(await button('Change 18', 'Withdraw'));
-      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+      (await button('Change 18', 'Withdraw')).focus();
+      await waitFor(async () => expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']));
+    });
+
+    it('lose the tint when the dialogue opens, and do not have it once the action has succeeded', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      fireEvent.mouseEnter(await button('Change 18', 'Propose'));
+      const dialogue = await ask('Change 18', 'Propose');
+      expect(await tinted()).toEqual([]);
+      confirm(dialogue, 'Propose');
+      await closed();
+      await waitFor(async () => expect((await statuses())[1]?.[1]).toBe('Awaiting approval'));
+      expect(await tinted()).toEqual([]);
     });
 
     it('are the draft alone for a draft', async () => {
@@ -178,6 +189,18 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(dialogue.getAttribute('aria-labelledby')).toBe(within(dialogue).getByRole('heading').id);
       expect(texts(dialogue.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'staging', 'Migration level 15', 'Package version 1.5.0']);
       expect(posted().filter(({ path }) => path.startsWith('/servers/'))).toEqual([]);
+    });
+
+    it('says under the branches that the version of the server could not be retrieved, as the page does', async () => {
+      const { staging } = await open({ ...OFFER, user: 'ada', url: '/staging/projections' });
+      staging.unversioned = 500;
+      fireEvent.click(await menu().findByRole('link', { name: /^Releases/ }));
+      const dialogue = await ask('Change 18', 'Propose');
+      expect(texts(dialogue, ':scope > .version-error-row')).toEqual(['Error retrieving Staging server package version']);
+      expect(dialogue.querySelector('.branches + .version-error-row .notice.error')).not.toBeNull();
+      confirm(dialogue, 'Cancel');
+      await closed();
+      expect(texts(await ask('Change 18', 'Propose'), '.branches .version')).toEqual([]);
     });
 
     it('lists the chosen change and every available change before it, each with its type, its author and the warning it carries', async () => {
@@ -295,6 +318,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
       const dialogue = await ask('Change 18', 'Withdraw');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Withdraw proposal');
+      expect(dialogue.querySelector('.notice')).toBeNull();
       expect(listed(dialogue)).toEqual([
         ['Change 18', 'Migrations only', 'Cy Thomas'],
         ['Change 17', 'Migrations only', 'Ada Okafor'],
