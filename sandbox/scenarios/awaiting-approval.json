@@ -1,0 +1,62 @@
+{
+  "description": "Development has a draft and a draft proposed by Ben. Ada has proposed a release to Staging, which blocks a newer change",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "ada",
+      "approver": "ben",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changesOtherThanMigrations": false,
+      "since": {"development": "-5d"}
+    },
+    {
+      "id": "summer-offers",
+      "title": "Summer offers",
+      "comment": "Offers for the 2027 school holidays, and the page that shows them",
+      "author": "cy",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 8, "name": "0008.summer-offers.yaml"}],
+      "changesOtherThanMigrations": true,
+      "since": {"development": "-3d"}
+    },
+    {
+      "id": "late-availability",
+      "title": "Late availability",
+      "comment": "Discounts for breaks booked within a week",
+      "author": "ben",
+      "approver": "cy",
+      "migrations": [{"namespace": "default", "level": 9, "name": "0009.late-availability.yaml"}],
+      "changesOtherThanMigrations": false,
+      "since": {"development": "-1d"}
+    }
+  ],
+  "drafts": [
+    {
+      "id": "glamping-pods",
+      "server": "development",
+      "title": "Glamping pods",
+      "comment": "A new model for the 2027 catalogue",
+      "author": "cy",
+      "migrations": [{"namespace": "default", "level": 10, "name": "0010.glamping-pods.yaml"}],
+      "changesOtherThanMigrations": false,
+      "preparedAt": "-2d"
+    },
+    {
+      "id": "vat-2027",
+      "server": "development",
+      "title": "VAT from April 2027",
+      "comment": "The reduced rate for holiday accommodation",
+      "author": "ada",
+      "migrations": [{"namespace": "default", "level": 11, "name": "0011.vat-2027.yaml"}],
+      "changesOtherThanMigrations": false,
+      "preparedAt": "-1d",
+      "proposer": "ben",
+      "proposedAt": "-3h"
+    }
+  ],
+  "releases": [{"id": "summer-to-staging", "server": "staging", "upTo": "summer-offers", "proposer": "ada", "proposedAt": "-2h"}],
+  "state": {"development": {"versions": ["1.5.0"]}}
+}

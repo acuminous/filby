@@ -1,0 +1,35 @@
+{
+  "name": "@filby/sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Filby UI running against a stub driver and stub Filby servers, with a page to control them",
+  "type": "module",
+  "author": "Stephen Cresswell",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "lib/index.js",
+  "bin": {
+    "filby-sandbox": "bin/sandbox.js"
+  },
+  "scripts": {
+    "drivers": "npm run build --workspace @filby/in-memory-driver",
+    "pretest": "npm run drivers",
+    "test": "node --test 'test/*.test.js'"
+  },
+  "dependencies": {
+    "@filby/in-memory-driver": "*",
+    "@filby/ui": "*",
+    "@hono/node-server": "^2.1.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acuminous/filby.git",
+    "directory": "sandbox"
+  },
+  "bugs": {
+    "url": "https://github.com/acuminous/filby/issues"
+  },
+  "homepage": "https://github.com/acuminous/filby/tree/main/sandbox"
+}

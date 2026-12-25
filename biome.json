@@ -25,6 +25,10 @@
       "driver-interface/test/**/*.ts",
       "in-memory-driver/src/**/*.ts",
       "in-memory-driver/test/**/*.ts",
+      "sandbox/bin/**/*.js",
+      "sandbox/lib/**/*.js",
+      "sandbox/public/**/*.js",
+      "sandbox/test/**/*.js",
       "examples/**/*.js",
       "examples/**/*.ts"
     ]

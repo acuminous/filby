@@ -1,0 +1,5 @@
+{
+  "description": "The instances of Staging report two versions, as while a deployment replaces them one at a time",
+  "extends": "awaiting-deployment",
+  "state": {"staging": {"versions": ["1.4.0", "1.5.0", "1.5.0"]}}
+}
