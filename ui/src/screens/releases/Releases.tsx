@@ -28,7 +28,7 @@ type Held = { changes: Change[]; ended: boolean };
 
 type Branch = { status: 'unread' } | { status: 'read' } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
-type Version = { status: 'read'; range: string | undefined } | { status: 'error' };
+type Version = { status: 'read' | 'error'; range: string | undefined };
 
 type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
 
@@ -93,18 +93,18 @@ function Page({ server, timings, driver, system, user }: { server: Server; timin
             {branches && <span>{branches.branch}</span>}
             {listed && <Levels levels={summary.branch} />}
           </p>
-          {version?.status === 'error' && <VersionError server={server.name} />}
         </div>
         <div class="aside refresh">
           {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
           {button}
         </div>
+        {version?.status === 'error' && <VersionError server={server.name} />}
       </header>
       <section class="server-bar" aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
-        {version?.status === 'read' && version.range && (
+        {version?.range && (
           <span class="version">
             <Package size={11} aria-hidden="true" />
             <span class="sr-only">Package version </span>
@@ -309,7 +309,7 @@ function When({ row: { change, status }, at, now }: { row: Row; at: string; now:
 
 async function read(source: Source, previous: Reading | undefined, asked: boolean): Promise<Reading> {
   const answer = await readServer(source.server, source.timings.retryInterval);
-  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version, server: { status: 'answered' } };
+  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range } : answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
   if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
@@ -342,7 +342,7 @@ async function readVersion(server: string, timeout: number): Promise<Version | S
     return { status: 'read', range: versionRange((await getVersions(server, timeout)) ?? []) };
   } catch (err) {
     const answer = unanswered(err);
-    return answer.status === 'silent' ? answer : { status: 'error' };
+    return answer.status === 'silent' ? answer : { status: 'error', range: undefined };
   }
 }
 

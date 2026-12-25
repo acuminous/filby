@@ -1105,7 +1105,9 @@ describe('Releases', () => {
       await open({ versions: ['1.5.0'], instances });
       await bar(BAR);
       expect(text(versionError())).toBe(ERROR);
-      expect(versionError()?.previousElementSibling).toBe(branches());
+      const header = document.querySelector('header.page-header') as HTMLElement;
+      expect([...header.children].map((child) => child.contains(branches()) || child.className)).toEqual([true, 'aside refresh', 'version-error-row']);
+      expect(header.lastElementChild?.firstElementChild).toBe(versionError());
       expect(versionError()?.getAttribute('role')).toBe('alert');
       expect(versionError()?.querySelector(':scope > .lucide-triangle-alert:first-child')?.getAttribute('aria-hidden')).toBe('true');
       expect(versionError()?.querySelector('[title], title')).toBeNull();
@@ -1131,16 +1133,49 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
     });
 
-    it('drops the tag when the version can no longer be retrieved, and drops the error once it can', async () => {
+    it.each([
+      ['a 500', 500],
+      ['an answer that is not JSON', 'malformed'],
+      ['an answer that is not a list', { body: {} }],
+    ] as [string, Target['instances']][])('keeps the version it last confirmed and shows the error after %s, until the version is read again', async (_, instances) => {
+      const { staging } = await open({ versions: ['1.5.0'] });
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = instances;
+      staging.versions = ['1.6.0'];
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      await vi.advanceTimersByTimeAsync(60000);
+      await waitFor(() => expect(countdown()).toBe('Refreshes in 60s'));
+      expect(text(versionError())).toBe(ERROR);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
+      expect(versionError()).toBeNull();
+    });
+
+    it('keeps the version and the error while the server is not responding after a failed read', async () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = 500;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await bar(BAR);
-      expect(text(versionError())).toBe(ERROR);
-      staging.instances = undefined;
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      staging.down = 503;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
+      expect(text(versionError())).toBe(ERROR);
+    });
+
+    it('drops the version it kept once the server has no list of instances', async () => {
+      const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+      staging.instances = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(versionError())).toBe(ERROR));
+      staging.instances = 404;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(BAR);
       expect(versionError()).toBeNull();
     });
 

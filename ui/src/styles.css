@@ -1823,12 +1823,17 @@ table.documents .nest .panel {
   flex: none;
 }
 
+.page-header .version-error-row {
+  flex: none;
+  width: 100%;
+  margin-top: -0.5rem;
+}
+
 .version-error {
   display: flex;
   align-items: baseline;
   gap: 0.25rem;
   width: fit-content;
-  margin-top: 0.5rem;
   padding: 0.125rem 0.625rem;
   border: 1px solid color-mix(in oklab, var(--color-error) 45%, transparent);
   border-radius: 999px;
