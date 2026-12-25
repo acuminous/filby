@@ -1,7 +1,7 @@
 import type { Change } from '@filby/driver-interface';
 import { describe, expect, it } from 'vitest';
 
-import { type Applied, summarise } from '../src/releases';
+import { type Applied, type Packages, summarise } from '../src/releases';
 
 const ADA = { id: 'ada', name: 'Ada Okafor' };
 const MERGED = '2026-12-09T14:05:00.000Z';
@@ -23,6 +23,14 @@ function statuses(changes: Change[], reported: Applied[] | undefined) {
 }
 
 const BEN = { id: 'ben', name: 'Ben Hughes' };
+
+function packages(running: string | undefined, versions: Record<string, string | null>): Packages {
+  return { running, versions: new Map(Object.entries(versions)) };
+}
+
+function code(id: string, overrides: Partial<Change> = {}) {
+  return change([], true, { id, ...overrides });
+}
 
 function release(approvedAt: string, proposer = BEN, approver = ADA) {
   return { release: { proposer, approver, approvedAt } };
@@ -234,6 +242,213 @@ describe('summarise', () => {
     it('has none for a branch with no migrations, a server that has applied none, and a server that did not answer', () => {
       expect(summarise([change([], true)], [applied(31, '2026-12-10T08:00:00.000Z', 'filby')])).toMatchObject({ branch: [], server: [] });
       expect(summarise([change([migration(1)])], undefined).server).toBeUndefined();
+    });
+  });
+});
+
+describe('summarise with package versions', () => {
+  const APPLIED = '2026-12-10T08:00:00.000Z';
+
+  function standings(changes: Change[], reported: Applied[] | undefined, given: Packages | undefined) {
+    return summarise(changes, reported, true, given).rows.map(({ status, at }) => [status, at]);
+  }
+
+  describe('the status of a change that is code only', () => {
+    it('is awaiting deployment since it was merged while the server runs a lower version', () => {
+      expect(standings([code('fix')], [], packages('1.4.2', { fix: '1.5.0' }))).toEqual([['AWAITING', MERGED]]);
+    });
+
+    it('is deployed once the version the server runs reaches its package version, and keeps the time it was merged', () => {
+      expect(standings([code('fix')], [], packages('1.5.0', { fix: '1.5.0' }))).toEqual([['DEPLOYED', MERGED]]);
+      expect(standings([code('fix')], [], packages('1.6.0', { fix: '1.5.0' }))).toEqual([['DEPLOYED', MERGED]]);
+    });
+
+    it('compares the versions as semantic versions', () => {
+      expect(standings([code('fix')], [], packages('1.9.0', { fix: '1.10.0' }))).toEqual([['AWAITING', MERGED]]);
+      expect(standings([code('fix')], [], packages('1.10.0', { fix: '1.9.0' }))).toEqual([['DEPLOYED', MERGED]]);
+      expect(standings([code('fix')], [], packages('1.5.0-rc.1', { fix: '1.5.0' }))).toEqual([['AWAITING', MERGED]]);
+      expect(standings([code('fix')], [], packages('1.5.0+build.7', { fix: '1.5.0' }))).toEqual([['DEPLOYED', MERGED]]);
+    });
+
+    it('is merged, as without package versions, while the version the server runs is not known', () => {
+      expect(standings([code('fix')], [], packages(undefined, { fix: '1.5.0' }))).toEqual([['MERGED', MERGED]]);
+    });
+
+    it('is merged while its own package version was not read or could not be read', () => {
+      expect(standings([code('fix')], [], packages('1.5.0', {}))).toEqual([['MERGED', MERGED]]);
+      expect(standings([code('fix')], [], packages('1.5.0', { fix: null }))).toEqual([['MERGED', MERGED]]);
+    });
+
+    it('is merged with a driver that reads no package versions', () => {
+      expect(standings([code('fix')], [], undefined)).toEqual([['MERGED', MERGED]]);
+    });
+  });
+
+  describe('the status of a change with migrations and code', () => {
+    const both = change([migration(16), migration(17)], true, { id: 'both' });
+
+    it('is deployed only once its migrations are applied and the server runs its package version', () => {
+      expect(standings([both], [applied(16), applied(17)], packages('1.5.0', { both: '1.5.0' }))).toEqual([['DEPLOYED', APPLIED]]);
+    });
+
+    it('is awaiting deployment while its migrations are applied and the server runs a lower version', () => {
+      expect(standings([both], [applied(16), applied(17)], packages('1.4.2', { both: '1.5.0' }))).toEqual([['AWAITING', MERGED]]);
+    });
+
+    it('is awaiting deployment while the server runs its package version and has applied none of its migrations', () => {
+      expect(standings([both], [], packages('1.5.0', { both: '1.5.0' }))).toEqual([['AWAITING', MERGED]]);
+    });
+
+    it('is partially deployed while only some of its migrations are applied, whatever version the server runs', () => {
+      expect(standings([both], [applied(16)], packages('1.5.0', { both: '1.5.0' }))).toEqual([['PARTIAL', MERGED]]);
+      expect(standings([both], [applied(16)], packages('1.4.2', { both: '1.5.0' }))).toEqual([['PARTIAL', MERGED]]);
+    });
+
+    it('goes by its migrations alone while either version is not known', () => {
+      expect(standings([both], [applied(16), applied(17)], packages(undefined, { both: '1.5.0' }))).toEqual([['DEPLOYED', APPLIED]]);
+      expect(standings([both], [applied(16), applied(17)], packages('1.4.2', { both: null }))).toEqual([['DEPLOYED', APPLIED]]);
+      expect(standings([both], [applied(16), applied(17)], packages('1.4.2', {}))).toEqual([['DEPLOYED', APPLIED]]);
+    });
+  });
+
+  describe('the status of a change with migrations only', () => {
+    it('never depends on the version the server runs', () => {
+      const only = change([migration(16)], false, { id: 'only' });
+      expect(standings([only], [applied(16)], packages('1.4.2', { only: '1.5.0' }))).toEqual([['DEPLOYED', APPLIED]]);
+      expect(standings([only], [], packages('1.5.0', { only: '1.5.0' }))).toEqual([['AWAITING', MERGED]]);
+    });
+  });
+
+  describe('the package version of a row and of the branch', () => {
+    it('gives each row the version that was read for its change, and none where the read failed or was not made', () => {
+      const { rows } = summarise([code('one'), code('two'), code('three')], [], true, packages('1.5.0', { one: '1.5.1', two: null }));
+      expect(rows.map(({ version, notices }) => [version, notices])).toEqual([
+        ['1.5.1', []],
+        [undefined, ['VERSION']],
+        [undefined, []],
+      ]);
+    });
+
+    it('gives every row a version whether or not the version the server runs is known', () => {
+      expect(summarise([code('one')], [], true, packages(undefined, { one: '1.5.1' })).rows[0]?.version).toBe('1.5.1');
+    });
+
+    it('takes the version of the branch from its newest change', () => {
+      expect(summarise([code('one'), code('two')], [], true, packages('1.5.0', { one: '1.5.1', two: '1.5.0' })).version).toBe('1.5.1');
+    });
+
+    it('has no version for the branch when its newest change has none, the branch is empty, or the driver reads none', () => {
+      expect(summarise([code('one'), code('two')], [], true, packages('1.5.0', { one: null, two: '1.5.0' })).version).toBeUndefined();
+      expect(summarise([], [], true, packages('1.5.0', {})).version).toBeUndefined();
+      expect(summarise([code('one')], [], true).version).toBeUndefined();
+      expect(summarise([code('one')], [], true).rows[0]).toMatchObject({ notices: [] });
+    });
+  });
+
+  describe('the rows and the count of pending changes', () => {
+    const at = '2026-12-11T09:00:00.000Z';
+    const versions = { 'change-19': '1.6.0', fix: '1.5.2', 'change-18': '1.5.1', tidy: '1.5.0', 'change-17': '1.5.0' };
+    const held = [change([migration(19)]), code('fix'), change([migration(18)]), code('tidy'), change([migration(17)])];
+
+    function summary(running: string | undefined, reported: Applied[], changes = held, ended = false) {
+      const { rows, pending, exact, more: further } = summarise(changes, reported, ended, packages(running, versions));
+      return { shown: rows.map(({ change: { id }, status }) => [id, status]), pending, exact, more: further };
+    }
+
+    it('count a change that is code only and awaiting deployment', () => {
+      expect(summary('1.5.1', [applied(18), applied(17)])).toMatchObject({ pending: 2, exact: true });
+    });
+
+    it('do not end at a change whose migrations are applied while an older change may hold code the server does not run', () => {
+      expect(summary('1.4.9', [applied(18), applied(17)])).toEqual({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['fix', 'AWAITING'],
+          ['change-18', 'DEPLOYED'],
+          ['tidy', 'AWAITING'],
+          ['change-17', 'DEPLOYED'],
+        ],
+        pending: 3,
+        exact: false,
+        more: true,
+      });
+    });
+
+    it('do not end at a change whose version the server runs while an older change may add a migration the server has not applied', () => {
+      expect(summary('1.5.2', [], held.slice(1))).toEqual({
+        shown: [
+          ['fix', 'DEPLOYED'],
+          ['change-18', 'AWAITING'],
+          ['tidy', 'DEPLOYED'],
+          ['change-17', 'AWAITING'],
+        ],
+        pending: 2,
+        exact: false,
+        more: true,
+      });
+    });
+
+    it('end at the older of the newest change with its migrations applied and the newest change the server runs the version of', () => {
+      expect(summary('1.5.0', [applied(18), applied(17)])).toEqual({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['fix', 'AWAITING'],
+          ['change-18', 'DEPLOYED'],
+          ['tidy', 'DEPLOYED'],
+        ],
+        pending: 2,
+        exact: true,
+        more: false,
+      });
+      expect(summary('1.5.2', [applied(17)])).toEqual({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['fix', 'DEPLOYED'],
+          ['change-18', 'AWAITING'],
+          ['tidy', 'DEPLOYED'],
+          ['change-17', 'DEPLOYED'],
+        ],
+        pending: 2,
+        exact: true,
+        more: false,
+      });
+    });
+
+    it('take a change with migrations only as proof of the version the server runs, by its package version', () => {
+      expect(summary('1.5.1', [applied(18), applied(17)], [change([migration(19)]), change([migration(18)]), change([migration(17)])])).toMatchObject({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['change-18', 'DEPLOYED'],
+        ],
+        pending: 1,
+        exact: true,
+      });
+    });
+
+    it('end with every change of the release that carried the last of them', () => {
+      const carried = [code('fix', release(at)), change([migration(18)], false, release(at)), code('tidy', release(at)), change([migration(17)])];
+      expect(summary('1.5.2', [applied(18), applied(17)], carried).shown.map(([id]) => id)).toEqual(['fix', 'change-18', 'tidy']);
+    });
+
+    it('go by the migrations alone, as without package versions, while the version the server runs is not known', () => {
+      expect(summary(undefined, [applied(18), applied(17)])).toEqual({
+        shown: [
+          ['change-19', 'AWAITING'],
+          ['fix', 'MERGED'],
+          ['change-18', 'DEPLOYED'],
+        ],
+        pending: 1,
+        exact: true,
+        more: false,
+      });
+    });
+
+    it('are exact at the end of the branch whatever was read', () => {
+      expect(summary('1.4.9', [], held, true)).toMatchObject({ pending: 5, exact: true, more: false });
+    });
+
+    it('are a minimum while the reading holds only code the server does not run', () => {
+      expect(summary('1.4.9', [applied(17)], [code('fix'), code('tidy')])).toMatchObject({ pending: 2, exact: false, more: true });
     });
   });
 });

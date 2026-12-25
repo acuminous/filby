@@ -9,11 +9,19 @@ export function versionRange(reported: (string | null)[]): string | undefined {
   return `${versions[0]} – ${versions.at(-1)}`;
 }
 
-function compare(one: string, other: string) {
+export function lowestVersion(reported: (string | null)[]): string | undefined {
+  return reported.filter((version) => version !== null).sort(compare)[0];
+}
+
+export function compareVersions(one: string, other: string) {
   const [a, b] = [parse(one), parse(other)];
-  if (a && b) return compareSemantic(a, b) || compareText(one, other);
+  if (a && b) return compareSemantic(a, b);
   if (a || b) return a ? 1 : -1;
   return compareText(one, other);
+}
+
+function compare(one: string, other: string) {
+  return compareVersions(one, other) || compareText(one, other);
 }
 
 function parse(version: string): Semantic | undefined {

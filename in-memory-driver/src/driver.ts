@@ -114,7 +114,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     interfaceVersion,
 
     async capabilities() {
-      return { name, signIn: SignInMethod.PASSWORD };
+      return { name, signIn: SignInMethod.PASSWORD, packageVersions: true };
     },
 
     async signIn(request) {
@@ -228,6 +228,15 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!reading.ok) return reading;
       const listed = listing === ChangeListing.AVAILABLE ? store.available(server) : store.present(server);
       return paged(newestFirst(listed).map(toChange), page);
+    },
+
+    async getPackageVersion({ session, server, change: id }) {
+      const reading = reader(session, server, Access.READ_CHANGES);
+      if (!reading.ok) return reading;
+      const found = [...store.present(server), ...store.available(server)].find((each) => each.change.id === id);
+      if (!found) return refuse(RefusalReason.NOT_FOUND, `There is no change ${id} on ${server} or available to it`);
+      const version = found.change.packageVersion;
+      return version === undefined ? refuse(RefusalReason.NOT_FOUND, `The change ${id} has no package version`) : answer({ version });
     },
 
     async listReleases({ session, server, state, page }) {

@@ -37,8 +37,8 @@ describe('The driver', () => {
   });
 
   it('signs in with a password and is named In-Memory Repository unless the configuration names it', async () => {
-    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
-    assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD, packageVersions: true });
+    assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD, packageVersions: true });
   });
 
   it('names the branch of a server after the server unless the configuration names it', async () => {

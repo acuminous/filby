@@ -1867,7 +1867,10 @@ table.documents .nest .panel {
 }
 
 .page-header .version-error-row {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
   width: 100%;
   margin-top: -0.5rem;
 }
@@ -1935,7 +1938,9 @@ table.index.releases a.name svg {
 }
 
 table.index.releases .name + .level,
-table.index.releases .level + .level {
+table.index.releases .level + .level,
+table.index.releases .name + .version,
+table.index.releases .level + .version {
   margin-left: 0.5rem;
   border-color: var(--color-base-300);
   background: transparent;
@@ -1943,7 +1948,8 @@ table.index.releases .level + .level {
   color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
 }
 
-table.index.releases .level + .level {
+table.index.releases .level + .level,
+table.index.releases .level + .version {
   margin-left: 0.25rem;
 }
 
@@ -2053,6 +2059,10 @@ table.index.releases tr.notices td {
   width: auto;
   padding-top: 0;
   padding-bottom: 0.75rem;
+}
+
+table.index.releases tr.notices .notice + .notice {
+  margin-top: 0.25rem;
 }
 
 .sign-in-banner {

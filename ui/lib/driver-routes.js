@@ -1,7 +1,7 @@
 import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|drafts|available|proposal|waiting)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|waiting)$/;
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
@@ -13,7 +13,7 @@ export function isDriverRoute(pathname) {
 
 export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes, drafts, available, proposal, waiting };
+  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, waiting };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
@@ -31,8 +31,8 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function capabilities(_, { driver }) {
-    const { name, signIn: method } = await driver.capabilities();
-    return json(200, { name, signIn: method });
+    const { name, signIn: method, packageVersions: versioned } = await driver.capabilities();
+    return json(200, { name, signIn: method, ...(versioned === true && typeof driver.getPackageVersion === 'function' && { packageVersions: true }) });
   }
 
   async function user(request, entry) {
@@ -87,6 +87,25 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
 
   async function changes(request, driver, _, query) {
     return listed(query, (page) => driver.listChanges({ ...request, listing: 'PRESENT', page }));
+  }
+
+  async function packageVersions(request, driver, _, query) {
+    const asked = query.getAll('change');
+    if (asked.length > PAGE_SIZE_MAX || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${PAGE_SIZE_MAX} changes at a time, each named by its id` });
+    if (typeof driver.getPackageVersion !== 'function' || (await driver.capabilities()).packageVersions !== true) return json(200, { ok: true, value: {} });
+    const items = await Promise.all(asked.map(async (id) => ({ id, version: await packageVersion(request, driver, id) })));
+    return json(200, { ok: true, value: { items } });
+  }
+
+  async function packageVersion(request, driver, change) {
+    try {
+      const result = await driver.getPackageVersion({ ...request, change });
+      const version = result?.ok ? result.value?.version : undefined;
+      return typeof version === 'string' && version.trim() !== '' ? version : null;
+    } catch (err) {
+      console.error(`The driver could not read the package version of the change '${change}'`, err);
+      return null;
+    }
   }
 
   async function available(request, driver, _, query) {

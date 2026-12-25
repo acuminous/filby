@@ -1,13 +1,12 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { ArrowRight, ArrowUp, ArrowUpRight, Check, Database, GitBranch, LogIn, Package, RefreshCw, Server as ServerIcon } from 'lucide-preact';
+import { ArrowRight, ArrowUp, Check, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
 import { type Branches, type Change, type Draft, MalformedError, type Refusal, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getVersions } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
-import { Notice } from '../../components/Notice';
 import { Paging } from '../../components/Paging';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
@@ -15,14 +14,16 @@ import { formatAgo, formatDateTime, plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { publish, withdraw } from '../../markers';
+import { type Versions, readPackageVersions } from '../../packageVersions';
 import { useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
-import { type Applied, type Arriving, type Level, type Row, STATUS_LABELS, type Summary, arrive, isArriving, standingOf, summarise } from '../../releases';
+import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, arrive, isArriving, standingOf, summarise } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, useDrivers } from '../../session';
-import { versionRange } from '../../versions';
+import { lowestVersion, versionRange } from '../../versions';
 import { SIGN_IN_TEXT } from '../../signInText';
 import type { ReleaseTimings, Server } from '../../types';
+import { ChangeHeading, ChangeNotices, Levels, PackageVersion, noticesOf } from './Change';
 import { VersionError } from './VersionError';
 
 const PAGE_SIZE = 5;
@@ -31,11 +32,11 @@ const RESTARTING = [0, 502, 503, 504];
 
 type Coming = Arriving & { ended: boolean };
 
-type Held = { changes: Change[]; ended: boolean; coming: Coming };
+type Held = { changes: Change[]; ended: boolean; coming: Coming; versions: Versions };
 
 type Branch = { status: 'unread' } | { status: 'read'; trouble?: ApiError } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
-type Version = { status: 'read' | 'error'; range: string | undefined };
+type Version = { status: 'read' | 'error'; range: string | undefined; lowest: string | undefined };
 
 type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
 
@@ -43,11 +44,12 @@ type Unanswered = Silent | { status: 'failed'; error: ApiError };
 
 type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Unanswered;
 
-type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
+type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
 
-type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
+type Source = { server: string; upstream: string | undefined; signedIn: boolean; versioned: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
 
-const NOTHING: Held = { changes: [], ended: false, coming: { drafts: [], available: [], ended: true } };
+const NOTHING: Held = { changes: [], ended: false, coming: { drafts: [], available: [], ended: true }, versions: new Map() };
+const UNREAD: Version = { status: 'error', range: undefined, lowest: undefined };
 
 export function Releases() {
   const server = useServer();
@@ -58,16 +60,17 @@ export function Releases() {
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
   const user = session.state.user?.id;
-  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} timings={server.releases} driver={session.id} system={session.state.capabilities.name} user={user} />;
+  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} timings={server.releases} driver={session.id} system={session.state.capabilities.name} versioned={session.state.capabilities.packageVersions === true} user={user} />;
 }
 
-function Page({ server, from, timings, driver, system, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
+function Page({ server, from, timings, driver, system, versioned, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; versioned: boolean; user: string | undefined }) {
   const held = useSignal<Held | undefined>(undefined);
   const trouble = useSignal<ApiError | undefined>(undefined);
-  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, timings };
+  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, versioned, held, timings };
+  const packagesOf = (running: Version | undefined): Packages | undefined => (versioned && held.value ? { versions: held.value.versions, running: running?.status === 'read' ? running.lowest : undefined } : undefined);
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
-  const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended)) : undefined;
+  const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
   useEffect(() => {
     if (data) publish(server.id, standing);
   }, [data?.branch]);
@@ -76,7 +79,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   }, [standing === undefined, standing?.partial, standing?.awaiting]);
   useEffect(() => () => withdraw(server.id), []);
   if (!data) return <Frame server={server} />;
-  const { branches, branch, confirmed, version } = data;
+  const { branches, branch, confirmed, version, upstreamVersion } = data;
   const silent = data.server.status === 'silent';
   const button = (
     <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
@@ -86,15 +89,16 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   );
   if (data.server.status === 'failed') return <Frame server={server} error={data.server.error} aside={button} />;
   const listed = branch.status === 'read' && held.value !== undefined;
-  const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended));
+  const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended), packagesOf(version));
   const coming = listed ? held.value?.coming : undefined;
-  const arriving = coming ? arrive(coming, summary, data.upstream) : [];
+  const arriving = coming ? arrive(coming, summary, data.upstream, packagesOf(upstreamVersion)) : [];
+  const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' ? [server.name] : [])];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
   const older = async () => {
     trouble.value = undefined;
     try {
-      held.value = await readFurther(source, held.value ?? NOTHING);
+      held.value = await withVersions(source, await readFurther(source, held.value ?? NOTHING));
     } catch (err) {
       trouble.value = toApiError(err);
     }
@@ -115,25 +119,20 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
             )}
             {branches && <span>{branches.branch}</span>}
             {listed && <Levels levels={summary.branch} />}
+            {listed && summary.version !== undefined && <PackageVersion version={summary.version} />}
           </p>
         </div>
         <div class="aside refresh">
           {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
           {button}
         </div>
-        {version?.status === 'error' && <VersionError server={server.name} />}
+        <VersionError servers={unread} />
       </header>
       <section class="server-bar" aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
-        {version?.range && (
-          <span class="version">
-            <Package size={11} aria-hidden="true" />
-            <span class="sr-only">Package version </span>
-            {version.range}
-          </span>
-        )}
+        {version?.range && <PackageVersion version={version.range} />}
         {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
@@ -158,21 +157,6 @@ function Frame({ server, error, aside }: { server: Server; error?: ApiError; asi
         {aside && <div class="aside refresh">{aside}</div>}
       </header>
       {error ? <ErrorMessage error={error} /> : <Loading />}
-    </>
-  );
-}
-
-function Levels({ levels }: { levels: Level[] }) {
-  return (
-    <>
-      {levels.map(({ namespace, text }) => (
-        <span key={namespace ?? ''} class="level">
-          <Database size={11} aria-hidden="true" />
-          <span class="sr-only">Migration level </span>
-          {namespace && `${namespace} `}
-          {text}
-        </span>
-      ))}
     </>
   );
 }
@@ -264,14 +248,13 @@ function Changes({ rows, more, known, now, user, from, onMore }: { rows: Row[]; 
 }
 
 function ChangeRow({ row, known, now, user, from }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined }) {
-  const { change, type, levels, migrations, status, at } = row;
-  const warned = Boolean(row.warned && from);
+  const { change, type, migrations, status, at } = row;
+  const warned = noticesOf(row, from).length > 0;
   return (
     <>
       <tr class={warned ? 'warned' : undefined}>
         <td class="change">
-          <Title title={change.title} link={change.link} />
-          <Levels levels={levels} />
+          <ChangeHeading row={row} />
           {change.comment && <div class="detail comment">{change.comment}</div>}
           {migrations.length > 0 && (
             <ul class="files">
@@ -305,7 +288,7 @@ function ChangeRow({ row, known, now, user, from }: { row: Row; known: boolean; 
       {warned && (
         <tr class="notices">
           <td colSpan={5}>
-            <Notice kind="warning">This change includes migrations not yet deployed to {from}</Notice>
+            <ChangeNotices row={row} from={from} />
           </td>
         </tr>
       )}
@@ -313,20 +296,11 @@ function ChangeRow({ row, known, now, user, from }: { row: Row; known: boolean; 
   );
 }
 
-function Title({ title, link }: { title: string; link: string | undefined }) {
-  if (!link || !WEB_ADDRESS.test(link)) return <span class="name">{title}</span>;
-  return (
-    <a class="name" href={link} target="_blank" rel="noreferrer">
-      {title}
-      <ArrowUpRight size={12} aria-hidden="true" />
-    </a>
-  );
-}
-
-function When({ row: { change, status, proposer }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
-  const released = change.release && `Released by ${change.release.proposer.name}, approved by ${change.release.approver.name}`;
+function When({ row: { change, status, proposer, migrations }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
+  const applied = status === 'DEPLOYED' && migrations.length > 0;
+  const released = change.release ? `Released by ${change.release.proposer.name}, approved by ${change.release.approver.name}` : status === 'DEPLOYED' && !applied ? 'Merged' : undefined;
   const lead = status && isArriving(status) ? leadOf(status, proposer && proposer.id === user ? 'you' : proposer?.name) : released;
-  const apart = status === 'DEPLOYED';
+  const apart = applied;
   return (
     <>
       {lead && apart && <div class="detail">{lead}</div>}
@@ -352,22 +326,22 @@ async function read(source: Source, previous: Reading | undefined, asked: boolea
   const answer = await readServer(source.server, source.timings.retryInterval);
   if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range } : answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
-  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: answer };
+  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
-  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, version: kept?.version, server: { status: 'failed', error: answer.error } };
+  if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: { status: 'failed', error: answer.error } };
   return { ...(kept ?? { ...(await readDriver(source)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since } };
 }
 
 async function readDriver(source: Source) {
   const { server, signedIn, held, timings } = source;
   const [branches, branch, upstream] = await Promise.all([readBranches(server), readBranch(source, signedIn, held, timings.pageSize), readUpstream(source)]);
-  return { branches, branch, upstream };
+  return { branches, branch, upstream: upstream.applied, upstreamVersion: upstream.version };
 }
 
-async function readUpstream({ upstream, timings }: Source) {
-  if (upstream === undefined) return undefined;
-  const answer = await readApplied(upstream, timings.retryInterval);
-  return answer.status === 'answered' ? answer.applied : undefined;
+async function readUpstream({ upstream, versioned, timings }: Source): Promise<{ applied: Applied[] | undefined; version: Version | undefined }> {
+  if (upstream === undefined) return { applied: undefined, version: undefined };
+  const [answer, version] = await Promise.all([readApplied(upstream, timings.retryInterval), versioned ? readVersion(upstream, timings.retryInterval) : undefined]);
+  return { applied: answer.status === 'answered' ? answer.applied : undefined, version: version?.status === 'silent' ? UNREAD : version };
 }
 
 async function readServer(server: string, timeout: number): Promise<Answer> {
@@ -387,10 +361,11 @@ async function readApplied(server: string, timeout: number): Promise<{ status: '
 
 async function readVersion(server: string, timeout: number): Promise<Version | Silent> {
   try {
-    return { status: 'read', range: versionRange((await getVersions(server, timeout)) ?? []) };
+    const versions = (await getVersions(server, timeout)) ?? [];
+    return { status: 'read', range: versionRange(versions), lowest: lowestVersion(versions) };
   } catch (err) {
     const answer = unanswered(err);
-    return answer.status === 'silent' ? answer : { status: 'error', range: undefined };
+    return answer.status === 'silent' ? answer : UNREAD;
   }
 }
 
@@ -418,14 +393,20 @@ async function readBranch(source: Source, signedIn: boolean, held: Signal<Held |
   try {
     if (!signedIn && !(await getAccess(server)).includes('READ_CHANGES')) return unread(held, { status: 'signed-out' });
     const before = held.value;
-    const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, NOTHING), readComing(source, before?.coming).catch(toApiError)]);
+    const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, { ...NOTHING, versions: before?.versions ?? NOTHING.versions }), readComing(source, before?.coming).catch(toApiError)]);
     const failed = coming instanceof ApiError;
-    held.value = { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming };
+    held.value = await withVersions(source, { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming });
     return failed ? { status: 'read', trouble: coming } : { status: 'read' };
   } catch (err) {
     if (!(err instanceof RefusedError)) return unread(held, { status: 'error', error: toApiError(err) });
     return unread(held, err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal });
   }
+}
+
+async function withVersions({ server, versioned, timings }: Source, held: Held): Promise<Held> {
+  if (!versioned) return held;
+  const changes = [...held.coming.available, ...held.changes].map(({ id }) => id);
+  return { ...held, versions: await readPackageVersions(server, changes, held.versions, timings.pageSize) };
 }
 
 function unread(held: Signal<Held | undefined>, branch: Branch) {

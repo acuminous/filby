@@ -37,7 +37,7 @@ describe('The examples in the README', () => {
 
   it('create a driver that behaves as the README says', async () => {
     const driver = createFilbyDriver({ options: { ...options, seed: { ...seed, ...releases } }, servers });
-    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Repository', signIn: SignInMethod.PASSWORD, packageVersions: true });
     assert.deepEqual(await driver.access({ server: 'staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
     const present = accepted(await driver.listChanges({ server: 'production', listing: ChangeListing.PRESENT, page })).items;

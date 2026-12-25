@@ -154,6 +154,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     text(item.title, `${path}.title`, fail);
     if (typeof item.comment !== 'string') fail(`${path}.comment must be a string`);
     if (typeof item.changesOtherThanMigrations !== 'boolean') fail(`${path}.changesOtherThanMigrations must be true or false`);
+    if (item.packageVersion !== undefined) text(item.packageVersion, `${path}.packageVersion`, fail);
     const author = user(item.author, `${path}.author`);
     link(item.link, `${path}.link`, fail);
     const migrations = list(item.migrations, `${path}.migrations`, fail).map((each, index) => {

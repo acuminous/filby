@@ -8,6 +8,7 @@ export type StoredChange = {
   comment: string;
   migrations: Migration[];
   changesOtherThanMigrations: boolean;
+  packageVersion?: string;
   link?: string;
   author: User;
   approver?: User;
@@ -28,6 +29,7 @@ export type StoredDraft = {
   comment: string;
   migrations: Migration[];
   changesOtherThanMigrations: boolean;
+  packageVersion?: string;
   link?: string;
   author: User;
   preparedAt: string;
@@ -53,6 +55,7 @@ export type Arriving = {
   comment: string;
   migrations: SeedMigration[];
   changesOtherThanMigrations: boolean;
+  packageVersion?: string;
   link?: string;
 };
 
@@ -107,8 +110,8 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
     return present(upstream).filter((each) => !held.has(each.change.id));
   }
 
-  function described({ title, comment, migrations, changesOtherThanMigrations, link, author }: Arriving) {
-    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changesOtherThanMigrations, link, author: user(author) };
+  function described({ title, comment, migrations, changesOtherThanMigrations, packageVersion, link, author }: Arriving) {
+    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changesOtherThanMigrations, packageVersion, link, author: user(author) };
   }
 
   const store: Store = {

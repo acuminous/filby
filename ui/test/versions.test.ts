@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { versionRange } from '../src/versions';
+import { compareVersions, lowestVersion, versionRange } from '../src/versions';
 
 describe('versionRange', () => {
   it('is nothing when no instance reports a version', () => {
@@ -43,5 +43,39 @@ describe('versionRange', () => {
     expect(versionRange(['1.5.0', 'nightly'])).toBe('nightly – 1.5.0');
     expect(versionRange(['nightly', 'canary', '1.5.0', '1.4.0'])).toBe('canary – 1.5.0');
     expect(versionRange(['nightly', 'canary'])).toBe('canary – nightly');
+  });
+});
+
+describe('lowestVersion', () => {
+  it('is nothing when no instance reports a version', () => {
+    expect(lowestVersion([])).toBeUndefined();
+    expect(lowestVersion([null])).toBeUndefined();
+  });
+
+  it('is the lowest of the versions that are reported, as semantic versions', () => {
+    expect(lowestVersion(['1.10.0', null, '1.9.0', '1.9.3'])).toBe('1.9.0');
+    expect(lowestVersion(['1.5.0', '1.5.0-rc.1'])).toBe('1.5.0-rc.1');
+  });
+});
+
+describe('compareVersions', () => {
+  it('orders semantic versions by their parts as numbers', () => {
+    expect(compareVersions('1.10.0', '1.9.0')).toBeGreaterThan(0);
+    expect(compareVersions('1.9.0', '1.10.0')).toBeLessThan(0);
+    expect(compareVersions('1.5.0', '1.5.0')).toBe(0);
+  });
+
+  it('puts a pre-release below its release', () => {
+    expect(compareVersions('1.5.0-rc.1', '1.5.0')).toBeLessThan(0);
+  });
+
+  it('takes two versions that differ only in build metadata as the same', () => {
+    expect(compareVersions('1.5.0+build.7', '1.5.0')).toBe(0);
+  });
+
+  it('puts a version that is not semantic below one that is, and orders two of them as text', () => {
+    expect(compareVersions('main', '0.0.1')).toBeLessThan(0);
+    expect(compareVersions('b', 'a')).toBeGreaterThan(0);
+    expect(compareVersions('a', 'a')).toBe(0);
   });
 });

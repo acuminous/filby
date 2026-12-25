@@ -1,7 +1,7 @@
 import type { Change, Draft } from '@filby/driver-interface';
 import { describe, expect, it } from 'vitest';
 
-import { type Applied, type Proposal, arrive, markerOf, standingOf, summarise } from '../src/releases';
+import { type Applied, type Packages, type Proposal, arrive, markerOf, standingOf, summarise } from '../src/releases';
 
 const ADA = { id: 'ada', name: 'Ada Okafor' };
 const BEN = { id: 'ben', name: 'Ben Hughes' };
@@ -36,7 +36,7 @@ describe('the rows for what is on its way to a server', () => {
   describe('drafts', () => {
     it('gives a draft the status Draft and the time it was prepared', () => {
       const [row] = arrive({ drafts: [draft('draft-1')], available: [] }, summarise([], applied()), undefined);
-      expect(row).toMatchObject({ key: 'draft/draft-1', status: 'DRAFT', at: '2026-12-08T13:10:00.000Z', type: 'Migrations only', levels: [{ text: '20' }], warned: false });
+      expect(row).toMatchObject({ key: 'draft/draft-1', status: 'DRAFT', at: '2026-12-08T13:10:00.000Z', type: 'Migrations only', levels: [{ text: '20' }], notices: [] });
       expect(row?.proposer).toBeUndefined();
     });
 
@@ -106,21 +106,89 @@ describe('the rows for what is on its way to a server', () => {
 
     it('warns of a change with a migration that the upstream server has not applied, whatever its status', () => {
       const rows = available([change([15])], applied(15), [change([19]), change([17, 18]), change([]), change([16])], proposal('change-16'), applied(15, 16, 17));
-      expect(rows.map(({ status, warned }) => [status, warned])).toEqual([
-        ['BLOCKED_BY_PROPOSAL', true],
-        ['BLOCKED_BY_PROPOSAL', true],
-        ['BLOCKED_BY_PROPOSAL', false],
-        ['PROPOSED', false],
+      expect(rows.map(({ status, notices }) => [status, notices])).toEqual([
+        ['BLOCKED_BY_PROPOSAL', ['MIGRATIONS']],
+        ['BLOCKED_BY_PROPOSAL', ['MIGRATIONS']],
+        ['BLOCKED_BY_PROPOSAL', []],
+        ['PROPOSED', []],
       ]);
     });
 
     it('matches a migration to the upstream server by its namespace and its level together', () => {
       const prices = change([], { id: 'prices', migrations: [migration(15, 'prices')], changesOtherThanMigrations: false });
-      expect(available([], applied(), [prices], undefined, applied(15)).map(({ warned }) => warned)).toEqual([true]);
+      expect(available([], applied(), [prices], undefined, applied(15)).map(({ notices }) => notices)).toEqual([['MIGRATIONS']]);
     });
 
     it('warns of nothing while the upstream server has not answered', () => {
-      expect(available([], applied(), [change([16])], undefined, undefined).map(({ warned }) => warned)).toEqual([false]);
+      expect(available([], applied(), [change([16])], undefined, undefined).map(({ notices }) => notices)).toEqual([[]]);
+    });
+
+    describe('with package versions', () => {
+      const fix = change([], { id: 'fix' });
+      const both = change([17], { id: 'both', changesOtherThanMigrations: true });
+      const only = change([18], { id: 'only' });
+
+      function noted(changes: Change[], given: Packages | undefined, upstream: Applied[] | undefined = applied(15, 16, 17, 18)) {
+        return arrive({ drafts: [draft('draft-1')], available: changes }, summarise([change([15])], applied(15)), upstream, given).map(({ change: { id }, version, notices }) => [id, version, notices]);
+      }
+
+      function packages(running: string | undefined, versions: Record<string, string | null>): Packages {
+        return { running, versions: new Map(Object.entries(versions)) };
+      }
+
+      it('gives each available change its package version, and a draft none', () => {
+        expect(noted([fix, only], packages('1.6.0', { fix: '1.5.2', only: '1.5.1', 'draft-1': '1.7.0' }))).toEqual([
+          ['draft-1', undefined, []],
+          ['fix', '1.5.2', []],
+          ['only', '1.5.1', []],
+        ]);
+      });
+
+      it('warns of a change that includes code with a package version above the lowest version the upstream server runs', () => {
+        expect(noted([fix], packages('1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE']]);
+        expect(noted([fix], packages('1.9.0', { fix: '1.10.0' }))[1]).toEqual(['fix', '1.10.0', ['CODE']]);
+      });
+
+      it('does not warn of a change with the version the upstream server runs, or a lower one', () => {
+        expect(noted([fix], packages('1.5.2', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', []]);
+        expect(noted([fix], packages('1.10.0', { fix: '1.9.0' }))[1]).toEqual(['fix', '1.9.0', []]);
+      });
+
+      it('does not warn about code of a change that adds migrations only', () => {
+        expect(noted([only], packages('1.5.1', { only: '1.5.2' }))[1]).toEqual(['only', '1.5.2', []]);
+      });
+
+      it('gives one warning for migrations and code together when both are yet to reach the upstream server', () => {
+        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS_AND_CODE']]);
+        expect(noted([both], packages('1.5.2', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16, 17))[1]).toEqual(['both', '1.5.2', ['CODE']]);
+      });
+
+      it('does not warn about code while the version the upstream server runs is not known', () => {
+        expect(noted([fix, both], packages(undefined, { fix: '1.5.2', both: '1.5.2' }), applied(15, 16))).toEqual([
+          ['draft-1', undefined, []],
+          ['fix', '1.5.2', []],
+          ['both', '1.5.2', ['MIGRATIONS']],
+        ]);
+      });
+
+      it('says that the package version of a change could not be read, after any warning about its migrations', () => {
+        expect(noted([fix, both], packages('1.5.1', { fix: null, both: null }), applied(15, 16))).toEqual([
+          ['draft-1', undefined, []],
+          ['fix', undefined, ['VERSION']],
+          ['both', undefined, ['MIGRATIONS', 'VERSION']],
+        ]);
+      });
+
+      it('gives no version and no notice about one for a change whose version was not read, or with a driver that reads none', () => {
+        expect(noted([fix], packages('1.5.1', {}))[1]).toEqual(['fix', undefined, []]);
+        expect(noted([fix], undefined)[1]).toEqual(['fix', undefined, []]);
+      });
+
+      it('blocks every change while a change on the branch holds code the server does not run', () => {
+        const present = summarise([change([], { id: 'present' }), change([15])], applied(15), true, packages('1.5.0', { present: '1.5.1' }));
+        expect(arrive({ drafts: [], available: [fix] }, present, undefined).map(({ status }) => status)).toEqual(['BLOCKED_BY_DEPLOYMENT']);
+      });
     });
 
     it('names the namespace of each level when the changes span more than one', () => {

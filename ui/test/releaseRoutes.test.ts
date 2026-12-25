@@ -126,14 +126,100 @@ describe('the routes of the Releases page', () => {
     });
   });
 
-  it.each(['branches', 'changes'])('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
+  describe('/servers/<id>/package-versions', () => {
+    const versioned = (number: number, packageVersion: string | undefined, since: Record<string, string> = { staging: `2026-12-0${number}T09:00:00.000Z` }) => ({ ...change(number, since), ...(packageVersion && { packageVersion }) });
+    const reading = (driver: ReturnType<typeof createFilbyDriver>) => createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: driver } });
+    const memory = (changes: unknown[]) => createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { staging: ['READ_CHANGES'], production: ['READ_CHANGES'] } }, seed: { changes } } as never, servers: [{ id: 'staging', name: 'Staging', source: {} }, { id: 'production', name: 'Production', source: {}, upstream: 'staging' }] });
+
+    it('gives the package version of each change asked for, in the order asked, with one request to the driver for each', async () => {
+      const driver = memory([versioned(1, '1.4.2'), versioned(2, '1.5.0'), versioned(3, '1.5.1')]);
+      const read = vi.spyOn(driver, 'getPackageVersion');
+      const response = await send(reading(driver), '/servers/staging/package-versions?change=change-3&change=change-1');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(await response.json()).toEqual({ ok: true, value: { items: [{ id: 'change-3', version: '1.5.1' }, { id: 'change-1', version: '1.4.2' }] } });
+      expect(read.mock.calls.map(([request]) => request)).toEqual([{ server: 'staging', change: 'change-3' }, { server: 'staging', change: 'change-1' }]);
+    });
+
+    it('gives the package version of a change that is available to the server', async () => {
+      const answer = await (await send(reading(memory([versioned(1, '1.4.2')])), '/servers/production/package-versions?change=change-1')).json();
+      expect(answer).toEqual({ ok: true, value: { items: [{ id: 'change-1', version: '1.4.2' }] } });
+    });
+
+    it('gives no version for a change that the driver refuses, and still gives the others', async () => {
+      const answer = await (await send(reading(memory([versioned(1, '1.4.2'), versioned(2, undefined)])), '/servers/staging/package-versions?change=change-2&change=change-9&change=change-1')).json();
+      expect(answer.value.items).toEqual([{ id: 'change-2', version: null }, { id: 'change-9', version: null }, { id: 'change-1', version: '1.4.2' }]);
+    });
+
+    it('gives no version for a change that the driver fails to read, reports the failure, and still gives the others', async () => {
+      const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const driver = memory([versioned(1, '1.4.2'), versioned(2, '1.5.0')]);
+      const read = driver.getPackageVersion?.bind(driver);
+      driver.getPackageVersion = async (request) => {
+        if (request.change === 'change-2') throw new Error('The repository is down');
+        return read?.(request) ?? { ok: false, refusal: { reason: 'OTHER', message: 'No operation' } };
+      };
+      const response = await send(reading(driver), '/servers/staging/package-versions?change=change-2&change=change-1');
+      expect([response.status, (await response.json()).value.items]).toEqual([200, [{ id: 'change-2', version: null }, { id: 'change-1', version: '1.4.2' }]]);
+      expect(reported).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([[{ ok: true, value: {} }], [{ ok: true, value: { version: 15 } }], [{ ok: true, value: { version: ' ' } }], [undefined]])('gives no version when the driver answers %j', async (answer) => {
+      const driver = { ...memory([versioned(1, '1.4.2')]), getPackageVersion: async () => answer as never };
+      expect((await (await send(reading(driver), '/servers/staging/package-versions?change=change-1')).json()).value.items).toEqual([{ id: 'change-1', version: null }]);
+    });
+
+    it('reads as the signed-in user', async () => {
+      const driver = createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { users: { ada: { staging: ['READ_CHANGES'] } } }, seed: { changes: [versioned(1, '1.4.2')] } } as never, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
+      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } });
+      expect((await (await send(made, '/servers/staging/package-versions?change=change-1')).json()).value.items).toEqual([{ id: 'change-1', version: null }]);
+      expect((await (await send(made, '/servers/staging/package-versions?change=change-1', { headers: await signedIn(made, 'ada') })).json()).value.items).toEqual([{ id: 'change-1', version: '1.4.2' }]);
+    });
+
+    it('gives no list for a driver without the operation, and asks it nothing', async () => {
+      const { getPackageVersion, ...driver } = memory([versioned(1, '1.4.2')]);
+      expect(await (await send(reading({ ...driver, capabilities: async () => ({ name: 'Plain', signIn: 'PASSWORD' }) }), '/servers/staging/package-versions?change=change-1')).json()).toEqual({ ok: true, value: {} });
+    });
+
+    it('gives an empty list when no change is asked for', async () => {
+      expect(await (await send(reading(memory([])), '/servers/staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
+    });
+
+    it('answers more than 100 changes, or a change with no id, with a 400', async () => {
+      const made = reading(memory([]));
+      const many = await send(made, `/servers/staging/package-versions?${Array.from({ length: 101 }, (_, index) => `change=change-${index}`).join('&')}`);
+      expect([many.status, await many.json()]).toEqual([400, { error: 'Package versions are read for 1 to 100 changes at a time, each named by its id' }]);
+      expect((await send(made, '/servers/staging/package-versions?change=')).status).toBe(400);
+      expect((await send(made, `/servers/staging/package-versions?${Array.from({ length: 100 }, (_, index) => `change=change-${index}`).join('&')}`)).status).toBe(200);
+    });
+  });
+
+  describe('/drivers/<id>/capabilities', () => {
+    const capabilities = async (driver: unknown) => (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } } as never), '/drivers/filby-in-memory-driver/capabilities')).json();
+    const memory = () => createFilbyDriver({ options: { users: [] }, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
+
+    it('says that a driver reads package versions when the driver says so and has the operation', async () => {
+      expect(await capabilities(memory())).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD', packageVersions: true });
+    });
+
+    it('says nothing of package versions for a driver without the operation, whatever the driver says', async () => {
+      const { getPackageVersion, ...without } = memory();
+      expect(await capabilities(without)).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
+    });
+
+    it('says nothing of package versions for a driver that does not say it reads them', async () => {
+      expect(await capabilities({ ...memory(), capabilities: async () => ({ name: 'Plain', signIn: 'PASSWORD' }) })).toEqual({ name: 'Plain', signIn: 'PASSWORD' });
+    });
+  });
+
+  it.each(['branches', 'changes', 'package-versions'])('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
     const missing = await send(ui(), `/servers/preview/${route}`);
     expect([missing.status, await missing.json()]).toEqual([404, { error: "Server 'preview' does not exist" }]);
     const unsourced = await send(ui(), `/servers/local/${route}`);
     expect([unsourced.status, await unsourced.json()]).toEqual([404, { error: "Server 'local' has no source" }]);
   });
 
-  it.each(['branches', 'changes'])('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
+  it.each(['branches', 'changes', 'package-versions'])('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
     const response = await send(ui(), `/servers/staging/${route}`, { method: 'POST' });
     expect([response.status, response.headers.get('Allow')]).toEqual([405, 'GET, HEAD']);
   });
@@ -210,8 +296,8 @@ describe('the routes of the Releases page', () => {
     });
   });
 
-  it('serves both routes from the development server', () => {
-    for (const route of ['/servers/staging/branches', '/servers/staging/changes']) expect(isDataRoute(route), route).toBe(true);
+  it('serves the routes from the development server', () => {
+    for (const route of ['/servers/staging/branches', '/servers/staging/changes', '/servers/staging/package-versions']) expect(isDataRoute(route), route).toBe(true);
     for (const route of ['/servers/staging/changes/1', '/staging/changes', '/servers/staging/releases']) expect(isDataRoute(route), route).toBe(false);
   });
 });
