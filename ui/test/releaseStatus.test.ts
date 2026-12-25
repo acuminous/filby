@@ -1,7 +1,7 @@
 import type { Change } from '@filby/driver-interface';
 import { describe, expect, it } from 'vitest';
 
-import { type Applied, summarise } from '../src/releases';
+import { type Applied, summarise, wanted } from '../src/releases';
 
 const ADA = { id: 'ada', name: 'Ada Okafor' };
 const MERGED = '2026-12-09T14:05:00.000Z';
@@ -22,7 +22,107 @@ function statuses(changes: Change[], reported: Applied[] | undefined) {
   return summarise(changes, reported).rows.map(({ status, at }) => [status, at]);
 }
 
+const BEN = { id: 'ben', name: 'Ben Hughes' };
+
+function release(approvedAt: string, proposer = BEN, approver = ADA) {
+  return { release: { proposer, approver, approvedAt } };
+}
+
+function shown(changes: Change[], reported: Applied[] | undefined, ended = true) {
+  return summarise(changes, reported, ended).rows.map(({ change: { id } }) => id);
+}
+
+describe('wanted', () => {
+  const FIRST = release('2026-12-10T09:00:00.000Z');
+  const SECOND = release('2026-12-11T09:00:00.000Z');
+
+  it('wants more until the reading holds a change whose migrations the server has all applied', () => {
+    expect(wanted([change([migration(18)]), change([], true), change([migration(16), migration(17)])], [applied(16)])).toBe(true);
+    expect(wanted([change([migration(18)]), change([migration(17)])], [applied(17)])).toBe(false);
+  });
+
+  it('wants more until it holds a change from outside the release that carried that change', () => {
+    const carried = [change([migration(18)], false, SECOND), change([], true, SECOND)];
+    expect(wanted(carried, [applied(18)])).toBe(true);
+    expect(wanted([...carried, change([migration(17)], false, FIRST)], [applied(18)])).toBe(false);
+    expect(wanted([...carried, change([migration(17)])], [applied(18)])).toBe(false);
+  });
+
+  it('tells releases apart by who proposed them, who approved them and when', () => {
+    const at = '2026-12-11T09:00:00.000Z';
+    const top = change([migration(18)], false, release(at));
+    expect(wanted([top, change([migration(17)], false, release(at))], [applied(18)])).toBe(true);
+    expect(wanted([top, change([migration(17)], false, release(at, ADA, BEN))], [applied(18)])).toBe(false);
+    expect(wanted([top, change([migration(17)], false, release(at, BEN, BEN))], [applied(18)])).toBe(false);
+    expect(wanted([top, change([migration(17)], false, release('2026-12-11T09:00:01.000Z'))], [applied(18)])).toBe(false);
+  });
+
+  it('always wants more when the server did not say what it has applied, or has applied nothing', () => {
+    expect(wanted([change([migration(2)]), change([migration(1)])], undefined)).toBe(true);
+    expect(wanted([change([migration(2)]), change([migration(1)])], [])).toBe(true);
+    expect(wanted([change([], true)], [applied(1)])).toBe(true);
+  });
+});
+
 describe('summarise', () => {
+  describe('the rows', () => {
+    const FIRST = release('2026-12-10T09:00:00.000Z');
+    const SECOND = release('2026-12-11T09:00:00.000Z');
+
+    it('are every change above the newest deployed change, that change, and nothing older, on a server with no releases', () => {
+      const changes = [change([migration(19)]), change([], true, { id: 'code' }), change([migration(18)]), change([migration(17)])];
+      expect(shown(changes, [applied(18), applied(17)])).toEqual(['change-19', 'code', 'change-18']);
+    });
+
+    it('end with every change of the release that carried the newest deployed change', () => {
+      const changes = [change([migration(19)], false, release('2026-12-12T09:00:00.000Z')), change([], true, { id: 'newer-code', ...SECOND }), change([migration(18)], false, SECOND), change([], true, { id: 'older-code', ...SECOND }), change([migration(17)], false, FIRST)];
+      expect(shown(changes, [applied(18), applied(17)])).toEqual(['change-19', 'newer-code', 'change-18', 'older-code']);
+    });
+
+    it('pass over a release that added no migrations to reach the newest deployed change', () => {
+      const changes = [change([], true, { id: 'code-2', ...SECOND }), change([], true, { id: 'code-1', ...SECOND }), change([migration(18)], false, FIRST), change([migration(17)], false, FIRST), change([migration(16)])];
+      expect(shown(changes, [applied(18), applied(17), applied(16)])).toEqual(['code-2', 'code-1', 'change-18', 'change-17']);
+    });
+
+    it('are everything that was read when nothing is deployed or the server did not answer', () => {
+      const changes = [change([migration(19)]), change([migration(18)])];
+      expect(shown(changes, [])).toEqual(['change-19', 'change-18']);
+      expect(shown(changes, undefined)).toEqual(['change-19', 'change-18']);
+    });
+
+    it('count only as a floor for the pending changes when the reading stopped before a deployed change or the end of the branch', () => {
+      const changes = [change([migration(19)]), change([migration(18)])];
+      expect(summarise(changes, [applied(1)], false)).toMatchObject({ pending: 2, atLeast: true });
+      expect(summarise(changes, [applied(1)], true)).toMatchObject({ pending: 2, atLeast: false });
+      expect(summarise(changes, [applied(18)], false)).toMatchObject({ pending: 1, atLeast: false });
+    });
+  });
+
+  describe('a reading that stopped at the newest deployed release', () => {
+    it('takes a namespace it did not reach to be on the branch at the level the server has applied', () => {
+      const summary = summarise([change([migration(18)]), change([migration(17)])], [applied(17), applied(3, '2026-12-10T08:00:00.000Z', 'prices')], false);
+      expect(summary.branch).toEqual([
+        { namespace: 'default', text: '18' },
+        { namespace: 'prices', text: '3' },
+      ]);
+      expect(summary.pending).toBe(1);
+    });
+
+    it('does not do so when the whole branch was read, when nothing read is deployed, or when the server did not answer', () => {
+      expect(summarise([change([migration(18)]), change([migration(17)])], [applied(17), applied(3, '2026-12-10T08:00:00.000Z', 'prices')]).branch).toEqual([{ namespace: 'default', text: '18' }]);
+      expect(summarise([change([migration(18)])], [applied(17), applied(3, '2026-12-10T08:00:00.000Z', 'prices')], false).branch).toEqual([{ namespace: 'default', text: '18' }]);
+      expect(summarise([change([migration(18)])], undefined, false).branch).toEqual([{ text: '18' }]);
+    });
+
+    it('takes the level of the branch from every change read, shown or not', () => {
+      const changes = [change([migration(18)], false, release('2026-12-11T09:00:00.000Z')), change([migration(3, 'prices')])];
+      expect(summarise(changes, [applied(18), applied(3, '2026-12-10T08:00:00.000Z', 'prices')], false).branch).toEqual([
+        { namespace: 'default', text: '18' },
+        { namespace: 'prices', text: '3' },
+      ]);
+    });
+  });
+
   describe('the status of a change', () => {
     it('is awaiting deployment since it was merged while the server has applied none of its migrations', () => {
       expect(statuses([change([migration(19)])], [applied(18)])).toEqual([['AWAITING', MERGED]]);

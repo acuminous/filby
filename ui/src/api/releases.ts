@@ -19,8 +19,8 @@ export function getBranches(server: string) {
   return getJson<Answer<Branches>>(serverUrl(server, '/branches'));
 }
 
-export function getChanges(server: string) {
-  return getJson<Answer<Change[]>>(serverUrl(server, '/changes'));
+export function getChanges(server: string, page: number, size: number) {
+  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, `/changes?page=${page}&size=${size}`));
 }
 
 export async function getApplied(server: string): Promise<Applied[]> {

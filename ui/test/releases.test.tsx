@@ -19,7 +19,8 @@ const READ = ['READ_CHANGES'];
 
 type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changesOtherThanMigrations: boolean; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
 type Target = { applied: Applied[]; down?: number; pageMax?: number; reads: string[] };
-type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string };
+type Memory = { arrive(title: string): void };
+type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string; hidden?: string[]; between?: (page: number, memory: Memory) => void };
 
 function migration(level: number, slug: string, namespace = 'default') {
   const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
@@ -59,7 +60,7 @@ function filby(target: Target) {
   };
 }
 
-async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user }: Setup = {}) {
+async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], between }: Setup = {}) {
   const development: Target = { applied: reported, reads: [] };
   const staging: Target = { applied: reported, reads: [] };
   const options = {
@@ -72,10 +73,22 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     { name: 'Staging', filby: filby(staging), source: { driver: DRIVER }, release: { from: 'Development' } },
     { name: 'Local', filby: filby({ applied: [], reads: [] }) },
   ];
-  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: { factory: createFilbyDriver, options } } }));
+  const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'development', name: 'Development', source: { branch: 'main' } }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] });
+  const unseen = new Set(hidden);
+  const driver: Memory = { arrive: (title) => void unseen.delete(title) };
+  const listChanges = made.listChanges.bind(made);
+  made.listChanges = async (request) => {
+    const every = await listChanges({ ...request, page: { number: 1, size: 1000 } });
+    if (!every.ok) return every;
+    const seen = every.value.items.filter(({ title }) => !unseen.has(title));
+    const start = (request.page.number - 1) * request.page.size;
+    between?.(request.page.number, driver);
+    return { ok: true, value: { items: seen.slice(start, start + request.page.size), total: seen.length } };
+  };
+  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: made } }));
   if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
   renderAt(url);
-  return { ...browser, development, staging };
+  return { ...browser, development, staging, driver };
 }
 
 function menu() {
@@ -129,7 +142,7 @@ function countdown() {
 }
 
 function driverReads(sent: { path: string }[]) {
-  return sent.filter(({ path: sentPath }) => sentPath === '/servers/staging/changes').length;
+  return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/staging/changes')).length;
 }
 
 function setVisibility(state: 'visible' | 'hidden') {
@@ -331,9 +344,9 @@ describe('Releases', () => {
     });
 
     it('is Merged since the merge for a change that adds no migrations, and never Deployed', async () => {
-      await open({ url: '/development/releases', applied: [applied(18), applied(17), applied(16), applied(15)] });
+      await open({ url: '/development/releases', applied: [applied(15)] });
       expect((await statuses())[2]).toEqual(['Update dependencies', 'Merged', `8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
-      expect((await statuses()).map(([, status]) => status)).toEqual(['Deployed', 'Deployed', 'Merged', 'Deployed']);
+      expect((await statuses()).map(([, status]) => status)).toEqual(['Awaiting deployment', 'Awaiting deployment', 'Merged', 'Deployed']);
     });
 
     it('is Partially deployed, with a mark after it and on each migration that was not applied, and never says that a migration failed', async () => {
@@ -461,6 +474,265 @@ describe('Releases', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(staging.reads.slice(1)).toEqual(['?fby_page=1&fby_page_size=1000', '?fby_page=2&fby_page_size=1000']));
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
+    });
+  });
+
+  describe('what the page reads and shows', () => {
+    const TEN = 'page=1&size=10';
+
+    function reads(sent: { path: string }[]) {
+      return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/development/changes') || sentPath.startsWith('/servers/staging/changes')).map(({ path: sentPath }) => sentPath.split('?')[1]);
+    }
+
+    function levels(from: number, to: number) {
+      return Array.from({ length: from - to + 1 }, (_, index) => applied(from - index));
+    }
+
+    function codeOnly(changes: SeedChange[], numbers: number[]) {
+      return changes.map((each, index) => (numbers.includes(index + 1) ? { ...each, migrations: [], changesOtherThanMigrations: true } : each));
+    }
+
+    function carried(changes: SeedChange[], releases: Record<number, string>) {
+      return changes.map((each, index) => {
+        const at = releases[index + 1];
+        return at ? { ...each, since: { ...each.since, staging: at }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } } : each;
+      });
+    }
+
+    function pager() {
+      return text(document.querySelector('.pager span'));
+    }
+
+    it('shows the newest deployed change alone, and asks the driver once, for a first server that is up to date', async () => {
+      const { sent } = await open({ changes: many(65), applied: levels(65, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65']);
+      expect(texts(branches(), '.level')).toEqual(['Migration level 65']);
+      expect(text(serverBar().querySelector('.pending'))).toBe('Up to date');
+      expect(document.querySelector('.pager')).toBeNull();
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('shows the three pending changes above the newest deployed change, and asks the driver once', async () => {
+      const { sent } = await open({ changes: many(65), applied: levels(62, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62']);
+      expect(text(serverBar().querySelector('.pending'))).toBe('3 changes pending');
+      expect(texts(serverBar(), '.level')).toEqual(['Migration level 62']);
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('reads a second page for a server with more changes pending than one page holds, and pages over what it holds', async () => {
+      const { sent } = await open({ changes: many(65), applied: levels(53, 1), url: '/development/releases' });
+      await table();
+      expect(text(serverBar().querySelector('.pending'))).toBe('12 changes pending');
+      expect(pager()).toBe('1–5 of 13');
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10']);
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(async () => expect(await statuses()).toHaveLength(3));
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 55', 'Awaiting deployment'],
+        ['Change 54', 'Awaiting deployment'],
+        ['Change 53', 'Deployed'],
+      ]);
+      expect(reads(sent)).toHaveLength(2);
+    });
+
+    it('shows every change of the release that carried the newest deployed change, with the changes above it', async () => {
+      const at = '2026-12-10T09:00:00.000Z';
+      const changes = carried(codeOnly(many(8), [8, 6, 4]), { 8: '2026-12-11T09:00:00.000Z', 7: '2026-12-11T09:00:00.000Z', 6: at, 5: at, 4: at, 3: '2026-12-09T09:00:00.000Z' }).slice(2);
+      const { sent } = await open({ changes, applied: levels(5, 1) });
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 8', 'Merged'],
+        ['Change 7', 'Awaiting deployment'],
+        ['Change 6', 'Merged'],
+        ['Change 5', 'Deployed'],
+        ['Change 4', 'Merged'],
+      ]);
+      expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending');
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('reads on for a release whose changes run over two pages of the driver', async () => {
+      const at = (number: number) => (number > 25 && number < 34 ? '2026-12-05T09:00:00.000Z' : new Date(Date.UTC(2026, 11, number > 25 ? 6 : 1) + number * 3600000).toISOString());
+      const changes = carried(many(40), Object.fromEntries(Array.from({ length: 40 }, (_, index) => [index + 1, at(index + 1)])));
+      const { sent } = await open({ changes, applied: levels(33, 1) });
+      await table();
+      expect(pager()).toBe('1–5 of 15');
+      expect(text(serverBar().querySelector('.pending'))).toBe('7 changes pending');
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10']);
+    });
+
+    it('passes over a newest release that added no migrations, and ends with the release that holds the newest deployed change', async () => {
+      const changes = carried(codeOnly(many(8), [8, 7]), { 8: '2026-12-11T09:00:00.000Z', 7: '2026-12-11T09:00:00.000Z', 6: '2026-12-10T09:00:00.000Z', 5: '2026-12-10T09:00:00.000Z', 4: '2026-12-09T09:00:00.000Z' }).slice(3);
+      const { sent } = await open({ changes, applied: levels(6, 1) });
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 8', 'Merged'],
+        ['Change 7', 'Merged'],
+        ['Change 6', 'Deployed'],
+        ['Change 5', 'Deployed'],
+      ]);
+      expect(text(serverBar().querySelector('.pending'))).toBe('Up to date');
+      expect(texts(branches(), '.level')).toEqual(['Migration level 6']);
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('reads past pending and code-only changes for the level of the branch when the newest changes add no migrations', async () => {
+      const { sent } = await open({ changes: codeOnly(many(65), [65, 64, 62]), applied: levels(61, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62', 'Change 61']);
+      expect(texts(branches(), '.level')).toEqual(['Migration level 63']);
+      expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending');
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('finds and counts a partially deployed change', async () => {
+      const changes = many(65);
+      (changes[63] as SeedChange).migrations.push(migration(165, 'second'));
+      const { sent } = await open({ changes, applied: levels(64, 1), url: '/development/releases' });
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 65', 'Awaiting deployment'],
+        ['Change 64', 'Partially deployed'],
+        ['Change 63', 'Deployed'],
+      ]);
+      expect(text(serverBar().querySelector('.pending'))).toBe('2 changes pending');
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('shows a change in a namespace that is not applied above a deployed change in one that is', async () => {
+      const changes = many(65);
+      (changes[64] as SeedChange).migrations = [migration(9, 'prices', 'prices')];
+      const { sent } = await open({ changes, applied: [...levels(64, 1), applied(8, APPLIED, 'prices')], url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65', 'Change 64']);
+      expect(texts(branches(), '.level')).toEqual(['Migration level default 64', 'Migration level prices 9']);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Migration level default 64', 'Migration level prices 8', '1 change pending']);
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('takes a namespace that it did not reach to be on the branch at the level the server has applied', async () => {
+      const changes = many(65);
+      (changes[4] as SeedChange).migrations = [migration(8, 'prices', 'prices')];
+      const { sent } = await open({ changes, applied: [...levels(65, 1), applied(8, APPLIED, 'prices')], url: '/development/releases' });
+      await table();
+      expect(texts(branches(), '.level')).toEqual(['Migration level default 65', 'Migration level prices 8']);
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('stops at a deployed change whatever levels are missing', async () => {
+      const changes = many(65).map((each, index) => ({ ...each, migrations: [migration((index + 1) * 3, 'change')] }));
+      const { sent } = await open({ changes, applied: Array.from({ length: 63 }, (_, index) => applied((63 - index) * 3)), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63']);
+      expect(texts(branches(), '.level')).toEqual(['Migration level 195']);
+      expect(text(serverBar().querySelector('.pending'))).toBe('2 changes pending');
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('shows the whole of a branch that is shorter than one page, with one request', async () => {
+      const { sent } = await open({ changes: codeOnly(many(4), [4, 3, 2, 1]), applied: [], url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 4', 'Change 3', 'Change 2', 'Change 1']);
+      expect(branches().querySelector('.level')).toBeNull();
+      expect(text(serverBar().querySelector('.pending'))).toBe('Up to date');
+      expect(reads(sent)).toEqual([TEN]);
+    });
+
+    it('stops after 3 pages when it has met no deployed change, and says that at least that many changes are pending', async () => {
+      const { sent } = await open({ changes: many(65), applied: [], url: '/development/releases' });
+      await table();
+      expect(pager()).toBe('1–5 of 30');
+      expect(text(serverBar().querySelector('.pending'))).toBe('30+ changes pending');
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10', 'page=3&size=10']);
+    });
+
+    it('stops after 3 pages on a branch whose newest changes add no migrations at all', async () => {
+      const { sent } = await open({ changes: codeOnly(many(65), Array.from({ length: 65 }, (_, index) => index + 1)), applied: levels(65, 1), url: '/development/releases' });
+      await table();
+      expect(pager()).toBe('1–5 of 30');
+      expect(branches().querySelector('.level')).toBeNull();
+      expect(text(serverBar().querySelector('.pending'))).toBe('Up to date');
+      expect(reads(sent)).toHaveLength(3);
+    });
+
+    it.each([502, 404])('reads 3 pages and shows them all when the server answers its applied migrations with a %i from the start', async (status) => {
+      const { sent, development } = await open({ changes: many(65), applied: levels(65, 1), url: '/local/projections' });
+      development.down = status;
+      fireEvent.click(await menu().findByRole('button', { name: 'Development' }));
+      fireEvent.click(await within(await menu().findByRole('list', { name: 'Development' })).findByRole('link', { name: 'Releases' }));
+      await table();
+      expect(text(serverBar().querySelector('.pending'))).toBe(status === 502 ? 'Not responding' : 'Migrations unavailable');
+      expect(pager()).toBe('1–5 of 30');
+      expect((await statuses()).map(([, state]) => state)).toEqual(Array(5).fill('Awaiting deployment'));
+      expect(texts(branches(), '.level')).toEqual(['Migration level 65']);
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10', 'page=3&size=10']);
+    });
+
+    it('asks the driver once on a refresh, and puts a change that has arrived above those it holds', async () => {
+      const { sent, driver } = await open({ changes: many(66), hidden: ['Change 66'], applied: levels(62, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62']);
+      driver.arrive('Change 66');
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(async () => expect(await titles()).toEqual(['Change 66', 'Change 65', 'Change 64', 'Change 63', 'Change 62']));
+      expect(text(serverBar().querySelector('.pending'))).toBe('4 changes pending');
+      expect(texts(branches(), '.level')).toEqual(['Migration level 66']);
+      expect(reads(sent)).toEqual([TEN, TEN]);
+    });
+
+    it('moves rows from Awaiting deployment to Deployed on a refresh after the server applied migrations, with one request to the driver', async () => {
+      const { sent, development } = await open({ changes: many(65), applied: levels(62, 1), url: '/development/releases' });
+      expect((await statuses()).map(([, status]) => status)).toEqual(['Awaiting deployment', 'Awaiting deployment', 'Awaiting deployment', 'Deployed']);
+      development.applied = levels(64, 1);
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Change 65', 'Awaiting deployment'], ['Change 64', 'Deployed']]));
+      expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending');
+      expect(reads(sent)).toEqual([TEN, TEN]);
+    });
+
+    it('reads further down on a refresh when the server has applied less than it had', async () => {
+      const { sent, development } = await open({ changes: many(65), applied: levels(65, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65']);
+      development.applied = levels(50, 1);
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('15 changes pending'));
+      expect(reads(sent)).toEqual([TEN, TEN, 'page=2&size=10']);
+    });
+
+    it('reads on from the top on a refresh until it meets a change it holds, when more than a page of changes has arrived', async () => {
+      const late = Array.from({ length: 12 }, (_, index) => `Change ${66 + index}`);
+      const { sent, driver } = await open({ changes: many(77), hidden: late, applied: levels(65, 1), url: '/development/releases' });
+      expect(await titles()).toEqual(['Change 65']);
+      for (const title of late) driver.arrive(title);
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('12 changes pending'));
+      expect(pager()).toBe('1–5 of 13');
+      expect(reads(sent)).toEqual([TEN, TEN, 'page=2&size=10']);
+    });
+
+    it('holds each change once, with none missing, when changes arrive between two pages of one reading', async () => {
+      const arriving = (number: number, memory: { arrive(title: string): void }) => {
+        if (number === 1) for (const title of ['Change 66', 'Change 67']) memory.arrive(title);
+      };
+      const { sent } = await open({ changes: many(67), hidden: ['Change 66', 'Change 67'], applied: levels(53, 1), url: '/development/releases', between: arriving });
+      await table();
+      fireEvent.change(within(document.querySelector('.pager') as HTMLElement).getByLabelText('Page size'), { target: { value: '50' } });
+      await waitFor(async () => expect(await titles()).toEqual(Array.from({ length: 13 }, (_, index) => `Change ${65 - index}`)));
+      expect(text(serverBar().querySelector('.pending'))).toBe('12 changes pending');
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10']);
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(async () => expect(await titles()).toEqual(Array.from({ length: 15 }, (_, index) => `Change ${67 - index}`)));
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10', TEN]);
+    });
+
+    it('reads everything again for another user, and holds nothing from the one before', async () => {
+      const { sent } = await open({ changes: many(65), applied: levels(53, 1), nobody: {}, user: 'ada', url: '/development/releases' });
+      await table();
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10']);
+      fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
+      await screen.findByText(/You must be signed in/);
+      expect(document.querySelector('table.releases')).toBeNull();
+      fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: SIGN_IN }));
+      const banner = within(screen.getByRole('region', { name: 'Sign in' }));
+      fireEvent.input(await banner.findByLabelText('User name'), { target: { value: 'ada' } });
+      fireEvent.input(banner.getByLabelText('Password'), { target: { value: 'ada' } });
+      fireEvent.click(banner.getByRole('button', { name: 'Sign in' }));
+      await table();
+      expect(reads(sent)).toEqual([TEN, 'page=2&size=10', TEN, 'page=2&size=10']);
     });
   });
 

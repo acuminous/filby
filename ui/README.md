@@ -155,9 +155,13 @@ The UI's server keeps each driver's session in a cookie that scripts in the page
 
 ### Releases
 
-A server with a `source` has a Releases entry in its menu. The page lists the changes that the driver finds on the server's branch, newest first, and compares them with the migrations the server reports as applied. Use it to see what a server has been given and whether it has applied it.
+A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Use it to see what a server has been given and whether it has applied it.
+
+The list starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change.
 
 Under the title is the server's branch, after the branch of its upstream where it has one, as in `main → staging`. The number beside the database icon is the highest migration level on the server's branch. The bar above the table names the server, with the highest migration level that the server has applied. At its right is the number of changes that are pending, or Up to date when there are none.
+
+The page asks the driver for ten changes at a time and stops when it has reached the end of the most recent deployed release. It reads no more than the newest 30 changes this way. A page that reaches that limit without meeting a deployed change shows what it read, and its count is then a minimum, as in 30+ changes pending. A branch can have a migration namespace whose newest migration is older than the changes on the page. The page shows that namespace on the branch at the level the server has applied.
 
 Each row is one change, with the levels of the migrations it adds, a link to each migration file, its author and its approver. Type says whether the change holds migrations, code or both.
 
@@ -170,9 +174,9 @@ Each row is one change, with the levels of the migrations it adds, a link to eac
 
 A status describes migrations only. An applied migration shows that the migration reached the database, and does not show which build of the application is running, so a change with no migrations stays Merged. A change that a release carried to the server also names who proposed and who approved the release.
 
-The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again.
+The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, so a refresh asks the driver only for the changes that are newer than those. Signing in or out starts the reading again.
 
-What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table. When the server does not answer, the page still lists the changes on its branch, and those that add migrations are Awaiting deployment. The bar above the table then says Not responding in place of a count.
+What a visitor sees before signing in depends on the driver. Where the driver shows nothing without a signed-in user, the page has a sign-in button in place of the table. When the server does not answer, nothing can be called deployed. The page then lists the newest 30 changes on its branch, and those that add migrations are Awaiting deployment. The bar above the table then says Not responding in place of a count.
 
 The server must run Filby Framework 1.1 or later, which adds the [list of applied migrations](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) that the page reads. For a server that answers without that list, the bar says Migrations unavailable. A migration is matched by its namespace and level. With more than one namespace, each level on the page is shown with its namespace. Filby's own migrations are not counted.
 

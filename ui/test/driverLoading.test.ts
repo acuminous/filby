@@ -149,7 +149,7 @@ describe('loading drivers', () => {
     it('has every migration of the example on the branch of Example, which is main, and none in a draft', async () => {
       const made = await ui();
       expect(await (await made.fetch(new Request('http://ui.test/servers/example/branches'))).json()).toEqual({ ok: true, value: { branch: 'main' } });
-      const { value } = await (await made.fetch(new Request('http://ui.test/servers/example/changes'))).json();
+      const { items: value } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
       expect(value.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
       expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Retry failed webhooks for longer']);
     });

@@ -1,5 +1,7 @@
 import { ArrowRight, ArrowUpRight, Check, Database, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
+import { useRef } from 'preact/hooks';
+
 import { ApiError } from '../../api/http';
 import { type Branches, type Change, type Refusal, getAccess, getApplied, getBranches, getChanges } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
@@ -9,7 +11,7 @@ import { formatAgo, formatDateTime, plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { useRefreshing } from '../../refreshing';
-import { type Applied, type Level, type Row, STATUS_LABELS, type Summary, summarise } from '../../releases';
+import { type Applied, type Level, READING, type Row, STATUS_LABELS, type Summary, summarise, wanted } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, useDrivers } from '../../session';
 import { SIGN_IN_TEXT } from '../../signInText';
@@ -19,7 +21,9 @@ const PAGE_SIZE = 5;
 const WEB_ADDRESS = /^https?:\/\//i;
 const UNANSWERED = [0, 502, 503, 504];
 
-type Branch = { status: 'read'; changes: Change[] } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
+type Held = { changes: Change[]; ended: boolean };
+
+type Branch = ({ status: 'read' } & Held) | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
 type Silence = 'Not responding' | 'Migrations unavailable';
 
@@ -31,16 +35,23 @@ export function Releases() {
   if (!server.driver || !session) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
-  return <Page server={server} driver={session.id} system={session.state.capabilities.name} user={session.state.user?.id} />;
+  const user = session.state.user?.id;
+  return <Page key={`${server.id}/${user ?? ''}`} server={server} driver={session.id} system={session.state.capabilities.name} user={user} />;
 }
 
 function Page({ server, driver, system, user }: { server: Server; driver: string; system: string; user: string | undefined }) {
-  const { data, busy, now, seconds, refresh } = useRefreshing(() => read(server.id, user !== undefined), `${server.id}/${user ?? ''}`);
+  const held = useRef<Held | undefined>(undefined);
+  const load = async () => {
+    const reading = await read(server.id, user !== undefined, held.current);
+    held.current = reading.branch.status === 'read' ? { changes: reading.branch.changes, ended: reading.branch.ended } : undefined;
+    return reading;
+  };
+  const { data, busy, now, seconds, refresh } = useRefreshing(load, `${server.id}/${user ?? ''}`);
   if (!data) return <Frame server={server} />;
   const { branches, branch, applied } = data;
   const silence = typeof applied === 'string' ? applied : undefined;
-  const summary = summarise(branch.status === 'read' ? branch.changes : [], silence ? undefined : (applied as Applied[]));
   const listed = branch.status === 'read';
+  const summary = summarise(listed ? branch.changes : [], silence ? undefined : (applied as Applied[]), !listed || branch.ended);
   return (
     <>
       <Trail server={server} />
@@ -114,6 +125,7 @@ function Levels({ levels }: { levels: Level[] }) {
 function Pending({ summary, listed, silence }: { summary: Summary; listed: boolean; silence: Silence | undefined }) {
   if (silence) return <span class="pending">{silence}</span>;
   if (!listed || summary.pending === undefined) return null;
+  if (summary.atLeast && summary.pending > 0) return <span class="pending">{summary.pending}+ changes pending</span>;
   if (summary.pending > 0) return <span class="pending">{plural(summary.pending, 'change')} pending</span>;
   return (
     <span class="pending">
@@ -244,8 +256,8 @@ function When({ row: { change, status }, at, now }: { row: Row; at: string; now:
   );
 }
 
-async function read(server: string, signedIn: boolean): Promise<Reading> {
-  const [branches, branch, applied] = await Promise.all([readBranches(server), readBranch(server, signedIn), readApplied(server)]);
+async function read(server: string, signedIn: boolean, held: Held | undefined): Promise<Reading> {
+  const [branches, { branch, applied }] = await Promise.all([readBranches(server), readApplied(server).then(async (applied) => ({ applied, branch: await readBranch(server, signedIn, held, typeof applied === 'string' ? undefined : applied) }))]);
   return { branches, branch, applied };
 }
 
@@ -262,13 +274,56 @@ async function readBranches(server: string) {
   return answer?.ok ? answer.value : undefined;
 }
 
-async function readBranch(server: string, signedIn: boolean): Promise<Branch> {
+class RefusedError extends Error {
+  refusal: Refusal;
+
+  constructor(refusal: Refusal) {
+    super(refusal.message);
+    this.refusal = refusal;
+  }
+}
+
+async function readBranch(server: string, signedIn: boolean, held: Held | undefined, applied: Applied[] | undefined): Promise<Branch> {
   try {
     if (!signedIn && !(await getAccess(server)).includes('READ_CHANGES')) return { status: 'signed-out' };
-    const answer = await getChanges(server);
-    if (answer.ok) return { status: 'read', changes: answer.value };
-    return answer.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: answer.refusal };
+    return { status: 'read', ...(await readDown(server, held?.changes.length ? await readTop(server, held) : { changes: [], ended: false }, applied)) };
   } catch (err) {
-    return { status: 'error', error: toApiError(err) };
+    if (!(err instanceof RefusedError)) return { status: 'error', error: toApiError(err) };
+    return err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal };
   }
+}
+
+async function readPage(server: string, number: number) {
+  const answer = await getChanges(server, number, READING.size);
+  if (!answer.ok) throw new RefusedError(answer.refusal);
+  return answer.value.items;
+}
+
+async function readTop(server: string, held: Held): Promise<Held> {
+  const known = new Set(held.changes.map(({ id }) => id));
+  const arrived: Change[] = [];
+  for (let number = 1; number <= READING.pages; number++) {
+    const items = await readPage(server, number);
+    const met = items.findIndex(({ id }) => known.has(id));
+    arrived.push(...unheld(arrived, met < 0 ? items : items.slice(0, met)));
+    if (met >= 0) return { changes: [...arrived, ...held.changes], ended: held.ended };
+    if (items.length < READING.size) return { changes: arrived, ended: true };
+  }
+  return { changes: arrived, ended: false };
+}
+
+async function readDown(server: string, held: Held, applied: Applied[] | undefined): Promise<Held> {
+  const changes = [...held.changes];
+  let ended = held.ended;
+  for (let number = Math.floor(changes.length / READING.size) + 1; !ended && number <= READING.pages && wanted(changes, applied); number++) {
+    const items = await readPage(server, number);
+    changes.push(...unheld(changes, items));
+    ended = items.length < READING.size;
+  }
+  return { changes, ended };
+}
+
+function unheld(held: Change[], items: Change[]) {
+  const known = new Set(held.map(({ id }) => id));
+  return items.filter(({ id }) => !known.has(id));
 }

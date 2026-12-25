@@ -1,6 +1,6 @@
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
 const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes)$/;
-const CHANGES_PAGE_SIZE = 100;
+const CHANGES_PAGE = { size: 10, max: 100 };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
@@ -69,29 +69,27 @@ export function createDriverRoutes(servers, drivers, base) {
     const placed = drivers.of(server);
     if (!placed) return json(404, { error: `Server '${id}' has no source` });
     const entry = placed.driver;
-    return guarded(entry, async () => json(200, await reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, placed.upstream)));
+    return guarded(entry, async () => reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, placed.upstream, new URL(request.url).searchParams));
   }
 
-  function access(request, driver) {
-    return driver.access(request);
+  async function access(request, driver) {
+    return json(200, await driver.access(request));
   }
 
   async function branches({ server }, driver, upstream) {
     const own = await driver.branch({ server });
-    if (!own.ok) return refused(own);
-    if (upstream === undefined) return { ok: true, value: { branch: own.value.name } };
+    if (!own.ok) return json(200, refused(own));
+    if (upstream === undefined) return json(200, { ok: true, value: { branch: own.value.name } });
     const before = await driver.branch({ server: upstream });
-    return before.ok ? { ok: true, value: { branch: own.value.name, upstream: before.value.name } } : refused(before);
+    return json(200, before.ok ? { ok: true, value: { branch: own.value.name, upstream: before.value.name } } : refused(before));
   }
 
-  async function changes(request, driver) {
-    const listed = [];
-    for (let number = 1; ; number++) {
-      const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size: CHANGES_PAGE_SIZE } });
-      if (!result.ok) return refused(result);
-      listed.push(...result.value.items);
-      if (result.value.items.length === 0 || listed.length >= result.value.total) return { ok: true, value: listed };
-    }
+  async function changes(request, driver, _, query) {
+    const number = whole(query.get('page') ?? '1');
+    const size = whole(query.get('size') ?? String(CHANGES_PAGE.size));
+    if (!number || !size || size > CHANGES_PAGE.max) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${CHANGES_PAGE.max}` });
+    const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size } });
+    return json(200, result.ok ? { ok: true, value: { items: result.value.items } } : refused(result));
   }
 
   function step(request, entry, result) {
@@ -135,6 +133,10 @@ function sessionOf(request, { id }) {
     if (key === name) return decode(value.join('='));
   }
   return undefined;
+}
+
+function whole(text) {
+  return /^[1-9]\d*$/.test(text) ? Number(text) : undefined;
 }
 
 function decode(value) {

@@ -69,14 +69,29 @@ describe('the routes of the Releases page', () => {
   });
 
   describe('/servers/<id>/changes', () => {
-    it('lists every change on the branch of the server, newest first, however many pages the driver reads them in', async () => {
-      const changes = Array.from({ length: 205 }, (_, index) => change(index + 1, { staging: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
-      const response = await send(ui(changes), '/servers/staging/changes');
+    it('gives one page of the changes on the branch of the server, newest first, in one request to the driver and with no total', async () => {
+      const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { staging: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
+      const driver = createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { staging: ['READ_CHANGES'] } }, seed: { changes } }, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
+      const listed = vi.spyOn(driver, 'listChanges');
+      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } });
+      const response = await send(made, '/servers/staging/changes?page=2&size=10');
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       const answer = await response.json();
-      expect(answer.ok).toBe(true);
-      expect(answer.value.map(({ id }: { id: string }) => id)).toEqual(changes.map(({ id }) => id).reverse());
+      expect(Object.keys(answer.value)).toEqual(['items']);
+      expect(answer.value.items.map(({ id }: { id: string }) => id)).toEqual(Array.from({ length: 10 }, (_, index) => `change-${35 - index}`));
+      expect(listed.mock.calls.map(([request]) => request)).toEqual([{ server: 'staging', listing: 'PRESENT', page: { number: 2, size: 10 } }]);
+    });
+
+    it('gives the newest 10 changes when no page is asked for', async () => {
+      const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { staging: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
+      const answer = await (await send(ui(changes), '/servers/staging/changes')).json();
+      expect([answer.value.items.length, answer.value.items[0].id]).toEqual([10, 'change-45']);
+    });
+
+    it.each(['page=0', 'page=two', 'size=0', 'size=101', 'size=1.5'])('answers %s with a 400', async (query) => {
+      const response = await send(ui(), `/servers/staging/changes?${query}`);
+      expect([response.status, await response.json()]).toEqual([400, { error: 'A page is a whole number above zero, and a page size is a whole number from 1 to 100' }]);
     });
 
     it('gives each change as the driver describes it', async () => {
@@ -84,7 +99,8 @@ describe('the routes of the Releases page', () => {
       const answer = await (await send(made, '/servers/production/changes', { headers: await signedIn(made, 'ada') })).json();
       expect(answer).toEqual({
         ok: true,
-        value: [
+        value: {
+          items: [
           {
             id: 'change-1',
             title: 'Change 1',
@@ -97,7 +113,8 @@ describe('the routes of the Releases page', () => {
             since: '2026-12-03T09:00:00.000Z',
             release: { proposer: { id: 'cy', name: 'Cy Thomas' }, approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-12-03T09:00:00.000Z' },
           },
-        ],
+          ],
+        },
       });
     });
 
