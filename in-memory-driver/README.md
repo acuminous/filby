@@ -155,6 +155,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "approver": "ben",
       "migrations": [{ "namespace": "default", "level": 1, "name": "0001.initial-vat-rates.yaml" }],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.4.0",
       "since": {
         "staging": "2026-11-02T10:15:00Z",
         "production": "2026-11-04T09:00:00Z"
@@ -171,6 +172,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "approver": "ada",
       "migrations": [{ "namespace": "default", "level": 2, "name": "0002.parks.yaml" }],
       "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
       "since": {
         "staging": "2026-12-01T14:30:00Z"
       }
@@ -185,6 +187,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "author": "ada",
       "migrations": [{ "namespace": "default", "level": 3, "name": "0003.park-opening-dates.yaml" }],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.1",
       "preparedAt": "2026-12-10T11:00:00Z"
     }
   ]
@@ -203,7 +206,10 @@ A change and a draft describe themselves with the same keys.
 | `author` | Yes | The user who authored it |
 | `migrations` | Yes | The migrations it adds, which can be an empty list |
 | `changesOtherThanMigrations` | Yes | Whether it alters anything other than migrations, such as application code |
+| `packageVersion` | No | The version in the application's `package.json` as the change left it, such as `1.5.0`. For a draft, it is the version its change has once the draft is approved |
 | `link` | No | An absolute URL that the title links to |
+
+Filby UI shows a change's package version beside it, and compares it with the version a server is running to say whether the change's code is deployed. Give one to every change. The driver refuses to read the version of a change that has none, and Filby UI then shows an error under that change.
 
 A migration has a `namespace`, a `level` and a `name`, and can have a `link`. Filby UI matches a migration to the ones a server has applied by its namespace and level together, so give the values that the server reports. The level is the number at the start of the file name, and the namespace is `default` unless the migrations directory names another. No two changes can add the same migration.
 
@@ -280,7 +286,7 @@ The driver loads its seed when it is created and never writes anything back. Res
 
 The driver does not deploy anything. Approving a release records that its changes are on the server's branch, which is where the work of any driver ends. No migration is applied to a database as a result, and the driver does not know which migrations a server has applied.
 
-Filby UI learns which migrations a server has applied by asking the server itself. A change that a user approves through this driver is therefore never reported as applied, however long the page is left open. To show a change that a server has applied, seed one whose migrations the server already has, with the same namespaces and levels.
+Filby UI learns which migrations a server has applied, and which version it is running, by asking the server itself. A change that a user approves through this driver is therefore never reported as applied, however long the page is left open. To show a change that a server has applied, seed one whose migrations the server already has, with the same namespaces and levels.
 
 The driver also has no way to prepare a new draft. The drafts are the ones in the seed.
 

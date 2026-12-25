@@ -12,3 +12,4 @@ The first version of the in-memory driver, for the holiday park example and for 
 - `createFixture` in `@filby/in-memory-driver/fixture`, which returns the fixture that the compliance cases of the driver interface need.
 - The name of each server's branch, taken from `branch` in the server's `source` and otherwise from the server's identifier.
 - `createFilbyDriver`, the factory that Filby UI calls to load the driver from a configuration file. Its options hold the users, the access and the seed, and its servers come from Filby UI, so access and the seed name each server by the identifier Filby UI gives it, such as `staging`.
+- `getPackageVersion`, which returns the `packageVersion` that the seed gives a change, on a server that has the change or is offered it. A draft in the seed can carry one too, which its change keeps once the draft is approved. A change with none is refused as not found.

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { load, usage } from '../lib/config.js';
 import { createUi } from '../lib/index.js';
+import { compareVersions } from '../src/versions';
 
 const BIN = path.resolve('bin/filby-ui.js');
 const DIST = path.resolve('test/fixtures/dist');
@@ -177,6 +178,18 @@ describe('loading drivers', () => {
         ['Example', 'http://localhost:3000'],
         ['Production', 'http://localhost:3000'],
       ]);
+    });
+
+    it('gives every change a package version that the example application has reached, so each has a tag and none is awaiting its code', async () => {
+      const made = await ui();
+      const { version: running } = JSON.parse(fs.readFileSync(path.resolve('../examples/holiday-park/package.json'), 'utf8'));
+      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
+      const asked = items.map(({ id }: { id: string }) => `change=${encodeURIComponent(id)}`).join('&');
+      const read = (await (await made.fetch(new Request(`http://ui.test/servers/example/package-versions?${asked}`))).json()).value.items as { id: string; version: string | null }[];
+      expect(read).toHaveLength(17);
+      expect(read.filter(({ version }) => version === null)).toEqual([]);
+      expect(read.filter(({ version }) => compareVersions(version as string, running) > 0)).toEqual([]);
+      expect(read[0]?.version).toBe(running);
     });
 
     it('lets each user of the example propose, approve and withdraw a release to Production, and shows them its drafts on Example', async () => {
