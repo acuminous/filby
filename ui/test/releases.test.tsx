@@ -90,7 +90,7 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     if (!every.ok) return every;
     const seen = every.value.items.filter(({ title }) => !unseen.has(title));
     const start = (request.page.number - 1) * request.page.size;
-    between?.(request.page.number, driver);
+    if (url.startsWith(`/${request.server}/`)) between?.(request.page.number, driver);
     return { ok: true, value: { items: seen.slice(start, start + request.page.size), total: seen.length } };
   };
   const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: made }, ...(releases && { releases }) } as never));
@@ -120,7 +120,7 @@ async function table() {
 }
 
 async function rows() {
-  return [...(await table()).querySelectorAll('tbody tr')];
+  return [...(await table()).querySelectorAll('tbody tr:not(.notices)')];
 }
 
 async function row(title: string) {
@@ -150,7 +150,7 @@ function countdown() {
 }
 
 function driverReads(sent: { path: string }[]) {
-  return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/staging/changes')).length;
+  return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/staging/changes?')).length;
 }
 
 function setVisibility(state: 'visible' | 'hidden') {
@@ -283,7 +283,7 @@ describe('Releases', () => {
     it('has one row for each change on the branch of the server, newest first', async () => {
       await open();
       expect(texts(await table(), 'thead th')).toEqual(['Change', 'Type', 'Author', 'Status', '']);
-      expect(await titles()).toEqual(['New parks and their prices', 'Update dependencies', 'Winter offers']);
+      expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
     it('links the title to the change in the system that holds it, and marks the link as leaving Filby', async () => {
@@ -321,17 +321,17 @@ describe('Releases', () => {
 
     it('says whether a change adds migrations, code or both', async () => {
       await open();
-      expect((await rows()).map((each) => text(each.querySelector('td.type')))).toEqual(['Migrations and code', 'Code only', 'Migrations only']);
+      expect((await rows()).map((each) => text(each.querySelector('td.type')))).toEqual(['Migrations only', 'Migrations and code', 'Code only', 'Migrations only']);
     });
 
     it('names the author, with the approver beneath when there is one', async () => {
       await open();
-      expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Cy ThomasApproved by Ada Okafor', 'Cy ThomasApproved by Ada Okafor', 'Ben Hughes']);
+      expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Cy ThomasApproved by Ben Hughes', 'Cy ThomasApproved by Ada Okafor', 'Cy ThomasApproved by Ada Okafor', 'Ben Hughes']);
     });
 
     it('leaves the last column empty', async () => {
       await open();
-      expect((await rows()).map((each) => each.querySelector('td:last-child')?.childNodes.length)).toEqual([0, 0, 0]);
+      expect((await rows()).map((each) => each.querySelector('td:last-child')?.childNodes.length)).toEqual([0, 0, 0, 0]);
     });
 
     it('does not open the change when a row is clicked away from its title', async () => {
@@ -383,13 +383,13 @@ describe('Releases', () => {
 
     it('names the release first for a change that a release carried to the server', async () => {
       await open();
-      expect((await statuses())[0]).toEqual(['New parks and their prices', 'Awaiting deployment', `Released by Ben Hughes, approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`]);
-      expect((await statuses())[1]).toEqual(['Update dependencies', 'Merged', `Released by Ben Hughes, approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
+      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Awaiting deployment', `Released by Ben Hughes, approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`]);
+      expect((await statuses())[2]).toEqual(['Update dependencies', 'Merged', `Released by Ben Hughes, approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
     });
 
     it('names the release on a line of its own for a deployed change, whose time is when the server applied it', async () => {
       await open();
-      expect((await statuses())[2]).toEqual(['Winter offers', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `1 day ago · ${formatDateTime(APPLIED)}`]);
+      expect((await statuses())[3]).toEqual(['Winter offers', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `1 day ago · ${formatDateTime(APPLIED)}`]);
     });
 
     it('shows statuses as text, with none in a badge', async () => {
@@ -439,7 +439,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(1000);
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
       expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]);
-      expect((await statuses())[0]).toEqual(['New parks and their prices', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `just now · ${formatDateTime('2026-12-11T10:00:30.000Z')}`]);
+      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `just now · ${formatDateTime('2026-12-11T10:00:30.000Z')}`]);
       await waitFor(() => expect(countdown()).toBe('Refreshes in 60s'));
     });
 
@@ -546,7 +546,7 @@ describe('Releases', () => {
     }
 
     function reads(sent: { path: string }[]) {
-      return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/development/changes') || sentPath.startsWith('/servers/staging/changes')).map(({ path: sentPath }) => sentPath.split('?')[1]);
+      return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/development/changes?') || sentPath.startsWith('/servers/staging/changes?')).map(({ path: sentPath }) => sentPath.split('?')[1]);
     }
 
     function levels(from: number, to: number) {
@@ -867,7 +867,7 @@ describe('Releases', () => {
   describe('without a signed-in user', () => {
     it('shows the rows where the driver can read without one', async () => {
       await open();
-      expect(await titles()).toHaveLength(3);
+      expect(await titles()).toHaveLength(4);
       expect(screen.queryByText(/You must be signed in/)).toBeNull();
     });
 
@@ -888,13 +888,13 @@ describe('Releases', () => {
       fireEvent.input(await banner.findByLabelText('User name'), { target: { value: 'ada' } });
       fireEvent.input(banner.getByLabelText('Password'), { target: { value: 'ada' } });
       fireEvent.click(banner.getByRole('button', { name: 'Sign in' }));
-      expect(await titles()).toHaveLength(3);
+      expect(await titles()).toHaveLength(4);
       expect(screen.queryByText(/You must be signed in/)).toBeNull();
     });
 
     it('shows the message again once the user signs out', async () => {
       await open({ nobody: {}, user: 'ada' });
-      expect(await titles()).toHaveLength(3);
+      expect(await titles()).toHaveLength(4);
       fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
       expect(await screen.findByText('You must be signed in to In-Memory Repository to see release details')).toBeTruthy();
       expect(document.querySelector('table.releases')).toBeNull();
@@ -924,6 +924,7 @@ describe('Releases', () => {
 
   describe('a server that may be restarting', () => {
     const CONFIRMED = [
+      ['Summer season dates', 'Blocked by deployment'],
       ['New parks and their prices', 'Awaiting deployment'],
       ['Update dependencies', 'Merged'],
       ['Winter offers', 'Deployed'],
@@ -967,7 +968,10 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(10000);
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 17', 'Up to date']));
       await waitFor(() => expect(countdown()).toBe('Refreshes in 60s'));
-      expect(await confirmed()).toEqual([['New parks and their prices', 'Deployed']]);
+      expect(await confirmed()).toEqual([
+        ['Summer season dates', 'Available'],
+        ['New parks and their prices', 'Deployed'],
+      ]);
       expect(driverReads(sent)).toBe(2);
     });
 
@@ -1041,7 +1045,7 @@ describe('Releases', () => {
     const ERROR = 'Error retrieving Staging server package version';
 
     function versionError() {
-      return document.querySelector('.version-error');
+      return document.querySelector('.version-error-row .notice.error');
     }
 
     async function bar(expected: string[]) {
@@ -1112,7 +1116,7 @@ describe('Releases', () => {
       expect(versionError()?.querySelector(':scope > .lucide-triangle-alert:first-child')?.getAttribute('aria-hidden')).toBe('true');
       expect(versionError()?.querySelector('[title], title')).toBeNull();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
-      expect(await titles()).toEqual(['New parks and their prices', 'Update dependencies', 'Winter offers']);
+      expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
       expect(countdown()).toBe('Refreshes in 60s');
     });
 
@@ -1200,7 +1204,7 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(versionError()).toBeNull();
       expect(countdown()).toBe('Retrying in 10s');
-      expect(await titles()).toEqual(['New parks and their prices', 'Update dependencies', 'Winter offers']);
+      expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
     it('gives up after 1 minute when only the request for the version goes unanswered, and shows what the server said', async () => {
@@ -1218,6 +1222,7 @@ describe('Releases', () => {
       const { staging } = await open({ versions: ['1.5.0'], instances: 503 });
       await bar(['Staging', 'Migration level 15', 'Not responding']);
       expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Summer season dates', 'Blocked by deployment'],
         ['New parks and their prices', 'Awaiting deployment'],
         ['Update dependencies', 'Merged'],
         ['Winter offers', 'Deployed'],
@@ -1280,7 +1285,7 @@ describe('Releases', () => {
       expect(driverReads(sent)).toBe(0);
       staging.down = undefined;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      expect(await titles()).toHaveLength(3);
+      expect(await titles()).toHaveLength(4);
     });
   });
 

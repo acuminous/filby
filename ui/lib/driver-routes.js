@@ -1,7 +1,7 @@
 import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|drafts|available|proposal|waiting)$/;
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
@@ -13,7 +13,7 @@ export function isDriverRoute(pathname) {
 
 export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes };
+  const readings = { access, branches, changes, drafts, available, proposal, waiting };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
@@ -86,11 +86,37 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function changes(request, driver, _, query) {
+    return listed(query, (page) => driver.listChanges({ ...request, listing: 'PRESENT', page }));
+  }
+
+  async function available(request, driver, _, query) {
+    return listed(query, (page) => driver.listChanges({ ...request, listing: 'AVAILABLE', page }));
+  }
+
+  async function drafts(request, driver, _, query) {
+    return listed(query, (page) => driver.listDrafts({ ...request, page }));
+  }
+
+  async function listed(query, list) {
     const number = whole(query.get('page') ?? '1');
     const size = whole(query.get('size') ?? String(pageSize));
     if (!number || !size || size > PAGE_SIZE_MAX) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${PAGE_SIZE_MAX}` });
-    const result = await driver.listChanges({ ...request, listing: 'PRESENT', page: { number, size } });
+    const result = await list({ number, size });
     return json(200, result.ok ? { ok: true, value: { items: result.value.items } } : refused(result));
+  }
+
+  async function proposal(request, driver) {
+    const result = await driver.listReleases({ ...request, state: 'PROPOSED', page: { number: 1, size: 1 } });
+    if (!result.ok) return json(200, refused(result));
+    const [release] = result.value.items;
+    if (!release) return json(200, { ok: true, value: {} });
+    const { id, proposer, proposedAt } = release;
+    return json(200, { ok: true, value: { proposal: { id, proposer, proposedAt, changes: release.changes.map((change) => change.id) } } });
+  }
+
+  async function waiting(request, driver) {
+    const result = await driver.waiting(request);
+    return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove } } : refused(result));
   }
 
   function step(request, entry, result) {

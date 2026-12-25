@@ -1,0 +1,155 @@
+import path from 'node:path';
+import { createFilbyDriver } from '@filby/in-memory-driver';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createUi } from '../lib/index.js';
+import { instance } from './upstream.js';
+
+type Ui = ReturnType<typeof createUi>;
+
+const DIST = path.resolve('test/fixtures/dist');
+const ORIGIN = 'http://ui.test';
+const DRIVER = '@filby/in-memory-driver';
+const ROUTES = ['drafts', 'available', 'proposal', 'waiting'];
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+
+const development = { name: 'Development', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
+const staging = { name: 'Staging', filby: instance(), source: { driver: DRIVER }, release: { from: 'Development' } };
+const local = { name: 'Local', filby: instance() };
+
+function change(number: number, since: Record<string, string>) {
+  const name = `${String(number).padStart(4, '0')}.change.yaml`;
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changesOtherThanMigrations: false, since };
+}
+
+function draft(number: number, proposal: { proposer?: string; proposedAt?: string } = {}) {
+  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, preparedAt: new Date(Date.UTC(2026, 11, number)).toISOString(), ...proposal };
+}
+
+function merged(count: number) {
+  return Array.from({ length: count }, (_, index) => change(index + 1, { development: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
+}
+
+function ui(seed: Record<string, unknown> = {}) {
+  const options = {
+    users: [
+      { userName: 'ada', name: 'Ada Okafor', password: 'ada' },
+      { userName: 'ben', name: 'Ben Hughes', password: 'ben' },
+      { userName: 'cy', name: 'Cy Thomas', password: 'cy' },
+    ],
+    access: { nobody: { staging: ['READ_CHANGES'] }, users: { ada: { development: FIRST, staging: LATER }, ben: { development: FIRST, staging: LATER } } },
+    seed,
+  };
+  return createUi({ dist: DIST, servers: [staging, development, local], drivers: { [DRIVER]: { factory: createFilbyDriver, options } } } as never);
+}
+
+function send(to: Ui, route: string, init: RequestInit = {}) {
+  return to.fetch(new Request(`${ORIGIN}${route}`, init));
+}
+
+async function signedIn(to: Ui, userName: string) {
+  const response = await send(to, '/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) });
+  return { Cookie: (response.headers.get('Set-Cookie') ?? '').split('; ')[0] ?? '' };
+}
+
+async function read(to: Ui, route: string, userName?: string) {
+  const response = await send(to, route, userName ? { headers: await signedIn(to, userName) } : {});
+  return response.json();
+}
+
+describe('the routes for what is on its way to a server', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('/servers/<id>/drafts', () => {
+    it('gives one page of the drafts for the server, newest first, as the driver describes them', async () => {
+      const made = ui({ drafts: [draft(1), draft(2, { proposer: 'ben', proposedAt: '2026-12-03T09:00:00.000Z' }), draft(3)] });
+      const response = await send(made, '/servers/development/drafts?page=1&size=2', { headers: await signedIn(made, 'ben') });
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      const answer = await response.json();
+      expect(answer.value.items.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
+        ['draft-3', 'DRAFT'],
+        ['draft-2', 'PROPOSED'],
+      ]);
+      expect(answer.value.items[1]).toMatchObject({ title: 'Draft 2', author: { id: 'ada', name: 'Ada Okafor' }, proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-03T09:00:00.000Z', preparedAt: '2026-12-02T00:00:00.000Z' });
+      expect(answer.value.total).toBeUndefined();
+      expect((await read(made, '/servers/development/drafts?page=2&size=2', 'ben')).value.items.map(({ id }: { id: string }) => id)).toEqual(['draft-1']);
+    });
+
+    it('passes on the refusal of the driver', async () => {
+      const made = ui({ drafts: [draft(1)] });
+      expect(await read(made, '/servers/development/drafts')).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Sign in to In-Memory Repository to read the drafts for development' } });
+      expect(await read(made, '/servers/development/drafts', 'cy')).toEqual({ ok: false, refusal: { reason: 'NOT_PERMITTED', message: 'Cy Thomas is not permitted to read the drafts for development' } });
+    });
+  });
+
+  describe('/servers/<id>/available', () => {
+    it('gives one page of the changes the upstream has and the server lacks, newest first', async () => {
+      const made = ui({ changes: [{ ...change(1, { development: '2026-01-01T00:00:00.000Z', staging: '2026-01-02T00:00:00.000Z' }), releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } }, ...merged(4).slice(1)] });
+      const first = await read(made, '/servers/staging/available?page=1&size=2');
+      expect(first.value.items.map(({ id }: { id: string }) => id)).toEqual(['change-4', 'change-3']);
+      expect(first.value.items[0]).toMatchObject({ title: 'Change 4', since: '2026-01-01T00:03:00.000Z', migrations: [{ namespace: 'default', level: 4, name: '0004.change.yaml' }] });
+      expect((await read(made, '/servers/staging/available?page=2&size=2')).value.items.map(({ id }: { id: string }) => id)).toEqual(['change-2']);
+    });
+
+    it('gives nothing for a server with no upstream', async () => {
+      expect(await read(ui({ changes: merged(3) }), '/servers/development/available', 'ada')).toEqual({ ok: true, value: { items: [] } });
+    });
+
+    it('rejects a page or a size that is not a whole number above zero', async () => {
+      const response = await send(ui(), '/servers/staging/available?page=0');
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('/servers/<id>/proposal', () => {
+    it('gives the proposed release of the server, with who proposed it, when, and the id of each change it carries', async () => {
+      const made = ui({ changes: merged(4), releases: [{ id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }] });
+      expect(await read(made, '/servers/staging/proposal')).toEqual({ ok: true, value: { proposal: { id: 'release-1', proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-11T09:40:00.000Z', changes: ['change-3', 'change-2', 'change-1'] } } });
+    });
+
+    it('gives no proposal for a server that has none', async () => {
+      expect(await read(ui({ changes: merged(4) }), '/servers/staging/proposal')).toEqual({ ok: true, value: {} });
+    });
+  });
+
+  describe('/servers/<id>/waiting', () => {
+    it('says what is waiting for the signed-in user, which differs between two users', async () => {
+      const made = ui({ changes: merged(2), drafts: [draft(1, { proposer: 'ada', proposedAt: '2026-12-03T09:00:00.000Z' })] });
+      expect(await read(made, '/servers/development/waiting', 'ada')).toEqual({ ok: true, value: { toPropose: false, toApprove: false } });
+      expect(await read(made, '/servers/development/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: false, toApprove: true } });
+      expect(await read(made, '/servers/staging/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: true, toApprove: false } });
+    });
+
+    it('is refused for a visitor who is not signed in', async () => {
+      expect((await read(ui(), '/servers/staging/waiting')).refusal.reason).toBe('NOT_SIGNED_IN');
+    });
+  });
+
+  it.each(ROUTES)('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
+    expect((await send(ui(), `/servers/preview/${route}`)).status).toBe(404);
+    expect((await send(ui(), `/servers/local/${route}`)).status).toBe(404);
+  });
+
+  it.each(ROUTES)('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
+    const response = await send(ui(), `/servers/staging/${route}`, { method: 'POST' });
+    expect([response.status, response.headers.get('Allow')]).toEqual([405, 'GET, HEAD']);
+  });
+
+  it.each(ROUTES)('answers /servers/<id>/%s with a 502 when the driver fails', async (route) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = () => {
+      throw new Error('The repository is down');
+    };
+    const driver = { ...createFilbyDriver({ options: { users: [] }, servers: [{ id: 'development', name: 'Development', source: {} }] }), listDrafts: failing, listChanges: failing, listReleases: failing, waiting: failing };
+    const made = createUi({ dist: DIST, servers: [development], drivers: { [DRIVER]: driver } } as never);
+    const response = await send(made, `/servers/development/${route}`);
+    expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
+  });
+});

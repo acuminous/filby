@@ -1,0 +1,141 @@
+import path from 'node:path';
+import { createFilbyDriver } from '@filby/in-memory-driver';
+import { screen, waitFor, within } from '@testing-library/preact';
+
+import { createUi } from '../lib/index.js';
+import type { Applied } from '../src/releases';
+import type { HookStatus } from '../src/types';
+import { browse } from './browser';
+import { polling } from './fixtures';
+import { renderAt } from './render';
+
+const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
+const DRIVER = '@filby/in-memory-driver';
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const NAMES = { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' };
+
+export const NOW = '2026-12-11T10:00:00.000Z';
+export const APPLIED = '2026-12-10T08:00:00.000Z';
+
+export type UserName = keyof typeof NAMES;
+export type SeedMigration = { namespace: string; level: number; name: string; link?: string };
+export type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
+export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
+export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string };
+export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; reads: string[] };
+export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number> };
+
+export function migration(level: number, slug = 'change', namespace = 'default'): SeedMigration {
+  const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
+  return { namespace, level, name, link: `https://repository.example.com/migrations/${name}` };
+}
+
+export function applied(...levels: number[]): Applied[] {
+  return levels.map((level) => ({ namespace: 'default', level, applied: APPLIED }));
+}
+
+export function change(number: number, merged: string, overrides: Partial<SeedChange> = {}): SeedChange {
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', approver: 'ben', migrations: [migration(number)], changesOtherThanMigrations: false, link: `https://repository.example.com/changes/${number}`, since: { development: merged }, ...overrides };
+}
+
+export function released(number: number, merged: string, at: string, overrides: Partial<SeedChange> = {}): SeedChange {
+  return change(number, merged, { since: { development: merged, staging: at }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } }, ...overrides });
+}
+
+export function draft(number: number, preparedAt: string, overrides: Partial<SeedDraft> = {}): SeedDraft {
+  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, link: `https://repository.example.com/drafts/${number}`, preparedAt, ...overrides };
+}
+
+function filby(target: Target) {
+  const answer = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  return {
+    fetchProjections: async () => answer([]),
+    fetchAdmin: async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/status')) return answer({ hooks: target.hooks, notifications: { instance: polling({ lastSuccessfulPollAt: NOW }) } });
+      if (!url.pathname.endsWith('/migrations')) return answer([]);
+      target.reads.push(url.search);
+      if (target.down) return answer({ error: `No answer for ${url.pathname}` }, {}, target.down);
+      return answer(
+        target.applied.map((each) => ({ ...each, comment: '', file: null })),
+        { 'X-Total-Count': String(target.applied.length) },
+      );
+    },
+  };
+}
+
+export async function open({ changes = [], drafts = [], releases = [], applied: reported = {}, nobody = { development: ['READ_CHANGES'], staging: ['READ_CHANGES'] }, hooks = {}, alter, url = '/staging/releases', user, options }: Setup = {}) {
+  const development: Target = { applied: reported.development ?? [], hooks: hooks.development ?? [], reads: [] };
+  const staging: Target = { applied: reported.staging ?? [], hooks: hooks.staging ?? [], reads: [] };
+  const settings = {
+    users: Object.entries(NAMES).map(([userName, name]) => ({ userName, name, password: userName })),
+    access: { nobody, users: Object.fromEntries(Object.keys(NAMES).map((userName) => [userName, { development: FIRST, staging: LATER }])) },
+    seed: { changes, drafts, releases },
+  };
+  const servers = [
+    { name: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
+    { name: 'Staging', filby: filby(staging), source: { driver: DRIVER }, release: { from: 'Development' } },
+  ];
+  const driver = createFilbyDriver({ options: settings as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'development', name: 'Development', source: { branch: 'main' } }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] });
+  alter?.(driver);
+  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: driver }, ...(options && { releases: options }) } as never));
+  if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
+  renderAt(url);
+  const acting = async (userName: UserName) => {
+    const step = await driver.signIn({ method: 'PASSWORD', userName, password: userName });
+    if (!step.ok || step.value.status !== 'SIGNED_IN') throw new Error(`${userName} could not sign in`);
+    return step.value.session;
+  };
+  return { ...browser, development, staging, driver, acting };
+}
+
+export function menu() {
+  return within(screen.getByRole('complementary'));
+}
+
+export function text(element: Element | null | undefined) {
+  return element?.textContent?.replace(/\s+/g, ' ').trim();
+}
+
+export function texts(parent: ParentNode, selector: string) {
+  return [...parent.querySelectorAll(selector)].map(text);
+}
+
+export async function table() {
+  return waitFor(() => {
+    const found = document.querySelector('table.releases');
+    if (!found) throw new Error('The table of changes is not on the page');
+    return found;
+  });
+}
+
+export async function rows() {
+  return [...(await table()).querySelectorAll('tbody tr:not(.notices)')];
+}
+
+export async function row(title: string) {
+  const found = (await rows()).find((each) => text(each.querySelector('.name')) === title);
+  if (!found) throw new Error(`No row for ${title}`);
+  return found;
+}
+
+export async function titles() {
+  return (await rows()).map((each) => text(each.querySelector('.name')));
+}
+
+export async function statuses() {
+  return (await rows()).map((each) => [text(each.querySelector('.name')), text(each.querySelector('td.standing > div:first-child')), ...texts(each, 'td.standing .detail')]);
+}
+
+export function serverBar() {
+  return screen.getByRole('region', { name: 'Server' });
+}
+
+export function pager() {
+  return text(document.querySelector('.pager span'));
+}
+
+export function requests(sent: { path: string }[], server: string) {
+  return sent.filter(({ path: sentPath }) => sentPath.startsWith(`/servers/${server}/`)).map(({ path: sentPath }) => sentPath.slice(`/servers/${server}/`.length));
+}

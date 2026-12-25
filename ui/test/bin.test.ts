@@ -198,16 +198,17 @@ describe('bin', () => {
     });
   });
 
-  it('serves the example application under the name Example with its tour, as npm run example:ui starts it', async () => {
+  it('serves the example application as Example, with its tour, and as Production, which receives releases from it, as npm run example:ui starts it', async () => {
     const { scripts } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'package.json'), 'utf8'));
     expect(scripts['example:ui']).toMatch(/ node ui\/bin\/filby-ui\.js --config examples\/holiday-park\/filby-ui\.json$/);
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
-      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example$/);
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example, Production$/);
       expect(match, line).not.toBeNull();
       const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
       const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
+      const production = { id: 'production', name: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'example' };
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
     });
   });
 });
