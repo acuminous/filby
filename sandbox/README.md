@@ -58,7 +58,7 @@ Everything listens on the local machine only. The sandbox stops with an error wh
 
 The control page shows what the driver and each stub hold, and changes them. Filby UI shows the result at its next refresh. Its Releases page refreshes once a minute, and at once when you press Refresh.
 
-The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both end every session, so sign in to Filby UI again afterwards. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
+The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both replace the driver, which ends every session. Reload Filby UI afterwards and sign in again, because its Releases page keeps the changes it has already read and a refresh alone would leave the old ones listed. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
 
 The Repository panel is the driver.
 
@@ -242,7 +242,7 @@ It also lists the `scenarios` and the `operations` of the driver. The changes, d
 
 ### Driving the sandbox from a browser test
 
-A test loads a scenario, changes it through the API and reads the result in Filby UI. This Playwright script makes Staging stop answering and checks the Releases page.
+A test loads a scenario, opens Filby UI, changes the state through the API and reads the result. Load the scenario before opening the page, for the reason given under [The control page](#the-control-page). This Playwright script makes Staging stop answering and checks the Releases page.
 
 ```js
 import { webkit } from 'playwright';

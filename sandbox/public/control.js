@@ -104,8 +104,8 @@ function scenarioBar() {
   const scenarios = Object.fromEntries(state.scenarios.map(({ name }) => [name, name]));
   return [
     field('Scenario', select('scenario', scenarios, state.scenario.name)),
-    h('button', { type: 'button', onClick: () => post('/api/scenario', { name: entered('scenario') }, ({ state: loaded }) => `Loaded the scenario ${loaded.scenario.name}`, '') }, 'Load'),
-    h('button', { type: 'button', onClick: () => post('/api/reset', {}, () => `Reset the scenario ${state.scenario.name}`, '') }, 'Reset'),
+    h('button', { type: 'button', onClick: () => post('/api/scenario', { name: entered('scenario') }, ({ state: loaded }) => `Loaded the scenario ${loaded.scenario.name}. Reload Filby UI and sign in again`, '') }, 'Load'),
+    h('button', { type: 'button', onClick: () => post('/api/reset', {}, () => `Reset the scenario ${state.scenario.name}. Reload Filby UI and sign in again`, '') }, 'Reset'),
     field('Act as', select('actor', users())),
     h('a', { href: state.ui, target: 'filby-ui' }, 'Open Filby UI'),
     h('p', { class: 'description' }, `${state.scenario.description}. Sign in to Filby UI as ${state.users.map(({ userName, password }) => `${userName} / ${password}`).join(', ')}.`),
