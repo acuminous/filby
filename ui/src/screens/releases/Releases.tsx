@@ -94,7 +94,7 @@ function Page({ server, timings, driver, system, user }: { server: Server; timin
       <section class="server-bar" aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
-        {!silent && summary.server && <Levels levels={summary.server} />}
+        {summary.server && <Levels levels={summary.server} />}
         {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}

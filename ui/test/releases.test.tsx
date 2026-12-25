@@ -911,10 +911,10 @@ describe('Releases', () => {
       await table();
       staging.down = down;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
     }
 
-    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('keeps the rows and statuses it last confirmed, says Not responding, and retries every 10 seconds after %s', async (down) => {
+    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('keeps the rows, statuses and server level it last confirmed, says Not responding, and retries every 10 seconds after %s', async (down) => {
       const { sent, staging } = await open();
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
@@ -927,7 +927,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(1000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await waitFor(() => expect(countdown()).toBe('Retrying in 10s'));
-      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(driverReads(sent)).toBe(1);
       expect(document.body.textContent).not.toMatch(/fail|Up to date|pending/i);
@@ -950,7 +950,7 @@ describe('Releases', () => {
       await stop(staging, 502);
       await vi.advanceTimersByTimeAsync(50000);
       await waitFor(() => expect(staging.reads.length).toBe(7));
-      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       await vi.advanceTimersByTimeAsync(10000);
       expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/staging/admin/migrations');
       expect(document.querySelector('table.releases')).toBeNull();
@@ -975,7 +975,7 @@ describe('Releases', () => {
       await waitFor(() => expect(staging.reads.length).toBe(8));
       await vi.advanceTimersByTimeAsync(50000);
       await waitFor(() => expect(staging.reads.length).toBe(13));
-      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
