@@ -8,7 +8,6 @@ import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
 const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
-const UNREAD = { 'package-version-error': ['booking-emails'] };
 const USERS = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
 const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changesOtherThanMigrations: false };
 
@@ -57,7 +56,7 @@ describe('The scenarios of the sandbox', () => {
       const { state } = await loaded(name);
       for (const { id, changes, drafts } of state.servers) {
         const without = [...changes, ...drafts].filter(({ packageVersion }) => packageVersion === undefined);
-        assert.deepEqual(ids(without), id === 'development' ? (UNREAD[name] ?? []) : []);
+        assert.deepEqual(ids(without), [], id);
         const versions = [...drafts, ...changes].flatMap(({ packageVersion }) => packageVersion ?? []);
         assert.deepEqual(versions, [...versions].sort(descending), `${name} ${id}`);
       }
@@ -158,14 +157,23 @@ describe('The scenarios of the sandbox', () => {
     assert.deepEqual(pending(staging), []);
   });
 
-  it('have a change whose package version the driver cannot read', async () => {
+  it('have a driver that cannot read the package version of any change, until the fault is removed', async (context) => {
+    context.mock.method(console, 'error', () => {});
     const { state, staging } = await loaded('package-version-error');
+    assert.deepEqual(state.faults, { getPackageVersion: { kind: 'FAIL', message: 'The in-memory driver was told to fail getPackageVersion' } });
     assert.deepEqual(ids(staging.available), ['booking-emails', 'pitch-prices']);
-    const answer = await (await fetch(`${state.ui}/servers/staging/package-versions?change=booking-emails&change=pitch-prices`)).json();
-    assert.deepEqual(answer.value.items, [
+    const read = async () => (await (await fetch(`${state.ui}/servers/staging/package-versions?change=booking-emails&change=season-dates`)).json()).value.items;
+    assert.deepEqual(await read(), [
       { id: 'booking-emails', version: null },
-      { id: 'pitch-prices', version: '1.5.0' },
+      { id: 'season-dates', version: null },
     ]);
+    sandbox.fault({ operation: 'getPackageVersion', kind: 'NONE' });
+    assert.deepEqual(await read(), [
+      { id: 'booking-emails', version: '1.5.0' },
+      { id: 'season-dates', version: '1.4.0' },
+    ]);
+    await sandbox.reset();
+    assert.deepEqual((await sandbox.state()).faults, state.faults);
   });
 
   it('have an upstream server whose version cannot be read while its migrations can', async () => {
@@ -256,6 +264,20 @@ describe('A scenario', () => {
     assert.deepEqual(scenario.seed.drafts.map(({ id }) => id), ['draft']);
     assert.deepEqual(scenario.state, { 'test-eu': { versions: ['1.0.0'], level: 1 }, live: { versions: ['0.9.0'], mode: 'SILENT' } });
     assert.deepEqual({ description: scenario.description, ui: scenario.ui, users: scenario.users }, { description: 'Extended twice', ui: { releases: { pageSize: 5 } }, users: USERS });
+  });
+
+  it('starts with the faults it gives the driver, and is refused for a fault the driver cannot have', async () => {
+    await writeFile(join(directory, 'slow.json'), JSON.stringify({ extends: 'base', faults: { listChanges: { kind: 'SLOW', milliseconds: 20 }, branch: { kind: 'FAIL', message: 'No branch' } } }));
+    const sandbox = await createSandbox({ scenario: 'slow', directory, ports: { ui: 0, control: 0, stubs: 0 } }).start();
+    try {
+      assert.deepEqual((await sandbox.state()).faults, { listChanges: { kind: 'SLOW', milliseconds: 20 }, branch: { kind: 'FAIL', message: 'No branch' } });
+      await writeFile(join(directory, 'unknown.json'), JSON.stringify({ extends: 'base', faults: { listEverything: { kind: 'FAIL' } } }));
+      await assert.rejects(sandbox.loadScenario('unknown'), /listEverything is not an operation of a driver/);
+      await writeFile(join(directory, 'none.json'), JSON.stringify({ extends: 'base', faults: { branch: { kind: 'NONE' } } }));
+      await assert.rejects(sandbox.loadScenario('none'), { message: "The scenario 'none' gives 'branch' a fault of NONE, which is not one of FAIL, SLOW" });
+    } finally {
+      await sandbox.stop();
+    }
   });
 
   it('is refused with the reason when it is not valid', async () => {

@@ -147,17 +147,19 @@ describe('The sandbox', () => {
       assert.deepEqual(of(listed.state, 'development').levels, { branch: { default: 10, prices: 1 }, server: { default: 8 } });
     });
 
-    it('with the package version it gives, which Filby UI reads, and with none unless it gives one', async () => {
+    it('with the package version of the newest change on the branch, or the one it gives, which Filby UI reads', async () => {
+      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Plain' });
+      assert.equal(of(plain.state, 'development').changes[0].packageVersion, '1.5.0');
       const versioned = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Versioned', packageVersion: '1.6.0' });
       assert.equal(of(versioned.state, 'development').changes[0].packageVersion, '1.6.0');
       assert.equal(of(versioned.state, 'staging').available[0].packageVersion, '1.6.0');
-      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Plain' });
-      assert.equal(of(plain.state, 'development').changes[0].packageVersion, undefined);
+      const next = await accepted('/api/driver/drafts', { server: 'development', author: 'ada', title: 'Next' });
+      assert.equal(of(next.state, 'development').drafts[0].packageVersion, '1.6.0');
       const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'ada', title: 'A draft', packageVersion: '1.7.0' });
       assert.equal(of(draft.state, 'development').drafts[0].packageVersion, '1.7.0');
       assert.deepEqual((await ui(`/servers/staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
         { id: versioned.id, version: '1.6.0' },
-        { id: plain.id, version: null },
+        { id: plain.id, version: '1.5.0' },
       ]);
     });
 

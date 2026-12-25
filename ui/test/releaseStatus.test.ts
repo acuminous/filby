@@ -361,7 +361,8 @@ describe('summarise with package versions', () => {
     }
 
     it('end where they would without package versions while no change that was read has a version', () => {
-      for (const none of [{}, { 'change-19': null, fix: null, 'change-18': null, tidy: null, 'change-17': null }]) {
+      const unread: Record<string, string | null>[] = [{}, { 'change-19': null, fix: null, 'change-18': null, tidy: null, 'change-17': null }];
+      for (const none of unread) {
         const { rows, pending, exact, more: further } = summarise(held, [applied(18), applied(17)], false, packages('1.5.0', none));
         expect({ shown: rows.map(({ change: { id }, status }) => [id, status]), pending, exact, more: further }).toEqual({
           shown: [

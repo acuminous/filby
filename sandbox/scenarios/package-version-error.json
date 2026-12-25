@@ -1,5 +1,5 @@
 {
-  "description": "The driver cannot read the package version of Booking emails, which is on Development and available to Staging",
+  "description": "The driver cannot read the package version of any change, so every change on a Releases page has an error and none has a version",
   "extends": "up-to-date",
   "changes": [
     {
@@ -21,10 +21,12 @@
       "approver": "ada",
       "migrations": [],
       "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
       "since": {"development": "-1d"}
     }
   ],
   "state": {
     "development": {"versions": ["1.5.0"]}
-  }
+  },
+  "faults": {"getPackageVersion": {"kind": "FAIL"}}
 }

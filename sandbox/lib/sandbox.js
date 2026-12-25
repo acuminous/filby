@@ -26,6 +26,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     const loaded = await loadScenario(name, { directory });
     const servers = loaded.servers.map(({ id, upstream, branch }) => ({ name: id, ...(upstream !== undefined && { upstream }), ...(branch !== undefined && { branch }) }));
     const { driver, controller } = createControlledDriver({ users: loaded.users, access: loaded.access, servers }, loaded.seed, { warn() {} });
+    for (const fault of loaded.faults) setFault(controller, fault);
     const branches = controller.state().servers;
     const stubs = loaded.servers.map(({ id, name: title, url }, index) => {
       return url === undefined ? { index, stub: createStubServer({ name: title, host: HOST, port: stubPorts[index] ?? (wanted.stubs === 0 ? 0 : wanted.stubs + index) }), given: loaded.state[id] ?? {} } : undefined;
@@ -86,7 +87,13 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     return Math.max(0, ...levels) + 1;
   }
 
-  function arriving({ author, title, comment = '', migrations = 1, changesOtherThanMigrations = false, packageVersion, link }) {
+  function newestVersion(server) {
+    const { servers } = current.controller.state();
+    const { drafts = [], changes = [] } = servers.find(({ name }) => name === server) ?? {};
+    return [...drafts, ...changes].find(({ packageVersion }) => packageVersion !== undefined)?.packageVersion;
+  }
+
+  function arriving({ server, author, title, comment = '', migrations = 1, changesOtherThanMigrations = false, packageVersion = newestVersion(server), link }) {
     if (typeof title !== 'string' || !title.trim()) throw new Error('An arrival needs a title');
     if (!Array.isArray(migrations) && (!Number.isInteger(migrations) || migrations < 0 || migrations > 20)) throw new Error('The migrations of an arrival are a list, or a number of them from 0 to 20');
     const first = nextLevel();
@@ -143,11 +150,11 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     },
 
     changeArrives({ server, ...arrival }) {
-      return { id: current.controller.changeArrives(server, arriving(arrival)) };
+      return { id: current.controller.changeArrives(server, arriving({ server, ...arrival })) };
     },
 
     draftArrives({ server, ...arrival }) {
-      return { id: current.controller.draftArrives(server, arriving(arrival)) };
+      return { id: current.controller.draftArrives(server, arriving({ server, ...arrival })) };
     },
 
     async act({ user, action, server, ...subject }) {
@@ -158,11 +165,8 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       return { result: await current.controller.as(user)[action](server, subject[key]) };
     },
 
-    fault({ operation, kind, message, milliseconds }) {
-      if (!FAULTS.includes(kind)) throw new Error(`A fault is one of ${FAULTS.join(', ')}, not ${String(kind)}`);
-      if (kind === 'NONE') current.controller.restore(operation);
-      if (kind === 'FAIL') current.controller.fail(operation, message);
-      if (kind === 'SLOW') current.controller.slow(operation, milliseconds);
+    fault(fault) {
+      setFault(current.controller, fault);
     },
 
     async apply(id, { level, namespace }) {
@@ -211,6 +215,13 @@ function describe({ stub, ...server }, { branch, changes, available, drafts, rel
     releases,
     ...(stub && { stub: { url: stub.url, port: stub.port, ...stub.state() } }),
   };
+}
+
+function setFault(controller, { operation, kind, message, milliseconds }) {
+  if (!FAULTS.includes(kind)) throw new Error(`A fault is one of ${FAULTS.join(', ')}, not ${String(kind)}`);
+  if (kind === 'NONE') controller.restore(operation);
+  if (kind === 'FAIL') controller.fail(operation, message);
+  if (kind === 'SLOW') controller.slow(operation, milliseconds);
 }
 
 function statusOf(migrations, running) {
