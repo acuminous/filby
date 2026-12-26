@@ -50,7 +50,7 @@ describe('The compliance cases', () => {
   it('run for signing in and reading, and are skipped for what the driver does not do yet', async () => {
     const ran: string[] = [];
     for (const each of cases) if (!(await skipped(each, fixture))) ran.push(each.name);
-    assert.equal(cases.length, 68);
+    assert.equal(cases.length, 71);
     assert.deepEqual(ran, reading);
   });
 
@@ -67,7 +67,7 @@ describe('The compliance cases', () => {
       'A driver that merges on approval never has a release waiting to be merged',
     ]);
     const waiting = cases.filter((each) => each.applies(capabilities) && !reading.includes(each.name));
-    assert.equal(waiting.length, 34);
+    assert.equal(waiting.length, 37);
     for (const each of waiting) assert.ok(each.needs.some(({ access }) => actions.includes(access)), `Expected '${each.name}' to need an action the driver does not have yet`);
   });
 });
