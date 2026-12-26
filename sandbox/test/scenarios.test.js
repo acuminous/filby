@@ -61,6 +61,14 @@ describe('The scenarios of the sandbox', () => {
         assert.deepEqual(versions, [...versions].sort(descending), `${name} ${id}`);
       }
     });
+
+    it(`give every change of ${name} that has code a higher package version than the change before it`, async () => {
+      const { state } = await loaded(name);
+      for (const { id, changes } of state.servers) {
+        const unchanged = changes.filter(({ changesOtherThanMigrations }, index) => changesOtherThanMigrations && index + 1 < changes.length && descending(changes[index + 1].packageVersion, changes[index].packageVersion) <= 0);
+        assert.deepEqual(ids(unchanged), [], `${name} ${id}`);
+      }
+    });
   }
 
   it('have a server that is up to date running the package version of its newest change', async () => {
@@ -148,9 +156,9 @@ describe('The scenarios of the sandbox', () => {
   it('have available changes with code, with migrations and with both that Development has not deployed', async () => {
     const { development, staging } = await loaded('code-warning');
     assert.deepEqual(staging.available.map(({ id, migrations, changesOtherThanMigrations, packageVersion }) => [id, migrations.length, changesOtherThanMigrations, packageVersion]), [
-      ['summer-offers', 1, true, '1.5.0'],
+      ['summer-offers', 1, true, '1.6.0'],
       ['booking-emails', 0, true, '1.5.0'],
-      ['pitch-prices', 1, false, '1.5.0'],
+      ['pitch-prices', 1, false, '1.4.0'],
     ]);
     assert.deepEqual(development.stub.versions, ['1.4.0']);
     assert.deepEqual(pending(development), ['summer-offers', 'booking-emails', 'pitch-prices']);

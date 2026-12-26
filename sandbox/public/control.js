@@ -138,7 +138,7 @@ function repository() {
         field('Author', select('arrival.author', users())),
         field('Migrations', h('input', { key: 'arrival.migrations', type: 'number', min: '0', max: '20', value: '1' })),
         h('label', { class: 'check' }, h('input', { key: 'arrival.code', type: 'checkbox' }), 'Includes code'),
-        field('Package version', h('input', { key: 'arrival.version', type: 'text', placeholder: 'As the newest' })),
+        field('Package version', h('input', { key: 'arrival.version', type: 'text', placeholder: 'Automatic' })),
         h('button', { type: 'button', onClick: arrive }, 'Add'),
       ),
     ),

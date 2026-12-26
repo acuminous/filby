@@ -64,7 +64,7 @@ The Repository panel is the driver.
 
 | Control | What it does |
 |---------|--------------|
-| Make something arrive | Adds a change to the branch of the first server, or a draft for it. The migrations are numbered after the highest on any branch. A change with no migrations is code only. An arrival takes the package version of the newest draft or change unless you give it one |
+| Make something arrive | Adds a change to the branch of the first server, or a draft for it. The migrations are numbered after the highest on any branch. A change with no migrations is code only. Unless you give it a package version, an arrival with code takes the patch version after the highest on the server, and an arrival with migrations only takes the highest as it is |
 | Faults | Makes one operation of the driver fail, or answer after a wait, until you restore it. `listChanges` is the operation that reads a branch for the Releases page, and `getPackageVersion` reads the package version of each change |
 
 Each server has a panel. The lines at its top give the level its branch has reached, the level the server has applied, the number of changes it has still to apply or to run, the version of each instance and whether it is answering. The tables under them list the drafts and changes, each with its migration levels and its package version.
@@ -143,7 +143,7 @@ Add a file to the `scenarios` directory and it appears on the control page. A sc
 
 The `users`, `access`, `changes`, `drafts` and `releases` are the options and the seed of the in-memory driver, and its [README](https://github.com/acuminous/filby/tree/main/in-memory-driver#the-seed) describes them. They name a server by its identifier, which is its name in lower case, as in `staging`. The driver checks them when the scenario loads, and a scenario that is not valid is refused with the reason.
 
-Give every change and draft a `packageVersion`, and keep the versions from going down along a branch. A server that has deployed everything reports the package version of its newest change. The driver refuses a scenario that gives a package version to some and not to others. With none at all, the driver reads no package versions and the Releases page shows none.
+Give every change and draft a `packageVersion`, and keep the versions from going down along a branch. Give a change that includes code a higher version than the change before it, because Filby UI tells whether a server runs the code by the version alone. A change with migrations only can keep the version. A server that has deployed everything reports the package version of its newest change. The driver refuses a scenario that gives a package version to some and not to others. With none at all, the driver reads no package versions and the Releases page shows none.
 
 A scenario that extends another starts with everything the other has. Its `changes`, `drafts` and `releases` are added after the other's, and its `state` for a server replaces only the keys it gives. Any other key replaces the other's.
 
@@ -210,7 +210,7 @@ The control page works through a JSON API on the same port, so a script can do e
 | `POST /api/servers/<id>/hooks` | `{ "name": "booking-system/add-change-set/parks-v1", "state": "GAVE_UP" }` | Sets the state of a hook |
 | `POST /api/servers/<id>/mode` | `{ "kind": "SILENT" }` | Sets the mode |
 
-An arrival also takes a `comment`, a `link`, `changesOtherThanMigrations`, a `packageVersion` and `migrations`. Without a `packageVersion` it takes that of the newest draft or change on the server. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
+An arrival also takes a `comment`, a `link`, `changesOtherThanMigrations`, a `packageVersion` and `migrations`. Without a `packageVersion` it takes the highest of the drafts and changes on the server, raised by one patch version when the arrival has code. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
 
 An action is `proposeDraft`, `approveDraft` or `withdrawDraft` with a `draft`, `proposeRelease` with `upTo`, which is the identifier of an available change, or `approveRelease` or `withdrawRelease` with a `release`. The answer is 200 when the driver refuses, with the refusal in `result`, because a refusal is a state the page can show.
 

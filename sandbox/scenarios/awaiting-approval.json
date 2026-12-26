@@ -10,7 +10,7 @@
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
       "changesOtherThanMigrations": false,
-      "packageVersion": "1.5.0",
+      "packageVersion": "1.4.0",
       "since": {"development": "-5d"}
     },
     {
@@ -45,7 +45,7 @@
       "author": "cy",
       "migrations": [{"namespace": "default", "level": 10, "name": "0010.glamping-pods.yaml"}],
       "changesOtherThanMigrations": false,
-      "packageVersion": "1.5.1",
+      "packageVersion": "1.5.0",
       "preparedAt": "-2d"
     },
     {
@@ -56,7 +56,7 @@
       "author": "ada",
       "migrations": [{"namespace": "default", "level": 11, "name": "0011.vat-2027.yaml"}],
       "changesOtherThanMigrations": false,
-      "packageVersion": "1.5.1",
+      "packageVersion": "1.5.0",
       "preparedAt": "-1d",
       "proposer": "ben",
       "proposedAt": "-3h"

@@ -90,15 +90,17 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
   function newestVersion(server) {
     const { servers } = current.controller.state();
     const { drafts = [], changes = [] } = servers.find(({ name }) => name === server) ?? {};
-    return [...drafts, ...changes].find(({ packageVersion }) => packageVersion !== undefined)?.packageVersion;
+    const versions = [...drafts, ...changes].flatMap(({ packageVersion }) => packageVersion ?? []);
+    return versions.reduce((newest, version) => (newest === undefined || version.localeCompare(newest, undefined, { numeric: true }) > 0 ? version : newest), undefined);
   }
 
-  function arriving({ server, author, title, comment = '', migrations = 1, changesOtherThanMigrations = false, packageVersion = newestVersion(server), link }) {
+  function arriving({ server, author, title, comment = '', migrations = 1, changesOtherThanMigrations = false, packageVersion, link }) {
     if (typeof title !== 'string' || !title.trim()) throw new Error('An arrival needs a title');
     if (!Array.isArray(migrations) && (!Number.isInteger(migrations) || migrations < 0 || migrations > 20)) throw new Error('The migrations of an arrival are a list, or a number of them from 0 to 20');
     const first = nextLevel();
     const added = Array.isArray(migrations) ? migrations : Array.from({ length: migrations }, (_, index) => ({ namespace: 'default', level: first + index, name: `${String(first + index).padStart(4, '0')}.${toSlug(title)}${migrations > 1 ? `-${index + 1}` : ''}.yaml` }));
-    return { author, title, comment, migrations: added, changesOtherThanMigrations, ...(packageVersion !== undefined && { packageVersion }), ...(link !== undefined && { link }) };
+    const version = packageVersion ?? versionAfter(newestVersion(server), changesOtherThanMigrations || added.length === 0);
+    return { author, title, comment, migrations: added, changesOtherThanMigrations, ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
   }
 
   const sandbox = {
@@ -228,6 +230,11 @@ function statusOf(migrations, running) {
   if (migrations.length === 0) return { true: 'DEPLOYED', false: 'AWAITING', undefined: 'MERGED' }[running];
   if (migrations.every(({ applied }) => applied)) return running === false ? 'AWAITING' : 'DEPLOYED';
   return migrations.some(({ applied }) => applied) ? 'PARTIAL' : 'AWAITING';
+}
+
+function versionAfter(newest, hasCode) {
+  const [, major, minor, patch] = /^(\d+)\.(\d+)\.(\d+)$/.exec(newest ?? '') ?? [];
+  return hasCode && patch !== undefined ? `${major}.${minor}.${Number(patch) + 1}` : newest;
 }
 
 function runs({ changesOtherThanMigrations, packageVersion }, versions) {
