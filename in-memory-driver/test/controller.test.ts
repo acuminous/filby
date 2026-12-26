@@ -13,7 +13,7 @@ function controlled(seed: Seed = seeded()) {
 }
 
 function arriving(extra: Partial<Arriving> = {}): Arriving {
-  return { author: 'ada', title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changesOtherThanMigrations: false, packageVersion: '1.6.0', ...extra };
+  return { author: 'ada', title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.6.0', ...extra };
 }
 
 describe('A change that the controller makes arrive', () => {
@@ -22,7 +22,7 @@ describe('A change that the controller makes arrive', () => {
     const id = controller.changeArrives('Staging', arriving());
     const session = await signIn(driver, 'ada');
     const [newest] = accepted(await driver.listChanges({ session, server: 'Staging', listing: ChangeListing.PRESENT, page: { number: 1, size: 1 } })).items;
-    assert.deepEqual(newest, { id, title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changesOtherThanMigrations: false, author: { id: 'ada', name: 'Ada Example' }, since: times[0] });
+    assert.deepEqual(newest, { id, title: 'Pitch prices', comment: 'Prices for 2027', migrations: [{ namespace: 'default', level: 6, name: '0006.pitch-prices.yaml' }], changeTypes: ['MIGRATIONS'], author: { id: 'ada', name: 'Ada Example' }, since: times[0] });
     assert.equal(accepted(await driver.listChanges({ session, server: 'Production', listing: ChangeListing.AVAILABLE, page })).items[0]?.id, id);
   });
 
@@ -52,7 +52,7 @@ describe('A change that the controller makes arrive', () => {
 
   it('can add no migrations', async () => {
     const { driver, controller } = controlled();
-    const id = controller.changeArrives('Staging', arriving({ migrations: [], changesOtherThanMigrations: true }));
+    const id = controller.changeArrives('Staging', arriving({ migrations: [], changeTypes: ['CODE'] }));
     const [newest] = accepted(await driver.listChanges({ session: await signIn(driver, 'ada'), server: 'Staging', listing: ChangeListing.PRESENT, page })).items;
     assert.deepEqual({ id: newest?.id, migrations: newest?.migrations }, { id, migrations: [] });
   });

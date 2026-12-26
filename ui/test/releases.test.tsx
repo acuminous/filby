@@ -17,7 +17,7 @@ const APPLIED = '2026-12-10T08:00:00.000Z';
 const SIGN_IN = 'Sign in to In-Memory Repository';
 const READ = ['READ_CHANGES'];
 
-type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changesOtherThanMigrations: boolean; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
+type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
 type Down = number | 'no connection' | 'timeout' | 'malformed';
 type Target = { applied: Applied[]; down?: Down; pageMax?: number; reads: string[]; versions?: (string | null)[]; instances?: Down | { body: unknown } };
 type Memory = { arrive(title: string): void };
@@ -36,10 +36,10 @@ function released(merged: string, at: string) {
   return { since: { development: merged, staging: at }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } };
 }
 
-const DEPENDENCIES: SeedChange = { id: 'dependencies', title: 'Update dependencies', comment: 'Routine upgrade of the HTTP client', author: 'cy', approver: 'ada', migrations: [], changesOtherThanMigrations: true, link: 'https://repository.example.com/changes/5', ...released('2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z') };
-const WINTER: SeedChange = { id: 'winter', title: 'Winter offers', comment: '', author: 'ben', migrations: [migration(15, 'winter-offers')], changesOtherThanMigrations: false, link: 'https://repository.example.com/changes/6', ...released('2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z') };
-const PARKS: SeedChange = { id: 'parks', title: 'New parks and their prices', comment: 'Adds Kiln Park and Rockley Park with their 2027 prices', author: 'cy', approver: 'ada', migrations: [migration(16, 'new-parks'), migration(17, 'new-park-prices')], changesOtherThanMigrations: true, link: 'https://repository.example.com/changes/7', ...released('2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z') };
-const SEASON: SeedChange = { id: 'season', title: 'Summer season dates', comment: '', author: 'cy', approver: 'ben', migrations: [migration(18, 'summer-season-dates')], changesOtherThanMigrations: false, since: { development: '2026-12-09T14:05:00.000Z' } };
+const DEPENDENCIES: SeedChange = { id: 'dependencies', title: 'Update dependencies', comment: 'Routine upgrade of the HTTP client', author: 'cy', approver: 'ada', migrations: [], changeTypes: ['CODE'], link: 'https://repository.example.com/changes/5', ...released('2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z') };
+const WINTER: SeedChange = { id: 'winter', title: 'Winter offers', comment: '', author: 'ben', migrations: [migration(15, 'winter-offers')], changeTypes: ['MIGRATIONS'], link: 'https://repository.example.com/changes/6', ...released('2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z') };
+const PARKS: SeedChange = { id: 'parks', title: 'New parks and their prices', comment: 'Adds Kiln Park and Rockley Park with their 2027 prices', author: 'cy', approver: 'ada', migrations: [migration(16, 'new-parks'), migration(17, 'new-park-prices')], changeTypes: ['MIGRATIONS', 'CODE'], link: 'https://repository.example.com/changes/7', ...released('2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z') };
+const SEASON: SeedChange = { id: 'season', title: 'Summer season dates', comment: '', author: 'cy', approver: 'ben', migrations: [migration(18, 'summer-season-dates')], changeTypes: ['MIGRATIONS'], since: { development: '2026-12-09T14:05:00.000Z' } };
 const CHANGES = [WINTER, DEPENDENCIES, PARKS, SEASON];
 
 function filby(target: Target) {
@@ -160,7 +160,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 }
 
 function many(count: number): SeedChange[] {
-  return Array.from({ length: count }, (_, index) => ({ id: `change-${index + 1}`, title: `Change ${index + 1}`, comment: '', author: 'ada', migrations: [migration(index + 1, 'change')], changesOtherThanMigrations: false, since: { development: new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString() } }));
+  return Array.from({ length: count }, (_, index) => ({ id: `change-${index + 1}`, title: `Change ${index + 1}`, comment: '', author: 'ada', migrations: [migration(index + 1, 'change')], changeTypes: ['MIGRATIONS'], since: { development: new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString() } }));
 }
 
 describe('Releases', () => {
@@ -555,7 +555,7 @@ describe('Releases', () => {
     }
 
     function codeOnly(changes: SeedChange[], numbers: number[]) {
-      return changes.map((each, index) => (numbers.includes(index + 1) ? { ...each, migrations: [], changesOtherThanMigrations: true } : each));
+      return changes.map((each, index) => (numbers.includes(index + 1) ? { ...each, migrations: [], changeTypes: ['CODE' as const] } : each));
     }
 
     function carried(changes: SeedChange[], releases: Record<number, string>) {

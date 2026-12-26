@@ -18,7 +18,7 @@
       "author": "ada",
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 1, "name": "0001.define-schema.yaml"}],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.0.0",
       "since": {"development": "-60d", "staging": "-59d", "production": "-58d"},
       "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
@@ -30,7 +30,7 @@
       "author": "ben",
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 2, "name": "0002.initial-vat-rates.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.1.0",
       "since": {"development": "-50d", "staging": "-49d", "production": "-48d"},
       "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
@@ -42,7 +42,7 @@
       "author": "cy",
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 3, "name": "0003.parks.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.2.0",
       "since": {"development": "-40d", "staging": "-39d", "production": "-38d"},
       "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}
@@ -54,7 +54,7 @@
       "author": "ben",
       "approver": "cy",
       "migrations": [],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["CODE"],
       "packageVersion": "1.3.0",
       "since": {"development": "-30d", "staging": "-29d", "production": "-28d"},
       "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
@@ -69,7 +69,7 @@
         {"namespace": "default", "level": 4, "name": "0004.catalogue-grades-2026.yaml"},
         {"namespace": "default", "level": 5, "name": "0005.catalogue-models-2026.yaml"}
       ],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.4.0",
       "since": {"development": "-20d", "staging": "-19d", "production": "-18d"},
       "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
@@ -81,7 +81,7 @@
       "author": "ben",
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 6, "name": "0006.season-dates.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-10d", "staging": "-9d", "production": "-8d"},
       "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}

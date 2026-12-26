@@ -9,7 +9,7 @@
       "author": "ada",
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-2d"}
     },
@@ -20,7 +20,7 @@
       "author": "cy",
       "approver": "ada",
       "migrations": [],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-1d"}
     }

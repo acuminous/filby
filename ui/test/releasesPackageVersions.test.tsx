@@ -12,11 +12,11 @@ const DEVELOPMENT_ERROR = 'Error retrieving Development server package version';
 const STAGING_ERROR = 'Error retrieving Staging server package version';
 
 const WINTER = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z', { packageVersion: '1.4.2' });
-const PARKS = released(16, '2026-12-01T11:20:00.000Z', '2026-12-02T09:57:00.000Z', { packageVersion: '1.5.0', changesOtherThanMigrations: true });
-const HANDLER = released(17, '2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z', { title: 'Fix the handler', packageVersion: '1.5.1', migrations: [], changesOtherThanMigrations: true });
+const PARKS = released(16, '2026-12-01T11:20:00.000Z', '2026-12-02T09:57:00.000Z', { packageVersion: '1.5.0', changeTypes: ['MIGRATIONS', 'CODE'] });
+const HANDLER = released(17, '2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z', { title: 'Fix the handler', packageVersion: '1.5.1', migrations: [], changeTypes: ['CODE'] });
 const SEASON = change(18, '2026-12-08T16:40:00.000Z', { packageVersion: '1.5.2' });
-const SEARCH = change(19, '2026-12-09T14:05:00.000Z', { title: 'Fix the search', packageVersion: '1.5.2', migrations: [], changesOtherThanMigrations: true });
-const OFFERS = change(20, '2026-12-10T09:00:00.000Z', { packageVersion: '1.6.0', changesOtherThanMigrations: true });
+const SEARCH = change(19, '2026-12-09T14:05:00.000Z', { title: 'Fix the search', packageVersion: '1.5.2', migrations: [], changeTypes: ['CODE'] });
+const OFFERS = change(20, '2026-12-10T09:00:00.000Z', { packageVersion: '1.6.0', changeTypes: ['MIGRATIONS', 'CODE'] });
 
 const PRESENT = [WINTER, PARKS, HANDLER];
 const PIPELINE = [...PRESENT, SEASON, SEARCH, OFFERS];
@@ -250,7 +250,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('keeps Partially deployed for migrations that are partly applied', async () => {
-      const both = released(16, '2026-12-01T11:20:00.000Z', '2026-12-02T09:57:00.000Z', { packageVersion: '1.5.0', changesOtherThanMigrations: true, migrations: [migration(16), migration(17)] });
+      const both = released(16, '2026-12-01T11:20:00.000Z', '2026-12-02T09:57:00.000Z', { packageVersion: '1.5.0', changeTypes: ['MIGRATIONS', 'CODE'], migrations: [migration(16), migration(17)] });
       await open({ ...RUNNING, changes: [WINTER, both] });
       expect((await statuses())[0]?.slice(0, 2)).toEqual(['Change 16', 'Partially deployed']);
     });

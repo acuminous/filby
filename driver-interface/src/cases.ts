@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
 import type { Arrival, Capabilities, Case, Change, Draft, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './interface.js';
-import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './interface.js';
+import { Access, ChangeListing, ChangeType, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './interface.js';
 import { interfaceVersion } from './version.js';
 
 const signInMethods: string[] = Object.values(SignInMethod);
@@ -68,7 +68,8 @@ function describes(actual: Draft | Change, expected: Arrival) {
     actual.migrations.map(({ namespace, level, name }) => ({ namespace, level, name })),
     expected.migrations,
   );
-  assert.equal(actual.changesOtherThanMigrations, expected.changesOtherThanMigrations);
+  assert.deepEqual([...actual.changeTypes].sort(), [...expected.changeTypes].sort());
+  assert.equal(actual.changeTypes.includes(ChangeType.MIGRATIONS), actual.migrations.length > 0, 'Expected MIGRATIONS among the change types exactly when the change adds migrations');
   isLink(actual.link);
   for (const migration of actual.migrations) isLink(migration.link);
 }
@@ -126,7 +127,7 @@ function isAccess(list: Access[]) {
 }
 
 function arrival(author: FixtureUser, name: string, extra: Partial<Arrival> = {}): Arrival {
-  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ namespace: 'default', level: Number.parseInt(name, 10), name: `${name}.yaml` }], changesOtherThanMigrations: false, ...extra };
+  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ namespace: 'default', level: Number.parseInt(name, 10), name: `${name}.yaml` }], changeTypes: [ChangeType.MIGRATIONS], ...extra };
 }
 
 async function start(fixture: Fixture) {
@@ -456,7 +457,7 @@ export const cases: Case[] = [
           { namespace: 'default', level: 2, name: '002-newer.yaml' },
           { namespace: 'default', level: 3, name: '003-newer.yaml' },
         ],
-        changesOtherThanMigrations: true,
+        changeTypes: [ChangeType.MIGRATIONS, ChangeType.CODE],
       });
       const olderId = await fixture.draftArrives(older);
       const newerId = await fixture.draftArrives(newer);
@@ -482,7 +483,7 @@ export const cases: Case[] = [
     needs: [readDrafts],
     async run(fixture) {
       const { drafts } = await start(fixture);
-      const expected = arrival('one', 'code', { migrations: [], changesOtherThanMigrations: true });
+      const expected = arrival('one', 'code', { migrations: [], changeTypes: [ChangeType.CODE] });
       const id = await fixture.draftArrives(expected);
       const draft = only(await drafts());
       assert.equal(draft.id, id);
@@ -508,7 +509,7 @@ export const cases: Case[] = [
       const read = driver.getPackageVersion?.bind(driver);
       assert.ok(read, 'A driver that says it reads package versions must have getPackageVersion');
       const older = await fixture.changeArrives(arrival('one', '001-older', { packageVersion: '1.4.2' }));
-      const newer = await fixture.changeArrives(arrival('two', '002-newer', { packageVersion: '1.5.0-rc.1', changesOtherThanMigrations: true }));
+      const newer = await fixture.changeArrives(arrival('two', '002-newer', { packageVersion: '1.5.0-rc.1', changeTypes: [ChangeType.MIGRATIONS, ChangeType.CODE] }));
       for (const server of [first, second]) {
         for (const session of [one, two]) {
           assert.deepEqual(accepted(await read({ session, server, change: older })), { version: '1.4.2' });
@@ -583,7 +584,7 @@ export const cases: Case[] = [
     needs: [],
     async run(fixture) {
       const { first, second, userTwo, changes, releases } = await start(fixture);
-      const expected = arrival('two', '001-change', { changesOtherThanMigrations: true });
+      const expected = arrival('two', '001-change', { changeTypes: [ChangeType.MIGRATIONS, ChangeType.CODE] });
       const id = await fixture.changeArrives(expected);
       for (const listed of [await changes(first, ChangeListing.PRESENT), await changes(second, ChangeListing.AVAILABLE)]) {
         assert.deepEqual(ids(listed), [id]);

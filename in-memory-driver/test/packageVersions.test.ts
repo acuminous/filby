@@ -90,8 +90,8 @@ describe('The package version of a change', () => {
   it('is the one a change arrives with through the fixture, and 0.0.0 for one that gives none', async () => {
     const fixture = createFixture(everything, roles, quiet);
     const session = await fixture.signIn('one');
-    const versioned = await fixture.changeArrives({ author: 'one', title: 'A change', comment: '', migrations: [], changesOtherThanMigrations: true, packageVersion: '2.0.0' });
-    const plain = await fixture.changeArrives({ author: 'one', title: 'Another change', comment: '', migrations: [], changesOtherThanMigrations: true });
+    const versioned = await fixture.changeArrives({ author: 'one', title: 'A change', comment: '', migrations: [], changeTypes: ['CODE'], packageVersion: '2.0.0' });
+    const plain = await fixture.changeArrives({ author: 'one', title: 'Another change', comment: '', migrations: [], changeTypes: ['CODE'] });
     const read = reading(fixture.driver);
     assert.deepEqual(accepted(await read({ session, server: 'Staging', change: versioned })), { version: '2.0.0' });
     assert.deepEqual(accepted(await read({ session, server: 'Staging', change: plain })), { version: '0.0.0' });

@@ -155,7 +155,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "author": "ada",
       "approver": "ben",
       "migrations": [{ "namespace": "default", "level": 1, "name": "0001.initial-vat-rates.yaml" }],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {
         "staging": "2026-11-02T10:15:00Z",
@@ -172,7 +172,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "author": "ben",
       "approver": "ada",
       "migrations": [{ "namespace": "default", "level": 2, "name": "0002.parks.yaml" }],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {
         "staging": "2026-12-01T14:30:00Z"
@@ -187,7 +187,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "comment": "Opening and closing dates for the 2027 season",
       "author": "ada",
       "migrations": [{ "namespace": "default", "level": 3, "name": "0003.park-opening-dates.yaml" }],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.1",
       "preparedAt": "2026-12-10T11:00:00Z"
     }
@@ -206,7 +206,7 @@ A change and a draft describe themselves with the same keys.
 | `comment` | Yes | The text beneath the title. It can be empty |
 | `author` | Yes | The user who authored it |
 | `migrations` | Yes | The migrations it adds, which can be an empty list |
-| `changesOtherThanMigrations` | Yes | Whether it alters anything other than migrations, such as application code |
+| `changeTypes` | Yes | What it alters, as a list. `MIGRATIONS` is there when `migrations` is not empty, and only then. `CODE` is there when it alters any other file, such as application code. The list can be empty |
 | `packageVersion` | See below | The version in the application's `package.json` as the change left it, such as `1.5.0`. For a draft, it is the version its change has once the draft is approved |
 | `link` | No | An absolute URL that the title links to |
 
@@ -348,7 +348,7 @@ const id = controller.changeArrives('staging', {
   title: 'Pitch prices',
   comment: 'Prices for touring pitches in 2027',
   migrations: [{ namespace: 'default', level: 4, name: '0004.pitch-prices.yaml' }],
-  changesOtherThanMigrations: false,
+  changeTypes: ['MIGRATIONS'],
   packageVersion: '1.5.1',
 });
 
@@ -368,7 +368,7 @@ if (proposed.ok) await controller.as('ben').approveRelease('production', propose
 | `state()` | Returns a copy of what the driver holds. Each change and draft has its `packageVersion`, where it has one |
 | `operations` | The names of the operations that can be made to fail or to answer slowly, which are all the operations of the driver interface |
 
-An arrival has the `author`, `title`, `comment`, `migrations`, `changesOtherThanMigrations` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion` when the changes and drafts of the seed have them, and must have none otherwise. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
+An arrival has the `author`, `title`, `comment`, `migrations`, `changeTypes` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion` when the changes and drafts of the seed have them, and must have none otherwise. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
 
 Each action from `as` takes the server, then the identifier of the draft, of the change to release up to, or of the release. It returns what the driver's operation returns, which can be a refusal. The user is held to the access that the configuration gives, and to the rule that an author cannot approve. Nobody has to be signed in, and the sessions of signed-in users are left alone.
 

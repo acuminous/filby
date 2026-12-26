@@ -10,8 +10,8 @@ function migration(level: number, namespace = 'default') {
   return { namespace, level, name: `${String(level).padStart(4, '0')}.change.yaml` };
 }
 
-function change(migrations: ReturnType<typeof migration>[], changesOtherThanMigrations = false, overrides: Partial<Change> = {}): Change {
-  return { id: `change-${migrations.map(({ level }) => level).join('-') || 'code'}`, title: 'A change', comment: '', migrations, changesOtherThanMigrations, author: ADA, since: MERGED, ...overrides };
+function change(migrations: ReturnType<typeof migration>[], code = false, overrides: Partial<Change> = {}): Change {
+  return { id: `change-${migrations.map(({ level }) => level).join('-') || 'code'}`, title: 'A change', comment: '', migrations, changeTypes: [...(migrations.length > 0 ? ['MIGRATIONS' as const] : []), ...(code ? ['CODE' as const] : [])], author: ADA, since: MERGED, ...overrides };
 }
 
 function applied(level: number, at = '2026-12-10T08:00:00.000Z', namespace = 'default'): Applied {
@@ -430,7 +430,7 @@ describe('summarise with package versions', () => {
     });
 
     it('do not end at a change whose migrations are applied while an older change may hold code the server does not run', () => {
-      expect(summary('1.4.9', [applied(18), applied(17)])).toEqual({
+      expect(summary('1.4.8', [applied(18), applied(17)])).toEqual({
         shown: [
           ['change-19', 'AWAITING'],
           ['fix', 'AWAITING'],
@@ -529,6 +529,14 @@ describe('summarise with package versions', () => {
       it('cannot tell while the version of the change before has not been read', () => {
         expect(read('1.5.0', { second: '1.5.0', first: '1.5.0' }).shown[1]).toEqual(['first', 'MERGED']);
         expect(read('1.5.0', { ...given, 'change-17': null }).shown[1]).toEqual(['first', 'MERGED']);
+      });
+
+      it('can tell once the server has applied the migrations of that change or of a newer one', () => {
+        const migrated = [change([migration(18)]), ...shared];
+        const { rows, exact } = summarise(migrated, [applied(18), applied(17)], false, packages('1.5.0', { ...given, 'change-18': '1.5.0' }));
+        expect(rows.map(({ change: { id }, status }) => [id, status])).toEqual([['change-18', 'DEPLOYED']]);
+        expect(exact).toBe(true);
+        expect(summarise(migrated, [applied(17)], false, packages('1.5.0', { ...given, 'change-18': '1.5.0' })).rows[1]).toMatchObject({ status: 'MERGED' });
       });
 
       it('reads on for the change before the last one read, and takes the oldest change of the branch by its version', () => {

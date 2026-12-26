@@ -117,7 +117,7 @@ Add a file to the `scenarios` directory and it appears on the control page. A sc
       "author": "ada",
       "approver": "ben",
       "migrations": [{ "namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml" }],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "since": { "development": "-3d", "staging": "-2h" },
       "releasedBy": { "staging": { "proposer": "ada", "approver": "ben" } }
@@ -210,7 +210,7 @@ The control page works through a JSON API on the same port, so a script can do e
 | `POST /api/servers/<id>/hooks` | `{ "name": "booking-system/add-change-set/parks-v1", "state": "GAVE_UP" }` | Sets the state of a hook |
 | `POST /api/servers/<id>/mode` | `{ "kind": "SILENT" }` | Sets the mode |
 
-An arrival also takes a `comment`, a `link`, `changesOtherThanMigrations`, a `packageVersion` and `migrations`. Without a `packageVersion` it takes the highest of the drafts and changes on the server, raised by one patch version when the arrival has code. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
+An arrival also takes a `comment`, a `link`, `code`, a `packageVersion` and `migrations`. `code` is true when the arrival alters anything other than migrations. Without a `packageVersion` it takes the highest of the drafts and changes on the server, raised by one patch version when the arrival has code. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
 
 An action is `proposeDraft`, `approveDraft` or `withdrawDraft` with a `draft`, `proposeRelease` with `upTo`, which is the identifier of an available change, or `approveRelease` or `withdrawRelease` with a `release`. The answer is 200 when the driver refuses, with the refusal in `result`, because a refusal is a state the page can show.
 

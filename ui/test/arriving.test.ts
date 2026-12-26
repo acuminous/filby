@@ -13,11 +13,11 @@ function migration(level: number, namespace = 'default') {
 }
 
 function change(levels: number[], overrides: Partial<Change> = {}): Change {
-  return { id: `change-${levels.join('-') || 'code'}`, title: 'A change', comment: '', migrations: levels.map((level) => migration(level)), changesOtherThanMigrations: levels.length === 0, author: ADA, since: MERGED, ...overrides };
+  return { id: `change-${levels.join('-') || 'code'}`, title: 'A change', comment: '', migrations: levels.map((level) => migration(level)), changeTypes: levels.length === 0 ? ['CODE'] : ['MIGRATIONS'], author: ADA, since: MERGED, ...overrides };
 }
 
 function draft(id: string, overrides: Partial<Draft> = {}): Draft {
-  return { id, title: 'A draft', comment: '', migrations: [migration(20)], changesOtherThanMigrations: false, state: 'DRAFT', author: ADA, preparedAt: '2026-12-08T13:10:00.000Z', ...overrides };
+  return { id, title: 'A draft', comment: '', migrations: [migration(20)], changeTypes: ['MIGRATIONS'], state: 'DRAFT', author: ADA, preparedAt: '2026-12-08T13:10:00.000Z', ...overrides };
 }
 
 function applied(...levels: number[]): Applied[] {
@@ -115,7 +115,7 @@ describe('the rows for what is on its way to a server', () => {
     });
 
     it('matches a migration to the upstream server by its namespace and its level together', () => {
-      const prices = change([], { id: 'prices', migrations: [migration(15, 'prices')], changesOtherThanMigrations: false });
+      const prices = change([], { id: 'prices', migrations: [migration(15, 'prices')], changeTypes: ['MIGRATIONS'] });
       expect(available([], applied(), [prices], undefined, applied(15)).map(({ notices }) => notices)).toEqual([['MIGRATIONS']]);
     });
 
@@ -125,7 +125,7 @@ describe('the rows for what is on its way to a server', () => {
 
     describe('with package versions', () => {
       const fix = change([], { id: 'fix' });
-      const both = change([17], { id: 'both', changesOtherThanMigrations: true });
+      const both = change([17], { id: 'both', changeTypes: ['MIGRATIONS', 'CODE'] });
       const only = change([18], { id: 'only' });
 
       function noted(changes: Change[], given: Packages | undefined, upstream: Applied[] | undefined = applied(15, 16, 17, 18)) {
@@ -198,7 +198,7 @@ describe('the rows for what is on its way to a server', () => {
     });
 
     it('names the namespace of each level when the changes span more than one', () => {
-      const prices = change([], { id: 'prices', migrations: [migration(3, 'prices')], changesOtherThanMigrations: false });
+      const prices = change([], { id: 'prices', migrations: [migration(3, 'prices')], changeTypes: ['MIGRATIONS'] });
       expect(available([change([15])], applied(15), [prices]).map(({ levels }) => levels)).toEqual([[{ namespace: 'prices', text: '3' }]]);
     });
   });

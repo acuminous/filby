@@ -10,9 +10,9 @@ const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.0
 const AWAITING = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z');
 const OFFERED = change(17, '2026-12-08T16:40:00.000Z');
 const NEWEST = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy' });
-const CODE = change(19, '2026-12-10T09:00:00.000Z', { migrations: [], changesOtherThanMigrations: true });
+const CODE = change(19, '2026-12-10T09:00:00.000Z', { migrations: [], changeTypes: ['CODE'] });
 
-const PROPOSED = draft(1, '2026-12-08T13:10:00.000Z', { author: 'cy', proposer: 'ben', proposedAt: '2026-12-11T09:55:00.000Z', comment: 'Offers for the Easter fortnight', migrations: [migration(20, 'easter-offers')], changesOtherThanMigrations: false });
+const PROPOSED = draft(1, '2026-12-08T13:10:00.000Z', { author: 'cy', proposer: 'ben', proposedAt: '2026-12-11T09:55:00.000Z', comment: 'Offers for the Easter fortnight', migrations: [migration(20, 'easter-offers')], changeTypes: ['MIGRATIONS'] });
 const PREPARED = draft(2, '2026-12-11T09:40:00.000Z');
 
 function many(count: number, from = 1) {

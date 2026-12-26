@@ -117,10 +117,10 @@ describe('The sandbox', () => {
 
   describe('makes a change arrive', () => {
     it('with migrations numbered after the highest on any branch', async () => {
-      const { id, state } = await accepted('/api/driver/changes', { server: 'development', author: 'cy', title: 'Glamping pods', migrations: 2, changesOtherThanMigrations: true });
+      const { id, state } = await accepted('/api/driver/changes', { server: 'development', author: 'cy', title: 'Glamping pods', migrations: 2, code: true });
       const [change] = of(state, 'development').changes;
       assert.deepEqual(
-        { id: change.id, title: change.title, comment: change.comment, author: change.author.name, code: change.changesOtherThanMigrations, status: change.status, migrations: change.migrations },
+        { id: change.id, title: change.title, comment: change.comment, author: change.author.name, code: change.changeTypes.includes('CODE'), status: change.status, migrations: change.migrations },
         {
           id,
           title: 'Glamping pods',
@@ -157,7 +157,7 @@ describe('The sandbox', () => {
       assert.equal(of(next.state, 'development').drafts[0].packageVersion, '1.6.0');
       const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'ada', title: 'A draft', packageVersion: '1.7.0' });
       assert.equal(of(draft.state, 'development').drafts[0].packageVersion, '1.7.0');
-      const code = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Code', changesOtherThanMigrations: true });
+      const code = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Code', code: true });
       assert.equal(of(code.state, 'development').changes[0].packageVersion, '1.7.1');
       const only = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Code only', migrations: 0 });
       assert.equal(of(only.state, 'development').changes[0].packageVersion, '1.7.2');

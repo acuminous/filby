@@ -20,8 +20,8 @@ export const APPLIED = '2026-12-10T08:00:00.000Z';
 
 export type UserName = keyof typeof NAMES;
 export type SeedMigration = { namespace: string; level: number; name: string; link?: string };
-export type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
-export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
+export type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
+export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
 export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string };
 export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; statusDown?: number; reads: string[]; versions?: (string | null)[]; instances?: number | 'no connection' };
 export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; instances?: Partial<Record<'development' | 'staging', Target['instances']>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; packageVersions?: boolean; access?: Partial<Record<UserName, Record<string, string[]>>> };
@@ -36,7 +36,7 @@ export function applied(...levels: number[]): Applied[] {
 }
 
 export function change(number: number, merged: string, overrides: Partial<SeedChange> = {}): SeedChange {
-  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', approver: 'ben', migrations: [migration(number)], changesOtherThanMigrations: false, link: `https://repository.example.com/changes/${number}`, since: { development: merged }, ...overrides };
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', approver: 'ben', migrations: [migration(number)], changeTypes: ['MIGRATIONS'], link: `https://repository.example.com/changes/${number}`, since: { development: merged }, ...overrides };
 }
 
 export function released(number: number, merged: string, at: string, overrides: Partial<SeedChange> = {}): SeedChange {
@@ -44,7 +44,7 @@ export function released(number: number, merged: string, at: string, overrides: 
 }
 
 export function draft(number: number, preparedAt: string, overrides: Partial<SeedDraft> = {}): SeedDraft {
-  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, link: `https://repository.example.com/drafts/${number}`, preparedAt, ...overrides };
+  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], link: `https://repository.example.com/drafts/${number}`, preparedAt, ...overrides };
 }
 
 function filby(target: Target) {

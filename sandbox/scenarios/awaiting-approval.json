@@ -9,7 +9,7 @@
       "author": "ada",
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-5d"}
     },
@@ -20,7 +20,7 @@
       "author": "cy",
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 8, "name": "0008.summer-offers.yaml"}],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-3d"}
     },
@@ -31,7 +31,7 @@
       "author": "ben",
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 9, "name": "0009.late-availability.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "since": {"development": "-1d"}
     }
@@ -44,7 +44,7 @@
       "comment": "A new model for the 2027 catalogue",
       "author": "cy",
       "migrations": [{"namespace": "default", "level": 10, "name": "0010.glamping-pods.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "preparedAt": "-2d"
     },
@@ -55,7 +55,7 @@
       "comment": "The reduced rate for holiday accommodation",
       "author": "ada",
       "migrations": [{"namespace": "default", "level": 11, "name": "0011.vat-2027.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "preparedAt": "-1d",
       "proposer": "ben",

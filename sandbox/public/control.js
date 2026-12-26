@@ -116,7 +116,7 @@ function repository() {
   const first = Object.fromEntries(state.servers.filter(({ upstream }) => upstream === undefined).map(({ id, name }) => [id, name]));
   const arrive = () => {
     const kind = entered('arrival.kind');
-    const body = { server: entered('arrival.server'), title: entered('arrival.title'), author: entered('arrival.author'), migrations: Number(entered('arrival.migrations')), changesOtherThanMigrations: entered('arrival.code'), ...(entered('arrival.version').trim() && { packageVersion: entered('arrival.version').trim() }) };
+    const body = { server: entered('arrival.server'), title: entered('arrival.title'), author: entered('arrival.author'), migrations: Number(entered('arrival.migrations')), code: entered('arrival.code'), ...(entered('arrival.version').trim() && { packageVersion: entered('arrival.version').trim() }) };
     post(`/api/driver/${kind}`, body, ({ id }) => `${kind === 'drafts' ? 'The draft' : 'The change'} ${id} arrived on ${first[body.server]}`, 'arrival.');
   };
   const fault = (operation, kind) => post('/api/driver/faults', { operation, kind, milliseconds: Number(entered('fault.milliseconds')) }, () => (kind === 'NONE' ? `${operation} answers as usual` : `${operation} will ${kind === 'FAIL' ? 'fail' : 'answer slowly'} until it is restored`), 'fault.');
@@ -234,13 +234,13 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
   );
 }
 
-function described({ id, title, migrations, changesOtherThanMigrations, packageVersion }, marked = false) {
+function described({ id, title, migrations, changeTypes, packageVersion }, marked = false) {
   return [
     title,
     ' ',
     migrations.map(({ level, applied }) => [h('span', { class: `tag mono ${marked ? (applied ? 'good' : 'warn') : ''}` }, marked ? `${level} ${applied ? 'applied' : 'not applied'}` : String(level)), ' ']),
     packageVersion && [h('span', { class: 'tag mono' }, `v${packageVersion}`), ' '],
-    h('small', {}, h('code', {}, id), migrations.length === 0 ? ' · code only' : changesOtherThanMigrations ? ' · migrations and code' : ' · migrations only'),
+    h('small', {}, h('code', {}, id), migrations.length === 0 ? ' · code only' : changeTypes.includes('CODE') ? ' · migrations and code' : ' · migrations only'),
   ];
 }
 

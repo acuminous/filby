@@ -18,7 +18,7 @@ export type Standing = { partial: boolean; awaiting: boolean };
 
 export type Marker = 'amber' | 'blue';
 
-export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changesOtherThanMigrations' | 'link' | 'author' | 'approver' | 'release'>;
+export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'release'>;
 
 export type ChangeType = 'Migrations only' | 'Code only' | 'Migrations and code';
 
@@ -54,7 +54,7 @@ type Code = 'NONE' | 'UNKNOWN' | 'AWAITING' | 'DEPLOYED';
 
 export function summarise(changes: Change[], reported: Applied[] | undefined, ended = true, packages?: Packages): Summary {
   const applied = reported && own(reported);
-  const included = changes.map((_, index) => includes(changes, index, ended, packages));
+  const included = proven(changes, applied, ended, packages);
   const tail = tailOf(changes, reported, included);
   const added = changes.flatMap(({ migrations }) => migrations);
   const named = new Set([...added, ...(applied ?? [])].map(({ namespace }) => namespace)).size > 1;
@@ -152,9 +152,16 @@ function statusOf(migrations: ChangeMigration[], code: Code): ChangeStatus {
 }
 
 function codeOf(change: Subject, running: boolean | undefined): Code {
-  if (!change.changesOtherThanMigrations) return 'NONE';
+  if (!change.changeTypes.includes('CODE')) return 'NONE';
   if (running === undefined) return 'UNKNOWN';
   return running ? 'DEPLOYED' : 'AWAITING';
+}
+
+function proven(changes: Change[], applied: Applied[] | undefined, ended: boolean, packages: Packages | undefined) {
+  const there = new Set((applied ?? []).map(key));
+  const run = changes.map((change) => reached(packages?.running, versionOf(change, packages)));
+  const migrated = changes.findIndex(({ migrations }, index) => run[index] && migrations.length > 0 && migrations.every((migration) => there.has(key(migration))));
+  return changes.map((_, index) => (migrated >= 0 && index >= migrated && run[index] ? true : includes(changes, index, ended, packages)));
 }
 
 function includes(changes: Change[], index: number, ended: boolean, packages: Packages | undefined) {
@@ -187,9 +194,10 @@ function undeployed(migrations: boolean, code: boolean): RowNotice[] {
   return code ? ['CODE'] : [];
 }
 
-function typeOf({ migrations, changesOtherThanMigrations }: Subject): ChangeType | undefined {
-  if (migrations.length === 0) return changesOtherThanMigrations ? 'Code only' : undefined;
-  return changesOtherThanMigrations ? 'Migrations and code' : 'Migrations only';
+function typeOf({ changeTypes }: Subject): ChangeType | undefined {
+  const code = changeTypes.includes('CODE');
+  if (!changeTypes.includes('MIGRATIONS')) return code ? 'Code only' : undefined;
+  return code ? 'Migrations and code' : 'Migrations only';
 }
 
 function highest(places: Place[], named: boolean): Level[] {

@@ -165,7 +165,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
   });
 
   it('brings the marker in the menu up to date when Next reads older changes', async () => {
-    const merged = Array.from({ length: 5 }, (_, index) => released(30 + index, `2026-12-10T09:0${index}:00.000Z`, `2026-12-11T09:0${index}:00.000Z`, { migrations: [], changesOtherThanMigrations: true }));
+    const merged = Array.from({ length: 5 }, (_, index) => released(30 + index, `2026-12-10T09:0${index}:00.000Z`, `2026-12-11T09:0${index}:00.000Z`, { migrations: [], changeTypes: ['CODE'] }));
     await open({ changes: [DEPLOYED, PARTIAL, ...merged], applied: { development: applied(15, 16, 20), staging: applied(15, 16) }, options: { pageSize: 5 } });
     expect(await titles()).toEqual(['Change 34', 'Change 33', 'Change 32', 'Change 31', 'Change 30']);
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -18,7 +18,7 @@ const local = { name: 'Local', filby: instance() };
 
 function change(number: number, since: Record<string, string>) {
   const name = `${String(number).padStart(4, '0')}.change.yaml`;
-  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changesOtherThanMigrations: false, since };
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changeTypes: ['MIGRATIONS' as const], since };
 }
 
 function ui(changes: unknown[] = [], basePath = '') {
@@ -106,7 +106,7 @@ describe('the routes of the Releases page', () => {
             title: 'Change 1',
             comment: '',
             migrations: [{ namespace: 'default', level: 1, name: '0001.change.yaml', link: 'https://repository.example.com/0001.change.yaml' }],
-            changesOtherThanMigrations: false,
+            changeTypes: ['MIGRATIONS'],
             link: 'https://repository.example.com/changes/1',
             author: { id: 'ada', name: 'Ada Okafor' },
             approver: { id: 'cy', name: 'Cy Thomas' },

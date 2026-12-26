@@ -30,14 +30,14 @@ describe('A driver created with a seed', () => {
       title: 'Initial VAT rates',
       comment: 'The rates from 2020',
       migrations: [{ namespace: 'default', level: 1, name: '0001.initial-vat-rates.yaml' }],
-      changesOtherThanMigrations: false,
+      changeTypes: ['MIGRATIONS'],
       link: 'https://changes.example.com/1',
       author: ada,
       approver: ben,
       since: '2026-11-01T09:00:00.000Z',
     });
     assert.deepEqual(production[1], { ...staging[3], since: '2026-11-03T09:00:00.000Z', release: { proposer: ben, approver: ada, approvedAt: '2026-11-03T09:00:00.000Z' } });
-    assert.deepEqual(production[0], { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', migrations: [], changesOtherThanMigrations: true, author: ben, since: '2026-11-12T09:00:00.000Z', release: { proposer: ada, approver: ben, approvedAt: '2026-11-12T09:00:00.000Z' } });
+    assert.deepEqual(production[0], { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', migrations: [], changeTypes: ['CODE'], author: ben, since: '2026-11-12T09:00:00.000Z', release: { proposer: ada, approver: ben, approvedAt: '2026-11-12T09:00:00.000Z' } });
     for (const change of staging) assert.equal('release' in change, false);
   });
 
@@ -67,7 +67,7 @@ describe('A driver created with a seed', () => {
           title: 'Summer offers',
           comment: 'Offers for 2027',
           migrations: [{ namespace: 'default', level: 5, name: '0005.summer-offers.yaml' }],
-          changesOtherThanMigrations: false,
+          changeTypes: ['MIGRATIONS'],
           link: 'https://changes.example.com/drafts/5',
           state: DraftState.PROPOSED,
           author: ben,
@@ -80,7 +80,7 @@ describe('A driver created with a seed', () => {
           title: 'Park opening dates',
           comment: 'Dates for 2027',
           migrations: [{ namespace: 'default', level: 4, name: '0004.park-opening-dates.yaml' }],
-          changesOtherThanMigrations: false,
+          changeTypes: ['MIGRATIONS'],
           state: DraftState.DRAFT,
           author: ada,
           preparedAt: '2026-12-10T09:00:00.000Z',
@@ -194,7 +194,7 @@ describe('Approving what a seed holds', () => {
       title: 'Summer offers',
       comment: 'Offers for 2027',
       migrations: [{ namespace: 'default', level: 5, name: '0005.summer-offers.yaml' }],
-      changesOtherThanMigrations: false,
+      changeTypes: ['MIGRATIONS'],
       link: 'https://changes.example.com/drafts/5',
       author: ben,
       approver: ada,

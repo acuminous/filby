@@ -20,11 +20,11 @@ const local = { name: 'Local', filby: instance() };
 
 function change(number: number, since: Record<string, string>) {
   const name = `${String(number).padStart(4, '0')}.change.yaml`;
-  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changesOtherThanMigrations: false, since };
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changeTypes: ['MIGRATIONS'], since };
 }
 
 function draft(number: number, proposal: { proposer?: string; proposedAt?: string } = {}) {
-  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changesOtherThanMigrations: true, preparedAt: new Date(Date.UTC(2026, 11, number)).toISOString(), ...proposal };
+  return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], preparedAt: new Date(Date.UTC(2026, 11, number)).toISOString(), ...proposal };
 }
 
 function merged(count: number) {

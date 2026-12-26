@@ -94,13 +94,13 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     return versions.reduce((newest, version) => (newest === undefined || version.localeCompare(newest, undefined, { numeric: true }) > 0 ? version : newest), undefined);
   }
 
-  function arriving({ server, author, title, comment = '', migrations = 1, changesOtherThanMigrations = false, packageVersion, link }) {
+  function arriving({ server, author, title, comment = '', migrations = 1, code = false, packageVersion, link }) {
     if (typeof title !== 'string' || !title.trim()) throw new Error('An arrival needs a title');
     if (!Array.isArray(migrations) && (!Number.isInteger(migrations) || migrations < 0 || migrations > 20)) throw new Error('The migrations of an arrival are a list, or a number of them from 0 to 20');
     const first = nextLevel();
     const added = Array.isArray(migrations) ? migrations : Array.from({ length: migrations }, (_, index) => ({ namespace: 'default', level: first + index, name: `${String(first + index).padStart(4, '0')}.${toSlug(title)}${migrations > 1 ? `-${index + 1}` : ''}.yaml` }));
-    const version = packageVersion ?? versionAfter(newestVersion(server), changesOtherThanMigrations || added.length === 0);
-    return { author, title, comment, migrations: added, changesOtherThanMigrations, ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
+    const version = packageVersion ?? versionAfter(newestVersion(server), code || added.length === 0);
+    return { author, title, comment, migrations: added, changeTypes: [...(added.length > 0 ? ['MIGRATIONS'] : []), ...(code ? ['CODE'] : [])], ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
   }
 
   const sandbox = {
@@ -237,9 +237,9 @@ function versionAfter(newest, hasCode) {
   return hasCode && patch !== undefined ? `${major}.${minor}.${Number(patch) + 1}` : newest;
 }
 
-function runs({ changesOtherThanMigrations, packageVersion }, versions) {
+function runs({ changeTypes, packageVersion }, versions) {
   const reported = versions.filter((version) => version !== null);
-  if (!changesOtherThanMigrations || packageVersion === undefined || reported.length === 0) return undefined;
+  if (!changeTypes.includes('CODE') || packageVersion === undefined || reported.length === 0) return undefined;
   return reported.every((version) => version.localeCompare(packageVersion, undefined, { numeric: true }) >= 0);
 }
 

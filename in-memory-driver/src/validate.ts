@@ -1,4 +1,4 @@
-import { Access } from '@filby/driver-interface';
+import { Access, ChangeType } from '@filby/driver-interface';
 import type { Arriving } from './store.js';
 import type { Configuration } from './types.js';
 
@@ -86,7 +86,6 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
   const at = (key: string) => (path ? `${path}.${key}` : key);
   text(item.title, at('title'), fail);
   if (typeof item.comment !== 'string') fail(`${at('comment')} must be a string`);
-  if (typeof item.changesOtherThanMigrations !== 'boolean') fail(`${at('changesOtherThanMigrations')} must be true or false`);
   if (item.packageVersion !== undefined) text(item.packageVersion, at('packageVersion'), fail);
   const author = user(item.author, at('author'));
   link(item.link, at('link'), fail);
@@ -99,6 +98,11 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
     link(migration.link, `${place}.link`, fail);
     return `${namespace} ${String(migration.level)}`;
   });
+  const types = list(item.changeTypes, at('changeTypes'), fail);
+  const known: unknown[] = Object.values(ChangeType);
+  for (const type of types) if (!known.includes(type)) fail(`${at('changeTypes')} holds ${String(type)}, and a change type is MIGRATIONS or CODE`);
+  if (new Set(types).size !== types.length) fail(`${at('changeTypes')} names a change type more than once`);
+  if (types.includes(ChangeType.MIGRATIONS) !== migrations.length > 0) fail(`${at('changeTypes')} must hold MIGRATIONS when ${at('migrations')} lists any, and only then`);
   return { author, migrations };
 }
 

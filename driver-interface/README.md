@@ -67,7 +67,7 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Origin | Who authored a migration, who approved it, and who proposed and approved the release that carried it to a server |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
-A draft and a change both have a title, a comment, the migrations they add, and `changesOtherThanMigrations`, which says whether they alter anything else. Filby UI uses this to describe a row as migrations only, code only, or both.
+A draft and a change both have a title, a comment, the migrations they add, and `changeTypes`, which lists what they alter. It holds `MIGRATIONS` when the list of migrations is not empty, and only then. It holds `CODE` when they alter any other file. A driver may not be able to tell application code from a document or a script, so `CODE` means no more than that. Filby UI uses the list to describe a row as migrations only, code only, or both.
 
 A change names everyone who moved it forward. Its `author` prepared it, and its `approver` approved it as a draft, when it was one. Both are the same on every server that has the change. Its `release` names the `proposer` and the `approver` of the most recent release that carried it, with the time of that approval as `approvedAt`.
 
@@ -324,7 +324,7 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier. Only cases that need `READ_DRAFTS` call it |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
 
-An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changesOtherThanMigrations` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. An arrival can also give a `packageVersion`, which `getPackageVersion` must then return for the change. Only the cases for a driver that reads package versions give one. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
+An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changeTypes` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. An arrival can also give a `packageVersion`, which `getPackageVersion` must then return for the change. Only the cases for a driver that reads package versions give one. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 

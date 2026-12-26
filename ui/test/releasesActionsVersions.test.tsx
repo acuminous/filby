@@ -12,8 +12,8 @@ const STAGING_ERROR = 'Error retrieving Staging server package version';
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z', { packageVersion: '1.4.0' });
 const MIGRATED = change(17, '2026-12-08T16:40:00.000Z', { packageVersion: '1.4.0' });
-const CODED = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy', migrations: [], changesOtherThanMigrations: true, packageVersion: '1.5.0' });
-const MIXED = change(19, '2026-12-10T09:00:00.000Z', { changesOtherThanMigrations: true, packageVersion: '1.6.0' });
+const CODED = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy', migrations: [], changeTypes: ['CODE'], packageVersion: '1.5.0' });
+const MIXED = change(19, '2026-12-10T09:00:00.000Z', { changeTypes: ['MIGRATIONS', 'CODE'], packageVersion: '1.6.0' });
 
 const OFFER: Setup = { changes: [DEPLOYED, MIGRATED, CODED, MIXED], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, packageVersions: true, user: 'ada' };
 const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-19', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
@@ -342,7 +342,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
 
     it('reads Awaiting deployment at once for a change from a later page, whose package version only the dialogue had read', async () => {
       const { alter, gate } = gated();
-      const coded = many(12).map((each) => ({ ...each, migrations: [], changesOtherThanMigrations: true }));
+      const coded = many(12).map((each) => ({ ...each, migrations: [], changeTypes: ['CODE' as const] }));
       await open({ ...LONG, changes: [DEPLOYED, ...coded], releases: [{ ...PROPOSAL, upTo: 'change-26' }], alter });
       await versioned('Change 31');
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));

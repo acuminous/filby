@@ -218,7 +218,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0000.define-schema.yaml"
               }
             ],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["MIGRATIONS", "CODE"],
             "packageVersion": "0.1.0",
             "since": {
               "example": "2024-09-16T10:12:00Z",
@@ -245,7 +245,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0001.initial-vat-rates.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.1.0",
             "since": {
               "example": "2024-09-18T14:40:00Z",
@@ -272,7 +272,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.2.0",
             "since": {
               "example": "2024-09-24T09:05:00Z",
@@ -299,7 +299,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0003.catalogue-2025.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.3.0",
             "since": {
               "example": "2024-11-28T15:20:00Z",
@@ -326,7 +326,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0004.season-2025.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.4.0",
             "since": {
               "example": "2025-02-10T11:30:00Z",
@@ -353,7 +353,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0005.summer-offers.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.5.0",
             "since": {
               "example": "2025-05-12T16:45:00Z",
@@ -380,7 +380,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0006.catalogue-2026.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.6.0",
             "since": {
               "example": "2025-11-27T10:00:00Z",
@@ -407,7 +407,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0007.season-2026.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.7.0",
             "since": {
               "example": "2026-02-09T13:15:00Z",
@@ -434,7 +434,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0008.temporary-reduced-rate.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.8.0",
             "since": {
               "example": "2026-06-10T09:30:00Z",
@@ -461,7 +461,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0009.greenacres-sold.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.8.1",
             "since": {
               "example": "2026-06-22T12:00:00Z",
@@ -488,7 +488,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0010.temporary-reduced-rate-ends.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.8.2",
             "since": {
               "example": "2026-08-20T15:10:00Z",
@@ -508,7 +508,7 @@
             "author": "cy",
             "approver": "ben",
             "migrations": [],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["CODE"],
             "packageVersion": "0.9.0",
             "since": {
               "example": "2026-10-05T10:25:00Z",
@@ -535,7 +535,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0011.catalogue-2027.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.9.1",
             "since": {
               "example": "2026-11-26T14:05:00Z",
@@ -562,7 +562,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0012.park-opening-dates.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.9.2",
             "since": {
               "example": "2026-12-09T10:15:00Z",
@@ -589,7 +589,7 @@
                 "link": "https://github.com/acuminous/filby/blob/main/examples/migrations/0013.seasons-by-year.yaml"
               }
             ],
-            "changesOtherThanMigrations": false,
+            "changeTypes": ["MIGRATIONS"],
             "packageVersion": "0.9.3",
             "since": {
               "example": "2026-12-16T14:30:00Z",
@@ -609,7 +609,7 @@
             "author": "ben",
             "approver": "ada",
             "migrations": [],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["CODE"],
             "packageVersion": "1.0.0",
             "since": {
               "example": "2026-12-17T11:05:00Z"
@@ -622,7 +622,7 @@
             "author": "cy",
             "approver": "ben",
             "migrations": [],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["CODE"],
             "packageVersion": "1.0.0",
             "since": {
               "example": "2026-12-19T15:40:00Z"
@@ -637,7 +637,7 @@
             "comment": "The status and the first line of the body, for each attempt",
             "author": "cy",
             "migrations": [],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["CODE"],
             "packageVersion": "1.0.1",
             "preparedAt": "2026-12-18T11:20:00Z",
             "proposer": "cy",
@@ -650,7 +650,7 @@
             "comment": "",
             "author": "ada",
             "migrations": [],
-            "changesOtherThanMigrations": true,
+            "changeTypes": ["CODE"],
             "packageVersion": "1.0.1",
             "preparedAt": "2026-12-22T16:30:00Z"
           }

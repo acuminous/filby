@@ -44,13 +44,13 @@ function newestFirst<Item>(items: Item[]): Item[] {
 }
 
 export function toChange({ change, since, release }: Present): Change {
-  const { id, title, comment, migrations, changesOtherThanMigrations, link, author, approver } = change;
-  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since, release });
+  const { id, title, comment, migrations, changeTypes, link, author, approver } = change;
+  return compact({ id, title, comment, migrations, changeTypes, link, author, approver, since, release });
 }
 
 export function describeDraft(draft: StoredDraft): Draft {
-  const { id, title, comment, migrations, changesOtherThanMigrations, link, author, preparedAt, proposer, proposedAt } = draft;
-  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, state: proposer ? DraftState.PROPOSED : DraftState.DRAFT, author, preparedAt, proposer, proposedAt });
+  const { id, title, comment, migrations, changeTypes, link, author, preparedAt, proposer, proposedAt } = draft;
+  return compact({ id, title, comment, migrations, changeTypes, link, state: proposer ? DraftState.PROPOSED : DraftState.DRAFT, author, preparedAt, proposer, proposedAt });
 }
 
 export function describeRelease(release: StoredRelease): Release {

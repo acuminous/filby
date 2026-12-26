@@ -1,4 +1,4 @@
-import type { Access } from '@filby/driver-interface';
+import type { Access, ChangeType } from '@filby/driver-interface';
 
 export type UserConfiguration = {
   userName: string;
@@ -45,7 +45,7 @@ export type SeedChange = {
   author: string;
   approver?: string;
   migrations: SeedMigration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
   link?: string;
   since: Record<string, string>;
@@ -59,7 +59,7 @@ export type SeedDraft = {
   comment: string;
   author: string;
   migrations: SeedMigration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
   link?: string;
   preparedAt: string;

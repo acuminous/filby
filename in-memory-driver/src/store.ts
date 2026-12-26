@@ -1,5 +1,5 @@
 import type { ChangeRelease, Migration, ReleaseState, User } from '@filby/driver-interface';
-import { ReleaseState as States } from '@filby/driver-interface';
+import { ChangeType, ReleaseState as States } from '@filby/driver-interface';
 import type { Configuration, Seed, SeedMigration } from './types.js';
 
 export type StoredChange = {
@@ -7,7 +7,7 @@ export type StoredChange = {
   title: string;
   comment: string;
   migrations: Migration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
   link?: string;
   author: User;
@@ -28,7 +28,7 @@ export type StoredDraft = {
   title: string;
   comment: string;
   migrations: Migration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
   link?: string;
   author: User;
@@ -54,7 +54,7 @@ export type Arriving = {
   title: string;
   comment: string;
   migrations: SeedMigration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
   link?: string;
 };
@@ -110,8 +110,8 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
     return present(upstream).filter((each) => !held.has(each.change.id));
   }
 
-  function described({ title, comment, migrations, changesOtherThanMigrations, packageVersion, link, author }: Arriving) {
-    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changesOtherThanMigrations, packageVersion, link, author: user(author) };
+  function described({ title, comment, migrations, changeTypes, packageVersion, link, author }: Arriving) {
+    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changeTypes: Object.values(ChangeType).filter((type) => changeTypes.includes(type)), packageVersion, link, author: user(author) };
   }
 
   const store: Store = {

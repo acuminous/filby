@@ -9,7 +9,7 @@ import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 const NOW = new Date('2026-12-25T12:00:00.000Z');
 const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
-const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changesOtherThanMigrations: false };
+const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'] };
 
 describe('The scenarios of the sandbox', () => {
   let sandbox;
@@ -65,7 +65,7 @@ describe('The scenarios of the sandbox', () => {
     it(`give every change of ${name} that has code a higher package version than the change before it`, async () => {
       const { state } = await loaded(name);
       for (const { id, changes } of state.servers) {
-        const unchanged = changes.filter(({ changesOtherThanMigrations }, index) => changesOtherThanMigrations && index + 1 < changes.length && descending(changes[index + 1].packageVersion, changes[index].packageVersion) <= 0);
+        const unchanged = changes.filter(({ changeTypes }, index) => changeTypes.includes('CODE') && index + 1 < changes.length && descending(changes[index + 1].packageVersion, changes[index].packageVersion) <= 0);
         assert.deepEqual(ids(unchanged), [], `${name} ${id}`);
       }
     });
@@ -141,7 +141,7 @@ describe('The scenarios of the sandbox', () => {
 
   it('have a change of code alone that Staging is not yet running', async () => {
     const { development, staging } = await loaded('code-awaiting-deployment');
-    assert.deepEqual({ id: staging.changes[0].id, migrations: staging.changes[0].migrations, code: staging.changes[0].changesOtherThanMigrations, version: staging.changes[0].packageVersion }, { id: 'booking-emails', migrations: [], code: true, version: '1.5.0' });
+    assert.deepEqual({ id: staging.changes[0].id, migrations: staging.changes[0].migrations, code: staging.changes[0].changeTypes.includes('CODE'), version: staging.changes[0].packageVersion }, { id: 'booking-emails', migrations: [], code: true, version: '1.5.0' });
     assert.deepEqual(staging.stub.versions, ['1.4.0']);
     assert.deepEqual(development.stub.versions, ['1.5.0']);
     assert.deepEqual(staging.available, []);
@@ -155,7 +155,7 @@ describe('The scenarios of the sandbox', () => {
 
   it('have available changes with code, with migrations and with both that Development has not deployed', async () => {
     const { development, staging } = await loaded('code-warning');
-    assert.deepEqual(staging.available.map(({ id, migrations, changesOtherThanMigrations, packageVersion }) => [id, migrations.length, changesOtherThanMigrations, packageVersion]), [
+    assert.deepEqual(staging.available.map(({ id, migrations, changeTypes, packageVersion }) => [id, migrations.length, changeTypes.includes('CODE'), packageVersion]), [
       ['summer-offers', 1, true, '1.6.0'],
       ['booking-emails', 0, true, '1.5.0'],
       ['pitch-prices', 1, false, '1.4.0'],
@@ -225,7 +225,7 @@ describe('A scenario', () => {
       changes: [{ ...CHANGE, since: { 'test-eu': '-3d' } }],
       state: { 'test-eu': { versions: ['1.0.0'], level: 'NONE' }, live: { versions: ['0.9.0'] } },
     });
-    await write('extended', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [], since: { 'test-eu': '-90m' } }], drafts: [{ ...CHANGE, id: 'draft', migrations: [], server: 'test-eu', preparedAt: '-30s' }], state: { live: { mode: 'SILENT' } }, ui: { releases: { pageSize: 5 } } });
+    await write('extended', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [], changeTypes: [], since: { 'test-eu': '-90m' } }], drafts: [{ ...CHANGE, id: 'draft', migrations: [], changeTypes: [], server: 'test-eu', preparedAt: '-30s' }], state: { live: { mode: 'SILENT' } }, ui: { releases: { pageSize: 5 } } });
     await write('twice', { extends: 'extended', description: 'Extended twice', state: { 'test-eu': { level: 1 } } });
     await write('loop-a', { extends: 'loop-b' });
     await write('loop-b', { extends: 'loop-a' });
@@ -235,7 +235,7 @@ describe('A scenario', () => {
     await write('no-servers', { users: USERS });
     await write('no-users', { servers: [{ name: 'Test' }] });
     await write('bad-upstream', { users: USERS, servers: [{ name: 'Live', from: 'Test' }] });
-    await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], since: { live: '-1d' } }] });
+    await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], changeTypes: [], since: { live: '-1d' } }] });
     await write('real-server', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'http://127.0.0.1:9' }, { name: 'Live', from: 'Test (EU)' }] });
     await write('bad-ui', { extends: 'base', ui: { releases: { pageSize: 1 } } });
     await write('bad-url', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'ftp://example.com' }, { name: 'Live', from: 'Test (EU)' }] });

@@ -9,7 +9,7 @@
       "author": "ada",
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-3d", "staging": "-2h"},
       "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}}
@@ -21,7 +21,7 @@
       "author": "cy",
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 8, "name": "0008.summer-offers.yaml"}],
-      "changesOtherThanMigrations": true,
+      "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-1d", "staging": "-2h"},
       "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}}
@@ -33,7 +33,7 @@
       "author": "ben",
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 9, "name": "0009.late-availability.yaml"}],
-      "changesOtherThanMigrations": false,
+      "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "since": {"development": "-20m"}
     }

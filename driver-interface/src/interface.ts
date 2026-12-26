@@ -18,12 +18,19 @@ export const DraftState = {
 
 export type DraftState = (typeof DraftState)[keyof typeof DraftState];
 
+export const ChangeType = {
+  MIGRATIONS: 'MIGRATIONS',
+  CODE: 'CODE',
+} as const;
+
+export type ChangeType = (typeof ChangeType)[keyof typeof ChangeType];
+
 export type Draft = {
   id: string;
   title: string;
   comment: string;
   migrations: Migration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   link?: string;
   state: DraftState;
   author: User;
@@ -44,7 +51,7 @@ export type Change = {
   title: string;
   comment: string;
   migrations: Migration[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   link?: string;
   author: User;
   approver?: User;
@@ -236,7 +243,7 @@ export type Arrival = {
   title: string;
   comment: string;
   migrations: { namespace: string; level: number; name: string }[];
-  changesOtherThanMigrations: boolean;
+  changeTypes: ChangeType[];
   packageVersion?: string;
 };
 
