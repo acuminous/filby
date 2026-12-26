@@ -7,7 +7,7 @@ import type { Level, Row, RowNotice } from '../../releases';
 
 const WEB_ADDRESS = /^https?:\/\//i;
 
-const UNDEPLOYED: Record<Exclude<RowNotice, 'VERSION'>, string> = {
+const UNDEPLOYED: Record<Exclude<RowNotice, 'VERSION' | 'CODE_UNCERTAIN'>, string> = {
   MIGRATIONS: 'migrations',
   CODE: 'code',
   MIGRATIONS_AND_CODE: 'migrations and code',
@@ -82,6 +82,7 @@ export function ChangeFiles({ row: { migrations, status }, known }: { row: Row; 
 export function noticesOf(row: Row, from: string | undefined): ChangeNotice[] {
   return row.notices.flatMap((notice): ChangeNotice[] => {
     if (notice === 'VERSION') return [{ kind: 'error', text: "Error retrieving this change's package version" }];
+    if (notice === 'CODE_UNCERTAIN') return from ? [{ kind: 'warning', text: `This change includes code that may not be deployed to ${from}` }] : [];
     return from ? [{ kind: 'warning', text: `This change includes ${UNDEPLOYED[notice]} not yet deployed to ${from}` }] : [];
   });
 }

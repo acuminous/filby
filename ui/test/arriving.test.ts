@@ -160,6 +160,18 @@ describe('the rows for what is on its way to a server', () => {
         expect(noted([fix], packages('1.10.0', { fix: '1.9.0' }))[1]).toEqual(['fix', '1.9.0', []]);
       });
 
+      it('warns that the code may not be deployed when a change shares the version the upstream server runs with the change before it', () => {
+        expect(noted([fix, only], packages('1.5.2', { fix: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
+        expect(noted([fix], packages('1.5.2', { fix: '1.5.2', 'change-15': '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+      });
+
+      it('does not warn of a shared version once the upstream server runs a higher one, or has applied the migrations of the change or of a newer one', () => {
+        expect(noted([fix, only], packages('1.5.3', { fix: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['fix', '1.5.2', []]);
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15, 17))[1]).toEqual(['both', '1.5.2', []]);
+        expect(noted([only, fix, both], packages('1.5.2', { only: '1.5.2', fix: '1.5.2', both: '1.5.2' }), applied(15, 17, 18))[2]).toEqual(['fix', '1.5.2', []]);
+      });
+
       it('does not warn about code of a change that adds migrations only', () => {
         expect(noted([only], packages('1.5.1', { only: '1.5.2' }))[1]).toEqual(['only', '1.5.2', []]);
       });

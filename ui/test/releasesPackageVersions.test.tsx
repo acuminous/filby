@@ -14,7 +14,7 @@ const STAGING_ERROR = 'Error retrieving Staging server package version';
 const WINTER = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z', { packageVersion: '1.4.2' });
 const PARKS = released(16, '2026-12-01T11:20:00.000Z', '2026-12-02T09:57:00.000Z', { packageVersion: '1.5.0', changeTypes: ['MIGRATIONS', 'CODE'] });
 const HANDLER = released(17, '2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z', { title: 'Fix the handler', packageVersion: '1.5.1', migrations: [], changeTypes: ['CODE'] });
-const SEASON = change(18, '2026-12-08T16:40:00.000Z', { packageVersion: '1.5.2' });
+const SEASON = change(18, '2026-12-08T16:40:00.000Z', { packageVersion: '1.5.1' });
 const SEARCH = change(19, '2026-12-09T14:05:00.000Z', { title: 'Fix the search', packageVersion: '1.5.2', migrations: [], changeTypes: ['CODE'] });
 const OFFERS = change(20, '2026-12-10T09:00:00.000Z', { packageVersion: '1.6.0', changeTypes: ['MIGRATIONS', 'CODE'] });
 
@@ -133,12 +133,12 @@ describe('Package versions on the Releases page', () => {
       expect(tags(await row('Fix the handler'))).toEqual(['Fix the handler', 'Package version 1.5.1']);
     });
 
-    it('is on every available change, and shows a version that several changes share on each of them', async () => {
+    it('is on every available change', async () => {
       await open(OFFERED);
       expect((await Promise.all(['Change 20', 'Fix the search', 'Change 18'].map(row))).map(tags)).toEqual([
         ['Change 20', 'Migration level 20', 'Package version 1.6.0'],
         ['Fix the search', 'Package version 1.5.2'],
-        ['Change 18', 'Migration level 18', 'Package version 1.5.2'],
+        ['Change 18', 'Migration level 18', 'Package version 1.5.1'],
       ]);
     });
 
@@ -325,6 +325,16 @@ describe('Package versions on the Releases page', () => {
       expect(notices()).toEqual([['Change 20', CODE_WARNING, 'notice warning']]);
     });
 
+    it('says the code may not be deployed when a change has the version the upstream server runs and so has the change before it', async () => {
+      const shared = [...PRESENT, { ...SEASON, packageVersion: '1.5.2' }, SEARCH, OFFERS];
+      await open({ ...OFFERED, changes: shared, applied: { development: applied(15, 16, 18, 20), staging: applied(15, 16) } });
+      await table();
+      expect(notices()).toEqual([
+        ['Change 20', CODE_WARNING, 'notice warning'],
+        ['Fix the search', 'This change includes code that may not be deployed to Development', 'notice warning'],
+      ]);
+    });
+
     it('compares with the lowest version that the instances of the upstream server report', async () => {
       await open({ ...OFFERED, versions: { development: ['1.6.0', '1.5.1', null], staging: ['1.5.1'] }, applied: { development: applied(15, 16, 18, 20), staging: applied(15, 16) } });
       await table();
@@ -427,7 +437,7 @@ describe('Package versions on the Releases page', () => {
       ]);
       expect(tags(await row('Fix the search'))).toEqual(['Fix the search']);
       expect(tags(await row('Change 16'))).toEqual(['Change 16', 'Migration level 16']);
-      expect(tags(await row('Change 18'))).toEqual(['Change 18', 'Migration level 18', 'Package version 1.5.2']);
+      expect(tags(await row('Change 18'))).toEqual(['Change 18', 'Migration level 18', 'Package version 1.5.1']);
       expect(pageErrors()).toEqual([]);
     });
 

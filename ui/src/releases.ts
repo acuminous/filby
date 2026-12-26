@@ -26,7 +26,7 @@ export type ChangeMigration = Migration & { applied: boolean };
 
 export type Packages = { versions: ReadonlyMap<string, string | null>; running: string | undefined };
 
-export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'VERSION';
+export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'CODE_UNCERTAIN' | 'VERSION';
 
 export type Row = { key: string; change: Subject; type: ChangeType | undefined; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; notices: RowNotice[] };
 
@@ -80,9 +80,16 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
     const proposed = draft.state === 'PROPOSED' && draft.proposedAt !== undefined;
     return { key: `draft/${draft.id}`, ...describe(draft), status: proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), notices: [] };
   });
-  const offered = fresh.filter((each): each is Change => !isDraft(each)).map((change): Row => {
+  const offers = fresh.filter((each): each is Change => !isDraft(each));
+  const newest = summary.rows[0]?.change;
+  const chain = newest ? [...offers, newest as Change] : offers;
+  const upstreamRuns = proven(chain, upstream, true, packages);
+  const offered = offers.map((change, index): Row => {
     const behind = there !== undefined && change.migrations.some((migration) => !there.has(key(migration)));
-    const described = { ...describe(change), ...versioned(change, packages, undeployed(behind, codeOf(change, reached(packages?.running, versionOf(change, packages))) === 'AWAITING')) };
+    const code = codeOf(change, upstreamRuns[index]);
+    const version = versionOf(change, packages);
+    const uncertain = code === 'UNKNOWN' && reached(packages?.running, version) === true && version === versionOf(chain[index + 1], packages);
+    const described = { ...describe(change), ...versioned(change, packages, undeployed(behind, code === 'AWAITING', uncertain)) };
     if (proposal && carried.has(change.id)) return { key: `available/${change.id}`, ...described, status: 'PROPOSED', at: proposal.proposedAt, proposer: proposal.proposer };
     return { key: `available/${change.id}`, ...described, status: blocked, at: change.since };
   });
@@ -188,9 +195,10 @@ function versioned(change: Subject, packages: Packages | undefined, notices: Row
   return { ...(version !== undefined && { version }), notices };
 }
 
-function undeployed(migrations: boolean, code: boolean): RowNotice[] {
+function undeployed(migrations: boolean, code: boolean, uncertain: boolean): RowNotice[] {
   if (migrations && code) return ['MIGRATIONS_AND_CODE'];
   if (migrations) return ['MIGRATIONS'];
+  if (uncertain) return ['CODE_UNCERTAIN'];
   return code ? ['CODE'] : [];
 }
 
