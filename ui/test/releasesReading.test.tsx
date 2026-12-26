@@ -152,7 +152,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     const driver = () => requests(sent, 'staging').filter((path) => !path.startsWith('admin/') && !path.startsWith('api/'));
     await waitFor(() => expect(driver().filter((path) => path.startsWith('waiting'))).toHaveLength(1));
     const before = driver();
-    staging.down = 503;
+    staging.down = 502;
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
     for (let retry = 0; retry < 3; retry++) {

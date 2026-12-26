@@ -278,7 +278,7 @@ describe('Package versions on the Releases page', () => {
       const { staging } = await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.5.0'] } });
       expect((await statuses())[0]?.slice(0, 2)).toEqual(['Fix the handler', 'Awaiting deployment']);
       staging.instances = 503;
-      staging.down = 503;
+      staging.down = 502;
       await refresh();
       expect((await statuses())[0]?.slice(0, 2)).toEqual(['Fix the handler', 'Awaiting deployment']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.0', 'Not responding']);

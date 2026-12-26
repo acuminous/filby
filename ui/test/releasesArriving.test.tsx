@@ -129,7 +129,7 @@ describe('What is on its way to a server, on the Releases page', () => {
 
     it('keeps the status of a draft while the server has never answered, because the driver gives it', async () => {
       const { development } = await open({ ...setup, user: 'ada', url: '/staging/projections' });
-      development.down = 503;
+      development.down = 502;
       await openReleases('Development');
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Not responding']));
       expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
@@ -259,7 +259,7 @@ describe('What is on its way to a server, on the Releases page', () => {
 
       it('is absent while the upstream server does not answer, and the page still lists the changes', async () => {
         const { development } = await open({ ...setup, applied: { development: applied(15), staging: applied(15) }, url: '/development/projections' });
-        development.down = 503;
+        development.down = 502;
         await openReleases('Staging');
         expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
         expect(notices()).toEqual([]);
@@ -329,7 +329,7 @@ describe('What is on its way to a server, on the Releases page', () => {
       it('keeps the available changes and their statuses while the server is not responding', async () => {
         const { staging } = await open({ ...setup, applied: { development: applied(15), staging: applied(15) } });
         await table();
-        staging.down = 503;
+        staging.down = 502;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
         expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
@@ -343,7 +343,7 @@ describe('What is on its way to a server, on the Releases page', () => {
 
       it('gives an available change no status while the server has never answered, unless the driver alone gives it', async () => {
         const { staging } = await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], url: '/development/projections' });
-        staging.down = 503;
+        staging.down = 502;
         await openReleases('Staging');
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']));
         expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
@@ -356,7 +356,7 @@ describe('What is on its way to a server, on the Releases page', () => {
 
       it('gives an available change no status while the server has never answered and nothing is proposed', async () => {
         const { staging } = await open({ ...setup, url: '/development/projections' });
-        staging.down = 503;
+        staging.down = 502;
         await openReleases('Staging');
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']));
         expect((await statuses()).map(([title, status]) => [title, status])).toEqual([

@@ -553,7 +553,7 @@ describe('Releases', () => {
       it('still retries a server that is not responding, and stops once it answers', async () => {
         const { sent, staging } = await open({ releases: { refreshInterval: '0s' } });
         await table();
-        staging.down = 503;
+        staging.down = 502;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
         await waitFor(() => expect(countdown()).toBe('Retrying in 10s'));
         await vi.advanceTimersByTimeAsync(10000);
@@ -992,7 +992,7 @@ describe('Releases', () => {
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
     }
 
-    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('keeps the rows, statuses and server level it last confirmed, says Not responding, and retries every 10 seconds after %s', async (down) => {
+    it.each([502, 504, 'no connection', 'timeout'] as const)('keeps the rows, statuses and server level it last confirmed, says Not responding, and retries every 10 seconds after %s', async (down) => {
       const { sent, staging } = await open();
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
@@ -1013,7 +1013,7 @@ describe('Releases', () => {
 
     it('returns to normal as soon as the server answers, and reads the branch again', async () => {
       const { sent, staging } = await open();
-      await stop(staging, 503);
+      await stop(staging, 502);
       staging.down = undefined;
       staging.applied = [applied(17, '2026-12-11T10:00:05.000Z'), applied(16, '2026-12-11T10:00:05.000Z'), applied(15)];
       await vi.advanceTimersByTimeAsync(10000);
@@ -1216,7 +1216,7 @@ describe('Releases', () => {
       staging.instances = 500;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(text(versionError())).toBe(ERROR));
-      staging.down = 503;
+      staging.down = 502;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(text(versionError())).toBe(ERROR);
@@ -1234,7 +1234,7 @@ describe('Releases', () => {
       expect(versionError()).toBeNull();
     });
 
-    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('keeps the version it last confirmed, with no error, while the server is not responding after %s', async (down) => {
+    it.each([502, 504, 'no connection', 'timeout'] as const)('keeps the version it last confirmed, with no error, while the server is not responding after %s', async (down) => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.down = down;
@@ -1247,7 +1247,7 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
     });
 
-    it.each([502, 503, 504, 'no connection', 'timeout'] as const)('says Not responding, and not the error, when only the request for the version meets %s', async (instances) => {
+    it.each([502, 504, 'no connection', 'timeout'] as const)('says Not responding, and not the error, when only the request for the version meets %s', async (instances) => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = instances;
@@ -1261,16 +1261,16 @@ describe('Releases', () => {
     it('gives up after 1 minute when only the request for the version goes unanswered, and shows what the server said', async () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
-      staging.instances = 503;
+      staging.instances = 502;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       await vi.advanceTimersByTimeAsync(60000);
-      expect(text(await screen.findByRole('alert'))).toBe('Error 503 No answer for /servers/staging/admin/instances');
+      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/staging/admin/instances');
       expect(document.querySelector('table.releases')).toBeNull();
     });
 
     it('shows the level and the statuses, with no version, when only the request for the version goes unanswered as the page opens', async () => {
-      const { staging } = await open({ versions: ['1.5.0'], instances: 503 });
+      const { staging } = await open({ versions: ['1.5.0'], instances: 502 });
       await bar(['Staging', 'Migration level 15', 'Not responding']);
       expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
         ['Summer season dates', 'Blocked by deployment'],
@@ -1288,7 +1288,7 @@ describe('Releases', () => {
     it('keeps the error while the server is not responding', async () => {
       const { staging } = await open({ instances: 500 });
       await bar(BAR);
-      staging.down = 503;
+      staging.down = 502;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await bar(['Staging', 'Migration level 15', 'Not responding']);
       expect(text(versionError())).toBe(ERROR);
@@ -1299,41 +1299,67 @@ describe('Releases', () => {
       await bar(BAR);
       staging.down = 500;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await bar(['Staging', 'Migration level 15', 'Error 500 No answer for /servers/staging/admin/migrations']);
+      await vi.advanceTimersByTimeAsync(60000);
       await waitFor(() => expect(versionError()).toBeNull());
       expect(screen.getAllByRole('alert').map(text)).toEqual(['Error 500 No answer for /servers/staging/admin/migrations']);
     });
   });
 
   describe('a server in error', () => {
-    it.each([404, 500])('shows the error at once after a %i, and does not retry', async (status) => {
+    it.each([404, 500, 503])('keeps the table, shows the error in the server bar and retries every 10 seconds after a %i, then shows the error alone and stops', async (status) => {
       const { staging } = await open();
       await table();
       staging.down = status;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', `Error ${status} No answer for /servers/staging/admin/migrations`]));
+      expect(serverBar().className).toBe('server-bar troubled');
+      expect(await titles()).toHaveLength(4);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(countdown()).toBe('Retrying in 10s');
+      await vi.advanceTimersByTimeAsync(10000);
+      await waitFor(() => expect(staging.reads.length).toBe(3));
+      await vi.advanceTimersByTimeAsync(50000);
       expect(text(await screen.findByRole('alert'))).toBe(`Error ${status} No answer for /servers/staging/admin/migrations`);
       expect(document.querySelector('table.releases')).toBeNull();
-      expect(document.body.textContent).not.toMatch(/Not responding|unavailable/);
+      expect(document.querySelector('.server-bar')).toBeNull();
       expect(countdown()).toBeUndefined();
+      const reads = staging.reads.length;
       await vi.advanceTimersByTimeAsync(120000);
-      expect(staging.reads.length).toBe(2);
+      expect(staging.reads.length).toBe(reads);
     });
 
-    it('shows an error at once for an answer that does not list migrations', async () => {
+    it('returns to normal when the server answers again before the minute is up', async () => {
+      const { staging } = await open();
+      await table();
+      staging.down = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(serverBar().className).toBe('server-bar troubled'));
+      staging.down = undefined;
+      await vi.advanceTimersByTimeAsync(10000);
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', '1 change pending']));
+      expect(serverBar().className).toBe('server-bar');
+    });
+
+    it('treats an answer that does not list migrations in the same way', async () => {
       const { staging } = await open();
       await table();
       staging.down = 'malformed';
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Error The server did not list its applied migrations']));
+      await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe('Error The server did not list its applied migrations');
       expect(document.querySelector('table.releases')).toBeNull();
     });
 
-    it('shows the error on first opening the page, with a Refresh button', async () => {
-      const { sent, staging } = await open({ url: '/local/projections' });
+    it('shows the error in the server bar on first opening the page, then alone with a Refresh button', async () => {
+      const { staging } = await open({ url: '/local/projections' });
       staging.down = 404;
       fireEvent.click(await menu().findByRole('button', { name: 'Staging' }));
       fireEvent.click(await within(await menu().findByRole('list', { name: 'Staging' })).findByRole('link', { name: 'Releases' }));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Error 404 No answer for /servers/staging/admin/migrations']));
+      await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe('Error 404 No answer for /servers/staging/admin/migrations');
-      expect(driverReads(sent)).toBe(0);
       staging.down = undefined;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       expect(await titles()).toHaveLength(4);

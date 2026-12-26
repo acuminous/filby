@@ -44,11 +44,9 @@ type Version = { status: 'read' | 'error'; range: string | undefined; lowest: st
 
 type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
 
-type Unanswered = Silent | { status: 'failed'; error: ApiError };
+type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Silent;
 
-type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Unanswered;
-
-type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
+type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number; error: ApiError } | { status: 'failed'; error: ApiError } };
 
 type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
 
@@ -114,7 +112,8 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   }, [tabled]);
   if (!data) return <Frame server={server} />;
   const { branches, branch, confirmed, version, upstreamVersion } = data;
-  const silent = data.server.status === 'silent';
+  const waiting = data.server.status === 'silent' ? data.server : undefined;
+  const silent = waiting !== undefined;
   const troubled = silent || data.version?.status === 'error';
   const button = (
     <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
@@ -220,10 +219,10 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
         {version?.range && <PackageVersion version={version.range} />}
-        {silent ? (
+        {waiting ? (
           <span class="pending silent">
             <TriangleAlert size={14} aria-hidden="true" />
-            Not responding
+            {troubleOf(waiting.error)}
           </span>
         ) : listed && <Pending summary={summary} />}
       </section>
@@ -505,10 +504,9 @@ async function read(source: Source, previous: Reading | undefined, asked: boolea
   const answer = await readServer(source.server, source.timings.retryInterval);
   if (answer.status === 'answered') return { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
-  if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
   if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: { status: 'failed', error: answer.error } };
-  return { ...(kept ?? { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since } };
+  return { ...(kept ?? { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since, error: answer.error } };
 }
 
 async function readDriver(source: Source, previous: Reading | undefined, wanted: () => boolean) {
@@ -530,11 +528,11 @@ async function readServer(server: string, timeout: number): Promise<Answer> {
   return { ...applied, version };
 }
 
-async function readApplied(server: string, timeout: number): Promise<{ status: 'answered'; applied: Applied[] } | Unanswered> {
+async function readApplied(server: string, timeout: number): Promise<{ status: 'answered'; applied: Applied[] } | Silent> {
   try {
     return { status: 'answered', applied: await getApplied(server, timeout) };
   } catch (err) {
-    return unanswered(err);
+    return { status: 'silent', error: toApiError(err) };
   }
 }
 
@@ -543,14 +541,18 @@ async function readVersion(server: string, timeout: number): Promise<Version | S
     const versions = (await getVersions(server, timeout)) ?? [];
     return { status: 'read', range: versionRange(versions), lowest: lowestVersion(versions) };
   } catch (err) {
-    const answer = unanswered(err);
-    return answer.status === 'silent' ? answer : UNREAD;
+    const error = toApiError(err);
+    return isSilence(error) ? { status: 'silent', error } : UNREAD;
   }
 }
 
-function unanswered(err: unknown): Unanswered {
-  const error = toApiError(err);
-  return { status: !(err instanceof MalformedError) && RESTARTING.includes(error.status) ? 'silent' : 'failed', error };
+function isSilence(error: ApiError) {
+  return !(error instanceof MalformedError) && RESTARTING.includes(error.status);
+}
+
+function troubleOf(error: ApiError) {
+  if (isSilence(error) && error.status !== 503) return 'Not responding';
+  return `${error.status ? `Error ${error.status}` : 'Error'} ${error.message}`;
 }
 
 async function readBranches(server: string) {

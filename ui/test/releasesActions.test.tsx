@@ -545,6 +545,8 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await ask('Change 18', 'Propose');
       staging.down = 500;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(document.querySelector('.server-bar.troubled')).not.toBeNull());
+      await vi.advanceTimersByTimeAsync(60000);
       await waitFor(() => expect(document.querySelector('table.releases')).toBeNull());
       expect(screen.queryByRole('dialog')).toBeNull();
       staging.down = undefined;
