@@ -109,7 +109,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   useEffect(() => {
     if (!busy) settling.value = false;
   }, [busy]);
-  const tabled = data !== undefined && failureOf(data.branch) === undefined;
+  const tabled = data !== undefined && data.server.status === 'answered' && failureOf(data.branch) === undefined;
   useEffect(() => {
     if (!tabled) asked.value = undefined;
   }, [tabled]);
@@ -250,7 +250,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || failure !== undefined} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (

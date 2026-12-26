@@ -584,6 +584,24 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect((await button('Change 18', 'Propose')).disabled).toBe(false);
     });
 
+    it('disables the buttons and closes the dialogue while the server does not answer, and enables the buttons when it answers again', async () => {
+      const { staging } = await open({ ...OFFER, user: 'ada' });
+      await ask('Change 18', 'Propose');
+      staging.down = 502;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(document.querySelector('.server-bar')?.className).toBe('server-bar troubled'));
+      expect((await button('Change 18', 'Propose')).disabled).toBe(true);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await vi.advanceTimersByTimeAsync(60000);
+      await waitFor(() => expect(document.querySelector('.server-bar')?.className).toBe('server-bar failed'));
+      expect((await button('Change 18', 'Propose')).disabled).toBe(true);
+      staging.down = undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(document.querySelector('.server-bar')?.className).toBe('server-bar'));
+      expect((await button('Change 18', 'Propose')).disabled).toBe(false);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('closes the dialogue when the driver fails, and does not bring it back by itself', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const { state, alter } = failing();
