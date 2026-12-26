@@ -107,8 +107,8 @@ describe('the rows for what is on its way to a server', () => {
     it('warns of a change with a migration that the upstream server has not applied, whatever its status', () => {
       const rows = available([change([15])], applied(15), [change([19]), change([17, 18]), change([]), change([16])], proposal('change-16'), applied(15, 16, 17));
       expect(rows.map(({ status, notices }) => [status, notices])).toEqual([
-        ['BLOCKED_BY_PROPOSAL', ['MIGRATIONS']],
-        ['BLOCKED_BY_PROPOSAL', ['MIGRATIONS']],
+        ['BLOCKED_BY_PROPOSAL', ['UNDEPLOYED']],
+        ['BLOCKED_BY_PROPOSAL', ['UNDEPLOYED']],
         ['BLOCKED_BY_PROPOSAL', []],
         ['PROPOSED', []],
       ]);
@@ -116,7 +116,7 @@ describe('the rows for what is on its way to a server', () => {
 
     it('matches a migration to the upstream server by its namespace and its level together', () => {
       const prices = change([], { id: 'prices', migrations: [migration(15, 'prices')], changeTypes: ['MIGRATIONS'] });
-      expect(available([], applied(), [prices], undefined, applied(15)).map(({ notices }) => notices)).toEqual([['MIGRATIONS']]);
+      expect(available([], applied(), [prices], undefined, applied(15)).map(({ notices }) => notices)).toEqual([['UNDEPLOYED']]);
     });
 
     it('warns of nothing while the upstream server has not answered', () => {
@@ -147,12 +147,12 @@ describe('the rows for what is on its way to a server', () => {
       it('gives no warning about code while either version is not a semantic version', () => {
         expect(noted([fix], packages('v1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', []]);
         expect(noted([fix], packages('1.5.1', { fix: '1.5.2.1' }))[1]).toEqual(['fix', '1.5.2.1', []]);
-        expect(noted([both], packages('1.5', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+        expect(noted([both], packages('1.5', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
       });
 
       it('warns of a change that includes code with a package version above the lowest version the upstream server runs', () => {
-        expect(noted([fix], packages('1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE']]);
-        expect(noted([fix], packages('1.9.0', { fix: '1.10.0' }))[1]).toEqual(['fix', '1.10.0', ['CODE']]);
+        expect(noted([fix], packages('1.5.1', { fix: '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['UNDEPLOYED']]);
+        expect(noted([fix], packages('1.9.0', { fix: '1.10.0' }))[1]).toEqual(['fix', '1.10.0', ['UNDEPLOYED']]);
       });
 
       it('does not warn of a change with the version the upstream server runs, or a lower one', () => {
@@ -161,13 +161,13 @@ describe('the rows for what is on its way to a server', () => {
       });
 
       it('warns that the code may not be deployed when a change shares the version the upstream server runs with the change before it', () => {
-        expect(noted([fix, only], packages('1.5.2', { fix: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
-        expect(noted([fix], packages('1.5.2', { fix: '1.5.2', 'change-15': '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
+        expect(noted([fix, only], packages('1.5.2', { fix: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['fix', '1.5.2', ['UNCERTAIN']]);
+        expect(noted([fix], packages('1.5.2', { fix: '1.5.2', 'change-15': '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['UNCERTAIN']]);
       });
 
       it('warns of migrations and code when a change shares that version and the upstream server has not applied its migrations', () => {
-        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS_AND_CODE']]);
-        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.1' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.1' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
       });
 
       it('does not warn of a shared version once the upstream server runs a higher one, or has applied the migrations of the change or of a newer one', () => {
@@ -181,16 +181,16 @@ describe('the rows for what is on its way to a server', () => {
       });
 
       it('gives one warning for migrations and code together when both are yet to reach the upstream server', () => {
-        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS_AND_CODE']]);
-        expect(noted([both], packages('1.5.2', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
-        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16, 17))[1]).toEqual(['both', '1.5.2', ['CODE']]);
+        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
+        expect(noted([both], packages('1.5.2', { both: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
+        expect(noted([both], packages('1.5.1', { both: '1.5.2' }), applied(15, 16, 17))[1]).toEqual(['both', '1.5.2', ['UNDEPLOYED']]);
       });
 
       it('does not warn about code while the version the upstream server runs is not known', () => {
         expect(noted([fix, both], packages(undefined, { fix: '1.5.2', both: '1.5.2' }), applied(15, 16))).toEqual([
           ['draft-1', undefined, []],
           ['fix', '1.5.2', []],
-          ['both', '1.5.2', ['MIGRATIONS']],
+          ['both', '1.5.2', ['UNDEPLOYED']],
         ]);
       });
 
@@ -198,7 +198,7 @@ describe('the rows for what is on its way to a server', () => {
         expect(noted([fix, both], packages('1.5.1', { fix: null, both: null }), applied(15, 16))).toEqual([
           ['draft-1', undefined, []],
           ['fix', undefined, ['VERSION']],
-          ['both', undefined, ['MIGRATIONS', 'VERSION']],
+          ['both', undefined, ['UNDEPLOYED', 'VERSION']],
         ]);
       });
 

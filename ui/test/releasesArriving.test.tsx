@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDateTime } from '../src/format';
 import { applied, change, draft, menu, migration, open, pager, released, requests, row, rows, serverBar, statuses, table, text, texts, titles } from './pipeline';
 
-const WARNING = 'Includes migrations not yet deployed to Development';
+const WARNING = 'Not yet deployed to Development';
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');
 const AWAITING = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z');

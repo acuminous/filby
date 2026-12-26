@@ -3,15 +3,9 @@ import { ArrowRight, ArrowUpRight, Database, GitBranch, Package } from 'lucide-p
 import type { Branches } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
 import { Notice } from '../../components/Notice';
-import type { Level, Row, RowNotice } from '../../releases';
+import type { Level, Row } from '../../releases';
 
 const WEB_ADDRESS = /^https?:\/\//i;
-
-const UNDEPLOYED: Record<Exclude<RowNotice, 'VERSION' | 'CODE_UNCERTAIN'>, string> = {
-  MIGRATIONS: 'migrations',
-  CODE: 'code',
-  MIGRATIONS_AND_CODE: 'migrations and code',
-};
 
 export type ChangeNotice = { kind: 'warning' | 'error'; text: string };
 
@@ -82,8 +76,8 @@ export function ChangeFiles({ row: { migrations, status }, known }: { row: Row; 
 export function noticesOf(row: Row, from: string | undefined): ChangeNotice[] {
   return row.notices.flatMap((notice): ChangeNotice[] => {
     if (notice === 'VERSION') return [{ kind: 'error', text: "Error retrieving this change's package version" }];
-    if (notice === 'CODE_UNCERTAIN') return from ? [{ kind: 'warning', text: `Includes code that may not be deployed to ${from}` }] : [];
-    return from ? [{ kind: 'warning', text: `Includes ${UNDEPLOYED[notice]} not yet deployed to ${from}` }] : [];
+    if (!from) return [];
+    return [{ kind: 'warning', text: notice === 'UNCERTAIN' ? `May not be deployed to ${from}` : `Not yet deployed to ${from}` }];
   });
 }
 

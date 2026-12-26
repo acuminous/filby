@@ -26,7 +26,7 @@ export type ChangeMigration = Migration & { applied: boolean };
 
 export type Packages = { versions: ReadonlyMap<string, string | null>; running: string | undefined };
 
-export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'CODE_UNCERTAIN' | 'VERSION';
+export type RowNotice = 'UNDEPLOYED' | 'UNCERTAIN' | 'VERSION';
 
 export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; notices: RowNotice[] };
 
@@ -197,10 +197,8 @@ function versioned(change: Subject, packages: Packages | undefined, notices: Row
 }
 
 function undeployed(migrations: boolean, code: boolean, uncertain: boolean): RowNotice[] {
-  if (migrations && (code || uncertain)) return ['MIGRATIONS_AND_CODE'];
-  if (migrations) return ['MIGRATIONS'];
-  if (uncertain) return ['CODE_UNCERTAIN'];
-  return code ? ['CODE'] : [];
+  if (migrations || code) return ['UNDEPLOYED'];
+  return uncertain ? ['UNCERTAIN'] : [];
 }
 
 function highest(places: Place[], named: boolean): Level[] {
