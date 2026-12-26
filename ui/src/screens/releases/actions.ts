@@ -6,15 +6,17 @@ export type Verb = 'propose' | 'approve' | 'merge' | 'withdraw';
 
 export type Target = { draft: string } | { upTo: string } | { release: string };
 
-export type Action = { verb: Verb; target: Target; carries: string[] };
+export type Face = Verb | 'reject';
+
+export type Action = { verb: Verb; face: Face; target: Target; carries: string[] };
 
 const DRAFT = 'draft/';
 const AVAILABLE = 'available/';
 
-export function actionsOf(rows: Row[], { drafts, proposal }: Arriving, access: Access[]): Map<string, Action[]> {
+export function actionsOf(rows: Row[], { drafts, proposal }: Arriving, access: Access[], user: string): Map<string, Action[]> {
   const found = new Map<string, Action[]>();
   const offer = (row: Row, verb: Verb, target: Target, member: Access, hinted = true) => {
-    if (hinted && access.includes(member)) found.set(row.key, [...(found.get(row.key) ?? []), { verb, target, carries: carriedBy(rows, target).map(({ key }) => key) }]);
+    if (hinted && access.includes(member)) found.set(row.key, [...(found.get(row.key) ?? []), { verb, face: verb === 'withdraw' && row.proposer !== undefined && row.proposer.id !== user ? 'reject' : verb, target, carries: carriedBy(rows, target).map(({ key }) => key) }]);
   };
   const newest = rows.find((row) => row.key.startsWith(AVAILABLE) && isOpen(row));
   for (const row of rows) {

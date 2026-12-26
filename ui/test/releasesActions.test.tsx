@@ -80,14 +80,14 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
   });
 
   describe('the buttons for a draft, on the first server of a pipeline', () => {
-    it('offers Propose on a draft, and Approve and Withdraw on a proposed draft that another user authored', async () => {
+    it('offers Propose on a draft, and Approve and Reject on a proposed draft that another user proposed', async () => {
       await open({ ...DRAFTS, user: 'ada' });
-      expect(await buttons()).toEqual([['Draft 2', 'Propose'], ['Draft 1', 'Approve', 'Withdraw'], ['Change 15']]);
+      expect(await buttons()).toEqual([['Draft 2', 'Propose'], ['Draft 1', 'Approve', 'Reject'], ['Change 15']]);
     });
 
-    it('offers Withdraw and not Approve to the author of a proposed draft', async () => {
+    it('offers Reject and not Approve to the author of a draft that another user proposed', async () => {
       await open({ ...DRAFTS, user: 'cy' });
-      expect((await buttons())[1]).toEqual(['Draft 1', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Reject']);
     });
 
     it('offers Approve to the user who proposed a draft that somebody else authored', async () => {
@@ -95,19 +95,19 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect((await buttons())[1]).toEqual(['Draft 1', 'Approve', 'Withdraw']);
     });
 
-    it('offers Merge and Withdraw, and neither Propose nor Approve, on an approved draft', async () => {
+    it('offers Merge and Reject, and neither Propose nor Approve, on an approved draft', async () => {
       await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy' });
-      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Reject']);
     });
 
     it('does not offer Merge on an approved draft to a user whom the driver does not let merge', async () => {
       await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy', access: { cy: { development: ['READ_CHANGES', 'READ_DRAFTS', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'], staging: LATER } } });
-      expect((await buttons())[1]).toEqual(['Draft 1', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Reject']);
     });
 
     it('offers only what the driver says the user may do', async () => {
       await open({ ...DRAFTS, user: 'ada', access: { ada: { development: ['READ_CHANGES', 'READ_DRAFTS', 'WITHDRAW_DRAFT'], staging: LATER } } });
-      expect(await buttons()).toEqual([['Draft 2'], ['Draft 1', 'Withdraw'], ['Change 15']]);
+      expect(await buttons()).toEqual([['Draft 2'], ['Draft 1', 'Reject'], ['Change 15']]);
     });
 
     it('offers nothing to a visitor who has not signed in', async () => {
@@ -119,7 +119,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await open({ ...DRAFTS, user: 'ada' });
       const found = [...(await table()).querySelectorAll('td.acts button')];
       expect(found.map((each) => each.className)).toEqual(['btn btn-sm btn-primary', 'btn btn-sm btn-primary', 'btn btn-sm btn-primary']);
-      expect(found.map((each) => each.querySelector('svg')?.getAttribute('class'))).toEqual([expect.stringContaining('git-pull-request-arrow'), expect.stringContaining('lucide-check'), expect.stringContaining('undo-2')]);
+      expect(found.map((each) => each.querySelector('svg')?.getAttribute('class'))).toEqual([expect.stringContaining('git-pull-request-arrow'), expect.stringContaining('lucide-check'), expect.stringContaining('lucide-x')]);
       expect(found.every((each) => !each.hasAttribute('title'))).toBe(true);
     });
   });
@@ -136,9 +136,9 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(await buttons()).toEqual([['Change 17'], ['Change 16'], ['Change 15']]);
     });
 
-    it('offers Approve and Withdraw on the newest change of a proposal, to a user who did not propose it', async () => {
+    it('offers Approve and Reject on the newest change of a proposal, to a user who did not propose it', async () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
-      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Approve', 'Withdraw'], ['Change 17'], ['Change 15']]);
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Approve', 'Reject'], ['Change 17'], ['Change 15']]);
     });
 
     it('offers Withdraw and not Approve to the user who proposed the release', async () => {
@@ -153,12 +153,12 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
 
     it('offers Approve as well on an approved release to a user who has not approved it', async () => {
       await open({ ...OFFER, releases: [APPROVAL], user: 'cy', access: { cy: { development: FIRST, staging: LATER } } });
-      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Merge', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Merge', 'Reject']);
     });
 
     it('does not offer Approve again to the user who approved the release', async () => {
       await open({ ...OFFER, releases: [APPROVAL], user: 'ada' });
-      expect((await buttons())[1]).toEqual(['Change 18', 'Merge', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Change 18', 'Merge', 'Reject']);
     });
 
     it('offers Merge only where the driver says the user may merge, whatever the access', async () => {
@@ -209,12 +209,12 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await waitFor(async () => expect(await tinted()).toEqual([]));
     });
 
-    it('are every change of the proposal for Approve and for Withdraw', async () => {
+    it('are every change of the proposal for Approve and for Reject', async () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
       fireEvent.mouseEnter(await button('Change 18', 'Approve'));
       expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
       fireEvent.mouseLeave(await button('Change 18', 'Approve'));
-      (await button('Change 18', 'Withdraw')).focus();
+      (await button('Change 18', 'Reject')).focus();
       await waitFor(async () => expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']));
     });
 
@@ -347,7 +347,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
       await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal'], ['Change 18', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')], ['Change 17', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')]]));
-      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Merge', 'Withdraw'], ['Change 17'], ['Change 15']]);
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Merge', 'Reject'], ['Change 17'], ['Change 15']]);
     });
 
     it('shows the refusal of the driver in the dialogue, which stays open, when the hint was wrong', async () => {
@@ -383,7 +383,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
 
     it('puts the changes of a release on the branch when Approve is confirmed, and never offers Merge', async () => {
       const { posted } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ada', alter: alter as never });
-      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Reject']);
       confirm(await ask('Change 18', 'Approve'), 'Approve');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
@@ -474,7 +474,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses()).slice(0, 2)).toEqual([['Draft 2', 'Draft', expect.stringContaining('Prepared')], ['Draft 1', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')]]));
-      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Withdraw']);
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Reject']);
     });
 
     it('is merged once it is approved, and is then a change on the branch that is awaiting deployment', async () => {
@@ -489,16 +489,18 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(authorOf(await row('Draft 1'))).toBe('Cy Thomas / Approved on Development by Ada Okafor');
     });
 
-    it('is a draft again once it is withdrawn after it was approved', async () => {
+    it('is a draft again once another user rejects it after it was approved', async () => {
       const { posted } = await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy' });
-      confirm(await ask('Draft 1', 'Withdraw'), 'Withdraw');
+      const dialogue = await ask('Draft 1', 'Reject');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Reject proposal');
+      confirm(dialogue, 'Reject');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/withdraw-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses())[1]).toEqual(['Draft 1', 'Draft', expect.stringContaining('Prepared')]));
     });
 
     it('is a draft again once its proposal is withdrawn', async () => {
-      const { posted } = await open({ ...DRAFTS, user: 'cy' });
+      const { posted } = await open({ ...DRAFTS, user: 'ben' });
       const dialogue = await ask('Draft 1', 'Withdraw');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Withdraw proposal');
       confirm(dialogue, 'Withdraw');

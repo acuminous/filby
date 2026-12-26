@@ -134,7 +134,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' && !failed ? [server.name] : [])];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
-  const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
+  const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access, user) : NO_ACTIONS;
   const packagesFor = (versions: Versions): Packages => ({ versions: mergeVersions(held.value?.versions ?? NOTHING.versions, versions), running: upstreamVersion?.lowest });
   const rowsOf = ({ action, listed, versions }: Asking) => listed && carriedBy(arrive(listed.coming, listed.summary, listed.upstream, packagesFor(versions)), action.target);
   const carried = async ({ target }: Action, wanted: () => boolean): Promise<Listing> => {
@@ -264,7 +264,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
         <Confirm
-          verb={dialogue.action.verb}
+          face={dialogue.action.face}
           server={server.name}
           opener={dialogue.opener}
           ready={listing !== undefined}
@@ -455,7 +455,7 @@ function ChangeRow({ row, known, now, user, from, first, actions, settling, chos
 }
 
 function ActButton({ action, disabled, onAsk, onTint, onUntint }: { action: Action; disabled: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
-  const { label, Icon } = VERBS[action.verb];
+  const { label, Icon } = VERBS[action.face];
   const tint = () => onTint(action.verb, action.carries);
   const clear = () => onUntint(action.verb);
   const left = useRef(clear);

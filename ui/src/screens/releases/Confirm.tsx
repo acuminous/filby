@@ -1,21 +1,22 @@
-import { Check, GitMerge, GitPullRequestArrow, Undo2 } from 'lucide-preact';
+import { Check, GitMerge, GitPullRequestArrow, Undo2, X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 
 import { Notice } from '../../components/Notice';
 import { Loading } from '../../components/Status';
-import type { Verb } from './actions';
+import type { Face } from './actions';
 
 export const VERBS = {
   propose: { label: 'Propose', Icon: GitPullRequestArrow },
   approve: { label: 'Approve', Icon: Check },
   merge: { label: 'Merge', Icon: GitMerge },
   withdraw: { label: 'Withdraw', Icon: Undo2 },
+  reject: { label: 'Reject', Icon: X },
 };
 
-type Props = { verb: Verb; server: string; line: ComponentChildren; notes: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; spent: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
+type Props = { face: Face; server: string; line: ComponentChildren; notes: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; spent: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
 
-export function Confirm({ verb, server, line, notes, opener, ready, busy, spent, error, onConfirm, onCancel, children }: Props) {
+export function Confirm({ face, server, line, notes, opener, ready, busy, spent, error, onConfirm, onCancel, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const left = useRef(false);
   useEffect(() => {
@@ -27,14 +28,14 @@ export function Confirm({ verb, server, line, notes, opener, ready, busy, spent,
       if (opener.isConnected) opener.focus();
     };
   }, []);
-  const { label, Icon } = VERBS[verb];
+  const { label, Icon } = VERBS[face];
   const cancel = (event: Event) => {
     event.preventDefault();
     if (!busy) onCancel();
   };
   return (
     <dialog ref={dialog} class="confirm" aria-labelledby="confirm-heading" onCancel={cancel} onClose={() => !left.current && onCancel()}>
-      <h2 id="confirm-heading">{headingOf(verb, server)}</h2>
+      <h2 id="confirm-heading">{headingOf(face, server)}</h2>
       <p class="branches">{line}</p>
       {notes}
       {ready && <ol>{children}</ol>}
@@ -57,6 +58,6 @@ export function Confirm({ verb, server, line, notes, opener, ready, busy, spent,
   );
 }
 
-function headingOf(verb: Verb, server: string) {
-  return { propose: `Propose a release to ${server}`, approve: `Approve the release to ${server}`, merge: `Merge the release to ${server}`, withdraw: 'Withdraw proposal' }[verb];
+function headingOf(face: Face, server: string) {
+  return { propose: `Propose a release to ${server}`, approve: `Approve the release to ${server}`, merge: `Merge the release to ${server}`, withdraw: 'Withdraw proposal', reject: 'Reject proposal' }[face];
 }
