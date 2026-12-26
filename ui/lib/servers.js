@@ -4,12 +4,17 @@ const PASSTHROUGH = ['Content-Type', 'ETag', 'Last-Modified', 'Cache-Control', '
 const REWRITTEN = ['Location', 'Link'];
 const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
 const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const AUTHORIZATION = /^FILBY_UI_.+_AUTHORIZATION$/;
 
 export function createServers(servers) {
   const list = servers.map(createServer);
   for (const [index, server] of list.entries()) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
     if (earlier) throw new Error(`Servers '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
+  }
+  const used = servers.filter(({ url }) => url !== undefined).map(({ name }) => authorizationVariable(name));
+  for (const variable of Object.keys(process.env).filter((key) => AUTHORIZATION.test(key) && !used.includes(key))) {
+    console.warn(`The environment variable ${variable} matches no server with a url`);
   }
   return list;
 }
@@ -26,11 +31,16 @@ function createServer(server) {
   return { id: toId(name), name, apiUrl: urls?.api, tour, source, release, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
+export function authorizationVariable(name) {
+  return `FILBY_UI_${toId(name).toUpperCase().replaceAll('-', '_')}_AUTHORIZATION`;
+}
+
 export function toId(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) {
+function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: given }) {
+  const headers = credentialed(name, given);
   const { origin, pathname } = new URL(url);
   const base = trim(pathname);
   const paths = { api: join(base, apiPath), admin: join(base, adminPath) };
@@ -42,6 +52,13 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) 
     return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
   return { send, urls };
+}
+
+function credentialed(name, headers = {}) {
+  const authorization = process.env[authorizationVariable(name)];
+  if (authorization === undefined) return headers;
+  const others = Object.fromEntries(Object.entries(headers).filter(([key]) => key.toLowerCase() !== 'authorization'));
+  return { ...others, Authorization: authorization };
 }
 
 function local(filby) {

@@ -89,9 +89,9 @@ describe('A fixture', () => {
     refused(await fixture.driver.whoAmI({ session }), RefusalReason.NOT_SIGNED_IN);
     const again = await signIn(fixture.driver, 'ada');
     const page = { number: 1, size: 10 };
-    assert.equal(accepted(await fixture.driver.listDrafts({ session: again, server: 'Staging', page })).total, 0);
-    assert.equal(accepted(await fixture.driver.listChanges({ session: again, server: 'Staging', listing: ChangeListing.PRESENT, page })).total, 0);
-    assert.equal(accepted(await fixture.driver.listReleases({ session: again, server: 'Production', page })).total, 0);
+    assert.equal(accepted(await fixture.driver.listDrafts({ session: again, server: 'Staging', page })).items.length, 0);
+    assert.equal(accepted(await fixture.driver.listChanges({ session: again, server: 'Staging', listing: ChangeListing.PRESENT, page })).items.length, 0);
+    assert.equal(accepted(await fixture.driver.listReleases({ session: again, server: 'Production', page })).items.length, 0);
     assert.deepEqual(fixture.password?.('two'), { userName: 'ben', password: 'ben-secret' });
     assert.deepEqual(fixture.servers, { first: 'Staging', second: 'Production' });
   });

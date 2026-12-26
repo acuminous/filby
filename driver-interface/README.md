@@ -118,7 +118,7 @@ function approveDraft(draft) {
 
 Dates and times are ISO 8601 strings.
 
-A list is read a page at a time, and every list is ordered newest first. The request gives `page.number`, which starts at 1, and `page.size`. The answer holds the `items` of that page and the `total` number of items in the whole list. A page beyond the end of the list has no items and the same total. Filby UI shows the range and the total, as in "1–5 of 37", and works out from them whether there is a previous or a next page.
+A list is read a page at a time, and every list is ordered newest first. The request gives `page.number`, which starts at 1, and `page.size`. The answer holds the `items` of that page and `more`, which is true when the list has items after them. A page beyond the end of the list has no items and `more` is false. A driver is never asked how many items a list holds, so it need read no further than the page it is asked for.
 
 ## Capabilities, access, hints and refusals
 

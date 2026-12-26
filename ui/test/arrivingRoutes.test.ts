@@ -78,7 +78,7 @@ describe('the routes for what is on its way to a server', () => {
         ['draft-2', 'PROPOSED'],
       ]);
       expect(answer.value.items[1]).toMatchObject({ title: 'Draft 2', author: { id: 'ada', name: 'Ada Okafor' }, proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-03T09:00:00.000Z', preparedAt: '2026-12-02T00:00:00.000Z' });
-      expect(answer.value.total).toBeUndefined();
+      expect(answer.value.more).toBeUndefined();
       expect((await read(made, '/servers/development/drafts?page=2&size=2', 'ben')).value.items.map(({ id }: { id: string }) => id)).toEqual(['draft-1']);
     });
 

@@ -134,7 +134,7 @@ describe('An operation that the controller makes fail', () => {
     assert.deepEqual(accepted(await driver.branch({ server: 'Staging' })), { name: 'Staging' });
     assert.deepEqual(controller.state().faults, { listChanges: { kind: FaultKind.FAIL, message: 'The in-memory driver was told to fail listChanges' } });
     controller.restore('listChanges');
-    assert.equal(accepted(await driver.listChanges({ session, server: 'Staging', listing: ChangeListing.PRESENT, page })).total, 4);
+    assert.equal(accepted(await driver.listChanges({ session, server: 'Staging', listing: ChangeListing.PRESENT, page })).items.length, 4);
     assert.deepEqual(controller.state().faults, {});
   });
 

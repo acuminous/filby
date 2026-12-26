@@ -18,7 +18,7 @@ export type Fault =
   | 'actsWithoutUser'
   | 'ignoresPageSize'
   | 'ignoresPageNumber'
-  | 'totalCountsThePage'
+  | 'neverSaysMore'
   | 'originOfAnotherLevel'
   | 'originIgnoresNamespace'
   | 'listsOldestFirst'
@@ -136,7 +136,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     const size = fault === 'ignoresPageSize' ? items.length : request.size;
     const start = fault === 'ignoresPageNumber' ? 0 : (request.number - 1) * size;
     const listed = items.slice(start, start + size);
-    return { items: listed, total: fault === 'totalCountsThePage' ? listed.length : items.length };
+    return { items: listed, more: fault !== 'neverSaysMore' && start + size < items.length };
   }
 
   function available(server: string): StoredChange[] {

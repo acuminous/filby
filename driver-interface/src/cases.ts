@@ -99,19 +99,16 @@ function ids(items: { id: string }[]) {
 async function everything<Item>(read: (page: PageRequest) => Promise<Result<Page<Item>>>, size = 2): Promise<Item[]> {
   const items: Item[] = [];
   let number = 1;
-  let total: number | undefined;
   let more = true;
   while (more) {
     const page = accepted(await read({ number, size }));
     assert.ok(page.items.length <= size, `Expected at most ${size} items in a page but was given ${page.items.length}`);
-    assert.ok(Number.isInteger(page.total) && page.total >= 0, `Expected the total to be a whole number but was given ${page.total}`);
-    if (total !== undefined) assert.equal(page.total, total);
-    total = page.total;
+    assert.equal(typeof page.more, 'boolean', `Expected more to be true or false but was given ${page.more}`);
+    assert.ok(page.items.length > 0 || !page.more, 'Expected a page that says there are more items to have items');
     items.push(...page.items);
     number += 1;
-    more = page.items.length > 0 && items.length < total;
+    more = page.more;
   }
-  assert.equal(items.length, total);
   return items;
 }
 
@@ -122,8 +119,8 @@ async function pagesOf(expected: string[], read: (page: PageRequest) => Promise<
     [expected.slice(0, 2), expected.slice(2), [], expected, expected],
   );
   assert.deepEqual(
-    pages.map((page) => page.total),
-    [3, 3, 3, 3, 3],
+    pages.map((page) => page.more),
+    [true, false, false, false, false],
   );
 }
 
@@ -575,7 +572,7 @@ export const cases: Case[] = [
     },
   },
   {
-    name: 'Changes are read a page at a time, by page number, with a total',
+    name: 'Changes are read a page at a time, by page number, each saying whether there are more',
     applies: always,
     needs: [],
     async run(fixture) {
@@ -585,7 +582,7 @@ export const cases: Case[] = [
     },
   },
   {
-    name: 'Drafts are read a page at a time, by page number, with a total',
+    name: 'Drafts are read a page at a time, by page number, each saying whether there are more',
     applies: always,
     needs: [readDrafts],
     async run(fixture) {

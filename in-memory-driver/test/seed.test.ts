@@ -61,7 +61,7 @@ describe('A driver created with a seed', () => {
   it('has the drafts of the first server, in draft and proposed', async () => {
     const driver = createDriver(configured({ nobody: { Staging: [Access.READ_DRAFTS] } }), seeded(), quiet);
     assert.deepEqual(accepted(await driver.listDrafts({ server: 'Staging', page })), {
-      total: 2,
+      more: false,
       items: [
         {
           id: 'summer-offers',
@@ -95,7 +95,7 @@ describe('A driver created with a seed', () => {
     const driver = createDriver(configured({ nobody: { Production: [Access.READ_CHANGES] }, users: { ada: all } }), { ...seed, releases: [{ id: 'release-to-production', server: 'Production', upTo: 'catalogue', proposer: 'ben', proposedAt: '2026-12-06T09:00:00.000Z' }] }, quiet);
     const available = await changes(driver, await signIn(driver, 'ada'), 'Production', ChangeListing.AVAILABLE);
     assert.deepEqual(accepted(await driver.listReleases({ server: 'Production', page })), {
-      total: 1,
+      more: false,
       items: [{ id: 'release-to-production', server: 'Production', state: ReleaseState.PROPOSED, changes: available, proposer: ben, proposedAt: '2026-12-06T09:00:00.000Z', approvals: [] }],
     });
     assert.deepEqual(ids(available), ['catalogue', 'parks']);
@@ -134,9 +134,9 @@ describe('A driver created with a seed', () => {
   it('is empty when no seed is given', async () => {
     const driver = createDriver(configuration, undefined, quiet);
     const session = await signIn(driver, 'ada');
-    assert.deepEqual(accepted(await driver.listDrafts({ session, server: 'Staging', page })), { items: [], total: 0 });
-    assert.deepEqual(accepted(await driver.listChanges({ session, server: 'Staging', listing: ChangeListing.PRESENT, page })), { items: [], total: 0 });
-    assert.deepEqual(accepted(await driver.listReleases({ session, server: 'Production', page })), { items: [], total: 0 });
+    assert.deepEqual(accepted(await driver.listDrafts({ session, server: 'Staging', page })), { items: [], more: false });
+    assert.deepEqual(accepted(await driver.listChanges({ session, server: 'Staging', listing: ChangeListing.PRESENT, page })), { items: [], more: false });
+    assert.deepEqual(accepted(await driver.listReleases({ session, server: 'Production', page })), { items: [], more: false });
   });
 
   it('starts from the seed again when it is created again', async () => {
@@ -173,7 +173,7 @@ describe('A driver created with a seed', () => {
     copy.access = {};
     assert.deepEqual(await driver.access({ session, server: 'Staging' }), everyDraftAccess);
     assert.equal((await changes(driver, session, 'Staging', ChangeListing.PRESENT)).length, 4);
-    assert.equal(accepted(await driver.listDrafts({ session, server: 'Staging', page })).total, 2);
+    assert.equal(accepted(await driver.listDrafts({ session, server: 'Staging', page })).items.length, 2);
     await signIn(driver, 'ben');
   });
 

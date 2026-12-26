@@ -592,7 +592,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
   });
 
   describe('reading the changes a dialogue lists', () => {
-    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; total: number } }> };
+    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; more: boolean } }> };
     const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, user: 'ada', options: { pageSize: 5 } };
     const available = (sent: { path: string }[]) => sent.map(({ path }) => path).filter((path) => path.includes('/available'));
 
@@ -604,7 +604,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
           if (request.listing !== 'AVAILABLE' || ++reads > 1) return listChanges(request);
           const every = await listChanges({ ...request, page: { number: 1, size: 1000 } });
           const seen = every.value.items.filter((each) => each.title !== title);
-          return { ok: true, value: { items: seen.slice(0, request.page.size), total: seen.length } };
+          return { ok: true, value: { items: seen.slice(0, request.page.size), more: request.page.size < seen.length } };
         };
       };
     }
@@ -818,7 +818,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
   });
 
   describe('a page that changes under a button, or while a reading is on its way', () => {
-    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; total: number } }> };
+    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; more: boolean } }> };
     const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, user: 'ada', options: { pageSize: 5 } };
     const tinted = async () => [...(await table()).querySelectorAll('tbody tr.chosen')].map((each) => (each.classList.contains('notices') ? 'notice' : text(each.querySelector('.name'))));
     const available = (sent: { path: string }[]) => sent.map(({ path }) => path).filter((path) => path.includes('/available'));
