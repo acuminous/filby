@@ -17,6 +17,7 @@ Copy the API request to run it yourself. You can copy or download the results as
 - [Prerequisites](#prerequisites)
 - [Launching](#launching)
 - [Configuration](#configuration)
+  - [Credentials for a server](#credentials-for-a-server)
 - [Drivers](#drivers)
   - [Installing a driver](#installing-a-driver)
   - [Signing in](#signing-in)
@@ -85,7 +86,7 @@ Each server entry takes a `name` and a `url`. In code, an entry can take `filby`
 | filby | | Initialised Filby instance for in-process access. For `createUi` only, in place of `url`. |
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
 | adminPath | /admin | For a URL entry, where the application mounts fetchAdmin. |
-| headers | | For a URL entry, headers sent with every upstream request. |
+| headers | | For a URL entry, headers sent with every upstream request. Give an `Authorization` header through the [environment](#credentials-for-a-server), not here. |
 | tour | | A guided tour of the server, as `{ "steps": [...] }`, which the UI offers the first time the server is opened. Each step takes a `path`, which is the page it is shown on and starts with /, a `title` and a `text`. It can take a `target`, the CSS selector of the element it points at. |
 | source | | Where the server's changes are kept, and the driver that reads them. See [Drivers](#drivers). |
 | release | | The server that this one receives releases from, as `{ "from": "<name>" }`. See [Drivers](#drivers). |
@@ -103,13 +104,30 @@ The schema is published with the package as `schema.json`. Name it in the file a
 
 When nothing is installed, as when `npx` fetches the UI, give the address of the schema for the version you run, such as `https://raw.githubusercontent.com/acuminous/filby/ui-v1.1.0/ui/schema.json`.
 
-The launcher uses each value as the file gives it, and takes none of them from the environment. A [driver](#drivers) reads its secrets, such as a token, from environment variables that its own documentation names, so the file need not hold them. To keep those variables in a file, name it with `--env`.
+The launcher uses each value as the file gives it, and takes none of them from the environment. Secrets are the exception, so that the file need not hold them. A [driver](#drivers) reads its secrets, such as a token, from environment variables that its own documentation names, and Filby UI reads the [credentials for a server](#credentials-for-a-server) from a variable named after it. To keep those variables in a file, name it with `--env`.
 
 ```bash
 npx @filby/ui --config filby-ui.json --env .env
 ```
 
 The file has one `NAME=value` on each line, and the launcher resolves its path from the working directory. The launcher loads it before it reads `PORT` and before it imports a driver. A variable that is already set in the environment keeps its value.
+
+### Credentials for a server
+
+A Filby application behind a login needs an `Authorization` header with each request. Filby UI takes it from an environment variable named after the server, so that each server can have its own. The name is `FILBY_UI_<ID>_AUTHORIZATION`, where the id is the one in the server's links, in upper case and with each hyphen as an underscore.
+
+| Server name | Id | Variable |
+| --- | --- | --- |
+| Staging | staging | FILBY\_UI\_STAGING\_AUTHORIZATION |
+| Pre-prod (EU) | pre-prod-eu | FILBY\_UI\_PRE\_PROD\_EU\_AUTHORIZATION |
+
+The value is the whole header, such as `Bearer abc123`. Filby UI sends it as `Authorization` with every request to that server, in place of an `Authorization` in the server's `headers`. A server with no variable is sent what its `headers` give. This applies to a server with a `url`, whether the UI is started by the launcher or [embedded](#embedding).
+
+```bash
+FILBY_UI_STAGING_AUTHORIZATION="Bearer abc123"
+```
+
+Renaming a server changes its id, and so the name of its variable. As it starts, Filby UI prints a warning for each `FILBY_UI_..._AUTHORIZATION` variable that matches no server with a `url`.
 
 ## Drivers
 
