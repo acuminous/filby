@@ -627,7 +627,8 @@ describe('Releases', () => {
       expect(await titles()).toEqual(['Change 65']);
       expect(texts(branches(), '.level')).toEqual(['Migration level 65']);
       expect(pending()).toBe('Up to date');
-      expect(document.querySelector('.pager')).toBeNull();
+      expect(text(document.querySelector('.pager span'))).toBe('1–1 of 1');
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
       expect(reads(sent)).toEqual([FIRST]);
     });
 
@@ -784,7 +785,8 @@ describe('Releases', () => {
       expect(await titles()).toEqual(['Change 4', 'Change 3', 'Change 2', 'Change 1']);
       expect(branches().querySelector('.level')).toBeNull();
       expect(pending()).toBe('Up to date');
-      expect(document.querySelector('.pager')).toBeNull();
+      expect(text(document.querySelector('.pager span'))).toBe('1–4 of 4');
+      expect((within(document.querySelector('.pager') as HTMLElement).getByLabelText('Page size') as HTMLInputElement).value).toBe('5');
       expect(reads(sent)).toEqual([FIRST]);
     });
 
