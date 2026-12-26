@@ -150,7 +150,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
           {part === 'delta' && <Delta fields={fields} entries={rows} />}
           {part === 'aggregate' && view === 'table' && <Aggregate fields={fields} records={rows} />}
           {view !== 'table' && <ResponseBody body={page.data.body} format={view} filename={`${name} v${version} change set ${changeSetId} aggregate.${view}`} />}
-          <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} noun={part === 'aggregate' ? 'record' : undefined} onPage={turn} onSize={resize} />
+          <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
         </>
       )}
     </>

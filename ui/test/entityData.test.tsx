@@ -163,7 +163,7 @@ describe('Entity data', () => {
     it('shows the entity under a trail that leads back to its timeline, with the change set on screen in the picker', async () => {
       const requests = stub();
       renderAt(`${AT}/5`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAT Rate');
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(trail.textContent).toBe('ProductionEntitiesVAT Rate v1Change set 5');
@@ -187,7 +187,7 @@ describe('Entity data', () => {
     it('says when the change set took effect, when it was applied and its file, on one line under the picker', async () => {
       stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(details()).toEqual([
         ['Effective from', 'Jan 1, 2022, 12:00 AM'],
         ['Applied', 'May 1, 2021, 4:45 PM'],
@@ -200,7 +200,7 @@ describe('Entity data', () => {
       const url = 'https://github.com/acme/refdata/blob/4f2a9c1/migrations/0008.temporary-rates.yaml';
       stub({}, { changeSets: CHANGE_SETS.map((changeSet) => (changeSet.id === 7 ? { ...changeSet, migration: migration('0008.temporary-rates.yaml', url) } : changeSet)) });
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       const file = screen.getByRole('link', { name: '0008.temporary-rates.yaml' });
       expect(file.getAttribute('href')).toBe(url);
       expect(file.getAttribute('target')).toBe('_blank');
@@ -209,7 +209,7 @@ describe('Entity data', () => {
     it('shows the file as text when Filby gives no address for it, and no file when Filby does not know it', async () => {
       stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(details().at(-1)).toEqual(['File', '0008.temporary-rates.yaml']);
       expect(screen.queryByRole('link', { name: '0008.temporary-rates.yaml' })).toBeNull();
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
@@ -238,7 +238,7 @@ describe('Entity data', () => {
       expect(screen.getByRole('main').textContent).not.toContain('fby_change_set_id');
 
       fireEvent.click((await parts()).getByRole('link', { name: 'Aggregate' }));
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(document.querySelector('.request')).toBeNull();
       expect(screen.getByRole('main').textContent).not.toContain('fby_change_set_id');
 
@@ -262,7 +262,7 @@ describe('Entity data', () => {
       mountUnder('/filby/');
       const requests = stubApi({ '/filby/config.json': { body: { servers: SERVERS } }, ...serverRoutes('production', { entities: [VAT_RATE] }, '/filby'), ...dataRoutes({ entity: VAT_RATE, changeSets: CHANGE_SETS, deltas: DELTAS, aggregates: AGGREGATES }, '/filby/servers/production/admin') });
       renderAt('/filby/production/entities/VAT%20Rate/v1/change-sets/5');
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect((await picker()).getByRole('link', { name: 'Newer change set' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1/change-sets/7');
       expect((await parts()).getByRole('link', { name: 'Delta' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1/change-sets/5?fby_part=delta');
       expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'VAT Rate v1' }).getAttribute('href')).toBe('/filby/production/entities/VAT%20Rate/v1');
@@ -418,7 +418,7 @@ describe('Entity data', () => {
       await waitFor(() => expect(headings()).toEqual(['codeKEY', 'name']));
       expect(grid()).toEqual([{ row: 'new', cells: ['A', 'Alpha'] }]);
       fireEvent.click((await parts()).getByRole('link', { name: 'Aggregate' }));
-      await waitFor(() => expect(total()).toBe('1 record'));
+      await waitFor(() => expect(total()).toBe('Page size1–1 of 1'));
       expect(headings()).toEqual(['codeKEY', 'name']);
       fireEvent.click((await parts()).getByRole('link', { name: 'Delta' }));
       await waitFor(() => expect(location.search).toBe('?fby_part=delta'));
@@ -453,7 +453,7 @@ describe('Entity data', () => {
     it('opens on the aggregate, which is every record as it stands at the change set, and counts the records', async () => {
       const requests = stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(headings()).toEqual(['codeKEY', 'name', 'rate']);
       expect(grid()).toEqual([
         { row: '', cells: ['Family', 'Family attractions', '5.00'] },
@@ -472,7 +472,7 @@ describe('Entity data', () => {
     it('keeps the choice of the aggregate or the delta when stepping to another change set, and names only the delta in the address', async () => {
       const requests = stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
       await waitFor(() => expect(location.pathname).toBe(`${AT}/5`));
       expect(location.search).toBe('');
@@ -491,7 +491,7 @@ describe('Entity data', () => {
       const aggregate = (await parts()).getByRole('link', { name: 'Aggregate' });
       expect(aggregate.getAttribute('href')).toBe(`${AT}/7`);
       fireEvent.click(aggregate);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(location.search).toBe('');
     });
 
@@ -582,7 +582,7 @@ describe('Entity data', () => {
       expect(await screen.findByText('No records')).toBeTruthy();
       fireEvent.click((await filters()).getByRole('button', { name: 'Remove code' }));
       await waitFor(() => expect(location.search).toBe(''));
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
     });
 
     it("shows Filby's error for a field outside the key", async () => {
@@ -598,7 +598,7 @@ describe('Entity data', () => {
     it('offers the table, JSON and CSV for the aggregate, before the switch between the delta and the aggregate', async () => {
       stub();
       renderAt(`${AT}/7?code=Reduced`);
-      await waitFor(() => expect(total()).toBe('1 record'));
+      await waitFor(() => expect(total()).toBe('Page size1–1 of 1'));
       const links = (await views()).getAllByRole('link');
       expect(links.map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
         ['Table', `${AT}/7?code=Reduced`, 'true'],
@@ -624,13 +624,13 @@ describe('Entity data', () => {
       const saved = captureDownloads();
       const requests = stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       fireEvent.click((await views()).getByRole('link', { name: 'JSON' }));
       await waitFor(() => expect(location.search).toBe('?fby_view=json'));
       const body = await screen.findByLabelText('Response body');
       expect(body.textContent).toBe(JSON.stringify(AGGREGATES[7], null, 2));
       expect(screen.queryByRole('table')).toBeNull();
-      expect(total()).toBe('3 records');
+      expect(total()).toBe('Page size1–3 of 3');
       expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=7']);
       expect(buttons()).toEqual(['Download JSON', 'Copy response body']);
 
@@ -709,14 +709,15 @@ describe('Entity data', () => {
       await waitFor(() => expect(location.search).toBe('?fby_page_size=1000'));
     });
 
-    it('shows only the number of records when they all fit on one page, and nothing beneath a delta that does', async () => {
+    it('keeps the paging control, with both steps disabled, when the records all fit on one page, for the aggregate and for the delta', async () => {
       stub();
       renderAt(`${AT}/7`);
-      await waitFor(() => expect(total()).toBe('3 records'));
-      expect(screen.queryByRole('spinbutton')).toBeNull();
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
       fireEvent.click((await parts()).getByRole('link', { name: 'Delta' }));
       await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
-      expect(total()).toBeUndefined();
+      expect(total()).toMatch(/^Page size1–\d+ of \d+$/);
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
     });
 
     it('goes back to the first page when the switch moves between the delta and the aggregate', async () => {
@@ -759,7 +760,7 @@ describe('Entity data', () => {
       expect(details()).toEqual([]);
       expect(screen.queryByText(/Re-issued/)).toBeNull();
       fireEvent.click((await parts()).getByRole('link', { name: 'Aggregate' }));
-      await waitFor(() => expect(total()).toBe('3 records'));
+      await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
     });
   });
 

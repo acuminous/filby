@@ -721,7 +721,7 @@ describe('Documents', () => {
       expect(body.textContent).toBe(csv);
       expect(shown()).toEqual(['GET', '/projections/Parks/v1?fby_change_set_id=2&code=DC&fby_format=csv']);
       expect(sent(requests)).toContain(request('fby_change_set_id=2&code=DC&fby_format=csv'));
-      expect(total()).toBe('2 documents');
+      expect(total()).toBe('Page size1–2 of 2');
       expect(buttons()).toEqual(['Copy URL', 'Download CSV', 'Copy response body']);
       fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
       expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['Parks v1 change set 2.csv', 'text/csv']]);
@@ -850,7 +850,7 @@ describe('Documents', () => {
         ['PV', 'null', 'null', 'null', 'late'],
       ]);
       expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull();
-      expect(total()).toBe('2 documents');
+      expect(total()).toBe('Page size1–2 of 2');
       expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
     });
 
@@ -950,12 +950,11 @@ describe('Documents', () => {
       expect(await screen.findByText('1–3 of 5')).toBeTruthy();
     });
 
-    it('shows only the number of documents when they all fit on one page', async () => {
+    it('keeps the paging control, with both steps disabled, when the documents all fit on one page', async () => {
       stub({ [API]: { body: DOCUMENTS, headers: { 'X-Total-Count': '2' } } }, [declaration({ ...PARKS, paging: null })]);
       renderAt(`${AT}/2`);
-      await waitFor(() => expect(total()).toBe('2 documents'));
-      expect(screen.queryByLabelText(/Page size/)).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+      await waitFor(() => expect(total()).toBe('Page size1–2 of 2'));
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
     });
 
     it('keeps the page size on screen, with both steps disabled, when the chosen page size holds every document', async () => {

@@ -376,7 +376,7 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
           </tbody>
         </table>
       </div>
-      <Paging paging={null} page={shown} size={size} total={rows.length} prev={shown > 1} next={!fetching.value && (shown < pages || more)} more={more} always onPage={go} onSize={resize} />
+      <Paging paging={null} page={shown} size={size} total={rows.length} prev={shown > 1} next={!fetching.value && (shown < pages || more)} more={more} onPage={go} onSize={resize} />
     </>
   );
 }

@@ -176,11 +176,12 @@ describe('Projections', () => {
     expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
   });
 
-  it('shows no pager when the projections fit on one page', async () => {
+  it('keeps the paging control, with both steps disabled, when the projections fit on one page', async () => {
     stubApi(production());
     renderAt('/production/projections');
-    await table();
-    expect(document.querySelector('.pager')).toBeNull();
+    const { rows } = await table();
+    expect(document.querySelector('.pager')?.textContent).toBe(`Page size1–${rows.length} of ${rows.length}`);
+    expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
   });
 
   it('encodes the name of a projection in its address', async () => {

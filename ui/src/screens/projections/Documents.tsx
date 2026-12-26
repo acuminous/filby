@@ -132,7 +132,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
         <>
           {view === 'table' && <Table page={page.data} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
           {view !== 'table' && <ResponseBody request={request} body={page.data.body} format={view} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
-          <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} noun="document" onPage={turn} onSize={resize} />
+          <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
         </>
       )}
     </>
