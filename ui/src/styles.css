@@ -219,7 +219,17 @@ code,
 }
 
 .sidebar li a .marker {
+  justify-content: center;
+  width: 1ch;
   margin-left: auto;
+  overflow: visible;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+.sidebar li a .marker.blue {
+  width: 0.625rem;
+  margin-right: calc((1ch - 0.625rem) / 2);
 }
 
 .marker {
