@@ -435,8 +435,6 @@ function Carried({ row, from, noted }: { row: Row; from: string | undefined; not
         <ChangeHeading row={row} />
         <ChangeFiles row={row} known={false} />
       </div>
-      <span class="type">{row.type}</span>
-      <span class="author">{row.change.author.name}</span>
       {noted && <ChangeNotices row={row} from={from} />}
     </li>
   );

@@ -2158,29 +2158,13 @@ dialog.confirm ol {
 
 dialog.confirm ol > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  column-gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: 0.25rem;
-  align-items: start;
   padding: 0.5rem 0.75rem;
 }
 
 dialog.confirm ol > li + li {
   border-top: 1px solid var(--color-base-300);
-}
-
-dialog.confirm ol > li > .type,
-dialog.confirm ol > li > .author {
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-dialog.confirm ol > li > .author {
-  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
-}
-
-dialog.confirm ol > li > .notice {
-  grid-column: 1 / -1;
 }
 
 dialog.confirm > .notice {

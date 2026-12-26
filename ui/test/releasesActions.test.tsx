@@ -40,7 +40,7 @@ async function ask(title: string, name: string) {
 }
 
 function listed(dialogue: HTMLElement) {
-  return [...dialogue.querySelectorAll('ol > li')].map((each) => [text(each.querySelector('.name')), text(each.querySelector('.type')), text(each.querySelector('.author')), ...texts(each, '.notice')]);
+  return [...dialogue.querySelectorAll('ol > li')].map((each) => [text(each.querySelector('.name')), ...texts(each, '.notice')]);
 }
 
 function confirm(dialogue: HTMLElement, name: string) {
@@ -208,14 +208,15 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(texts(await ask('Change 18', 'Propose'), '.branches .version')).toEqual([]);
     });
 
-    it('lists the chosen change and every available change before it, each with its type, its author and the warning it carries', async () => {
+    it('lists the chosen change and every available change before it, each with the warning it carries, and without its type or its author', async () => {
       await open({ ...OFFER, user: 'ada' });
       const dialogue = await ask('Change 19', 'Propose');
       expect(listed(dialogue)).toEqual([
-        ['Change 19', 'Code only', 'Ada Okafor'],
-        ['Change 18', 'Migrations only', 'Cy Thomas', WARNING],
-        ['Change 17', 'Migrations only', 'Ada Okafor'],
+        ['Change 19'],
+        ['Change 18', WARNING],
+        ['Change 17'],
       ]);
+      expect(texts(dialogue, '.type, .author')).toEqual([]);
       const [, second] = [...dialogue.querySelectorAll('ol > li')];
       expect(texts(second as Element, '.level')).toEqual(['Migration level 18']);
       expect([...(second as Element).querySelectorAll('.files a')].map((link) => [text(link), link.getAttribute('href')])).toEqual([['0018.change.yaml', 'https://repository.example.com/migrations/0018.change.yaml']]);
@@ -275,8 +276,8 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const dialogue = await ask('Change 18', 'Approve');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Approve the release to Staging');
       expect(listed(dialogue)).toEqual([
-        ['Change 18', 'Migrations only', 'Cy Thomas', WARNING],
-        ['Change 17', 'Migrations only', 'Ada Okafor'],
+        ['Change 18', WARNING],
+        ['Change 17'],
       ]);
     });
 
@@ -286,7 +287,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(async () => expect(await titles()).toContain('Change 26'));
       const dialogue = await ask('Change 26', 'Approve');
-      expect(listed(dialogue).map(([title, , , warning]) => [title, warning])).toEqual([26, 25, 24, 23, 22, 21, 20].map((number) => [`Change ${number}`, WARNING]));
+      expect(listed(dialogue).map(([title, warning]) => [title, warning])).toEqual([26, 25, 24, 23, 22, 21, 20].map((number) => [`Change ${number}`, WARNING]));
     });
 
     it('merges the release when it is confirmed, and its changes are then awaiting deployment', async () => {
@@ -325,8 +326,8 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(text(within(dialogue).getByRole('heading'))).toBe('Withdraw proposal');
       expect(dialogue.querySelector('.notice')).toBeNull();
       expect(listed(dialogue)).toEqual([
-        ['Change 18', 'Migrations only', 'Cy Thomas'],
-        ['Change 17', 'Migrations only', 'Ada Okafor'],
+        ['Change 18'],
+        ['Change 17'],
       ]);
     });
 
@@ -346,7 +347,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const dialogue = await ask('Draft 2', 'Propose');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Propose a release to Development');
       expect(texts(dialogue.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'Migration level 15']);
-      expect(listed(dialogue)).toEqual([['Draft 2', 'Code only', 'Ada Okafor']]);
+      expect(listed(dialogue)).toEqual([['Draft 2']]);
       confirm(dialogue, 'Propose');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/propose-draft', body: { draft: 'draft-2' } });
@@ -358,7 +359,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const { posted } = await open({ ...DRAFTS, user: 'ada' });
       const dialogue = await ask('Draft 1', 'Approve');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Approve the release to Development');
-      expect(listed(dialogue)).toEqual([['Draft 1', 'Migrations only', 'Cy Thomas']]);
+      expect(listed(dialogue)).toEqual([['Draft 1']]);
       confirm(dialogue, 'Approve');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
