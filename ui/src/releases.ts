@@ -12,13 +12,15 @@ export type ArrivingStatus = 'DRAFT' | 'AVAILABLE' | 'PROPOSED' | 'APPROVED' | '
 
 export type Proposal = { id: string; state: 'PROPOSED' | 'APPROVED'; proposer: User; proposedAt: string; approvals: Approval[]; changes: string[]; hints?: Hints };
 
+export type Unlinked = { id: string; name?: string; link?: string };
+
 export type Arriving = { drafts: Draft[]; available: Change[]; proposal?: Proposal };
 
 export type Standing = { partial: boolean; awaiting: boolean };
 
 export type Unanswered = 'silent' | 'failed';
 
-export type Marker = Unanswered | 'amber' | 'blue';
+export type Marker = Unanswered | 'amber' | 'unlinked' | 'blue';
 
 export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'approvedAt' | 'release'>;
 
@@ -110,9 +112,10 @@ export function standingOf({ rows, server, settled }: Summary): Standing | undef
   return settled || standing.partial || standing.awaiting ? standing : undefined;
 }
 
-export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean, unanswered?: Unanswered): Marker | undefined {
+export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean, unanswered?: Unanswered, unlinked = false): Marker | undefined {
   if (unanswered) return unanswered;
   if (standing?.partial) return 'amber';
+  if (unlinked) return 'unlinked';
   if (waiting?.toApprove || waiting?.toMerge) return 'blue';
   return waiting?.toPropose && !(upstream && standing?.awaiting) ? 'blue' : undefined;
 }

@@ -185,6 +185,7 @@ function modeText({ kind, status }) {
 function server({ id, name, branch, upstream, url, releasesPage, levels: found, changes, available, drafts, releases, stub }) {
   const pending = changes.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
   const proposal = releases.find((release) => release.state === 'PROPOSED' || release.state === 'APPROVED');
+  const merged = releases.find((release) => release.state === 'MERGED');
   const act = (action, subject, done) => post('/api/driver/actions', { user: actor(), action, server: id, ...subject }, () => `${users()[actor()]} ${done}`);
   return h(
     'section',
@@ -198,6 +199,7 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
       h('dt', {}, 'Server'),
       h('dd', {}, stub ? ['at ', levels(found.server), ' ', h('span', { class: `tag ${stub.mode.kind === 'ANSWERING' ? 'good' : 'bad'}` }, modeText(stub.mode))] : `A real server at ${url}, which the sandbox does not control`),
       stub && [h('dt', {}, 'Pending'), h('dd', { class: pending ? 'warn' : 'good' }, pending ? `${pending} ${pending === 1 ? 'change' : 'changes'} to apply` : 'Up to date')],
+      merged?.unlinked && [h('dt', {}, 'Squashed'), h('dd', { class: 'warn' }, h('code', {}, merged.id), ` merged by ${merged.merger.name} on ${when(merged.mergedAt)} without a merge commit`)],
       stub && [h('dt', {}, 'Versions'), h('dd', {}, stub.versions.length ? stub.versions.map((version) => [h('span', { class: 'tag mono' }, version ?? 'none'), ' ']) : h('span', { class: 'muted' }, 'No instances'))],
     ),
     stub && stubControls(id, name, stub, changes),
@@ -213,6 +215,7 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
           h('button', { type: 'button', onClick: () => act('approveRelease', { release: proposal.id }, `approved the release to ${name}`) }, 'Approve release'),
           proposal.state === 'APPROVED' && h('button', { type: 'button', onClick: () => act('mergeRelease', { release: proposal.id }, `merged the release to ${name}`) }, 'Merge release'),
           h('button', { type: 'button', onClick: () => act('withdrawRelease', { release: proposal.id }, `withdrew the release to ${name}`) }, 'Withdraw release'),
+          h('button', { type: 'button', onClick: () => act('squashRelease', { release: proposal.id }, `squashed the release to ${name}`) }, 'Squash release'),
         ),
       ),
     upstream === undefined &&

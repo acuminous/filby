@@ -55,7 +55,11 @@ export type Fault =
   | 'somethingAlwaysWaitsToBeMerged'
   | 'onePackageVersionForEveryChange'
   | 'packageVersionForAnyChange'
-  | 'packageVersionForAnyServer';
+  | 'packageVersionForAnyServer'
+  | 'everyMergedReleaseUnlinked'
+  | 'unlinkedNotReported'
+  | 'unlinkedChangesArrive'
+  | 'unlinkedForEver';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -64,6 +68,7 @@ export type StubOptions = {
   drafts?: boolean;
   releases?: boolean;
   mergesOnApproval?: boolean;
+  unlinked?: boolean;
   fault?: Fault;
 };
 
@@ -91,13 +96,14 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
   let attempts = new Set<string>();
   let drafts: StoredDraft[] = [];
   let releases: StoredRelease[] = [];
+  let squashed = new Set<string>();
   let present: Record<string, StoredChange[]> = { [servers.first]: [], [servers.second]: [] };
 
   const next = (prefix: string) => `${prefix}-${++sequence}`;
@@ -158,7 +164,15 @@ export function createStub(options: StubOptions = {}): Fixture {
   }
 
   const draftFor = (draft: StoredDraft, session: string | undefined): Draft => hinted(draft, draft.author, session);
-  const releaseFor = (release: StoredRelease, session: string | undefined): Release => hinted(release, release.proposer, session);
+  const releaseFor = (release: StoredRelease, session: string | undefined): Release => hinted(isUnlinked(release) ? { ...release, unlinked: true } : release, release.proposer, session);
+
+  function isUnlinked(release: StoredRelease) {
+    if (fault === 'everyMergedReleaseUnlinked') return release.state === ReleaseState.MERGED;
+    if (fault === 'unlinkedNotReported' || !squashed.has(release.id)) return false;
+    if (fault === 'unlinkedForEver') return true;
+    const [newest] = release.changes;
+    return !(present[release.server] as StoredChange[]).some((change) => change.id === newest?.id);
+  }
 
   function findDraft(server: string, id: string) {
     return server === servers.first ? drafts.find((draft) => draft.id === id) : undefined;
@@ -439,6 +453,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       attempts = new Set();
       drafts = [];
       releases = [];
+      squashed = new Set();
       present = { [servers.first]: [], [servers.second]: [] };
     },
 
@@ -462,5 +477,18 @@ export function createStub(options: StubOptions = {}): Fixture {
       (present[servers.first] as StoredChange[]).push({ ...arrived(arrival), id, link: `https://changes.example.com/changes/${id}`, since: now() });
       return id;
     },
+
+    ...(unlinkedSupported
+      ? {
+          async releaseMergesUnlinked(id: string) {
+            const release = releases.find((each) => each.id === id);
+            if (!release || !open.includes(release.state)) throw new Error('The stub has no open release with that identifier');
+            const mergedAt = now();
+            squashed.add(id);
+            if (fault === 'unlinkedChangesArrive') carry(release, release.proposer, mergedAt);
+            replaceRelease({ ...release, state: ReleaseState.MERGED, merger: release.proposer, mergedAt });
+          },
+        }
+      : {}),
   };
 }

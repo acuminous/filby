@@ -247,7 +247,7 @@ List drafts oldest first. A draft has these keys as well as the ones it shares w
 
 ### Releases
 
-A release in the seed is one that has been proposed and is waiting to be approved or merged. A server can have one. It carries the change named by `upTo` and every available change before it.
+A release in the seed is one that has been proposed and is waiting to be approved or merged, or one that was squashed. A server can have one that is waiting. It carries the change named by `upTo` and every available change before it.
 
 | Key | Required | Meaning |
 |-----|----------|---------|
@@ -257,9 +257,11 @@ A release in the seed is one that has been proposed and is waiting to be approve
 | `proposer` | Yes | The user who proposed it, who cannot approve it |
 | `proposedAt` | Yes | When it was proposed |
 | `approvals` | No | The approvals it has been given, oldest first, each with its `approver` and `approvedAt`. A release with at least one is approved and waiting to be merged. Each user can approve once |
+| `squashed` | No | Who merged the release without a merge commit, and when, as a `merger` and a `mergedAt`. The release is then merged and [unlinked](#what-happens-when-users-act), and the changes up to `upTo` are still available to the server |
+| `name` | No | What Filby UI calls the release, such as `#12` |
 | `link` | No | An absolute URL for the release |
 
-Adding this to the seed above proposes Parks to Production, for Ben to approve. With `"approvals": [{ "approver": "ben", "approvedAt": "2026-12-02T10:00:00Z" }]` the release would be waiting to be merged.
+Adding this to the seed above proposes Parks to Production, for Ben to approve. With `"approvals": [{ "approver": "ben", "approvedAt": "2026-12-02T10:00:00Z" }]` the release would be waiting to be merged. With `"squashed": { "merger": "ada", "mergedAt": "2026-12-02T11:00:00Z" }` as well, it would be merged and unlinked.
 
 ```json
 {
@@ -279,10 +281,12 @@ Each action changes what the driver holds, and the next request sees the result.
 | Approving a proposed draft | The draft is approved, and records who approved it and when. It is not yet a change |
 | Merging an approved draft | The draft becomes a change on its server, with the same identifier, its approver and the time of the merge as the date it reached the server. It is then available to any server that has this one as its upstream |
 | Withdrawing a proposed or an approved draft | The draft returns to a draft and stays open. It loses its proposer and its approver |
-| Proposing a release | A release is opened that carries the chosen change and every available change before it. It is given an identifier such as `release-1` |
+| Proposing a release | A release is opened that carries the chosen change and every available change before it. It is given an identifier such as `release-1` and the name `#1` |
 | Approving a release | The release records the approval and is approved. Its changes are not yet on the server. Another user can add an approval to a release that is already approved |
 | Merging an approved release | The changes the release carries are on the server, dated when the release was merged. Each names who proposed the release, each approval and who merged it, and keeps its author and the approver of its draft. A server that has this one as its upstream is offered the changes with the same names |
 | Withdrawing a proposed or an approved release | The release is closed, and its changes stay available |
+
+On GitHub, someone can merge a release on the pull request's own page with a squash or a rebase, which Filby UI never does. The server's branch then holds copies of the changes with no link back to them, so they still look as though they have not arrived. The driver models this for a release that a [controller](#controlling-the-driver) squashes, or that the seed gives as `squashed`. The release is merged and names its merger, and it is `unlinked`. It lists no changes, none of its changes is on the server, and all of them stay available. A later release carries them with any newer ones. When that release is merged, the changes are on the server and name the later release, and the squashed release is no longer unlinked. It stays unlinked while the server lacks the newest change it carried.
 
 The driver follows the rules of GitHub. The author of a draft cannot approve it, whoever proposed it, and the user who proposes a release cannot approve it. Either may merge it once someone else has approved it, given the access. A user can approve a release once. The driver reports all of this through the `mayApprove` and `mayMerge` hints, so Filby UI offers each user only what they may do, and it refuses an author or a proposer who tries to approve with `NOT_PERMITTED`. It reports an approved draft or release as waiting for each user who has the access to merge it, so Filby UI marks the server in that user's menu. A server has one open release at a time, so a second proposal is refused until the first is merged or withdrawn.
 
@@ -334,7 +338,7 @@ const fixture = createFixture(configuration, {
 registerCases(fixture);
 ```
 
-A fixture starts with no seed. Its `draftArrives` and `changeArrives` add a draft or a change for the first server while the driver is in use, and its `reset` empties the driver.
+A fixture starts with no seed. Its `draftArrives` and `changeArrives` add a draft or a change for the first server while the driver is in use, and its `reset` empties the driver. Its `releaseMergesUnlinked` squashes an open release as the user who proposed it, so the cases for an unlinked release run.
 
 ## Controlling the driver
 
@@ -370,7 +374,7 @@ if (proposed.ok) {
 |--------|--------------|
 | `changeArrives(server, arrival)` | Adds a change to the branch of a server with no upstream, as its newest change, and returns the identifier it was given, such as `change-1`. The change is then available to any server that has this one as its upstream |
 | `draftArrives(server, arrival)` | Adds a draft for a server with no upstream and returns its identifier, such as `draft-1` |
-| `as(userName)` | Returns `proposeDraft`, `approveDraft`, `mergeDraft`, `withdrawDraft`, `proposeRelease`, `approveRelease`, `mergeRelease` and `withdrawRelease`, which act as that user |
+| `as(userName)` | Returns `proposeDraft`, `approveDraft`, `mergeDraft`, `withdrawDraft`, `proposeRelease`, `approveRelease`, `mergeRelease`, `withdrawRelease` and `squashRelease`, which act as that user |
 | `fail(operation, message)` | Makes one operation of the driver throw an error each time it is called. The message is optional |
 | `slow(operation, milliseconds)` | Makes one operation wait that long before it answers |
 | `restore(operation)` | Removes the fault from one operation, or from every operation when none is named. A request that is waiting on a slow operation is answered at once |
@@ -381,6 +385,8 @@ if (proposed.ok) {
 An arrival has the `author`, `title`, `comment`, `migrations`, `changeTypes` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion`. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
 
 Each action from `as` takes the server, then the identifier of the draft, of the change to release up to, or of the release. It returns what the driver's operation returns, which can be a refusal. The user is held to the access that the configuration gives, and to the rule that an author cannot approve. Nobody has to be signed in, and the sessions of signed-in users are left alone.
+
+`squashRelease` is the one action that is not an operation of the driver. It merges an open release without a merge commit, as that user, whether or not the release is approved and whatever access the user has. It returns the release, or a refusal when the release does not exist or is not open.
 
 A fault stays until it is restored, and replaces any earlier fault on the same operation. It affects the driver that Filby UI holds, and not the controller, so `as` still works while an operation is failing. Filby UI answers a request with HTTP 502 when the driver throws.
 

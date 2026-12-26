@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { Access, cases, casesFor, interfaceVersion, SignInMethod, unmetNeeds } from '../src/index.js';
+import { Access, cases, casesFor, interfaceVersion, missingExtras, SignInMethod, unmetNeeds } from '../src/index.js';
 import type { Fault, StubOptions } from './stub.js';
 import { createStub } from './stub.js';
 
@@ -14,6 +14,9 @@ const releaseApprovalHint = 'A hint about approving a release agrees with what t
 const approvedDraft = 'An approved draft is not a change until it is merged';
 const approvedRelease = 'An approved release is not on the server until it is merged';
 const mergedRelease = 'A release that is approved and merged puts its changes on the server';
+const onlyMergedUnlinked = 'Only a merged release is unlinked, and never one that the driver merged';
+const unlinkedRelease = 'A release that is merged without a link to its changes is unlinked, and its changes stay available';
+const laterRelease = 'A later release that the driver merges carries the changes of an unlinked release, which is then linked';
 const separate: StubOptions = { mergesOnApproval: false };
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
@@ -70,6 +73,10 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   packageVersionForAnyServer: { names: ['A change that a server neither has nor is offered has no package version'] },
   nothingWaitsToBeMerged: { names: ['An approved draft waits to be merged, and no longer once it is merged', 'An approved release waits to be merged, and no longer once it is merged'], options: separate },
   somethingAlwaysWaitsToBeMerged: { names: ['A driver that merges on approval never has a draft waiting to be merged', 'A driver that merges on approval never has a release waiting to be merged', 'Nothing waits for anyone on a server with no drafts and no available changes'] },
+  everyMergedReleaseUnlinked: { names: [onlyMergedUnlinked] },
+  unlinkedNotReported: { names: [unlinkedRelease, laterRelease] },
+  unlinkedChangesArrive: { names: [unlinkedRelease] },
+  unlinkedForEver: { names: [laterRelease] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -143,20 +150,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 17);
-    assert.equal(passed.length, 37);
+    assert.equal(passed.length, 40);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
-    assert.equal(skipped.length, 16);
+    assert.equal(skipped.length, 19);
     assert.equal(passed.length, 38);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 54);
+    assert.equal(passed.length, 57);
   });
 
   it('names each member that is missing', async () => {
@@ -166,6 +173,19 @@ describe('A case that needs access the fixture users lack', () => {
       { server: 'first', access: Access.PROPOSE_DRAFT },
     ]);
     assert.deepEqual(await unmetNeeds(named('A server has at most one proposed release at a time'), fixture), []);
+  });
+});
+
+describe('A case that needs an optional member of the fixture', () => {
+  const extra = cases.filter((each) => each.extras?.length).map((each) => each.name);
+
+  it('names the member when the fixture lacks it', () => {
+    assert.deepEqual(extra, [unlinkedRelease, laterRelease]);
+    for (const name of extra) assert.deepEqual(missingExtras(named(name), createStub({ unlinked: false })), ['releaseMergesUnlinked']);
+  });
+
+  it('lacks nothing when the fixture supplies the member', () => {
+    for (const each of cases) assert.deepEqual(missingExtras(each, createStub()), []);
   });
 });
 

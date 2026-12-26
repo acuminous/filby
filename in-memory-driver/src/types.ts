@@ -77,6 +77,11 @@ export type SeedApproval = {
   approvedAt: string;
 };
 
+export type SeedSquash = {
+  merger: string;
+  mergedAt: string;
+};
+
 export type SeedRelease = {
   id: string;
   server: string;
@@ -84,6 +89,8 @@ export type SeedRelease = {
   proposer: string;
   proposedAt: string;
   approvals?: SeedApproval[];
+  squashed?: SeedSquash;
+  name?: string;
   link?: string;
 };
 

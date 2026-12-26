@@ -2,7 +2,7 @@ import { FRAMING } from './headers.js';
 import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|waiting)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|unlinked|waiting)$/;
 const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|merge-draft|withdraw-draft|propose-release|approve-release|merge-release|withdraw-release)$/;
 const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'merge-draft': ['mergeDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'merge-release': ['mergeRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
@@ -19,7 +19,7 @@ export function isDriverRoute(pathname) {
 
 export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, waiting };
+  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
@@ -162,6 +162,16 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
     const approvals = (release.approvals ?? []).map(({ approver, approvedAt }) => ({ approver, approvedAt }));
     const hints = HINTS.filter((hint) => typeof release.hints?.[hint] === 'boolean').map((hint) => [hint, release.hints[hint]]);
     return json(200, { ok: true, value: { proposal: { id, state, proposer, proposedAt, approvals, changes: release.changes.map((change) => change.id), ...(hints.length > 0 && { hints: Object.fromEntries(hints) }) } } });
+  }
+
+  async function unlinked(request, driver, upstream) {
+    if (upstream === undefined) return json(200, { ok: true, value: {} });
+    const result = await driver.listReleases({ ...request, state: 'MERGED', page: { number: 1, size: 1 } });
+    if (!result.ok) return json(200, refused(result));
+    const [release] = result.value.items;
+    if (release?.unlinked !== true) return json(200, { ok: true, value: {} });
+    const { id, name, link } = release;
+    return json(200, { ok: true, value: { unlinked: { id, ...(typeof name === 'string' && name.trim() !== '' && { name }), ...(typeof link === 'string' && { link }) } } });
   }
 
   async function waiting(request, driver) {

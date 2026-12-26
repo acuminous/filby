@@ -46,5 +46,11 @@ export function createFixture(configuration: Configuration, roles: Roles, option
     async changeArrives({ author, ...arrival }) {
       return controller.changeArrives(servers.first, { ...arrival, author: users[author] });
     },
+
+    async releaseMergesUnlinked(release) {
+      const proposer = store.releases.find((each) => each.server === servers.second && each.id === release)?.proposer.id ?? users.one;
+      const result = await controller.as(proposer).squashRelease(servers.second, release);
+      if (!result.ok) throw new Error(`The fixture could not merge the release ${release}: ${result.refusal.message}`);
+    },
   };
 }

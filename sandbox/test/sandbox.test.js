@@ -215,8 +215,24 @@ describe('The sandbox', () => {
       assert.equal((await accepted('/api/driver/actions', { user: 'rose', action: 'withdrawRelease', server: 'staging', release: release.result.value.id })).result.value.state, 'WITHDRAWN');
     });
 
+    it('to squash a release, which leaves its changes available until a later release is merged', async () => {
+      const release = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
+      const squashed = await accepted('/api/driver/actions', { user: 'donna', action: 'squashRelease', server: 'staging', release: release.result.value.id });
+      assert.deepEqual(of(squashed.state, 'staging').releases.map(({ state, unlinked, merger }) => [state, unlinked, merger.id]), [['MERGED', true, 'donna']]);
+      assert.deepEqual(ids(of(squashed.state, 'staging').available), ['late-availability']);
+      assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, { unlinked: { id: release.result.value.id, name: '#1' } });
+      const again = await accepted('/api/driver/actions', { user: 'donna', action: 'squashRelease', server: 'staging', release: release.result.value.id });
+      assert.equal(again.result.refusal.reason, 'WRONG_STATE');
+      const later = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
+      await accepted('/api/driver/actions', { user: 'donna', action: 'approveRelease', server: 'staging', release: later.result.value.id });
+      const merged = await accepted('/api/driver/actions', { user: 'rose', action: 'mergeRelease', server: 'staging', release: later.result.value.id });
+      assert.deepEqual(of(merged.state, 'staging').releases.map(({ state, unlinked }) => [state, unlinked]), [['MERGED', undefined], ['MERGED', undefined]]);
+      assert.equal(of(merged.state, 'staging').changes[0].id, 'late-availability');
+      assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, {});
+    });
+
     it('unless the request is not one it knows', async () => {
-      await refused('/api/driver/actions', { user: 'rose', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, mergeDraft, withdrawDraft, proposeRelease, approveRelease, mergeRelease, withdrawRelease, not deploy');
+      await refused('/api/driver/actions', { user: 'rose', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, mergeDraft, withdrawDraft, proposeRelease, approveRelease, mergeRelease, withdrawRelease, squashRelease, not deploy');
       await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging' }, "The action proposeRelease needs 'upTo'");
       await refused('/api/driver/actions', { user: 'dee', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' }, 'dee is not a user of the in-memory driver');
       await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'test', upTo: 'late-availability' }, "There is no server with the id 'test'");

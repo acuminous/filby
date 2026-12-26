@@ -12,7 +12,7 @@ export const PORTS = { ui: 4100, control: 4101, stubs: 4102 };
 const HOST = '127.0.0.1';
 const DEPLOYMENT = 600_000;
 const OWN = [1, 2, 3].map((level) => ({ namespace: 'filby', level, comment: `filby-${level}`, applied: '2024-01-15T09:00:00.000Z', file: null }));
-const ACTIONS = { proposeDraft: 'draft', approveDraft: 'draft', mergeDraft: 'draft', withdrawDraft: 'draft', proposeRelease: 'upTo', approveRelease: 'release', mergeRelease: 'release', withdrawRelease: 'release' };
+const ACTIONS = { proposeDraft: 'draft', approveDraft: 'draft', mergeDraft: 'draft', withdrawDraft: 'draft', proposeRelease: 'upTo', approveRelease: 'release', mergeRelease: 'release', withdrawRelease: 'release', squashRelease: 'release' };
 const FAULTS = ['FAIL', 'SLOW', 'NONE'];
 
 export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, ports = {}, dist } = {}) {
