@@ -413,6 +413,17 @@ describe('Releases', () => {
       ]);
     });
 
+    it('changes every time to the date and time when any part of a status cell is clicked, however many times the cell holds, and back on the next click', async () => {
+      await open();
+      const cell = (await rows())[3]?.querySelector('td.standing') as HTMLElement;
+      expect(cell.querySelectorAll('.moment')).toHaveLength(4);
+      const formats = () => new Set([...document.querySelectorAll('.moment')].map((each) => each.className));
+      fireEvent.click(cell.querySelector('.lead') as HTMLElement);
+      await waitFor(() => expect(formats()).toEqual(new Set(['moment precise'])));
+      fireEvent.click(cell);
+      await waitFor(() => expect(formats()).toEqual(new Set(['moment relative'])));
+    });
+
     it('adds Deployed and when the server applied it beneath the release of a deployed change', async () => {
       await open();
       expect((await statuses())[3]).toEqual(['Winter offers', 'Deployed', `Proposed by Ben Hughes 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Approved by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Merged by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Deployed 1 day ago · ${formatDateTime(APPLIED)}`]);
