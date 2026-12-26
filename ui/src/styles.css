@@ -179,8 +179,8 @@ code,
 
 .sidebar .server .icon .marker {
   position: absolute;
-  top: -0.25rem;
-  right: -0.25rem;
+  top: -0.4375rem;
+  right: -0.5rem;
 }
 
 .sidebar ul {
@@ -225,33 +225,26 @@ code,
 .marker {
   display: inline-flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  font-size: 0.5rem;
-  font-weight: 800;
-  line-height: 1;
 }
 
 .marker.blue {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
   background: var(--color-info);
 }
 
 .marker.amber {
-  background: var(--color-warning);
-  color: var(--color-warning-content);
+  color: var(--color-overdue);
 }
 
 .marker.red {
-  background: var(--color-error);
-  color: var(--color-error-content);
+  color: var(--color-error);
 }
 
-.marker.amber::before,
-.marker.red::before {
-  content: '!';
+.sidebar .server .icon .marker svg {
+  color: inherit;
+  fill: var(--color-base-200);
 }
 
 .sidebar .foot {

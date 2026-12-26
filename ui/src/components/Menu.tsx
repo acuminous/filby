@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2 } from 'lucide-preact';
+import { ChevronDown, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2, TriangleAlert } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
@@ -62,7 +62,11 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
       <button type="button" class="server" aria-expanded={open} onClick={onToggle}>
         <span class="icon">
           <ServerIcon size={18} aria-hidden="true" />
-          {marker && <span class={`marker ${marker}`} aria-hidden="true" />}
+          {marker && (
+            <span class={`marker ${marker}`} aria-hidden="true">
+              <Sign kind={marker} size={14} />
+            </span>
+          )}
         </span>
         <span>{server.name}</span>
         {marker && <span class="sr-only">{MARKERS[marker]}</span>}
@@ -74,7 +78,15 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
 }
 
 function Marker({ kind }: { kind: keyof typeof MARKERS }) {
-  return <span class={`marker ${kind}`} role="img" aria-label={MARKERS[kind]} />;
+  return (
+    <span class={`marker ${kind}`} role="img" aria-label={MARKERS[kind]}>
+      <Sign kind={kind} size={16} />
+    </span>
+  );
+}
+
+function Sign({ kind, size }: { kind: keyof typeof MARKERS; size: number }) {
+  return kind === 'blue' ? null : <TriangleAlert size={size} strokeWidth={2.2} aria-hidden="true" />;
 }
 
 function Kinds({ server, current, trouble, releases }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined }) {
