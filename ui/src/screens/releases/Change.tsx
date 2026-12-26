@@ -3,7 +3,7 @@ import { ArrowRight, ArrowUpRight, Database, GitBranch, Package } from 'lucide-p
 import type { Branches } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
 import { Notice } from '../../components/Notice';
-import type { Level, Row } from '../../releases';
+import type { Level, Row, Unlinked } from '../../releases';
 
 const WEB_ADDRESS = /^https?:\/\//i;
 
@@ -90,6 +90,22 @@ export function ChangeNotices({ row, from }: { row: Row; from: string | undefine
         </Notice>
       ))}
     </>
+  );
+}
+
+export function UnlinkedRelease({ release: { name, link } }: { release: Unlinked }) {
+  const title = name ? `Release ${name}` : 'A release';
+  return (
+    <Notice kind="warning">
+      {link && WEB_ADDRESS.test(link) ? (
+        <a href={link} target="_blank" rel="noreferrer">
+          {title}
+        </a>
+      ) : (
+        title
+      )}{' '}
+      was merged without a merge commit
+    </Notice>
   );
 }
 

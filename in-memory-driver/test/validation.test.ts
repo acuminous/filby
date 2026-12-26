@@ -120,6 +120,12 @@ const badSeeds: [string, Seed, RegExp][] = [
   ['has a release by an unknown proposer', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { proposer: 'dee' })), /releases\[0\]\.proposer is dee, who is not a user/],
   ['has a release with no date', seedWith((seed) => Reflect.deleteProperty(seed.releases[0] ?? {}, 'proposedAt')), /releases\[0\]\.proposedAt must be an ISO 8601 date and time/],
   ['has a release up to an unknown change', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { upTo: 'nothing' })), /releases\[0\]\.upTo is nothing, which is not a change that is available to Production/],
+  ['has a release with a blank name', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { name: ' ' })), /releases\[0\]\.name must be a string that is not blank/],
+  ['has a squashed release that is not an object', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { squashed: true })), /releases\[0\]\.squashed must be an object/],
+  ['has a release squashed by an unknown user', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { squashed: { merger: 'dee', mergedAt: '2026-12-08T09:00:00.000Z' } })), /releases\[0\]\.squashed\.merger is dee, who is not a user/],
+  ['has a release squashed at no date', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { squashed: { merger: 'ben' } })), /releases\[0\]\.squashed\.mergedAt must be an ISO 8601 date and time/],
+  ['has a release squashed before it was proposed', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { squashed: { merger: 'ben', mergedAt: '2026-12-05T09:00:00.000Z' } })), /releases\[0\]\.squashed\.mergedAt is before the release was proposed/],
+  ['has a release squashed before it was approved', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { approvals: [{ approver: 'ben', approvedAt: '2026-12-08T09:00:00.000Z' }], squashed: { merger: 'ben', mergedAt: '2026-12-07T09:00:00.000Z' } })), /releases\[0\]\.squashed\.mergedAt is before the release was approved/],
   ['has a release up to a change the server already has', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { upTo: 'vat-rates' })), /releases\[0\]\.upTo is vat-rates, which is not a change that is available to Production/],
 ];
 

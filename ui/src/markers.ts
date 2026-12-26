@@ -1,16 +1,16 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 
-import { type Change, type Waiting, getApplied, getNewestChanges, getVersions, getWaiting } from './api/releases';
+import { type Change, type Waiting, getApplied, getNewestChanges, getUnlinked, getVersions, getWaiting } from './api/releases';
 import { renewStatus, useStatus } from './model';
 import { type Versions, mergeVersions, readPackageVersions } from './packageVersions';
 import { type Applied, type Marker, type Standing, type Unanswered, markerOf, standingOf, summarise } from './releases';
 import type { ReleaseTimings, Server } from './types';
 import { lowestVersion } from './versions';
 
-type Published = { standing: Standing | undefined; reading: number; unanswered: Unanswered | undefined };
+type Published = { standing: Standing | undefined; reading: number; unanswered: Unanswered | undefined; unlinked: boolean };
 
-type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; unanswered?: Unanswered };
+type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; unanswered?: Unanswered; unlinked: boolean };
 
 type Known = { scope: string; versions: Versions; running: string | undefined };
 
@@ -26,11 +26,11 @@ export function nudge() {
   acted.value += 1;
 }
 
-export function publish(server: string, standing: Standing | undefined, asked = true, unanswered?: Unanswered) {
+export function publish(server: string, standing: Standing | undefined, asked = true, unanswered?: Unanswered, unlinked = false) {
   const before = published.value[server];
   if (!asked && !before) return;
   if (asked) readings += 1;
-  published.value = { ...published.value, [server]: { standing, unanswered, reading: before && !asked ? before.reading : readings } };
+  published.value = { ...published.value, [server]: { standing, unanswered, unlinked, reading: before && !asked ? before.reading : readings } };
 }
 
 export function withdraw(server: string) {
@@ -55,11 +55,11 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       missed = document.visibilityState === 'hidden';
       if (missed) return;
       const kept = read.value?.scope === scope ? read.value : undefined;
-      const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
+      const [waiting, branch, unlinked] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings), onScreen || server.upstream === undefined ? false : readUnlinked(server.id, kept?.unlinked ?? false)]);
       if (branch === 'failed' || branch === 'silent' || !branch) {
         silentSince.current = branch ? (silentSince.current ?? Date.now()) : undefined;
         const unanswered = silentSince.current === undefined ? undefined : Date.now() - silentSince.current >= timings.retryTimeout ? 'failed' : 'silent';
-        if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, unanswered };
+        if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, unanswered, unlinked };
         return;
       }
       silentSince.current = undefined;
@@ -67,7 +67,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       const running = await readRunning(server.id, timings.retryInterval, held().running);
       known.current = { ...held(), running };
       const standing = () => standingOf(summarise(branch.changes, branch.applied, branch.ended, { versions: held().versions, running }));
-      if (current) read.value = { scope, waiting, standing: standing() };
+      if (current) read.value = { scope, waiting, standing: standing(), unlinked };
       const versions = await readPackageVersions(
         server.id,
         branch.changes.map(({ id }) => id),
@@ -91,7 +91,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
   }, [key]);
 
   const held = read.value?.scope === scope ? read.value : undefined;
-  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.unanswered : held?.unanswered);
+  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.unanswered : held?.unanswered, onScreen ? page?.unlinked : held?.unlinked);
 }
 
 export function useHookStatus(server: Server) {
@@ -122,6 +122,15 @@ async function readWaiting(server: string, kept: Waiting | undefined) {
   try {
     const answer = await getWaiting(server);
     return answer.ok ? answer.value : undefined;
+  } catch {
+    return kept;
+  }
+}
+
+async function readUnlinked(server: string, kept: boolean) {
+  try {
+    const answer = await getUnlinked(server);
+    return answer.ok && answer.value.unlinked !== undefined;
   } catch {
     return kept;
   }

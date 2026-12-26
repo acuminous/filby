@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
-import type { Arrival, Capabilities, Case, Change, ChangeRelease, Draft, Driver, Fixture, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './interface.js';
+import type { Arrival, Capabilities, Case, Change, ChangeRelease, Draft, Driver, Fixture, FixtureExtra, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './interface.js';
 import { Access, ChangeListing, ChangeType, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './interface.js';
 import { interfaceVersion } from './version.js';
 
@@ -176,6 +176,11 @@ function releasedBy(release: ChangeRelease | undefined, { proposer, approver, me
   isUser(approval.approver, approver);
   isDate(approval.approvedAt);
   isUser(release?.merger, merger);
+}
+
+async function mergeUnlinked(fixture: Fixture, release: string) {
+  assert.ok(fixture.releaseMergesUnlinked, 'A fixture for a driver that reports an unlinked release must supply releaseMergesUnlinked()');
+  await fixture.releaseMergesUnlinked(release);
 }
 
 async function agrees<Value>(attempts: { hint: boolean | undefined; act: () => Promise<Result<Value>> }[]): Promise<Value | undefined> {
@@ -1371,7 +1376,84 @@ export const cases: Case[] = [
       for (const session of [one, two]) assert.equal(accepted(await driver.waiting({ session, server: second })).toPropose, true);
     },
   },
+  {
+    name: 'Only a merged release is unlinked, and never one that the driver merged',
+    applies: always,
+    needs: [proposeRelease, approveRelease, mergeRelease],
+    async run(fixture) {
+      const { driver, second, one, two, releases } = await start(fixture);
+      const { middle } = await threeChanges(fixture);
+      const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
+      assert.notEqual(proposed.unlinked, true);
+      assert.notEqual(only(await releases()).unlinked, true);
+      const approved = accepted(await driver.approveRelease({ session: two, server: second, release: proposed.id }));
+      assert.notEqual(approved.unlinked, true);
+      assert.notEqual(only(await releases()).unlinked, true);
+      const merged = approved.state === ReleaseState.MERGED ? approved : accepted(await driver.mergeRelease({ session: one, server: second, release: proposed.id }));
+      assert.notEqual(merged.unlinked, true);
+      assert.notEqual(only(await releases()).unlinked, true);
+    },
+  },
+  {
+    name: 'A release that is merged without a link to its changes is unlinked, and its changes stay available',
+    applies: always,
+    needs: [proposeRelease],
+    extras: ['releaseMergesUnlinked'],
+    async run(fixture) {
+      const { driver, second, one, two, changes, releases } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
+      await mergeUnlinked(fixture, proposed.id);
+      const release = only(await releases());
+      assert.equal(release.id, proposed.id);
+      assert.equal(release.state, ReleaseState.MERGED);
+      assert.equal(release.unlinked, true);
+      isLink(release.link);
+      assert.deepEqual(ids(accepted(await driver.listReleases({ session: one, server: second, state: ReleaseState.MERGED, page: { number: 1, size: 1 } })).items), [proposed.id]);
+      assert.deepEqual(await changes(second, ChangeListing.PRESENT), []);
+      assert.deepEqual(ids(await changes(second, ChangeListing.AVAILABLE)), [newest, middle, oldest]);
+      for (const session of [one, two]) assert.equal(accepted(await driver.waiting({ session, server: second })).toPropose, true);
+    },
+  },
+  {
+    name: 'A later release that the driver merges carries the changes of an unlinked release, which is then linked',
+    applies: always,
+    needs: [proposeRelease, approveRelease, mergeRelease],
+    extras: ['releaseMergesUnlinked'],
+    async run(fixture) {
+      const { driver, second, one, two, userOne, userTwo, changes, releases, mergesOnApproval } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      const earlier = accepted(await driver.proposeRelease({ session: one, server: second, upTo: middle }));
+      await mergeUnlinked(fixture, earlier.id);
+      const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
+      assert.deepEqual(ids(proposed.changes), [newest, middle, oldest]);
+      assert.deepEqual(
+        (await releases()).map(({ id, unlinked }) => ({ id, unlinked: unlinked === true })),
+        [
+          { id: proposed.id, unlinked: false },
+          { id: earlier.id, unlinked: true },
+        ],
+      );
+      const later = await approveAndMergeRelease(driver, { approver: two, merger: one }, second, proposed.id);
+      assert.equal(later.state, ReleaseState.MERGED);
+      assert.deepEqual(
+        (await releases()).map(({ id, state, unlinked }) => ({ id, state, unlinked: unlinked === true })),
+        [
+          { id: proposed.id, state: ReleaseState.MERGED, unlinked: false },
+          { id: earlier.id, state: ReleaseState.MERGED, unlinked: false },
+        ],
+      );
+      const present = await changes(second, ChangeListing.PRESENT);
+      assert.deepEqual(ids(present), [newest, middle, oldest]);
+      assert.deepEqual(await changes(second, ChangeListing.AVAILABLE), []);
+      for (const change of present) releasedBy(change.release, { proposer: userOne, approver: userTwo, merger: mergesOnApproval ? userTwo : userOne });
+    },
+  },
 ];
+
+export function missingExtras(each: Case, fixture: Fixture): FixtureExtra[] {
+  return (each.extras ?? []).filter((extra) => typeof fixture[extra] !== 'function');
+}
 
 export async function unmetNeeds(each: Case, fixture: Fixture): Promise<Need[]> {
   if (each.needs.length === 0) return [];

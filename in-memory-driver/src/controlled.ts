@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Change, Draft, Driver, Release, Result } from '@filby/driver-interface';
+import type { Change, Draft, Driver, Release, Result, User } from '@filby/driver-interface';
+import { RefusalReason, ReleaseState } from '@filby/driver-interface';
 import { describeDraft, describeRelease, toChange } from './driver.js';
 import { createMemory } from './memory.js';
 import type { Arriving, Present, Store } from './store.js';
@@ -26,6 +27,7 @@ export type Actor = {
   approveRelease(server: string, release: string): Promise<Result<Release>>;
   mergeRelease(server: string, release: string): Promise<Result<Release>>;
   withdrawRelease(server: string, release: string): Promise<Result<Release>>;
+  squashRelease(server: string, release: string): Promise<Result<Release>>;
 };
 
 export type Versioned<Item extends object> = Item & { packageVersion: string };
@@ -111,6 +113,17 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
     if (upstream !== undefined) throw new Error(`Nothing arrives on ${server}, which receives its changes in releases from ${upstream}`);
   }
 
+  function squash(server: string, id: string, merger: User): Result<Release> {
+    const release = store.releases.find((each) => each.server === server && each.id === id);
+    if (!release) return { ok: false, refusal: { reason: RefusalReason.NOT_FOUND, message: `There is no release ${id} to ${server}` } };
+    if (release.state !== ReleaseState.PROPOSED && release.state !== ReleaseState.APPROVED) return { ok: false, refusal: { reason: RefusalReason.WRONG_STATE, message: 'The release is not awaiting approval or merge' } };
+    release.state = ReleaseState.MERGED;
+    release.squashed = true;
+    release.merger = merger;
+    release.mergedAt = store.now();
+    return { ok: true, value: structuredClone(describeRelease(release, store.isUnlinked(release))) };
+  }
+
   function restore(operation?: Operation) {
     if (operation !== undefined) known(operation);
     for (const each of operation === undefined ? [...faults.keys()] : [operation]) faults.delete(each);
@@ -154,6 +167,7 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
         approveRelease: (server, release) => acting((session) => inner.approveRelease({ session, server, release })),
         mergeRelease: (server, release) => acting((session) => inner.mergeRelease({ session, server, release })),
         withdrawRelease: (server, release) => acting((session) => inner.withdrawRelease({ session, server, release })),
+        squashRelease: async (server, release) => squash(server, release, user),
       };
     },
 
@@ -186,7 +200,7 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
           changes: [...store.present(name)].reverse().map(versionedChange),
           available: [...store.available(name)].reverse().map(versionedChange),
           drafts: store.drafts.filter((draft) => draft.server === name).reverse().map((draft) => versioned(describeDraft(draft), draft.packageVersion)),
-          releases: store.releases.filter((release) => release.server === name).reverse().map(describeRelease),
+          releases: store.releases.filter((release) => release.server === name).reverse().map((release) => describeRelease(release, store.isUnlinked(release))),
         })),
         faults: Object.fromEntries(faults),
       });

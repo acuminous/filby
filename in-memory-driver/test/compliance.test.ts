@@ -44,7 +44,7 @@ registerCases(fixture(noMerging), 'An in-memory driver whose users cannot merge'
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods and for a driver that merges on approval when both users have every access', async () => {
-    assert.equal(cases.length, 68);
+    assert.equal(cases.length, 71);
     assert.deepEqual(await skippedNames(everything), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsRead), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherDrivers);
@@ -59,7 +59,7 @@ describe('The compliance cases that are skipped', () => {
   it('include every case that acts on a release when the users cannot', async () => {
     const names = await skippedNames(noReleaseActions);
     assert.deepEqual([...names].sort(), [...new Set([...otherDrivers, ...releaseCases])].sort());
-    assert.equal(names.length, 27);
+    assert.equal(names.length, 30);
   });
 
   it('include every case that approves when the users cannot', async () => {

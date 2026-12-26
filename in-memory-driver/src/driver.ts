@@ -56,9 +56,9 @@ export function describeDraft(draft: StoredDraft): Draft {
   return compact({ id, title, comment, migrations, changeTypes, link, state, author, preparedAt, proposer, proposedAt, approver, approvedAt });
 }
 
-export function describeRelease(release: StoredRelease): Release {
-  const { id, server, state, carried, link, proposer, proposedAt, approvals, merger, mergedAt } = release;
-  return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approvals, merger, mergedAt });
+export function describeRelease(release: StoredRelease, unlinked: boolean): Release {
+  const { id, server, state, carried, name, link, squashed, proposer, proposedAt, approvals, merger, mergedAt } = release;
+  return compact({ id, server, state, changes: squashed ? [] : newestFirst(carried).map(toChange), name, link, unlinked: unlinked || undefined, proposer, proposedAt, approvals, merger, mergedAt });
 }
 
 export function createOperations(configuration: Configuration, store: Store): Driver {
@@ -108,7 +108,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
     const approvable = isOpen(release) && release.proposer.id !== user?.id && !release.approvals.some(({ approver }) => approver.id === user?.id);
-    return { ...describeRelease(release), ...hints(user, release.server, { member: Access.APPROVE_RELEASE, open: approvable }, { member: Access.MERGE_RELEASE, open: release.state === ReleaseState.APPROVED }) };
+    return { ...describeRelease(release, store.isUnlinked(release)), ...hints(user, release.server, { member: Access.APPROVE_RELEASE, open: approvable }, { member: Access.MERGE_RELEASE, open: release.state === ReleaseState.APPROVED }) };
   }
 
   function isOpen(release: StoredRelease) {
@@ -288,7 +288,8 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       const waiting = store.available(server);
       const chosen = waiting.findIndex((each) => each.change.id === upTo);
       if (chosen < 0) return refuse(RefusalReason.NOT_FOUND, `There is no change ${upTo} available to ${server}`);
-      const release: StoredRelease = { id: store.nextId('release'), server, state: ReleaseState.PROPOSED, carried: waiting.slice(0, chosen + 1), proposer: acting.value, proposedAt: store.now(), approvals: [] };
+      const id = store.nextId('release');
+      const release: StoredRelease = { id, server, state: ReleaseState.PROPOSED, carried: waiting.slice(0, chosen + 1), name: `#${id.slice('release-'.length)}`, proposer: acting.value, proposedAt: store.now(), approvals: [] };
       store.releases.push(release);
       return answer(toRelease(release, acting.value));
     },

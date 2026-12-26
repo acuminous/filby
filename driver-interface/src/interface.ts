@@ -83,7 +83,9 @@ export type Release = {
   server: string;
   state: ReleaseState;
   changes: Change[];
+  name?: string;
   link?: string;
+  unlinked?: boolean;
   proposer: User;
   proposedAt: string;
   approvals: Approval[];
@@ -272,7 +274,10 @@ export type Fixture = {
   password?(user: FixtureUser): { userName: string; password: string };
   draftArrives(arrival: Arrival): Promise<string>;
   changeArrives(arrival: Arrival): Promise<string>;
+  releaseMergesUnlinked?(release: string): Promise<void>;
 };
+
+export type FixtureExtra = 'releaseMergesUnlinked';
 
 export type Need = {
   server: 'first' | 'second';
@@ -283,5 +288,6 @@ export type Case = {
   name: string;
   applies(capabilities: Capabilities): boolean;
   needs: Need[];
+  extras?: FixtureExtra[];
   run(fixture: Fixture): Promise<void>;
 };

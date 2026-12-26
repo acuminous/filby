@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
-const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'awaiting-merge', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
+const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'awaiting-merge', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'squashed-release', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'rose', name: 'Rose Tyler', password: 'rose' }];
 const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'rose', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
 
@@ -135,6 +135,15 @@ describe('The scenarios of the sandbox', () => {
     assert.deepEqual(staging.releases.map(({ id, state, proposer, approvals, changes }) => ({ id, state, proposer: proposer.id, approvers: approvals.map(({ approver }) => approver.id), changes: ids(changes) })), [{ id: 'summer-to-staging', state: 'APPROVED', proposer: 'rose', approvers: ['donna'], changes: ['summer-offers', 'pitch-prices'] }]);
     assert.deepEqual(ids(staging.available), ['late-availability', 'summer-offers', 'pitch-prices']);
     assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
+  });
+
+  it('have a release that was squashed, whose changes are still available', async () => {
+    const { staging, state } = await loaded('squashed-release');
+    assert.deepEqual(staging.releases.map(({ id, name, link, state: held, unlinked, merger, changes }) => ({ id, name, link, state: held, unlinked, merger: merger.id, changes })), [{ id: 'prices-to-staging', name: '#12', link: 'https://changes.example.com/releases/12', state: 'MERGED', unlinked: true, merger: 'rose', changes: [] }]);
+    assert.deepEqual(ids(staging.available), ['late-availability', 'pitch-prices']);
+    assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
+    const answer = await (await fetch(`${state.ui}/servers/staging/unlinked`)).json();
+    assert.deepEqual(answer, { ok: true, value: { unlinked: { id: 'prices-to-staging', name: '#12', link: 'https://changes.example.com/releases/12' } } });
   });
 
   it('have available changes whose migrations the upstream has not applied', async () => {

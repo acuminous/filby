@@ -193,11 +193,11 @@ describe('Markers in the menu', () => {
   });
 
   describe('reading', () => {
-    it('asks the driver what is waiting, for one block of changes and for their package versions, for every server with a source', async () => {
+    it('asks the driver what is waiting, for one block of changes and for their package versions, for every server with a source, and for an unlinked release where the server has an upstream', async () => {
       const { sent } = await open({ ...OFFER, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       const driver = (server: string) => [...new Set(requests(sent, server).filter((path) => !path.startsWith('admin/') && !path.startsWith('api/')).map((path) => path.split('?')[0]))].sort();
-      await waitFor(() => expect(driver('staging')).toEqual(['changes', 'package-versions', 'waiting']));
+      await waitFor(() => expect(driver('staging')).toEqual(['changes', 'package-versions', 'unlinked', 'waiting']));
       expect(driver('development')).toEqual(['changes', 'package-versions', 'waiting']);
     });
 

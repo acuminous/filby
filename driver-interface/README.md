@@ -61,7 +61,7 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 |------|---------|
 | Draft | A change that someone has prepared for the first server and that has not yet been merged. Its state is `DRAFT` until a user proposes it, `PROPOSED` while it waits for approval, and `APPROVED` once it is approved and until it is merged |
 | Change | Something a server has, or something its upstream has that it lacks. A draft becomes a change on the first server when it is merged |
-| Release | The changes carried to a server together. Its state is `PROPOSED`, `APPROVED`, `MERGED` or `WITHDRAWN` |
+| Release | The changes carried to a server together. Its state is `PROPOSED`, `APPROVED`, `MERGED` or `WITHDRAWN`. It can have a `name`, which is what the system behind the driver calls it, such as `#12`, and a `link` |
 | Migration | A migration that a draft or change adds. It has a `namespace`, a `level`, a `name`, and a link where the driver has one |
 | Branch | Where the system behind the driver keeps the changes a server has. It has a `name`, which is all that Filby UI knows about it. A driver for a system without branches gives whatever name its users know that place by |
 | Origin | Who authored a migration, who approved it, and who proposed, approved and merged the release that carried it to a server |
@@ -80,6 +80,8 @@ A driver reports the namespace and the level of every migration that a draft or 
 A release is chosen by a point, not by a selection. The user picks one available change, and the release carries that change and every available change before it. A release is open while its state is `PROPOSED` or `APPROVED`, and a server has at most one open release at a time.
 
 Approving and merging are separate steps. An approved draft is not yet a change, and the changes of an approved release are not yet on the server. They get there when a user merges the draft or the release. A release keeps every approval it is given, and may be given another after it is approved. A draft keeps one, as its `approver` and `approvedAt`.
+
+A release can be merged in the system behind the driver, outside Filby UI, in a way that leaves the driver unable to tell which changes the server received. A source control service does this when a pull request is squashed or rebased: the server's branch holds copies of the changes, with no merge commit to link them to the upstream's branch. Such a release is `MERGED`, and the driver marks it `unlinked: true`. Its changes are not listed as present on the server and are still listed as available. When a later release that carries them is merged with its link intact, they are present, and the earlier release is no longer unlinked. A release that the driver merges is never unlinked. Leave `unlinked` out when the system cannot produce such a release, or when the driver cannot tell.
 
 A driver for a system that has no separate step merges as it approves, and says so in its [capabilities](#capabilities-access-hints-and-refusals). Its `approveDraft` answers with the change the draft became, and its `approveRelease` with the release in the state `MERGED`. Its drafts and releases are never seen as `APPROVED`, and the user who approves is the `merger`.
 
@@ -222,11 +224,11 @@ Each method starts differently.
 | `getDraft` | Returns one draft, or refuses with `NOT_FOUND` | Uses it where it needs one draft and not the whole list |
 | `listChanges` | With the listing `PRESENT`, lists the changes the server has. With the listing `AVAILABLE`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
 | `getPackageVersion` | Returns the package version of one change that the server has or that is available to it, as `{ version }`, or refuses with `NOT_FOUND` | Shows the version beside the change, and compares it with the version a server is running |
-| `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the open release, so that it can mark the rows the release carries and say who proposed it and who approved it |
+| `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the open release, so that it can mark the rows the release carries and say who proposed it and who approved it. Reads the newest `MERGED` release, and warns when it is `unlinked` |
 | `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level`. On a server with an upstream it also returns, as `release`, who proposed, approved and merged the release that carried the migration's change to that server | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose`, anything `toApprove` and anything `toMerge` for this user | Puts a blue marker on the server's icon in its menu, and on the server's Releases entry |
 
-Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. At the same time it asks `listChanges` for the newest page of each server's changes, to learn whether a release there is partially deployed or awaiting deployment. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no open release. `toApprove` is true when a draft or release is proposed, has not been approved, and this user may approve it. `toMerge` is true when a draft or release is approved and this user may merge it, so it agrees with the `mayMerge` hint on that item. A driver that merges on approval always answers `toMerge: false`.
+Filby UI calls `waiting` for every server each time it refreshes its menu, so the driver should answer it without reading whole lists. At the same time it asks `listChanges` for the newest page of each server's changes, to learn whether a release there is partially deployed or awaiting deployment. For each server with an upstream it also asks `listReleases` for one release in the state `MERGED`, which is the newest. When that release is `unlinked`, the server's Releases page says that the release was merged without a merge commit, with its `name` and its `link` where it has them, and the server has an amber marker in the menu. Filby UI looks at no older release, so the warning goes when a later release is merged and is not unlinked. `toPropose` is true when the first server has a draft that has not been proposed, or when a later server has an available change and no open release. `toApprove` is true when a draft or release is proposed, has not been approved, and this user may approve it. `toMerge` is true when a draft or release is approved and this user may merge it, so it agrees with the `mayMerge` hint on that item. A driver that merges on approval always answers `toMerge: false`.
 
 A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. Filby UI uses it to say whether the code in a change has been deployed, which applied migrations cannot show. The operation is separate from `listChanges` so that a listing never waits for it. A change's version does not alter, so a Releases page asks once for each change it shows and keeps the answer while it stays open, and a refresh asks only for changes it has not read. A page that opens asks for up to one block of the server's changes and one block of its available changes, which is 10 each unless Filby UI is configured otherwise. The menu asks in the same way for the newest block of each other server. A page of Filby UI has up to 4 of these calls waiting at a time, and shows a change without its version until the answer arrives. An answer that takes longer than `releases.retryInterval`, which is 10 seconds unless configured, is shown as an error under the change and asked for again at the next refresh.
 
@@ -313,13 +315,16 @@ Each case is a plain object. The package's main entry point imports no test runn
 | `name` | The rule the case checks |
 | `applies(capabilities)` | Whether the case concerns a driver with these capabilities. Some cases concern one sign-in method, and some concern only a driver that merges on approval or only one that does not |
 | `needs` | The access the case relies on, as a list of `{ server, access }`, where `server` is `'first'` or `'second'` |
+| `extras` | The optional members of the fixture that the case calls, by name. Most cases have none |
 | `run(fixture)` | Runs the case. It rejects with an assertion error when the driver breaks the rule |
 
 Not every driver supports every operation. A driver may have no drafts, or serve a team that moves nothing between servers. The only access every driver must report for the fixture's users is `READ_CHANGES`, on both servers. Every other case runs only when both of the fixture's users have each member in its `needs` on the server named. A case whose needs are not met is skipped, and the skip names the member it needed, as in "Needs PROPOSE_DRAFT on the first server". A driver that merges on approval is not asked for `MERGE_DRAFT` or `MERGE_RELEASE`. The cases never check what happens when a user lacks a member, which is for a driver's own tests.
 
+A case that names `extras` runs only when the fixture supplies each of them. `missingExtras` returns the ones a fixture lacks, and the skip names the first, as in "Needs releaseMergesUnlinked in the fixture".
+
 ### The fixture
 
-The cases need to do three things that the interface deliberately leaves out. You supply them in a fixture, written against your driver's own storage or against a test double of the system behind it.
+The cases need to do a few things that the interface deliberately leaves out. You supply them in a fixture, written against your driver's own storage or against a test double of the system behind it.
 
 | Member | What it must do |
 |--------|-----------------|
@@ -330,12 +335,13 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `password(user)` | Returns the user name and password of a user. Supply it only when the driver signs in with a password |
 | `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier. Only cases that need `READ_DRAFTS` call it |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
+| `releaseMergesUnlinked(release)` | Merges a proposed release to the second server outside the driver, so that the driver then reports it as `unlinked`. It does whatever the system requires first, such as approving the release. Supply it only when the driver reports unlinked releases |
 
 An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changeTypes` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. An arrival also gives a `packageVersion`, which `getPackageVersion` must then return for the change. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 
-The `@filby/driver-interface/node-test` entry point registers every case with `node:test`. It skips the cases that do not apply to the driver's capabilities and the cases whose needs are not met. Each appears in the output as skipped, with the reason.
+The `@filby/driver-interface/node-test` entry point registers every case with `node:test`. It skips the cases that do not apply to the driver's capabilities, the cases whose needs are not met, and the cases that call a member the fixture lacks. Each appears in the output as skipped, with the reason.
 
 ```js
 import { registerCases } from '@filby/driver-interface/node-test';
@@ -348,10 +354,10 @@ Run the file with `node --test`. Pass a second argument to `registerCases` to na
 
 ### With another test runner
 
-Import the cases from the main entry point and register each one yourself. `casesFor` returns the cases that apply to a set of capabilities. `unmetNeeds` resets the fixture, asks the driver for the access of both users, and returns the needs of a case that are not met.
+Import the cases from the main entry point and register each one yourself. `casesFor` returns the cases that apply to a set of capabilities. `missingExtras` returns the optional members of the fixture that a case calls and the fixture lacks. `unmetNeeds` resets the fixture, asks the driver for the access of both users, and returns the needs of a case that are not met.
 
 ```js
-import { casesFor, unmetNeeds } from '@filby/driver-interface';
+import { casesFor, missingExtras, unmetNeeds } from '@filby/driver-interface';
 import { test } from 'vitest';
 import { createFixture } from './fixture.js';
 
@@ -360,6 +366,8 @@ const capabilities = await fixture.driver.capabilities();
 
 for (const each of casesFor(capabilities)) {
   test(each.name, async (context) => {
+    const [missing] = missingExtras(each, fixture);
+    if (missing) return context.skip(`Needs ${missing} in the fixture`);
     const [unmet] = await unmetNeeds(each, fixture);
     if (unmet) return context.skip(`Needs ${unmet.access} on the ${unmet.server} server`);
     await each.run(fixture);

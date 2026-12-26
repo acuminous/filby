@@ -11,6 +11,7 @@ const DIST = path.resolve('test/fixtures/dist');
 const ORIGIN = 'http://ui.test';
 const DRIVER = '@filby/in-memory-driver';
 const ROUTES = ['drafts', 'available', 'proposal', 'waiting'];
+const READINGS = [...ROUTES, 'unlinked'];
 const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
 const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 
@@ -138,6 +139,73 @@ describe('the routes for what is on its way to a server', () => {
     });
   });
 
+  describe('/servers/<id>/unlinked', () => {
+    const squashed = { id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', squashed: { merger: 'ada', mergedAt: '2026-12-11T09:50:00.000Z' } };
+
+    it('gives the newest merged release of the server when the driver says it is unlinked, with its id, and its name and link where the driver gives them', async () => {
+      const named = ui({ changes: merged(4), releases: [{ ...squashed, name: '#12', link: 'https://repository.example.com/releases/12' }] });
+      expect(await read(named, '/servers/staging/unlinked')).toEqual({ ok: true, value: { unlinked: { id: 'release-1', name: '#12', link: 'https://repository.example.com/releases/12' } } });
+      expect(await read(ui({ changes: merged(4), releases: [squashed] }), '/servers/staging/unlinked')).toEqual({ ok: true, value: { unlinked: { id: 'release-1' } } });
+    });
+
+    it('gives nothing for a server whose newest merged release is not unlinked, or that has none', async () => {
+      const users = ['ada', 'ben'].map((userName) => ({ userName, name: userName, password: userName }));
+      const access = { nobody: { staging: ['READ_CHANGES'] }, users: { ada: { staging: LATER }, ben: { staging: LATER } } };
+      const servers = [
+        { id: 'development', name: 'Development', source: {} },
+        { id: 'staging', name: 'Staging', source: {}, upstream: 'development' },
+      ];
+      const driver = createFilbyDriver({ options: { users, access, seed: { changes: merged(4), releases: [squashed] } } as never, servers });
+      const made = createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: driver } } as never);
+      const session = async (userName: string) => {
+        const step = await driver.signIn({ method: 'PASSWORD', userName, password: userName });
+        if (!step.ok || step.value.status !== 'SIGNED_IN') throw new Error(`${userName} could not sign in`);
+        return step.value.session;
+      };
+      const later = await driver.proposeRelease({ session: await session('ben'), server: 'staging', upTo: 'change-4' });
+      if (!later.ok) throw new Error(later.refusal.message);
+      expect((await read(made, '/servers/staging/unlinked')).value.unlinked.id).toBe('release-1');
+      await driver.approveRelease({ session: await session('ada'), server: 'staging', release: later.value.id });
+      await driver.mergeRelease({ session: await session('ben'), server: 'staging', release: later.value.id });
+      expect(await read(made, '/servers/staging/unlinked')).toEqual({ ok: true, value: {} });
+      expect(await read(ui({ changes: merged(4), releases: [{ id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }] }), '/servers/staging/unlinked')).toEqual({ ok: true, value: {} });
+    });
+
+    it('gives nothing for a server with no upstream, without asking the driver', async () => {
+      expect(await read(ui({ changes: merged(3) }), '/servers/development/unlinked')).toEqual({ ok: true, value: {} });
+    });
+
+    it('gives nothing when the driver does not say whether a release is unlinked, and leaves out a name or a link that is not text', async () => {
+      const release = { id: '12', server: 'staging', state: 'MERGED', changes: [], proposer: { id: 'ada', name: 'Ada Okafor' }, proposedAt: '2026-12-11T09:40:00.000Z', approvals: [] };
+      const answering = (found: Record<string, unknown>) => {
+        const driver = { ...createFilbyDriver({ options: { users: [] }, servers: [{ id: 'development', name: 'Development', source: {} }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] }), listReleases: async () => ({ ok: true, value: { items: [found], more: false } }) };
+        return createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: driver } } as never);
+      };
+      expect(await read(answering(release), '/servers/staging/unlinked')).toEqual({ ok: true, value: {} });
+      expect(await read(answering({ ...release, unlinked: 'yes' }), '/servers/staging/unlinked')).toEqual({ ok: true, value: {} });
+      expect(await read(answering({ ...release, unlinked: true, name: ' ', link: 12 }), '/servers/staging/unlinked')).toEqual({ ok: true, value: { unlinked: { id: '12' } } });
+    });
+
+    it('passes on the refusal of the driver', async () => {
+      const made = createUi({ dist: DIST, servers: [staging, development, local], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } } } as never);
+      expect((await read(made, '/servers/staging/unlinked')).refusal.reason).toBe('NOT_SIGNED_IN');
+    });
+
+    it('answers with a 502 when the driver fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const servers = [
+        { id: 'development', name: 'Development', source: {} },
+        { id: 'staging', name: 'Staging', source: {}, upstream: 'development' },
+      ];
+      const listReleases = () => {
+        throw new Error('The repository is down');
+      };
+      const made = createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: { ...createFilbyDriver({ options: { users: [] }, servers }), listReleases } } } as never);
+      const response = await send(made, '/servers/staging/unlinked');
+      expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
+    });
+  });
+
   describe('/servers/<id>/waiting', () => {
     it('says what is waiting for the signed-in user, which differs between two users', async () => {
       const made = ui({ changes: merged(2), drafts: [draft(1, { proposer: 'ada', proposedAt: '2026-12-03T09:00:00.000Z' })] });
@@ -159,12 +227,12 @@ describe('the routes for what is on its way to a server', () => {
     });
   });
 
-  it.each(ROUTES)('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
+  it.each(READINGS)('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
     expect((await send(ui(), `/servers/preview/${route}`)).status).toBe(404);
     expect((await send(ui(), `/servers/local/${route}`)).status).toBe(404);
   });
 
-  it.each(ROUTES)('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
+  it.each(READINGS)('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
     const response = await send(ui(), `/servers/staging/${route}`, { method: 'POST' });
     expect([response.status, response.headers.get('Allow')]).toEqual([405, 'GET, HEAD']);
   });

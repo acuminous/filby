@@ -268,8 +268,15 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
       latest = approved;
     }
     link(release.link, `${path}.link`, fail);
-    if (receiving.has(name)) fail(`${path} is a second open release to ${name}, and a server has one at a time`);
-    receiving.add(name);
+    if (release.name !== undefined) text(release.name, `${path}.name`, fail);
+    if (release.squashed !== undefined) {
+      const squashed = object(release.squashed, `${path}.squashed`, fail);
+      user(squashed.merger, `${path}.squashed.merger`);
+      if (Date.parse(date(squashed.mergedAt, `${path}.squashed.mergedAt`, fail)) < latest) fail(`${path}.squashed.mergedAt is before ${approvers.size === 0 ? 'the release was proposed' : 'the release was approved'}`);
+    } else {
+      if (receiving.has(name)) fail(`${path} is a second open release to ${name}, and a server has one at a time`);
+      receiving.add(name);
+    }
     const since = typeof release.upTo === 'string' ? reached.get(release.upTo) : undefined;
     if (!since || own(since, upstream) === undefined || own(since, name) !== undefined) fail(`${path}.upTo is ${String(release.upTo)}, which is not a change that is available to ${name}`);
   }

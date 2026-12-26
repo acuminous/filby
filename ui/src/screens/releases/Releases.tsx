@@ -5,7 +5,7 @@ import { ArrowUp, Check, CircleAlert, LogIn, RefreshCw, Server as ServerIcon, Tr
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
-import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getVersions } from '../../api/releases';
+import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getUnlinked, getVersions } from '../../api/releases';
 import { Paging } from '../../components/Paging';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
@@ -17,14 +17,14 @@ import { nudge, publish, withdraw } from '../../markers';
 import { type Versions, mergeVersions, readPackageVersions, unreadVersions } from '../../packageVersions';
 import { useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
-import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, arrive, isArriving, standingOf, summarise } from '../../releases';
+import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, type Unlinked, arrive, isArriving, standingOf, summarise } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, useDrivers } from '../../session';
 import { lowestVersion, versionRange } from '../../versions';
 import { SIGN_IN_TEXT } from '../../signInText';
 import type { ReleaseTimings, Server } from '../../types';
 import { type Action, type Verb, actionsOf, carriedBy } from './actions';
-import { BranchLine, ChangeFiles, ChangeHeading, ChangeNotices, Levels, PackageVersion, noticesOf } from './Change';
+import { BranchLine, ChangeFiles, ChangeHeading, ChangeNotices, Levels, PackageVersion, UnlinkedRelease, noticesOf } from './Change';
 import { Confirm, VERBS } from './Confirm';
 import { VersionError } from './VersionError';
 
@@ -34,7 +34,7 @@ const LISTING_PAGES_MAX = 100;
 const WEB_ADDRESS = /^https?:\/\//i;
 const RESTARTING = [0, 502, 503, 504];
 
-type Coming = Arriving & { ended: boolean };
+type Coming = Arriving & { ended: boolean; unlinked?: Unlinked };
 
 type Held = { changes: Change[]; ended: boolean; coming: Coming; versions: Versions };
 
@@ -92,12 +92,13 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
   const stale = data && failureOf(data.branch);
   const unanswered = data === undefined ? undefined : data.server.status !== 'answered' ? data.server.status : stale ? (stale.ended ? 'failed' : 'silent') : undefined;
+  const unlinked = data?.branch.status === 'read' ? held.value?.coming.unlinked : undefined;
   useEffect(() => {
-    if (data) publish(server.id, standing, true, unanswered);
+    if (data) publish(server.id, standing, true, unanswered, unlinked !== undefined);
   }, [data?.branch]);
   useEffect(() => {
-    if (data) publish(server.id, standing, false, unanswered);
-  }, [standing === undefined, standing?.partial, standing?.awaiting, unanswered]);
+    if (data) publish(server.id, standing, false, unanswered, unlinked !== undefined);
+  }, [standing === undefined, standing?.partial, standing?.awaiting, unanswered, unlinked !== undefined]);
   useEffect(() => () => withdraw(server.id), []);
   const live = useRef(true);
   useEffect(
@@ -250,7 +251,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} unlinked={unlinked} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -345,7 +346,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
+function Changes({ rows, unlinked, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; unlinked: Unlinked | undefined; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
   const tinted = useSignal<Tint | undefined>(undefined);
@@ -384,6 +385,13 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
             </tr>
           </thead>
           <tbody>
+            {unlinked && (
+              <tr class="notices leading">
+                <td colSpan={4}>
+                  <UnlinkedRelease release={unlinked} />
+                </td>
+              </tr>
+            )}
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
               <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} first={first} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
             ))}
@@ -686,7 +694,7 @@ async function readFurther(source: Source, held: Held): Promise<Held> {
   if (held.coming.ended) return readOlder(server, timings.pageSize, held);
   const { drafts, available, proposal } = held.coming;
   const further = await readListed(listingOf(source), timings.pageSize, Math.floor((drafts.length + available.length) / timings.pageSize) + 1, [...drafts, ...available]);
-  return { ...held, coming: { ...sorted(further.items), proposal, ended: further.ended } };
+  return { ...held, coming: { ...sorted(further.items), proposal, unlinked: held.coming.unlinked, ended: further.ended } };
 }
 
 async function acted(server: string, { verb, target }: Action) {
@@ -714,13 +722,22 @@ async function readComing(source: Source, before: Coming | undefined): Promise<C
   const { server, upstream, timings } = source;
   const count = (before?.drafts.length ?? 0) + (before?.available.length ?? 0);
   const pages = before?.ended ? Math.floor(count / timings.pageSize) + 1 : Math.max(1, Math.ceil(count / timings.pageSize));
-  const [proposal, { items, ended }] = await Promise.all([upstream === undefined ? undefined : readProposal(server), readListed(listingOf(source), timings.pageSize, 1, [], pages)]);
-  return { ...sorted(items), proposal, ended };
+  const [proposal, unlinked, { items, ended }] = await Promise.all([upstream === undefined ? undefined : readProposal(server), upstream === undefined ? undefined : readUnlinked(server, before?.unlinked), readListed(listingOf(source), timings.pageSize, 1, [], pages)]);
+  return { ...sorted(items), proposal, unlinked, ended };
 }
 
 async function readProposal(server: string) {
   const answer = await getProposal(server);
   return answer.ok ? answer.value.proposal : undefined;
+}
+
+async function readUnlinked(server: string, kept: Unlinked | undefined) {
+  try {
+    const answer = await getUnlinked(server);
+    return answer.ok ? answer.value.unlinked : undefined;
+  } catch {
+    return kept;
+  }
 }
 
 function listingOf({ server, upstream, timings }: Source): (page: number) => Promise<Listed<{ items: (Draft | Change)[] }>> {

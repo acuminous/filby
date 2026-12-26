@@ -18,7 +18,7 @@ type Section = Kind | 'releases';
 
 type Props = { servers: Server[]; viewed: Server | undefined; section: Section | undefined };
 
-const MARKERS = { red: 'A hook needs attention', failed: 'Releases cannot be read', silent: 'Releases could not be read, and Filby UI is trying again', amber: 'A release is partially deployed', blue: 'Something to act on' };
+const MARKERS = { red: 'A hook needs attention', failed: 'Releases cannot be read', silent: 'Releases could not be read, and Filby UI is trying again', amber: 'A release is partially deployed', unlinked: 'A release was merged without a merge commit', blue: 'Something to act on' };
 
 export function Menu({ servers, viewed, section }: Props) {
   const chosen = useSignal<Record<string, boolean>>({});

@@ -1,0 +1,41 @@
+{
+  "description": "Rose proposed a release to Staging and Donna approved it. It was then squashed on the system that holds the changes, so its changes are still available to Staging",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "rose",
+      "approver": "donna",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.4.0",
+      "since": {"development": "-5d"}
+    },
+    {
+      "id": "late-availability",
+      "title": "Late availability",
+      "comment": "Discounts for breaks booked within a week",
+      "author": "donna",
+      "approver": "sarah",
+      "migrations": [{"namespace": "default", "level": 8, "name": "0008.late-availability.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.4.0",
+      "since": {"development": "-3d"}
+    }
+  ],
+  "releases": [
+    {
+      "id": "prices-to-staging",
+      "name": "#12",
+      "link": "https://changes.example.com/releases/12",
+      "server": "staging",
+      "upTo": "late-availability",
+      "proposer": "rose",
+      "proposedAt": "-3h",
+      "approvals": [{"approver": "donna", "approvedAt": "-2h"}],
+      "squashed": {"merger": "rose", "mergedAt": "-1h"}
+    }
+  ]
+}

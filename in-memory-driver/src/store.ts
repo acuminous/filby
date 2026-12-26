@@ -44,7 +44,9 @@ export type StoredRelease = {
   server: string;
   state: ReleaseState;
   carried: Present[];
+  name?: string;
   link?: string;
+  squashed?: boolean;
   proposer: User;
   proposedAt: string;
   approvals: Approval[];
@@ -77,6 +79,7 @@ export type Store = {
   present(server: string): Present[];
   available(server: string): Present[];
   open(server: string): StoredRelease | undefined;
+  isUnlinked(release: StoredRelease): boolean;
   draftArrives(server: string, arriving: Arriving): string;
   changeArrives(server: string, arriving: Arriving): string;
 };
@@ -145,7 +148,8 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
         const waiting = available(each.server);
         const carried = waiting.slice(0, waiting.findIndex((candidate) => candidate.change.id === each.upTo) + 1);
         const approvals = (each.approvals ?? []).map(({ approver, approvedAt }) => ({ approver: user(approver), approvedAt }));
-        return compact({ id: each.id, server: each.server, state: approvals.length > 0 ? States.APPROVED : States.PROPOSED, carried, link: each.link, proposer: user(each.proposer), proposedAt: each.proposedAt, approvals });
+        const state = each.squashed ? States.MERGED : approvals.length > 0 ? States.APPROVED : States.PROPOSED;
+        return compact({ id: each.id, server: each.server, state, carried, name: each.name, link: each.link, squashed: each.squashed && true, proposer: user(each.proposer), proposedAt: each.proposedAt, approvals, merger: each.squashed && user(each.squashed.merger), mergedAt: each.squashed?.mergedAt });
       });
 
       taken = new Set([...(seed.changes ?? []), ...(seed.drafts ?? []), ...(seed.releases ?? [])].map((each) => each.id));
@@ -188,6 +192,11 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
 
     open(server) {
       return store.releases.find((release) => release.server === server && (release.state === States.PROPOSED || release.state === States.APPROVED));
+    },
+
+    isUnlinked(release) {
+      const newest = release.carried.at(-1);
+      return release.squashed === true && !present(release.server).some((each) => each.change.id === newest?.change.id);
     },
 
     draftArrives(server, arriving) {

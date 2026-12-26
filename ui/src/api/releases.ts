@@ -1,7 +1,7 @@
 import type { Access, Change, Draft, Refusal, Waiting } from '@filby/driver-interface';
 
 import { basePath } from '../base';
-import type { Applied, Proposal } from '../releases';
+import type { Applied, Proposal, Unlinked } from '../releases';
 import type { Answer } from './drivers';
 import { ApiError, adminUrl, get, getJson, getPage, post } from './http';
 
@@ -42,6 +42,10 @@ export function getAvailable(server: string, page: number, size: number) {
 
 export function getProposal(server: string) {
   return getJson<Answer<{ proposal?: Proposal }>>(serverUrl(server, '/proposal'));
+}
+
+export function getUnlinked(server: string) {
+  return getJson<Answer<{ unlinked?: Unlinked }>>(serverUrl(server, '/unlinked'));
 }
 
 export function getWaiting(server: string) {

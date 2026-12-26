@@ -237,6 +237,7 @@ code,
 }
 
 .marker.amber,
+.marker.unlinked,
 .marker.silent {
   color: var(--color-overdue);
 }
@@ -2222,6 +2223,15 @@ table.index.releases tr.notices td {
   width: auto;
   padding-top: 0;
   padding-bottom: 0.75rem;
+}
+
+table.index.releases tr.notices.leading td {
+  padding-top: 0.75rem;
+}
+
+.notice a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 table.index.releases tr.notices .notice + .notice {
