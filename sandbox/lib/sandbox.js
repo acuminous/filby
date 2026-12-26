@@ -28,6 +28,11 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     const { driver, controller } = createControlledDriver({ users: loaded.users, access: loaded.access, servers }, loaded.seed, { warn() {} });
     for (const fault of loaded.faults) setFault(controller, fault);
     const branches = controller.state().servers;
+    const squashed = new Map(loaded.servers.map(({ id }) => [id, new Set()]));
+    for (const release of loaded.seed.releases.filter((each) => each.squashed !== undefined)) {
+      const { available } = branches[loaded.servers.findIndex(({ id }) => id === release.server)];
+      for (const { id } of available.slice(available.findIndex((change) => change.id === release.upTo))) squashed.get(release.server).add(id);
+    }
     const stubs = loaded.servers.map(({ id, name: title, url }, index) => {
       return url === undefined ? { index, stub: createStubServer({ name: title, host: HOST, port: stubPorts[index] ?? (wanted.stubs === 0 ? 0 : wanted.stubs + index) }), given: loaded.state[id] ?? {} } : undefined;
     });
@@ -35,7 +40,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       const { level = 'ALL', versions = [], hooks = [], mode = 'ANSWERING', routes = {}, ...rest } = each.given;
       const [unknown] = Object.keys(rest);
       if (unknown) throw new Error(`The scenario '${name}' gives '${loaded.servers[each.index].id}' a '${unknown}', which is not one of level, versions, hooks, mode, routes`);
-      const added = migrationsOf(branches[each.index].changes);
+      const added = migrationsOf(onBranch(branches[each.index], squashed.get(loaded.servers[each.index].id)));
       const limits = typeof level === 'object' && level !== null ? level : { default: level };
       const fallback = typeof level === 'string' ? level : 'ALL';
       const kept = added.filter(({ migration }) => within(migration, limits[migration.namespace] ?? fallback));
@@ -66,13 +71,14 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     current?.controller.restore();
     const placed = loaded.servers.map((server, index) => ({ ...server, stub: stubs[index]?.stub, url: server.url ?? stubs[index].stub.url }));
     const ui = uiFor(placed.map(({ url }) => url));
-    current = { scenario: loaded, driver, controller, ui, servers: placed };
+    current = { scenario: loaded, driver, controller, ui, servers: placed, squashed };
   }
 
   function serverOf(id) {
     const index = current.servers.findIndex((server) => server.id === id);
     if (index < 0) throw new Error(`There is no server with the id '${String(id)}'`);
-    return { ...current.servers[index], branch: current.controller.state().servers[index] };
+    const branch = current.controller.state().servers[index];
+    return { ...current.servers[index], branch, onBranch: onBranch(branch, current.squashed.get(id)) };
   }
 
   function stubOf(id) {
@@ -130,7 +136,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     },
 
     async state() {
-      const { scenario: loaded, controller, servers } = current;
+      const { scenario: loaded, controller, servers, squashed } = current;
       const { servers: branches, faults } = controller.state();
       return {
         scenario: { name: loaded.name, description: loaded.description },
@@ -139,7 +145,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
         users: loaded.users.map(({ userName, name, password }) => ({ userName, name, password })),
         operations: controller.operations,
         faults,
-        servers: servers.map(({ id, name, upstream, url, stub }, index) => describe({ id, name, upstream, url, stub }, branches[index], sandbox.urls.ui)),
+        servers: servers.map(({ id, name, upstream, url, stub }, index) => describe({ id, name, upstream, url, stub }, branches[index], squashed.get(id), sandbox.urls.ui)),
       };
     },
 
@@ -163,8 +169,11 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       const key = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
       if (!key) throw new Error(`An action is one of ${Object.keys(ACTIONS).join(', ')}, not ${String(action)}`);
       if (typeof subject[key] !== 'string') throw new Error(`The action ${action} needs '${key}'`);
-      serverOf(server);
-      return { result: await current.controller.as(user)[action](server, subject[key]) };
+      const { branch } = serverOf(server);
+      const carried = action === 'squashRelease' ? (branch.releases.find(({ id }) => id === subject[key])?.changes ?? []) : [];
+      const result = await current.controller.as(user)[action](server, subject[key]);
+      if (result.ok) for (const { id } of carried) current.squashed.get(server).add(id);
+      return { result };
     },
 
     fault(fault) {
@@ -172,13 +181,13 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     },
 
     async apply(id, { level, namespace }) {
-      const { stub, branch } = stubOf(id);
+      const { stub, onBranch: changes } = stubOf(id);
       if (level !== 'ALL' && level !== 'NONE' && !(Number.isInteger(level) && level >= 0)) throw new Error("A level is a whole number, 'ALL' or 'NONE'");
       if (namespace !== undefined && (typeof namespace !== 'string' || !namespace)) throw new Error('A namespace is a string');
       const scope = namespace ?? (typeof level === 'number' ? 'default' : undefined);
       const held = stub.state().applied;
       const holding = (migration) => held.find((row) => row.namespace === migration.namespace && row.level === migration.level);
-      const kept = migrationsOf(branch.changes).filter(({ migration }) => (scope === undefined || migration.namespace === scope ? within(migration, level) : holding(migration)));
+      const kept = migrationsOf(changes).filter(({ migration }) => (scope === undefined || migration.namespace === scope ? within(migration, level) : holding(migration)));
       const now = Date.now();
       await stub.set({ applied: [...OWN, ...kept.map(({ migration }) => holding(migration) ?? toRow(migration, now))] });
     },
@@ -199,20 +208,22 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
   return sandbox;
 }
 
-function describe({ stub, ...server }, { branch, changes, available, drafts, releases }, ui) {
+function describe({ stub, ...server }, { branch, changes, available, drafts, releases }, squashed, ui) {
   const applied = stub?.state().applied.filter(({ namespace }) => namespace !== 'filby');
   const isApplied = (migration) => applied.some((row) => row.namespace === migration.namespace && row.level === migration.level);
-  const marked = changes.map((change) => {
+  const marked = (change) => {
     if (!applied) return change;
     const migrations = change.migrations.map((migration) => ({ ...migration, applied: isApplied(migration) }));
     return { ...change, migrations, status: statusOf(migrations, runs(change, stub.state().versions)) };
-  });
+  };
+  const all = onBranch({ changes, available }, squashed);
   return {
     ...server,
     branch,
     releasesPage: `${ui}/${server.id}/releases`,
-    levels: { branch: highest(changes.flatMap(({ migrations }) => migrations)), ...(applied && { server: highest(applied) }) },
-    changes: marked,
+    levels: { branch: highest(all.flatMap(({ migrations }) => migrations)), ...(applied && { server: highest(applied) }) },
+    changes: changes.map(marked),
+    squashed: all.slice(0, all.length - changes.length).map(marked),
     available,
     drafts,
     releases,
@@ -248,6 +259,10 @@ function highest(places) {
   const levels = {};
   for (const { namespace, level } of places) levels[namespace] = Math.max(levels[namespace] ?? level, level);
   return levels;
+}
+
+function onBranch({ changes, available }, squashed) {
+  return [...available.filter(({ id }) => squashed.has(id)), ...changes];
 }
 
 function migrationsOf(changes) {

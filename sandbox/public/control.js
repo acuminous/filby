@@ -182,8 +182,8 @@ function modeText({ kind, status }) {
   return kind === 'STATUS' ? `Answers ${status}` : MODES[kind];
 }
 
-function server({ id, name, branch, upstream, url, releasesPage, levels: found, changes, available, drafts, releases, stub }) {
-  const pending = changes.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
+function server({ id, name, branch, upstream, url, releasesPage, levels: found, changes, squashed, available, drafts, releases, stub }) {
+  const pending = [...squashed, ...changes].filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
   const proposal = releases.find((release) => release.state === 'PROPOSED' || release.state === 'APPROVED');
   const merged = releases.find((release) => release.state === 'MERGED');
   const act = (action, subject, done) => post('/api/driver/actions', { user: actor(), action, server: id, ...subject }, () => `${users()[actor()]} ${done}`);
@@ -202,7 +202,7 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
       merged?.unlinked && [h('dt', {}, 'Squashed'), h('dd', { class: 'warn' }, h('code', {}, merged.id), ` merged by ${merged.merger.name} on ${when(merged.mergedAt)} without a merge commit`)],
       stub && [h('dt', {}, 'Versions'), h('dd', {}, stub.versions.length ? stub.versions.map((version) => [h('span', { class: 'tag mono' }, version ?? 'none'), ' ']) : h('span', { class: 'muted' }, 'No instances'))],
     ),
-    stub && stubControls(id, name, stub, changes),
+    stub && stubControls(id, name, stub, [...squashed, ...changes]),
     proposal &&
       h(
         'div',

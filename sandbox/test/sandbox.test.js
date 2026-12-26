@@ -215,11 +215,16 @@ describe('The sandbox', () => {
       assert.equal((await accepted('/api/driver/actions', { user: 'rose', action: 'withdrawRelease', server: 'staging', release: release.result.value.id })).result.value.state, 'WITHDRAWN');
     });
 
-    it('to squash a release, which leaves its changes available until a later release is merged', async () => {
+    it('to squash a release, which the server can apply and whose changes stay available until a later release is merged', async () => {
       const release = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
       const squashed = await accepted('/api/driver/actions', { user: 'donna', action: 'squashRelease', server: 'staging', release: release.result.value.id });
       assert.deepEqual(of(squashed.state, 'staging').releases.map(({ state, unlinked, merger }) => [state, unlinked, merger.id]), [['MERGED', true, 'donna']]);
       assert.deepEqual(ids(of(squashed.state, 'staging').available), ['late-availability']);
+      assert.deepEqual(ids(of(squashed.state, 'staging').squashed), ['late-availability']);
+      assert.deepEqual(of(squashed.state, 'staging').levels, { branch: { default: 9 }, server: { default: 6 } });
+      const applied = await accepted('/api/servers/staging/applied', { level: 'ALL' });
+      assert.deepEqual(of(applied.state, 'staging').levels, { branch: { default: 9 }, server: { default: 9 } });
+      assert.deepEqual(of(applied.state, 'staging').squashed.map(({ status }) => status), ['DEPLOYED']);
       assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, { unlinked: { id: release.result.value.id, name: '#1' } });
       const again = await accepted('/api/driver/actions', { user: 'donna', action: 'squashRelease', server: 'staging', release: release.result.value.id });
       assert.equal(again.result.refusal.reason, 'WRONG_STATE');
@@ -228,6 +233,8 @@ describe('The sandbox', () => {
       const merged = await accepted('/api/driver/actions', { user: 'rose', action: 'mergeRelease', server: 'staging', release: later.result.value.id });
       assert.deepEqual(of(merged.state, 'staging').releases.map(({ state, unlinked }) => [state, unlinked]), [['MERGED', undefined], ['MERGED', undefined]]);
       assert.equal(of(merged.state, 'staging').changes[0].id, 'late-availability');
+      assert.deepEqual(of(merged.state, 'staging').squashed, []);
+      assert.deepEqual(of(merged.state, 'staging').levels, { branch: { default: 9 }, server: { default: 9 } });
       assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, {});
     });
 
