@@ -503,6 +503,7 @@ function leadOf(status: Row['status'], proposer: string | undefined) {
 async function read(source: Source, previous: Reading | undefined, asked: boolean, wanted: () => boolean): Promise<Reading> {
   const answer = await readServer(source.server, source.timings.retryInterval);
   if (answer.status === 'answered') return { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered' } };
+  if (previous?.server.status === 'failed') return { ...previous, server: { status: 'failed', error: answer.error } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
   if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: { status: 'failed', error: answer.error } };

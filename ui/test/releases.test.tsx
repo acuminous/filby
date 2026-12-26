@@ -1329,6 +1329,30 @@ describe('Releases', () => {
       expect(staging.reads.length).toBe(reads);
     });
 
+    it('stays in error, without the table or another minute of retries, when Refresh is pressed after the minute and the server still fails', async () => {
+      const { staging } = await open();
+      await table();
+      staging.down = 500;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(serverBar().className).toBe('server-bar troubled'));
+      await vi.advanceTimersByTimeAsync(60000);
+      await screen.findByRole('alert');
+      staging.down = 404;
+      const reads = staging.reads.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(text(screen.getByRole('alert'))).toBe('Error 404 No answer for /servers/staging/admin/migrations'));
+      expect(staging.reads.length).toBe(reads + 1);
+      expect(document.querySelector('table.releases')).toBeNull();
+      expect(document.querySelector('.server-bar')).toBeNull();
+      expect(countdown()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(staging.reads.length).toBe(reads + 1);
+      staging.down = undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(await titles()).toHaveLength(4);
+      expect(serverBar().className).toBe('server-bar');
+    });
+
     it('returns to normal when the server answers again before the minute is up', async () => {
       const { staging } = await open();
       await table();
