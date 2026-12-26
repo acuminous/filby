@@ -598,17 +598,17 @@ describe('API', () => {
       eq(response.status, 200);
       const document = await response.json();
       eq(document.info.title, 'Holiday Park Data Service');
-      deq(Object.keys(document.paths), ['/projections', '/changelog', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks%20(Detailed)/v1', '/projections/Parks%20(Detailed)/v2', '/projections/Parks%20(Minimal)/v1', '/projections/VAT%20Rates/v1']);
+      deq(Object.keys(document.paths), ['/projections', '/changelog', '/changeset', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks%20(Detailed)/v1', '/projections/Parks%20(Detailed)/v2', '/projections/Parks%20(Minimal)/v1', '/projections/VAT%20Rates/v1']);
 
       const minimal = schema(document, 'Parks (Minimal)');
-      deq(document.paths['/projections/Parks%20(Minimal)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'name', 'region', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Parks%20(Minimal)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       deq(Object.keys(minimal.properties), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'opened']);
       deq(minimal.properties.opened, { type: ['string', 'null'], format: 'date', 'x-filby-since': 13 });
       deq(minimal.required, ['code', 'name', 'address', 'town', 'county', 'postcode', 'region']);
       deq(minimal.properties.region, { type: 'string', enum: ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'Midlands', 'East', 'South East', 'South West'] });
 
       const detailed = schema(document, 'Parks (Detailed)');
-      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       const detailedParameters = document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters;
       deq(detailedParameters.find((parameter: any) => parameter.name === 'beach_surface').schema, { type: 'string', enum: ['Sandy', 'Shingle', 'Pebbles', 'Rocky'] });
       deq(detailedParameters.find((parameter: any) => parameter.name === 'amenity').schema, { type: 'array', items: { type: 'string' } });
@@ -643,7 +643,7 @@ describe('API', () => {
       deq(Object.keys(schema(document, 'Parks (Detailed)', 2).properties.models.items.properties.model.anyOf[0].properties.berths), ['type']);
 
       const beaches = schema(document, 'Beaches');
-      deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       deq(beaches.required, ['code', 'name', 'surfaces']);
 
       const grades = schema(document, 'Grades');

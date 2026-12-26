@@ -2,11 +2,13 @@ import { handle, json } from '../handler.js';
 import { openapi } from './openapi.js';
 import * as projections from './projections.js';
 import * as changeLog from './change-log.js';
+import * as changeSet from './change-set.js';
 import * as documents from './documents.js';
 
 const routes = [
   ...projections.routes,
   ...changeLog.routes,
+  ...changeSet.routes,
   ...documents.routes,
 ];
 

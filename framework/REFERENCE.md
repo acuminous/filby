@@ -31,6 +31,7 @@ This reference accompanies the [Filby Framework guide](https://github.com/acumin
 - [HTTP API](#http-api)
   - [Routes](#routes)
   - [Change logs](#change-logs)
+  - [Change set in force](#change-set-in-force)
   - [Projection data](#projection-data)
   - [Error responses](#error-responses)
   - [Response headers](#response-headers)
@@ -487,6 +488,16 @@ Returns the live change set with the latest effective date up to the database's 
 const changeSet = await filby.getCurrentChangeSet(projection);
 ```
 
+#### `filby.getChangeSetInForce`
+
+Returns the live change set in force at a time, or `undefined` if none is in force. With `projection`, it is the projection's change set with the latest effective date up to that time. Without `projection`, it is the newest change set in force across all projections. Use its id to read [several projections that are consistent with one another](#change-set-in-force).
+
+`at` is a `Date`, or an ISO 8601 string with a time zone offset such as `2026-07-01T09:30:00+01:00`. It defaults to the database's current time. It may be in the future, as described under [Change set in force](#change-set-in-force).
+
+```js
+const changeSet = await filby.getChangeSetInForce({ projection, at });
+```
+
 #### `filby.getChangeSet`
 
 Returns a change set by id, including a superseded one, or `undefined` if it does not exist.
@@ -569,7 +580,7 @@ const bundle = await filby.export(projection);
 
 #### `filby.fetchProjections`
 
-Serves projection discovery, change logs, documents and the generated OpenAPI document. Pass a standard `Request` to get a `Response`. See [Serving over HTTP](https://github.com/acuminous/filby/blob/main/framework/README.md#serving-over-http) for mounting and [HTTP API](#http-api) for status codes and headers.
+Serves projection discovery, change logs, the change set in force, documents and the generated OpenAPI document. Pass a standard `Request` to get a `Response`. See [Serving over HTTP](https://github.com/acuminous/filby/blob/main/framework/README.md#serving-over-http) for mounting and [HTTP API](#http-api) for status codes and headers.
 
 ```js
 const response = await filby.fetchProjections(request, { basePath: '/api' });
@@ -616,7 +627,9 @@ async function countParksByRegion(changeSetId) {
 | ----- | ------------------- |
 | /projections | 200 with the projection list. |
 | /changelog?projection=&lt;name&gt;&amp;version=&lt;n&gt; | 200 with the projection's change log. |
+| /changeset?projection=&lt;name&gt;&amp;version=&lt;n&gt;&amp;at=&lt;timestamp&gt; | 200 with the change set in force at that time. |
 | /projections/&lt;name&gt;/v&lt;n&gt; | 307 redirect to the current change set. |
+| /projections/&lt;name&gt;/v&lt;n&gt;?fby\_at=&lt;timestamp&gt; | 307 redirect to the change set in force at that time. |
 | /projections/&lt;name&gt;/v&lt;n&gt;?fby\_change\_set\_id=&lt;id&gt; | 200 with the projection's documents. |
 | /openapi.json | 200 with the generated OpenAPI document. |
 
@@ -636,15 +649,44 @@ URL-encode projection names in paths. A name that cannot be URL-decoded produces
 
 Missing required parameters or invalid integers produce a `400` response. An unknown projection produces a `404`, and a dropped projection produces a `410`.
 
+### Change set in force
+
+`GET /changeset` returns the change set in force at a point in time. The response is one object with the fields of a [change log entry](#reading-the-change-log). The route accepts:
+
+| Parameter | Required | Validation |
+| --------- | -------- | ---------- |
+| projection | No | Must identify an existing projection together with version. |
+| version | With projection | Must be an integer. |
+| at | No | Must be an ISO 8601 timestamp with a time zone offset. |
+
+With `projection` and `version`, the response is the projection's live change set with the latest effective date up to the time. Without them, it is the newest live change set in force at that time, whichever projections it affects. A change set whose effective date equals the time is in force.
+
+Without `at`, the time is the database's current time, which is also what the [projection redirect](#projection-data) uses. With `at`, write the time as `2026-07-01T09:30:00Z` or with an offset such as `2026-07-01T09:30:00+01:00`. In a query string, write the `+` of an offset as `%2B`, because a plain `+` is read as a space.
+
+`at` may be in the future. The response is then the change set that will be in force given the change sets scheduled now, so it changes if another change set is scheduled before that time.
+
+A change set id identifies a snapshot of every projection, including projections the change set does not affect. To read several projections that are consistent with one another, request `/changeset` without `projection`, then pass the id to each [projection](#projection-data). Each projection returns the documents that its own change set in force at that time would return.
+
+The following produce a `400` response:
+
+- `projection` is sent without `version`, or `version` without `projection`.
+- `version` is not an integer.
+- `at` is not an ISO 8601 timestamp with a time zone offset.
+
+An unknown projection produces a `404`, and a dropped projection produces a `410`. The route also responds with `404` when no change set is in force at the time, for example before the first effective date.
+
+The response is sent with `Cache-Control: no-cache`, like a change log. The answer for a time in the past can still change. A change set added later with an earlier effective date takes effect from that date, and Filby [re-issues](https://github.com/acuminous/filby/blob/main/framework/README.md#correcting-and-re-issuing-data) the later change sets with new ids.
+
 ### Projection data
 
-Without `fby_change_set_id`, Filby redirects to the projection's current change set. The response is `307`, with the destination in `Location`. All other query parameters are preserved. An unknown projection, or one with no current change set, produces a `404`. A dropped projection produces a `410`.
+Without `fby_change_set_id`, Filby redirects to the projection's current change set. Add `fby_at` to be redirected to the change set in force at that time instead. `fby_at` takes the same values as `at` on [`/changeset`](#change-set-in-force). The response is `307`, with the destination in `Location`. The destination leaves out `fby_at` and preserves all other query parameters. An unknown projection, or one with no change set in force at the time, produces a `404`. A dropped projection produces a `410`.
 
 With `fby_change_set_id`, Filby returns the documents at that change set. Requests can include the projection's declared filters, `fby_page`, `fby_page_size` and `fby_format`. [Paging](https://github.com/acuminous/filby/blob/main/framework/README.md#paging) describes how `fby_page` and `fby_page_size` combine with the projection's `paging`. `fby_format` is `json`, which is the default, or `csv`, as described in [CSV feeds](https://github.com/acuminous/filby/blob/main/framework/README.md#csv-feeds).
 
 The following produce a `400` response:
 
 - `fby_change_set_id` is not an integer or does not identify an existing change set.
+- `fby_at` is not an ISO 8601 timestamp with a time zone offset, or is sent with `fby_change_set_id`.
 - A parameter is not declared or recognised. This includes any other parameter that begins with `fby_`.
 - A parameter is repeated without being configured as an `in` match.
 - A supplied value cannot be converted to the expected PostgreSQL type.
@@ -693,19 +735,19 @@ Every error response includes `Cache-Control: no-cache`, so a cache does not kee
 | Header | Sent on | Value |
 | ------ | ------- | ----- |
 | Content-Type | Every response with a body, and HEAD responses to the same requests | text/csv; charset=utf-8 on a projection served as CSV. application/json on every other response, including errors. |
-| ETag | Projection responses, non-empty change logs and their 304 responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example "6a8f467b146c4695a674". |
-| Last-Modified | Projection responses, non-empty change logs and their 304 responses | The corresponding change set's lastModified, formatted as an RFC 1123 date. |
-| Cache-Control | Every response | max-age=31536000, immutable on projection responses and their 304 responses. no-cache on every other response: redirects, change logs and their 304 responses, the projection list, the OpenAPI document and errors. |
+| ETag | Projection responses, non-empty change logs, the change set in force and their 304 responses | The change set's entity tag, or the latest change log entry's entity tag, in double quotes, for example "6a8f467b146c4695a674". |
+| Last-Modified | Projection responses, non-empty change logs, the change set in force and their 304 responses | The corresponding change set's lastModified, formatted as an RFC 1123 date. |
+| Cache-Control | Every response | max-age=31536000, immutable on projection responses and their 304 responses. no-cache on every other response: redirects, change logs, the change set in force and their 304 responses, the projection list, the OpenAPI document and errors. |
 | X-Total-Count | Projection responses | The total number of matching records, regardless of the requested page. |
 | Link | Paged projection responses | Links to the next and previous pages, where available. |
-| Location | Redirect responses | The path and query with fby\_change\_set\_id set to the current change set. |
+| Location | Redirect responses | The path and query with fby\_change\_set\_id set to the current change set, or to the change set in force at fby\_at. |
 | Allow | 405 responses | GET, HEAD |
 
 A projection's `ETag` identifies the change set rather than being calculated from the response body. It is shared across pages, filter combinations and formats at that change set; the request URL distinguishes those responses.
 
-HTTP requires an entity tag to be a quoted string, so the `ETag` header wraps the tag in double quotes. The `entityTag` field returned by `getChangeLog()`, `getChangeSet()` and the change log route is the same tag without the quotes, so remove the quotes from the header before comparing the two.
+HTTP requires an entity tag to be a quoted string, so the `ETag` header wraps the tag in double quotes. The `entityTag` field returned by `getChangeLog()`, `getChangeSet()`, the change log route and the `/changeset` route is the same tag without the quotes, so remove the quotes from the header before comparing the two.
 
-A `GET` or `HEAD` request for a projection or change log may send an `If-None-Match` header to revalidate a stored response. When any tag in the header matches the response's `ETag`, or the header is `*`, Filby replies `304 Not Modified` with no body. The `304` carries the `ETag`, `Last-Modified` and `Cache-Control` headers the full response would have sent, but not `Content-Type`, `X-Total-Count` or `Link`. Filby compares tags weakly, so `W/"6a8f467b146c4695a674"` matches `"6a8f467b146c4695a674"`. Responses without an `ETag`, such as redirects, empty change logs and errors, ignore `If-None-Match`.
+A `GET` or `HEAD` request for a projection, a change log or the change set in force may send an `If-None-Match` header to revalidate a stored response. When any tag in the header matches the response's `ETag`, or the header is `*`, Filby replies `304 Not Modified` with no body. The `304` carries the `ETag`, `Last-Modified` and `Cache-Control` headers the full response would have sent, but not `Content-Type`, `X-Total-Count` or `Link`. Filby compares tags weakly, so `W/"6a8f467b146c4695a674"` matches `"6a8f467b146c4695a674"`. Responses without an `ETag`, such as redirects, empty change logs and errors, ignore `If-None-Match`.
 
 Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all other query parameters.
 
@@ -713,7 +755,7 @@ Pagination links use `<url>; rel="next"` and `<url>; rel="prev"`, preserving all
 
 `GET /openapi.json` generates an [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) description of the projection API, including routes, filters, paging, response schemas and headers. To inspect how a filter matches or which fields join a nest to its parent, read the [projection declaration](#projection-declarations) through [`filby.fetchAdmin`](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api).
 
-Every projection's path lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
+Every projection's path lists `fby_change_set_id` and `fby_at`, the two ways to choose a change set. It also lists `fby_page` and `fby_page_size` as optional integers of at least 1. Where the projection declares `paging`, `fby_page_size` also has its `page_size` as the `default` and its `page_max` as the `maximum`.
 
 Every projection's path also lists `fby_format`. Its `enum` holds the formats the projection can be served in, which are `json` and `csv`, or `json` alone for a projection with nests. The `200` response has a `text/csv` entry beside `application/json` only where `csv` is in the `enum`.
 

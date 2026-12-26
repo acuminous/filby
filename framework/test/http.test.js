@@ -297,6 +297,237 @@ describe('HTTP', () => {
     });
   });
 
+  describe('Change set in force', () => {
+
+    const nextYear = new Date().getFullYear() + 1;
+
+    it('should respond with the current change set of the projection', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2, vatRates(`${nextYear}`, 0.3));
+      const projection = await filby.getProjection('VAT Rates', 1);
+      const [, second] = await filby.getChangeLog(projection);
+
+      const response = await get('/changeset?projection=VAT%20Rates&version=1');
+      eq(response.status, 200);
+      deq(await response.json(), { id: second.id, effective: '2021-04-05T00:00:00.000Z', description: '2021 VAT Rates', lastModified: second.lastModified.toISOString(), entityTag: second.entityTag });
+    });
+
+    it('should respond with the change set of the projection in force at a time', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+      const first = await getChangeSetId('2020 VAT Rates');
+      const second = await getChangeSetId('2021 VAT Rates');
+
+      const times = [
+        ['2020-04-05T00:00:00Z', first],
+        ['2021-04-04T23:59:59.999Z', first],
+        ['2021-04-05T00:00:00.000Z', second],
+        ['2021-04-05T00:00Z', second],
+        ['2021-04-05T00:30:00%2B01:00', first],
+        ['2021-04-04T23:30:00-01:00', second],
+      ];
+      for (const [at, id] of times) {
+        const response = await get(`/changeset?projection=VAT%20Rates&version=1&at=${at}`);
+        eq(response.status, 200, at);
+        eq((await response.json()).id, id, at);
+      }
+    });
+
+    it('should respond with the change set that is scheduled to be in force at a time in the future', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, vatRates(`${nextYear}`, 0.3));
+      const scheduled = await getChangeSetId(`${nextYear} VAT Rates`);
+
+      const response = await get(`/changeset?projection=VAT%20Rates&version=1&at=${nextYear}-06-01T00:00:00Z`);
+      eq(response.status, 200);
+      eq((await response.json()).id, scheduled);
+    });
+
+    it('should leave out the change sets of other projections when a projection is given', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_CHANGE_SET_1, parkName('2021', 'Devon Cliffs'));
+      const vatRatesId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get('/changeset?projection=VAT%20Rates&version=1');
+      eq(response.status, 200);
+      eq((await response.json()).id, vatRatesId);
+    });
+
+    it('should respond with the newest change set in force across all projections when no projection is given', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, ADD_CHANGE_SET_1, parkName('2021', 'Devon Cliffs'), vatRates(`${nextYear}`, 0.3));
+      const vatRatesId = await getChangeSetId('2020 VAT Rates');
+      const parksId = await getChangeSetId('2021 Parks');
+      const scheduledId = await getChangeSetId(`${nextYear} VAT Rates`);
+
+      const current = await get('/changeset');
+      eq(current.status, 200);
+      const parks = await filby.getChangeSet(parksId);
+      deq(await current.json(), { id: parksId, effective: '2021-10-01T00:00:00.000Z', description: '2021 Parks', lastModified: parks.lastModified.toISOString(), entityTag: parks.entityTag });
+
+      const earlier = await get('/changeset?at=2021-09-30T23:59:59Z');
+      eq(earlier.status, 200);
+      eq((await earlier.json()).id, vatRatesId);
+
+      const future = await get(`/changeset?at=${nextYear}-06-01T00:00:00Z`);
+      eq(future.status, 200);
+      eq((await future.json()).id, scheduledId);
+    });
+
+    it('should serve two projections that are consistent with each other at one change set id after a backfill', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, vatRates('2020', 0.1), parkName('2019', 'Devon Cliffs'), vatRates('2022', 0.2), parkName('2021', 'Devon Cliffs Holiday Park'), vatRates('2021', 0.15));
+      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT id FROM fby_change_set WHERE superseded_by IS NOT NULL'));
+      const supersededIds = rows.map(({ id }) => id);
+      ok(supersededIds.length > 0);
+
+      const expected = [
+        ['2019-12-01T00:00:00Z', '2019 Parks', undefined, '2019 Parks'],
+        ['2020-06-01T00:00:00Z', '2020 VAT Rates', '2020 VAT Rates', '2019 Parks'],
+        ['2021-06-01T00:00:00Z', '2021 VAT Rates', '2021 VAT Rates', '2019 Parks'],
+        ['2021-12-01T00:00:00Z', '2021 Parks', '2021 VAT Rates', '2021 Parks'],
+        ['2022-06-01T00:00:00Z', '2022 VAT Rates', '2022 VAT Rates', '2021 Parks'],
+      ];
+      for (const [at, description, vatRatesDescription, parksDescription] of expected) {
+        const shared = await getChangeSetAt(`at=${at}`);
+        eq(shared.description, description, at);
+        eq(supersededIds.includes(shared.id), false, at);
+
+        const parks = await getChangeSetAt(`projection=Parks&version=1&at=${at}`);
+        eq(parks.description, parksDescription, at);
+        deq(await getDocuments('Parks', shared.id), await getDocuments('Parks', parks.id), at);
+
+        if (!vatRatesDescription) {
+          eq((await get(`/changeset?projection=VAT%20Rates&version=1&at=${at}`)).status, 404, at);
+          deq(await getDocuments('VAT%20Rates', shared.id), [], at);
+          continue;
+        }
+        const vatRates = await getChangeSetAt(`projection=VAT%20Rates&version=1&at=${at}`);
+        eq(vatRates.description, vatRatesDescription, at);
+        deq(await getDocuments('VAT%20Rates', shared.id), await getDocuments('VAT%20Rates', vatRates.id), at);
+      }
+
+      const last = await getChangeSetAt('at=2022-06-01T00:00:00Z');
+      deq(await getDocuments('VAT%20Rates', last.id), [{ type: 'standard', rate: '0.2' }]);
+      deq((await getDocuments('Parks', last.id)).map(({ name }) => name), ['Devon Cliffs Holiday Park']);
+
+      async function getChangeSetAt(query) {
+        const response = await get(`/changeset?${query}`);
+        eq(response.status, 200, query);
+        return response.json();
+      }
+
+      async function getDocuments(name, changeSetId) {
+        const response = await get(`/projections/${name}/v1?fby_change_set_id=${changeSetId}`);
+        eq(response.status, 200, `${name} at ${changeSetId}`);
+        return response.json();
+      }
+    });
+
+    it('should set caching headers from the change set', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSet = await filby.getChangeSet(await getChangeSetId('2020 VAT Rates'));
+
+      for (const query of ['', '?at=2020-06-01T00:00:00Z', '?projection=VAT%20Rates&version=1', '?projection=VAT%20Rates&version=1&at=2020-06-01T00:00:00Z']) {
+        const response = await get(`/changeset${query}`);
+        eq(response.headers.get('ETag'), `"${changeSet.entityTag}"`, query);
+        eq(response.headers.get('Last-Modified'), changeSet.lastModified.toUTCString(), query);
+        eq(response.headers.get('Cache-Control'), 'no-cache', query);
+      }
+    });
+
+    it('should respond with 304 when the entity tag matches', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+      const first = await filby.getChangeSet(await getChangeSetId('2020 VAT Rates'));
+      const second = await filby.getChangeSet(await getChangeSetId('2021 VAT Rates'));
+      const request = (tag) => filby.fetchProjections(new Request('http://localhost/changeset?projection=VAT%20Rates&version=1', { headers: { 'If-None-Match': `"${tag}"` } }));
+
+      const unchanged = await request(second.entityTag);
+      eq(unchanged.status, 304);
+      eq(await unchanged.text(), '');
+      eq(unchanged.headers.get('Cache-Control'), 'no-cache');
+
+      const changed = await request(first.entityTag);
+      eq(changed.status, 200);
+      eq((await changed.json()).id, second.id);
+    });
+
+    it('should respond with 404 when no change set of the projection is in force', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, parkName('2019', 'Devon Cliffs'), vatRates(`${nextYear}`, 0.3));
+
+      const current = await get('/changeset?projection=VAT%20Rates&version=1');
+      eq(current.status, 404);
+      deq(await current.json(), { error: "Projection 'VAT Rates v1' has no current change set" });
+      eq(current.headers.get('Cache-Control'), 'no-cache');
+
+      const earlier = await get('/changeset?projection=VAT%20Rates&version=1&at=2020-01-01T00:00:00Z');
+      eq(earlier.status, 404);
+      deq(await earlier.json(), { error: "Projection 'VAT Rates v1' has no change set in force at 2020-01-01T00:00:00Z" });
+    });
+
+    it('should respond with 404 when no change set is in force across all projections', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, vatRates(`${nextYear}`, 0.3));
+
+      const current = await get('/changeset');
+      eq(current.status, 404);
+      deq(await current.json(), { error: 'No change set is in force' });
+
+      const earlier = await get('/changeset?at=2020-01-01T00:00:00Z');
+      eq(earlier.status, 404);
+      deq(await earlier.json(), { error: 'No change set is in force at 2020-01-01T00:00:00Z' });
+    });
+
+    it('should respond with 404 when the projection does not exist', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      const response = await get('/changeset?projection=VAT%20Rates&version=2');
+      eq(response.status, 404);
+      deq(await response.json(), { error: "Projection 'VAT Rates v2' does not exist" });
+    });
+
+    it('should respond with 410 when the projection was dropped', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, DROP_PROJECTION);
+
+      const response = await get('/changeset?projection=VAT%20Rates&version=1');
+      eq(response.status, 410);
+      deq(await response.json(), { error: "Projection 'VAT Rates v1' was dropped" });
+    });
+
+    it('should respond with 400 when the projection is given without the version', async () => {
+      const response = await get('/changeset?projection=VAT%20Rates');
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Missing query parameter 'version'" });
+    });
+
+    it('should respond with 400 when the version is given without the projection', async () => {
+      const response = await get('/changeset?version=1');
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Missing query parameter 'projection'" });
+    });
+
+    it('should respond with 400 when the version is not an integer', async () => {
+      const response = await get('/changeset?projection=VAT%20Rates&version=1.1');
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Query parameter 'version' must be an integer" });
+    });
+
+    it('should respond with 400 when at is not an ISO 8601 timestamp with a time zone offset', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const at of ['', 'yesterday', '2021-04-05', '2021-04-05T00:00:00', '2021-04-05 00:00:00Z', '2021-04-05T00:00:00+01:00', '2021-04-05T00:00:00%2B0100', '1617580800000']) {
+        for (const query of [`at=${at}`, `projection=VAT%20Rates&version=1&at=${at}`]) {
+          const response = await get(`/changeset?${query}`);
+          eq(response.status, 400, query);
+          deq(await response.json(), { error: "Query parameter 'at' must be an ISO 8601 timestamp with a time zone offset" }, query);
+        }
+      }
+    });
+
+    it('should respond with 400 when at is not a real time', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const at of ['2021-02-30T00:00:00Z', '2021-13-01T00:00:00Z', '2021-04-05T25:00:00Z']) {
+        const response = await get(`/changeset?projection=VAT%20Rates&version=1&at=${at}`);
+        eq(response.status, 400, at);
+        eq(response.headers.get('Cache-Control'), 'no-cache', at);
+      }
+    });
+  });
+
   describe('Projections', () => {
 
     it('should redirect to the current change set', async (t) => {
@@ -332,6 +563,63 @@ describe('HTTP', () => {
       const response = await get('/projections/VAT%20Rates/v1');
       eq(response.status, 404);
       deq(await response.json(), { error: "Projection 'VAT Rates v1' has no current change set" });
+    });
+
+    it('should redirect to the change set in force at fby_at', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+      const first = await getChangeSetId('2020 VAT Rates');
+      const second = await getChangeSetId('2021 VAT Rates');
+
+      const times = [
+        ['2021-04-04T23:59:59Z', first],
+        ['2021-04-05T00:00:00Z', second],
+        ['2021-04-05T00:30:00%2B01:00', first],
+      ];
+      for (const [at, id] of times) {
+        const response = await get(`/projections/VAT%20Rates/v1?fby_at=${at}`);
+        eq(response.status, 307, at);
+        eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${id}`, at);
+        eq(response.headers.get('Cache-Control'), 'no-cache', at);
+      }
+    });
+
+    it('should redirect to a destination that serves the documents in force at fby_at', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+
+      const redirect = await get('/projections/VAT%20Rates/v1?type=standard&fby_at=2020-06-01T00:00:00Z&fby_format=json');
+      eq(redirect.status, 307);
+      eq(redirect.headers.get('Location'), `/projections/VAT%20Rates/v1?type=standard&fby_format=json&fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`);
+
+      const response = await get(redirect.headers.get('Location'));
+      eq(response.status, 200);
+      deq(await response.json(), [{ type: 'standard', rate: '0.10' }]);
+    });
+
+    it('should respond with 404 when no change set is in force at fby_at', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      const response = await get('/projections/VAT%20Rates/v1?fby_at=2020-04-04T23:59:59Z');
+      eq(response.status, 404);
+      deq(await response.json(), { error: "Projection 'VAT Rates v1' has no change set in force at 2020-04-04T23:59:59Z" });
+    });
+
+    it('should respond with 400 when fby_at is given with fby_change_set_id', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_at=2020-06-01T00:00:00Z`);
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Query parameter 'fby_at' cannot be combined with 'fby_change_set_id'" });
+    });
+
+    it('should respond with 400 when fby_at is not an ISO 8601 timestamp with a time zone offset', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const at of ['', '2021-04-05', '2021-04-05T00:00:00', '2021-04-05T00:00:00+01:00']) {
+        const response = await get(`/projections/VAT%20Rates/v1?fby_at=${at}`);
+        eq(response.status, 400, at);
+        deq(await response.json(), { error: "Query parameter 'fby_at' must be an ISO 8601 timestamp with a time zone offset" }, at);
+      }
     });
 
     it('should respond with 404 when the projection does not exist', async (t) => {
@@ -1374,7 +1662,7 @@ describe('HTTP', () => {
       eq(response.headers.get('ETag'), null);
       const document = await response.json();
       eq(document.openapi, '3.1.0');
-      deq(Object.keys(document.paths), ['/projections', '/changelog', '/projections/Parks/v1', '/projections/Samples/v1', '/projections/VAT%20Rates/v1', '/projections/VAT%20Rates/v2']);
+      deq(Object.keys(document.paths), ['/projections', '/changelog', '/changeset', '/projections/Parks/v1', '/projections/Samples/v1', '/projections/VAT%20Rates/v1', '/projections/VAT%20Rates/v2']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);
@@ -1384,7 +1672,7 @@ describe('HTTP', () => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, transform(ADD_PROJECTION).set('0.version', 2), DROP_PROJECTION);
 
       const { paths } = await getDocument();
-      deq(Object.keys(paths), ['/projections', '/changelog', '/projections/VAT%20Rates/v2']);
+      deq(Object.keys(paths), ['/projections', '/changelog', '/changeset', '/projections/VAT%20Rates/v2']);
     });
 
     it('should describe the projection list', async (t) => {
@@ -1456,6 +1744,34 @@ describe('HTTP', () => {
       eq(validate(changeLog), true, JSON.stringify(validate.errors));
     });
 
+    it('should describe the change set in force', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+
+      const { paths, components } = await getDocument();
+      const { get: operation } = paths['/changeset'];
+      eq(operation.operationId, 'getChangeSetInForce');
+      deq(operation.parameters, [
+        { name: 'projection', in: 'query', schema: { type: 'string' } },
+        { name: 'version', in: 'query', schema: { type: 'integer' } },
+        { name: 'at', in: 'query', schema: { type: 'string', format: 'date-time' } },
+        { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
+      ]);
+      deq(Object.keys(operation.responses), ['200', '304', '400', '404', '410']);
+      deq(Object.keys(operation.responses['200'].headers), ['ETag', 'Last-Modified', 'Cache-Control']);
+      deq(Object.keys(operation.responses['304'].headers), ['ETag', 'Last-Modified', 'Cache-Control']);
+      deq(operation.responses['200'].content['application/json'].schema, { $ref: '#/components/schemas/ChangeSet' });
+      for (const status of ['400', '404', '410']) {
+        deq(operation.responses[status].content['application/json'].schema, { $ref: '#/components/schemas/Error' });
+        deq(Object.keys(operation.responses[status].headers), ['Cache-Control']);
+      }
+
+      const validate = ajv.compile(components.schemas.ChangeSet);
+      for (const query of ['', '?projection=VAT%20Rates&version=1&at=2020-06-01T00:00:00Z']) {
+        const changeSet = await (await get(`/changeset${query}`)).json();
+        eq(validate(changeSet), true, JSON.stringify(validate.errors));
+      }
+    });
+
     it('should describe a root projection', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.description', 'Rates of VAT'));
 
@@ -1466,6 +1782,7 @@ describe('HTTP', () => {
       eq(operation.description, 'Rates of VAT');
       deq(operation.parameters, [
         { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_at', in: 'query', schema: { type: 'string', format: 'date-time' } },
         { name: 'type', in: 'query', schema: { type: 'string' } },
         { name: 'prefix', in: 'query', schema: { type: 'string' } },
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
@@ -1505,7 +1822,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { parameters } = paths['/projections/VAT%20Rates/v1'].get;
-      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'fby_at', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
       deq(parameters.filter(({ name }) => ['fby_page', 'fby_page_size'].includes(name)), [
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
@@ -1623,7 +1940,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { get: operation } = paths['/projections/Parks/v1'];
-      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['fby_format', 'string'], ['If-None-Match', 'string']]);
+      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['fby_at', 'string'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['fby_format', 'string'], ['If-None-Match', 'string']]);
       const { schema } = operation.responses['200'].content['application/json'];
       deq(schema, {
         type: 'array',
@@ -1732,7 +2049,7 @@ describe('HTTP', () => {
           ],
         },
       });
-      deq(published.slice(1, 7), [
+      deq(published.slice(2, 8), [
         { name: 'rated', in: 'query', schema: { type: 'number' } },
         { name: 'visitors', in: 'query', schema: { type: 'string' } },
         { name: 'capacity_from', in: 'query', schema: { type: 'integer' } },
@@ -1757,6 +2074,7 @@ describe('HTTP', () => {
       eq(operation.operationId, 'get_vat_rates_v1');
       deq(operation.parameters, [
         { name: 'fby_change_set_id', in: 'query', schema: { type: 'integer' } },
+        { name: 'fby_at', in: 'query', schema: { type: 'string', format: 'date-time' } },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
@@ -1812,7 +2130,7 @@ describe('HTTP', () => {
       eq(response.status, 200);
       const document = await response.json();
       deq(document.servers, [{ url: '/api' }]);
-      deq(Object.keys(document.paths), ['/projections', '/changelog', '/projections/VAT%20Rates/v1']);
+      deq(Object.keys(document.paths), ['/projections', '/changelog', '/changeset', '/projections/VAT%20Rates/v1']);
 
       const outside = await get('/openapi.json', { basePath: '/api' });
       eq(outside.status, 404);
@@ -1872,6 +2190,32 @@ describe('HTTP', () => {
   function setRates(rates) {
     const data = Object.entries(rates).map(([type, rate]) => ({ type, rate }));
     return transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data }]);
+  }
+
+  function vatRates(year, rate) {
+    return `
+- operation: ADD_CHANGE_SET
+  description: ${year} VAT Rates
+  effective: ${year}-04-05T00:00:00.000Z
+  changes:
+    - entity: VAT Rate@1
+      action: SET
+      data:
+        - type: standard
+          rate: ${rate}`;
+  }
+
+  function parkName(year, name) {
+    return `
+- operation: ADD_CHANGE_SET
+  description: ${year} Parks
+  effective: ${year}-10-01T00:00:00.000Z
+  changes:
+    - entity: park@1
+      action: SET
+      data:
+        - code: DC
+          name: ${name}`;
   }
 
   function transform(source) {

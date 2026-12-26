@@ -78,6 +78,7 @@ export async function openapi(filby, { basePath = '', info = { title: 'Filby', v
   const paths = {
     '/projections': projectionsPath(),
     '/changelog': changeLogPath(),
+    '/changeset': changeSetPath(),
     ...Object.fromEntries(projections.map((projection) => [`/projections/${encodeURIComponent(projection.name)}/v${projection.version}`, projectionPath(projection, enums)])),
   };
   return document(basePath, info, paths, { Projection: PROJECTION, ChangeSet: CHANGE_SET, Error: ERROR });
@@ -128,6 +129,29 @@ function changeLogPath() {
   };
 }
 
+function changeSetPath() {
+  return {
+    get: {
+      operationId: 'getChangeSetInForce',
+      summary: 'Change set in force',
+      description: 'The change set in force at a time, for a projection or across all projections',
+      parameters: [
+        queryParameter('projection', STRING),
+        queryParameter('version', INTEGER),
+        queryParameter('at', DATE_TIME),
+        IF_NONE_MATCH,
+      ],
+      responses: {
+        200: response('The change set in force', { $ref: '#/components/schemas/ChangeSet' }, { ETag: ETAG, 'Last-Modified': LAST_MODIFIED, 'Cache-Control': CACHE_CONTROL }),
+        304: NOT_MODIFIED,
+        400: errorResponse('A malformed query parameter, or projection without version, or version without projection'),
+        404: errorResponse('The projection does not exist, or no change set is in force at the time'),
+        410: errorResponse('The projection was dropped'),
+      },
+    },
+  };
+}
+
 function projectionPath(projection, enums) {
   const key = `${projection.name} v${projection.version}`;
   const schema = projection.root_entity_id ? documentSchema(projection, enums) : { type: 'object' };
@@ -145,13 +169,13 @@ function projectionPath(projection, enums) {
       operationId: projectionFunction(projection.name, projection.version),
       summary: key,
       ...(projection.description ? { description: projection.description } : {}),
-      parameters: [queryParameter('fby_change_set_id', INTEGER), ...declaredParameters(projection, enums), ...pagingParameters(projection), queryParameter('fby_format', { type: 'string', enum: formats, default: 'json' }), IF_NONE_MATCH],
+      parameters: [queryParameter('fby_change_set_id', INTEGER), queryParameter('fby_at', DATE_TIME), ...declaredParameters(projection, enums), ...pagingParameters(projection), queryParameter('fby_format', { type: 'string', enum: formats, default: 'json' }), IF_NONE_MATCH],
       responses: {
         200: documents,
         304: NOT_MODIFIED,
-        307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
-        400: errorResponse('A missing or malformed query parameter, or a change set that does not exist'),
-        404: errorResponse('The projection does not exist or has no current change set'),
+        307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set, or to the change set in force at fby_at', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
+        400: errorResponse('A missing or malformed query parameter, a change set that does not exist, or fby_at with fby_change_set_id'),
+        404: errorResponse('The projection does not exist, or has no change set in force at the time'),
         410: errorResponse('The projection was dropped'),
       },
     },

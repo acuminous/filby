@@ -1,12 +1,14 @@
 import { projectionArguments, parameterHint } from '../../naming.js';
 import { MissingFunctionError } from '../../errors.js';
-import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, json } from '../handler.js';
+import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, getTimestamp, json } from '../handler.js';
+import { getChangeSetInForce } from '../../change-sets/get-change-set-in-force.js';
 import { toChangeSet } from '../../mappers.js';
 import { sql } from '../../database/sql.js';
 import { getColumns, csv } from './csv.js';
+import { notInForce } from './change-set.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
-const RESERVED = ['fby_change_set_id', 'fby_page', 'fby_page_size', 'fby_format'];
+const RESERVED = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format'];
 const FORMATS = ['json', 'csv'];
 
 const routes = [
@@ -17,7 +19,8 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
   const name = decode(encoded, 'projection');
   return filby.withTransaction(async (tx) => {
     const projection = await findProjection(tx, name, Number(version));
-    if (!url.searchParams.has('fby_change_set_id')) return redirectToCurrentChangeSet(tx, url, projection);
+    if (!url.searchParams.has('fby_change_set_id')) return redirectToChangeSetInForce(tx, url, projection);
+    if (url.searchParams.has('fby_at')) throw new HttpError(400, "Query parameter 'fby_at' cannot be combined with 'fby_change_set_id'");
     const changeSet = await findChangeSet(tx, getInteger(url, 'fby_change_set_id'));
     const declaration = await getDeclaration(tx, projection);
     const parameters = getParameters(url, projection, declaration);
@@ -39,11 +42,12 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
   });
 }
 
-async function redirectToCurrentChangeSet(tx, url, projection) {
-  const { rows } = await tx.query(sql.changeSets.getCurrent, [projection.id]);
-  const [changeSet] = rows.map(toChangeSet);
-  if (!changeSet) throw new HttpError(404, `Projection '${projection.key}' has no current change set`);
+async function redirectToChangeSetInForce(tx, url, projection) {
+  const at = getTimestamp(url, 'fby_at');
+  const changeSet = await getChangeSetInForce(tx, { projection, at });
+  if (!changeSet) throw new HttpError(404, notInForce(projection, at));
   const target = new URL(url);
+  target.searchParams.delete('fby_at');
   target.searchParams.set('fby_change_set_id', changeSet.id);
   return new Response(null, { status: 307, headers: { Location: `${target.pathname}${target.search}`, 'Cache-Control': 'no-cache' } });
 }
