@@ -555,7 +555,7 @@ describe('Releases', () => {
         await table();
         staging.down = 502;
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-        await waitFor(() => expect(countdown()).toBe('Refreshing server data in 10s'));
+        await waitFor(() => expect(countdown()).toBe('Refreshing in 10s'));
         await vi.advanceTimersByTimeAsync(10000);
         await waitFor(() => expect(staging.reads.length).toBe(3));
         staging.down = undefined;
@@ -998,14 +998,14 @@ describe('Releases', () => {
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging', 'Migration level 17', 'Package version 0.0.0']);
-      expect(countdown()).toBe('Refreshing server data in 10s');
+      expect(countdown()).toBe('Refreshing in 10s');
       expect([driverReads(sent), staging.reads.length]).toEqual([1, 2]);
       await vi.advanceTimersByTimeAsync(9000);
-      expect(countdown()).toBe('Refreshing server data in 1s');
+      expect(countdown()).toBe('Refreshing in 1s');
       expect(staging.reads.length).toBe(2);
       await vi.advanceTimersByTimeAsync(1000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
-      await waitFor(() => expect(countdown()).toBe('Refreshing server data in 10s'));
+      await waitFor(() => expect(countdown()).toBe('Refreshing in 10s'));
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(driverReads(sent)).toBe(1);
@@ -1064,7 +1064,7 @@ describe('Releases', () => {
     it('retries as often, and gives up as soon, as the releases option says', async () => {
       const { staging } = await open({ releases: { retryInterval: '2s', retryTimeout: '6s' } });
       await stop(staging, 502);
-      expect(countdown()).toBe('Refreshing server data in 2s');
+      expect(countdown()).toBe('Refreshing in 2s');
       await vi.advanceTimersByTimeAsync(2000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await vi.advanceTimersByTimeAsync(2000);
@@ -1085,7 +1085,7 @@ describe('Releases', () => {
       expect((await rows()).map((each) => text(each.querySelector('td.standing')))).toEqual(['']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
       expect(texts(branches(), ':scope > span')).toEqual(['staging', 'Migration level 15']);
-      expect(countdown()).toBe('Refreshing server data in 10s');
+      expect(countdown()).toBe('Refreshing in 10s');
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe("Error 502 Server 'Staging' could not be reached");
       expect(serverBar().className).toBe('server-bar failed');
@@ -1256,7 +1256,7 @@ describe('Releases', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(versionError()).toBeNull();
-      expect(countdown()).toBe('Refreshing server data in 10s');
+      expect(countdown()).toBe('Refreshing in 10s');
       expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
@@ -1282,7 +1282,7 @@ describe('Releases', () => {
         ['Winter offers', 'Deployed'],
       ]);
       expect(versionError()).toBeNull();
-      expect(countdown()).toBe('Refreshing server data in 10s');
+      expect(countdown()).toBe('Refreshing in 10s');
       staging.instances = undefined;
       await vi.advanceTimersByTimeAsync(10000);
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
@@ -1319,7 +1319,7 @@ describe('Releases', () => {
       expect(serverBar().className).toBe('server-bar troubled');
       expect(await titles()).toHaveLength(4);
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(countdown()).toBe('Refreshing server data in 10s');
+      expect(countdown()).toBe('Refreshing in 10s');
       await vi.advanceTimersByTimeAsync(10000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await vi.advanceTimersByTimeAsync(50000);

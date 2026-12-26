@@ -213,7 +213,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           <h1>Releases</h1>
         </div>
         <div class="aside refresh">
-          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent && retrying(branch) ? 'Refreshing' : silent ? 'Refreshing server data' : retrying(branch) ? 'Refreshing change data' : 'Refreshing'} in ${seconds}s`}</span>}
+          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `Refreshing in ${seconds}s`}</span>}
           {button}
         </div>
         <VersionError servers={unread} />

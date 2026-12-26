@@ -568,7 +568,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect((await button('Change 18', 'Propose')).disabled).toBe(true);
       expect(document.querySelector('.server-bar')?.className).toBe('server-bar');
       expect(icon('Staging')).toBe('marker silent');
-      expect(text(document.querySelector('.refresh span'))).toBe('Refreshing change data in 10s');
+      expect(text(document.querySelector('.refresh span'))).toBe('Refreshing in 10s');
       const reads = staging.reads.length;
       await vi.advanceTimersByTimeAsync(30000);
       expect(staging.reads.length).toBe(reads);
