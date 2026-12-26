@@ -60,7 +60,7 @@ The control page shows what the driver and each stub hold, and changes them. The
 
 The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both replace the driver, which ends every session. Reload Filby UI afterwards and sign in again, because its Releases page keeps the changes it has already read and a refresh alone would leave the old ones listed. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
 
-The Repository panel is the driver.
+The Driver stub panel is the driver.
 
 | Control | What it does |
 |---------|--------------|

@@ -124,7 +124,7 @@ function repository() {
   return h(
     'section',
     { class: 'panel' },
-    h('header', {}, h('h2', {}, 'Repository'), h('span', { class: 'muted' }, 'The in-memory driver that Filby UI reads changes through')),
+    h('header', {}, h('h2', {}, 'Driver stub'), h('span', { class: 'muted' }, 'The in-memory driver that Filby UI reads changes through')),
     h(
       'div',
       { class: 'block' },
