@@ -9,22 +9,28 @@ const changesWithoutUser = 'Without a signed-in user, the driver reads changes w
 const draftsWithoutUser = 'Without a signed-in user, the driver reads drafts where its access says so and refuses otherwise';
 const pagedChanges = 'Changes are read a page at a time, by page number, with a total';
 const pagedDrafts = 'Drafts are read a page at a time, by page number, with a total';
+const draftApprovalHint = 'A hint about approving a draft agrees with what the driver lets the user do';
+const releaseApprovalHint = 'A hint about approving a release agrees with what the driver lets the user do';
+const approvedDraft = 'An approved draft is not a change until it is merged';
+const approvedRelease = 'An approved release is not on the server until it is merged';
+const mergedRelease = 'A release that is approved and merged puts its changes on the server';
+const separate: StubOptions = { mergesOnApproval: false };
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   incompatibleInterfaceVersion: { names: ['The driver states the version of the interface it was built against'] },
   invalidInterfaceVersion: { names: ['The driver states the version of the interface it was built against'] },
-  namelessDriver: { names: ['The driver gives its name and its sign-in method'] },
+  namelessDriver: { names: ['The driver gives its name, its sign-in method and whether it merges on approval'] },
   acceptsAnyPassword: { names: ['A wrong password is refused'] },
   namelessBranch: { names: ['Each server names its branch'] },
   branchForAnyServer: { names: ['A server the driver was not given has no branch'] },
   signOutKeepsSession: { names: ['Signing out ends one session and leaves the others'] },
   readsWhenItSaysItCannot: { names: [changesWithoutUser, draftsWithoutUser] },
   refusesReadsItSaysItAllows: { names: [changesWithoutUser, draftsWithoutUser], options: { anonymous: [Access.READ_CHANGES, Access.READ_DRAFTS] } },
-  nobodyMayApprove: { names: ['Access without a signed-in user never includes proposing, approving or withdrawing'] },
+  nobodyMayApprove: { names: ['Access without a signed-in user never includes proposing, approving, merging or withdrawing'] },
   refusesWhatAccessGives: { names: ['An operation that access gives a user is never refused as not permitted'] },
   signedInUserCannotReadChanges: { names: ['Access for a signed-in user is a list of distinct members that includes reading changes'] },
   waitingAnswersNobody: { names: [changesWithoutUser] },
-  actsWithoutUser: { names: ['No draft is proposed, approved or withdrawn without a signed-in user', 'No release is proposed, approved or withdrawn without a signed-in user'] },
+  actsWithoutUser: { names: ['No draft is proposed, approved, merged or withdrawn without a signed-in user', 'No release is proposed, approved, merged or withdrawn without a signed-in user'] },
   ignoresPageSize: { names: [pagedChanges, pagedDrafts] },
   ignoresPageNumber: { names: [pagedChanges, pagedDrafts] },
   totalCountsThePage: { names: [pagedChanges, pagedDrafts] },
@@ -32,25 +38,37 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   originOfAnotherLevel: { names: ['The origin of a migration that arrived names who authored it'] },
   listsOldestFirst: { names: ['The first server lists every open draft, whoever authored it, newest first', 'Changes are listed newest first'] },
   hidesDraftsOfOtherAuthors: { names: ['The first server lists every open draft, whoever authored it, newest first'] },
-  authorApprovesDraft: { names: ['The author of a draft cannot approve it, whoever proposed it'] },
-  proposerCannotApproveDraft: { names: ["A user who proposes someone else's draft can approve it", 'The author of a draft cannot approve it, whoever proposed it'] },
+  authorApprovesDraft: { names: [draftApprovalHint] },
   withdrawingClosesDraft: { names: ['Withdrawing a proposed draft returns it to draft'] },
   releaseCarriesOnlyChosen: { names: ['A proposed release carries the chosen change and every available change before it'] },
   manyProposedReleases: { names: ['A server has at most one proposed release at a time'] },
-  proposerApprovesRelease: { names: ['The user who proposes a release cannot approve it'] },
+  proposerApprovesRelease: { names: [releaseApprovalHint] },
   withdrawingLeavesReleaseProposed: { names: ['Withdrawing a proposed release closes it'] },
-  approvingLeavesChangesAvailable: { names: ['Another user can approve a proposed release, and its changes are then on the server'] },
-  forgetsWhoReleased: { names: ['A change that a release carried names who proposed and who approved the release', 'A change that a release carried keeps its author and the approver of its draft'] },
-  releaseNamesProposerAsApprover: { names: ['A change that a release carried names who proposed and who approved the release', 'A change that a release carried keeps its author and the approver of its draft'] },
+  approvingLeavesChangesAvailable: { names: [mergedRelease] },
+  forgetsWhoReleased: { names: ['A change that a release carried names who proposed, approved and merged the release', 'A change that a release carried keeps its author and the approver of its draft'] },
+  releaseNamesProposerAsApprover: { names: ['A change that a release carried names who proposed, approved and merged the release', 'A change that a release carried keeps its author and the approver of its draft'] },
   draftChangeNamesRelease: { names: ['A change that came from an approved draft names no release on the first server', 'A change that a release carried keeps its author and the approver of its draft'] },
   offeredChangeNamesRelease: { names: ['A change that the first server offers names no release, as an available change or in a release'] },
-  originForgetsRelease: { names: ['The origin of a migration that a release carried names who proposed and who approved the release'] },
+  originForgetsRelease: { names: ['The origin of a migration that a release carried names who proposed, approved and merged the release'] },
   originNamesProposerAsAuthor: { names: ['The origin of a migration from an approved draft names who authored and who approved it'] },
-  hintsEveryoneMayApprove: { names: ['A hint about approving a draft agrees with who authored it', 'A hint about approving a release agrees with who proposed it'] },
+  hintsEveryoneMayApprove: { names: [draftApprovalHint, releaseApprovalHint] },
+  approvalNotMerged: { names: ['A driver that merges on approval answers an approval of a draft with the change', 'A driver that merges on approval answers an approval of a release with the merged release'] },
+  approvingMergesDraft: { names: [approvedDraft], options: separate },
+  approvingMergesRelease: { names: [approvedRelease], options: separate },
+  mergesUnapprovedDraft: { names: ['A draft that has not been approved cannot be merged'], options: separate },
+  mergesUnapprovedRelease: { names: ['A release that has not been approved cannot be merged'], options: separate },
+  mergingKeepsDraft: { names: [approvedDraft], options: separate },
+  mergingLeavesChangesAvailable: { names: [approvedRelease, mergedRelease], options: separate },
+  forgetsWhoMerged: { names: [approvedRelease, mergedRelease], options: separate },
+  approvedReleaseAllowsAnotherProposal: { names: [approvedRelease], options: separate },
+  approvedDraftCannotBeWithdrawn: { names: ['Withdrawing an approved draft returns it to draft'], options: separate },
+  approvedReleaseCannotBeWithdrawn: { names: ['Withdrawing an approved release closes it'], options: separate },
+  withdrawingKeepsDraftApproval: { names: ['Withdrawing an approved draft returns it to draft'], options: separate },
+  hintsEveryoneMayMerge: { names: ['A hint about merging a draft agrees with what the driver lets the user do', 'A hint about merging a release agrees with what the driver lets the user do'], options: separate },
   onePackageVersionForEveryChange: { names: ['A change has the package version it arrived with, on the server that has it and on the server it is available to'] },
   packageVersionForAnyChange: { names: ['A change that a server neither has nor is offered has no package version'] },
   packageVersionForAnyServer: { names: ['A change that a server neither has nor is offered has no package version'] },
-  nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved by a user who did not author it', 'An available change waits to be proposed, then to be approved by a user who did not propose it'] },
+  nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
 function named(name: string) {
@@ -94,8 +112,10 @@ describe('The cases', () => {
 });
 
 describe('A case that needs access the fixture users lack', () => {
-  const drafts: Access[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT];
-  const releases: Access[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE];
+  const drafts: Access[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+  const releases: Access[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
+
+  const merging = cases.filter((each) => each.applies({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true }));
 
   async function sorted(options: StubOptions) {
     const fixture = createStub(options);
@@ -114,7 +134,7 @@ describe('A case that needs access the fixture users lack', () => {
   }
 
   function needing(members: Access[]) {
-    return cases.filter((each) => each.needs.some((need) => members.includes(need.access))).map((each) => each.name);
+    return merging.filter((each) => each.needs.some((need) => members.includes(need.access))).map((each) => each.name);
   }
 
   it('is skipped for a driver with no drafts, and the rest pass', async () => {

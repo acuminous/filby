@@ -130,7 +130,7 @@ describe('loading drivers', () => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
         expect(await response.json()).toMatchObject({ ok: true, value: { status: 'SIGNED_IN', user: { id: userName } } });
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
-        expect(await (await made.fetch(new Request('http://ui.test/servers/example/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT']);
+        expect(await (await made.fetch(new Request('http://ui.test/servers/example/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT']);
       }
     });
 
@@ -193,12 +193,12 @@ describe('loading drivers', () => {
       expect(read[0]?.version).toBe(running);
     });
 
-    it('lets each user of the example propose, approve and withdraw a release to Production, and shows them its drafts on Example', async () => {
+    it('lets each user of the example propose, approve, merge and withdraw a release to Production, and shows them its drafts on Example', async () => {
       const made = await ui();
       const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'donna', password: 'donna' }) }));
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
-      expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE']);
+      expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE']);
       expect(await read('production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false } });
       expect((await read('example/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
         ['Time out the health check', 'DRAFT'],
@@ -207,7 +207,7 @@ describe('loading drivers', () => {
       expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true } });
     });
 
-    it('lets one user propose a release to Production and another approve it, and not the user who proposed it', async () => {
+    it('lets one user propose a release to Production, another approve it and not the user who proposed it, who may merge it', async () => {
       const made = await ui();
       const as = async (userName: string) => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
@@ -217,11 +217,14 @@ describe('loading drivers', () => {
       const [rose, donna] = [await as('rose'), await as('donna')];
       expect(await rose('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
       const { proposal } = (await rose('proposal')).value;
-      expect([proposal.changes, proposal.hints]).toEqual([['webhook-timeout', 'openapi-examples'], { mayApprove: false }]);
-      expect((await rose('approve-release', { release: proposal.id })).refusal.reason).toBe('AUTHOR_CANNOT_APPROVE');
-      expect((await donna('proposal')).value.proposal.hints).toEqual({ mayApprove: true });
+      expect([proposal.changes, proposal.hints]).toEqual([['webhook-timeout', 'openapi-examples'], { mayApprove: false, mayMerge: false }]);
+      expect((await rose('approve-release', { release: proposal.id })).refusal.reason).toBe('NOT_PERMITTED');
+      expect((await donna('proposal')).value.proposal.hints).toEqual({ mayApprove: true, mayMerge: false });
       expect(await donna('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
-      expect((await donna('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approver: { name: string } } }) => [title, release.proposer.name, release.approver.name])).toEqual([
+      expect((await donna('changes?size=1')).value.items[0].title).not.toBe('Shorten the webhook timeout');
+      expect((await rose('proposal')).value.proposal.hints).toEqual({ mayApprove: false, mayMerge: true });
+      expect(await rose('merge-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
+      expect((await donna('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approvals: { approver: { name: string } }[] } }) => [title, release.proposer.name, ...release.approvals.map(({ approver }) => approver.name)])).toEqual([
         ['Shorten the webhook timeout', 'Rose Tyler', 'Donna Noble'],
         ['Add examples to the OpenAPI document', 'Rose Tyler', 'Donna Noble'],
       ]);

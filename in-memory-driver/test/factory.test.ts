@@ -42,7 +42,7 @@ describe('The factory that Filby UI calls', () => {
   it('creates a driver for the servers Filby UI gives it, whatever order they are listed in', async () => {
     const driver = createFilbyDriver({ options, servers });
     assert.equal(driver.interfaceVersion, interfaceVersion);
-    assert.deepEqual(await driver.capabilities(), { name: 'Example Repository', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await driver.capabilities(), { name: 'Example Repository', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
     assert.deepEqual(await driver.access({ server: 'staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(await driver.access({ server: 'production' }), []);
   });

@@ -14,6 +14,7 @@ export type Migration = {
 export const DraftState = {
   DRAFT: 'DRAFT',
   PROPOSED: 'PROPOSED',
+  APPROVED: 'APPROVED',
 } as const;
 
 export type DraftState = (typeof DraftState)[keyof typeof DraftState];
@@ -37,14 +38,20 @@ export type Draft = {
   preparedAt: string;
   proposer?: User;
   proposedAt?: string;
+  approver?: User;
+  approvedAt?: string;
   hints?: Hints;
+};
+
+export type Approval = {
+  approver: User;
+  approvedAt: string;
 };
 
 export type ChangeRelease = {
   proposer: User;
   proposedAt: string;
-  approver: User;
-  approvedAt: string;
+  approvals: Approval[];
   merger: User;
 };
 
@@ -65,6 +72,7 @@ export type Change = {
 export const ReleaseState = {
   PROPOSED: 'PROPOSED',
   APPROVED: 'APPROVED',
+  MERGED: 'MERGED',
   WITHDRAWN: 'WITHDRAWN',
 } as const;
 
@@ -78,8 +86,9 @@ export type Release = {
   link?: string;
   proposer: User;
   proposedAt: string;
-  approver?: User;
-  approvedAt?: string;
+  approvals: Approval[];
+  merger?: User;
+  mergedAt?: string;
   hints?: Hints;
 };
 
@@ -127,6 +136,7 @@ export type SignInMethod = (typeof SignInMethod)[keyof typeof SignInMethod];
 export type Capabilities = {
   name: string;
   signIn: SignInMethod;
+  mergesOnApproval: boolean;
 };
 
 export const Access = {
@@ -134,9 +144,11 @@ export const Access = {
   READ_DRAFTS: 'READ_DRAFTS',
   PROPOSE_DRAFT: 'PROPOSE_DRAFT',
   APPROVE_DRAFT: 'APPROVE_DRAFT',
+  MERGE_DRAFT: 'MERGE_DRAFT',
   WITHDRAW_DRAFT: 'WITHDRAW_DRAFT',
   PROPOSE_RELEASE: 'PROPOSE_RELEASE',
   APPROVE_RELEASE: 'APPROVE_RELEASE',
+  MERGE_RELEASE: 'MERGE_RELEASE',
   WITHDRAW_RELEASE: 'WITHDRAW_RELEASE',
 } as const;
 
@@ -144,13 +156,13 @@ export type Access = (typeof Access)[keyof typeof Access];
 
 export type Hints = {
   mayApprove?: boolean;
+  mayMerge?: boolean;
 };
 
 export const RefusalReason = {
   NOT_SIGNED_IN: 'NOT_SIGNED_IN',
   CREDENTIALS_REJECTED: 'CREDENTIALS_REJECTED',
   NOT_PERMITTED: 'NOT_PERMITTED',
-  AUTHOR_CANNOT_APPROVE: 'AUTHOR_CANNOT_APPROVE',
   PROPOSAL_OPEN: 'PROPOSAL_OPEN',
   NOT_FOUND: 'NOT_FOUND',
   WRONG_STATE: 'WRONG_STATE',
@@ -210,7 +222,8 @@ export type Driver = {
   listDrafts(request: { session?: string; server: string; page: PageRequest }): Promise<Result<Page<Draft>>>;
   getDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
   proposeDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
-  approveDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Change>>;
+  approveDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft | Change>>;
+  mergeDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Change>>;
   withdrawDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
 
   listChanges(request: { session?: string; server: string; listing: ChangeListing; page: PageRequest }): Promise<Result<Page<Change>>>;
@@ -219,6 +232,7 @@ export type Driver = {
   listReleases(request: { session?: string; server: string; state?: ReleaseState; page: PageRequest }): Promise<Result<Page<Release>>>;
   proposeRelease(request: { session?: string; server: string; upTo: string }): Promise<Result<Release>>;
   approveRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
+  mergeRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
   withdrawRelease(request: { session?: string; server: string; release: string }): Promise<Result<Release>>;
 
   getOrigin(request: { session?: string; server: string; namespace: string; level: number }): Promise<Result<Origin>>;

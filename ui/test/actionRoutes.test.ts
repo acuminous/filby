@@ -12,10 +12,10 @@ const DIST = path.resolve('test/fixtures/dist');
 const ORIGIN = 'http://ui.test';
 const DRIVER = '@filby/in-memory-driver';
 const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
-const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
-const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
-const ROUTES = ['propose-draft', 'approve-draft', 'withdraw-draft', 'propose-release', 'approve-release', 'withdraw-release'];
-const BODIES: Record<string, Record<string, string>> = { 'propose-draft': { draft: 'draft-1' }, 'approve-draft': { draft: 'draft-1' }, 'withdraw-draft': { draft: 'draft-1' }, 'propose-release': { upTo: 'change-2' }, 'approve-release': { release: 'release-1' }, 'withdraw-release': { release: 'release-1' } };
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
+const ROUTES = ['propose-draft', 'approve-draft', 'merge-draft', 'withdraw-draft', 'propose-release', 'approve-release', 'merge-release', 'withdraw-release'];
+const BODIES: Record<string, Record<string, string>> = { 'propose-draft': { draft: 'draft-1' }, 'approve-draft': { draft: 'draft-1' }, 'merge-draft': { draft: 'draft-1' }, 'withdraw-draft': { draft: 'draft-1' }, 'propose-release': { upTo: 'change-2' }, 'approve-release': { release: 'release-1' }, 'merge-release': { release: 'release-1' }, 'withdraw-release': { release: 'release-1' } };
 
 const staging = { name: 'Staging', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
 const production = { name: 'Production', filby: instance(), source: { driver: DRIVER }, release: { from: 'Staging' } };
@@ -56,7 +56,7 @@ async function read(to: Ui, userName: string, route: string) {
   return (await (await send(to, route, { headers: await signedIn(to, userName) })).json()).value;
 }
 
-describe('the routes that propose, approve and withdraw', () => {
+describe('the routes that propose, approve, merge and withdraw', () => {
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -73,10 +73,21 @@ describe('the routes that propose, approve and withdraw', () => {
       expect([draft.state, draft.proposer]).toEqual(['PROPOSED', { id: 'ben', name: 'Ben Hughes' }]);
     });
 
-    it('is approved by a user who did not author it, and is then a change on the branch', async () => {
+    it('is approved by a user who did not author it, and is not yet a change on the branch', async () => {
       const made = ui();
       await act(made, 'ada', '/servers/staging/propose-draft', { draft: 'draft-1' });
       expect(await act(made, 'ben', '/servers/staging/approve-draft', { draft: 'draft-1' })).toEqual([200, { ok: true, value: {} }]);
+      const [draft] = (await read(made, 'ada', '/servers/staging/drafts')).items;
+      expect([draft.state, draft.approver]).toEqual(['APPROVED', { id: 'ben', name: 'Ben Hughes' }]);
+      expect((await read(made, 'ada', '/servers/staging/changes')).items[0].title).toBe('Change 3');
+    });
+
+    it('is merged once it is approved, by its author, and is then a change on the branch', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/staging/propose-draft', { draft: 'draft-1' });
+      expect(await act(made, 'ada', '/servers/staging/merge-draft', { draft: 'draft-1' })).toEqual([200, { ok: false, refusal: { reason: 'WRONG_STATE', message: 'The draft has not been approved' } }]);
+      await act(made, 'ben', '/servers/staging/approve-draft', { draft: 'draft-1' });
+      expect(await act(made, 'ada', '/servers/staging/merge-draft', { draft: 'draft-1' })).toEqual([200, { ok: true, value: {} }]);
       expect((await read(made, 'ada', '/servers/staging/drafts')).items).toEqual([]);
       expect((await read(made, 'ada', '/servers/staging/changes')).items[0].title).toBe('Draft 1');
     });
@@ -84,7 +95,7 @@ describe('the routes that propose, approve and withdraw', () => {
     it('is not approved by its author, and the refusal of the driver is passed on', async () => {
       const made = ui();
       await act(made, 'ben', '/servers/staging/propose-draft', { draft: 'draft-1' });
-      expect(await act(made, 'ada', '/servers/staging/approve-draft', { draft: 'draft-1' })).toEqual([200, { ok: false, refusal: { reason: 'AUTHOR_CANNOT_APPROVE', message: 'The author of a draft cannot approve it' } }]);
+      expect(await act(made, 'ada', '/servers/staging/approve-draft', { draft: 'draft-1' })).toEqual([200, { ok: false, refusal: { reason: 'NOT_PERMITTED', message: 'The author of a draft cannot approve it' } }]);
       expect((await read(made, 'ada', '/servers/staging/drafts')).items).toHaveLength(1);
     });
 
@@ -104,18 +115,37 @@ describe('the routes that propose, approve and withdraw', () => {
       expect((await read(made, 'ben', '/servers/production/proposal')).proposal).toMatchObject({ id: 'release-1', proposer: { id: 'ada', name: 'Ada Okafor' }, changes: ['change-2', 'change-1'] });
     });
 
-    it('is approved by a user who did not propose it, and its changes are then on the branch', async () => {
+    it('is approved by a user who did not propose it, and its changes are not yet on the branch', async () => {
       const made = ui();
       await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
       expect(await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' })).toEqual([200, { ok: true, value: {} }]);
+      expect((await read(made, 'ada', '/servers/production/changes')).items).toEqual([]);
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal).toMatchObject({ id: 'release-1', state: 'APPROVED', changes: ['change-2', 'change-1'] });
+    });
+
+    it('is merged once it is approved, by the user who proposed it, and its changes are then on the branch', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect(await act(made, 'ada', '/servers/production/merge-release', { release: 'release-1' })).toEqual([200, { ok: false, refusal: { reason: 'WRONG_STATE', message: 'The release has not been approved' } }]);
+      await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' });
+      expect(await act(made, 'ada', '/servers/production/merge-release', { release: 'release-1' })).toEqual([200, { ok: true, value: {} }]);
       expect((await read(made, 'ada', '/servers/production/changes')).items.map(({ id }: { id: string }) => id)).toEqual(['change-2', 'change-1']);
       expect(await read(made, 'ada', '/servers/production/proposal')).toEqual({});
+    });
+
+    it('is closed when it is withdrawn after it was approved', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' });
+      expect(await act(made, 'ada', '/servers/production/withdraw-release', { release: 'release-1' })).toEqual([200, { ok: true, value: {} }]);
+      expect(await read(made, 'ada', '/servers/production/proposal')).toEqual({});
+      expect((await read(made, 'ada', '/servers/production/changes')).items).toEqual([]);
     });
 
     it('is not approved by the user who proposed it', async () => {
       const made = ui();
       await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
-      expect(await act(made, 'ada', '/servers/production/approve-release', { release: 'release-1' })).toEqual([200, { ok: false, refusal: { reason: 'AUTHOR_CANNOT_APPROVE', message: 'The user who proposed a release cannot approve it' } }]);
+      expect(await act(made, 'ada', '/servers/production/approve-release', { release: 'release-1' })).toEqual([200, { ok: false, refusal: { reason: 'NOT_PERMITTED', message: 'The user who proposed a release cannot approve it' } }]);
       expect((await read(made, 'ada', '/servers/production/changes')).items).toEqual([]);
     });
 
@@ -128,13 +158,37 @@ describe('the routes that propose, approve and withdraw', () => {
     });
   });
 
-  describe('the proposed release that the page reads', () => {
-    it('says whether the signed-in user may approve it, as the driver hints', async () => {
+  describe('the open release that the page reads', () => {
+    it('says whether the signed-in user may approve and may merge it, as the driver hints', async () => {
       const made = ui();
       await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
-      expect((await read(made, 'ada', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: false });
-      expect((await read(made, 'ben', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: true });
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: false, mayMerge: false });
+      expect((await read(made, 'ben', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: true, mayMerge: false });
       expect((await (await send(made, '/servers/production/proposal')).json()).value.proposal.hints).toBeUndefined();
+      await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' });
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal.hints).toEqual({ mayApprove: false, mayMerge: true });
+    });
+
+    it('has its state and every approval, with who gave it and when', async () => {
+      const made = ui();
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal).toMatchObject({ state: 'PROPOSED', approvals: [] });
+      await act(made, 'ben', '/servers/production/approve-release', { release: 'release-1' });
+      const { proposal } = await read(made, 'ada', '/servers/production/proposal');
+      expect([proposal.state, proposal.approvals]).toEqual(['APPROVED', [{ approver: { id: 'ben', name: 'Ben Hughes' }, approvedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }]]);
+    });
+
+    it('passes on only the hints that the driver gives as true or false', async () => {
+      const driver = memory();
+      const listReleases = driver.listReleases.bind(driver);
+      driver.listReleases = async (request) => {
+        const result = await listReleases(request);
+        if (result.ok) for (const release of result.value.items) release.hints = { mayMerge: true, mayApprove: 'yes' as never, other: true } as never;
+        return result;
+      };
+      const made = ui(driver);
+      await act(made, 'ada', '/servers/production/propose-release', { upTo: 'change-2' });
+      expect((await read(made, 'ada', '/servers/production/proposal')).proposal.hints).toEqual({ mayMerge: true });
     });
   });
 
@@ -156,7 +210,7 @@ describe('the routes that propose, approve and withdraw', () => {
     it.each(ROUTES)('%s accepts a request only from a page of the same origin', async (route) => {
       const driver = memory();
       const called = vi.fn();
-      for (const operation of ['proposeDraft', 'approveDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'withdrawRelease'] as const) driver[operation] = called;
+      for (const operation of ['proposeDraft', 'approveDraft', 'mergeDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'mergeRelease', 'withdrawRelease'] as const) driver[operation] = called;
       const made = ui(driver);
       const cookie = await signedIn(made, 'ada');
       const body = JSON.stringify(BODIES[route]);
@@ -194,7 +248,7 @@ describe('the routes that propose, approve and withdraw', () => {
       const failing = () => {
         throw new Error('The repository is down');
       };
-      for (const operation of ['proposeDraft', 'approveDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'withdrawRelease'] as const) driver[operation] = failing;
+      for (const operation of ['proposeDraft', 'approveDraft', 'mergeDraft', 'withdrawDraft', 'proposeRelease', 'approveRelease', 'mergeRelease', 'withdrawRelease'] as const) driver[operation] = failing;
       expect(await act(ui(driver), 'ada', `/servers/staging/${route}`, BODIES[route])).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
     });
   });

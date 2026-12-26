@@ -182,19 +182,29 @@ describe('The sandbox', () => {
   });
 
   describe('acts as a named user', () => {
-    it('to take a draft to a change and release it to the next server', async () => {
+    it('to take a draft to a change and release it to the next server, proposed, approved and merged by different users', async () => {
       const { id } = await accepted('/api/driver/drafts', { server: 'development', author: 'donna', title: 'Glamping pods' });
       const proposed = await accepted('/api/driver/actions', { user: 'donna', action: 'proposeDraft', server: 'development', draft: id });
       assert.equal(proposed.result.value.state, 'PROPOSED');
       const own = await accepted('/api/driver/actions', { user: 'donna', action: 'approveDraft', server: 'development', draft: id });
-      assert.equal(own.result.refusal.reason, 'AUTHOR_CANNOT_APPROVE');
-      await accepted('/api/driver/actions', { user: 'rose', action: 'approveDraft', server: 'development', draft: id });
+      assert.equal(own.result.refusal.reason, 'NOT_PERMITTED');
+      const approvedDraft = await accepted('/api/driver/actions', { user: 'rose', action: 'approveDraft', server: 'development', draft: id });
+      assert.deepEqual(of(approvedDraft.state, 'development').drafts.map((draft) => [draft.id, draft.state, draft.approver.id]), [[id, 'APPROVED', 'rose']]);
+      const mergedDraft = await accepted('/api/driver/actions', { user: 'donna', action: 'mergeDraft', server: 'development', draft: id });
+      assert.deepEqual(of(mergedDraft.state, 'development').drafts, []);
+      assert.equal(of(mergedDraft.state, 'development').changes[0].id, id);
       const release = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: id });
       assert.deepEqual(of(release.state, 'staging').releases.map(({ state, changes }) => ({ state, changes: ids(changes) })), [{ state: 'PROPOSED', changes: [id, 'late-availability'] }]);
-      const approved = await accepted('/api/driver/actions', { user: 'sarah', action: 'approveRelease', server: 'staging', release: release.result.value.id });
-      assert.deepEqual(ids(of(approved.state, 'staging').changes).slice(0, 2), [id, 'late-availability']);
-      assert.deepEqual(of(approved.state, 'staging').available, []);
-      assert.deepEqual(ids(of(approved.state, 'production').available).slice(0, 2), [id, 'late-availability']);
+      const approved = await accepted('/api/driver/actions', { user: 'donna', action: 'approveRelease', server: 'staging', release: release.result.value.id });
+      assert.deepEqual(of(approved.state, 'staging').releases.map(({ state, approvals }) => [state, approvals.map(({ approver }) => approver.id)]), [['APPROVED', ['donna']]]);
+      assert.notEqual(of(approved.state, 'staging').changes[0].id, id);
+      assert.deepEqual(ids(of(approved.state, 'staging').available), [id, 'late-availability']);
+      const merged = await accepted('/api/driver/actions', { user: 'sarah', action: 'mergeRelease', server: 'staging', release: release.result.value.id });
+      assert.deepEqual(of(merged.state, 'staging').releases.map(({ state, proposer, approvals, merger }) => [state, proposer.id, approvals.map(({ approver }) => approver.id), merger.id]), [['MERGED', 'rose', ['donna'], 'sarah']]);
+      assert.deepEqual(ids(of(merged.state, 'staging').changes).slice(0, 2), [id, 'late-availability']);
+      assert.deepEqual(of(merged.state, 'staging').changes[0].release.merger.id, 'sarah');
+      assert.deepEqual(of(merged.state, 'staging').available, []);
+      assert.deepEqual(ids(of(merged.state, 'production').available).slice(0, 2), [id, 'late-availability']);
     });
 
     it('to withdraw a draft and a release', async () => {
@@ -206,7 +216,7 @@ describe('The sandbox', () => {
     });
 
     it('unless the request is not one it knows', async () => {
-      await refused('/api/driver/actions', { user: 'rose', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, withdrawDraft, proposeRelease, approveRelease, withdrawRelease, not deploy');
+      await refused('/api/driver/actions', { user: 'rose', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, mergeDraft, withdrawDraft, proposeRelease, approveRelease, mergeRelease, withdrawRelease, not deploy');
       await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging' }, "The action proposeRelease needs 'upTo'");
       await refused('/api/driver/actions', { user: 'dee', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' }, 'dee is not a user of the in-memory driver');
       await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'test', upTo: 'late-availability' }, "There is no server with the id 'test'");
@@ -244,7 +254,7 @@ describe('The sandbox', () => {
 
     it('unless it is not one the driver has', async () => {
       await refused('/api/driver/faults', { operation: 'listChanges', kind: 'BREAK' }, 'A fault is one of FAIL, SLOW, NONE, not BREAK');
-      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, withdrawDraft, listChanges, getPackageVersion, listReleases, proposeRelease, approveRelease, withdrawRelease, getOrigin');
+      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, mergeDraft, withdrawDraft, listChanges, getPackageVersion, listReleases, proposeRelease, approveRelease, mergeRelease, withdrawRelease, getOrigin');
       await refused('/api/driver/faults', { operation: 'branch', kind: 'SLOW' }, 'A slow operation waits for a number of milliseconds above zero');
     });
   });

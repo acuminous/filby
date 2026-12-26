@@ -25,7 +25,7 @@ function applied(...levels: number[]): Applied[] {
 }
 
 function proposal(...changes: string[]): Proposal {
-  return { id: 'release-1', proposer: BEN, proposedAt: PROPOSED, changes };
+  return { id: 'release-1', state: 'PROPOSED', proposer: BEN, proposedAt: PROPOSED, approvals: [], changes };
 }
 
 function available(present: Change[], reported: Applied[] | undefined, changes: Change[], proposed?: Proposal, upstream?: Applied[]) {

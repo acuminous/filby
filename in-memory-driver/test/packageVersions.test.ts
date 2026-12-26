@@ -60,10 +60,11 @@ describe('The package version of a change', () => {
     refused(await read({ server: 'Production', change: 'vat-rates' }), RefusalReason.NOT_SIGNED_IN);
   });
 
-  it('is the one its draft was seeded with, once the draft is approved', async () => {
+  it('is the one its draft was seeded with, once the draft is merged', async () => {
     const driver = createDriver(configuration, seeded(), quiet);
     const session = await signIn(driver, 'ben');
     accepted(await driver.approveDraft({ session: await signIn(driver, 'ada'), server: 'Staging', draft: 'summer-offers' }));
+    accepted(await driver.mergeDraft({ session, server: 'Staging', draft: 'summer-offers' }));
     assert.deepEqual(accepted(await reading(driver)({ session, server: 'Staging', change: 'summer-offers' })), { version: '1.6.0' });
     assert.deepEqual(accepted(await reading(driver)({ session, server: 'Production', change: 'summer-offers' })), { version: '1.6.0' });
   });

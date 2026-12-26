@@ -61,6 +61,13 @@ describe('What is on its way to a server, on the Releases page', () => {
       ]);
     });
 
+    it('shows an approved draft as Awaiting merge, with who proposed it and who approved it beneath', async () => {
+      const approved = { ...PROPOSED, approver: 'ada', approvedAt: '2026-12-11T09:58:00.000Z' };
+      await open({ ...setup, drafts: [approved, PREPARED], user: 'cy' });
+      expect((await statuses())[1]).toEqual(['Draft 1', 'Awaiting merge', `Proposed by Ben Hughes 5 minutes ago · ${formatDateTime('2026-12-11T09:55:00.000Z')}`, `Approved by Ada Okafor 2 minutes ago · ${formatDateTime('2026-12-11T09:58:00.000Z')}`]);
+      expect(authorOf(await row('Draft 1'))).toBe('Cy Thomas');
+    });
+
     it('says Proposed by you to the user who proposed the draft', async () => {
       await open({ ...setup, user: 'ben' });
       expect((await statuses())[1]).toEqual(['Draft 1', 'Awaiting approval', `Proposed by you 5 minutes ago · ${formatDateTime('2026-12-11T09:55:00.000Z')}`]);
@@ -205,6 +212,20 @@ describe('What is on its way to a server, on the Releases page', () => {
       ]);
     });
 
+    it('shows the changes of an approved release as Awaiting merge, with a line for each approval, and blocks the newer ones', async () => {
+      const approvals = [
+        { approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' },
+        { approver: 'cy', approvedAt: '2026-12-11T09:50:00.000Z' },
+      ];
+      await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals }], user: 'cy' });
+      const beneath = [`Proposed by Ben Hughes 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`, `Approved by Ada Okafor 15 minutes ago · ${formatDateTime('2026-12-11T09:45:00.000Z')}`, `Approved by you 10 minutes ago · ${formatDateTime('2026-12-11T09:50:00.000Z')}`];
+      expect((await statuses()).slice(0, 3)).toEqual([
+        ['Change 19', 'Blocked by proposal'],
+        ['Change 18', 'Awaiting merge', ...beneath],
+        ['Change 17', 'Awaiting merge', ...beneath],
+      ]);
+    });
+
     it('says Proposed by you to the user who proposed the release, and names the proposer to another user', async () => {
       const releases = [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }];
       await open({ ...setup, releases, user: 'ben' });
@@ -303,6 +324,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         const proposed = await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-21' });
         if (!proposed.ok) throw new Error(proposed.refusal.message);
         await driver.approveRelease({ session: await acting('ada'), server: 'staging', release: proposed.value.id });
+        await driver.mergeRelease({ session: await acting('ben'), server: 'staging', release: proposed.value.id });
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
         await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
           ['Change 22', 'Blocked by deployment'],

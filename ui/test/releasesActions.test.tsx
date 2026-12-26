@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Setup, applied, change, draft, menu, migration, open, pager, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
 
 const WARNING = 'Not yet deployed to Development';
-const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
-const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');
 const AWAITING = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z');
@@ -19,6 +19,8 @@ const PREPARED = draft(2, '2026-12-11T09:40:00.000Z');
 const DRAFTS: Setup = { changes: [DEPLOYED], drafts: [PROPOSED, PREPARED], applied: { development: applied(15) }, url: '/development/releases' };
 const OFFER: Setup = { changes: [DEPLOYED, OFFERED, NEWER, CODE], applied: { development: applied(15, 17), staging: applied(15) } };
 const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
+const APPROVAL = { ...PROPOSAL, approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:50:00.000Z' }] };
+const APPROVED = { ...PROPOSED, approver: 'ada', approvedAt: '2026-12-11T09:58:00.000Z' };
 
 function many(count: number, from = 20) {
   return Array.from({ length: count }, (_, index) => change(from + index, new Date(Date.UTC(2026, 11, 10, 10) + index * 60000).toISOString()));
@@ -66,7 +68,7 @@ function authorOf(row: Element) {
   return [...cell.children].map((line) => (line.textContent ?? '').trim()).join(' / ');
 }
 
-describe('Proposing, approving and withdrawing, on the Releases page', () => {
+describe('Proposing, approving, merging and withdrawing, on the Releases page', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-11T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -91,6 +93,16 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
     it('offers Approve to the user who proposed a draft that somebody else authored', async () => {
       await open({ ...DRAFTS, user: 'ben' });
       expect((await buttons())[1]).toEqual(['Draft 1', 'Approve', 'Withdraw']);
+    });
+
+    it('offers Merge and Withdraw, and neither Propose nor Approve, on an approved draft', async () => {
+      await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy' });
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Withdraw']);
+    });
+
+    it('does not offer Merge on an approved draft to a user whom the driver does not let merge', async () => {
+      await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy', access: { cy: { development: ['READ_CHANGES', 'READ_DRAFTS', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'], staging: LATER } } });
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Withdraw']);
     });
 
     it('offers only what the driver says the user may do', async () => {
@@ -132,6 +144,39 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
     it('offers Withdraw and not Approve to the user who proposed the release', async () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
       expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
+    });
+
+    it('offers Merge and Withdraw on the newest change of an approved release to the user who proposed it', async () => {
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ben' });
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Merge', 'Withdraw'], ['Change 17'], ['Change 15']]);
+    });
+
+    it('offers Approve as well on an approved release to a user who has not approved it', async () => {
+      await open({ ...OFFER, releases: [APPROVAL], user: 'cy', access: { cy: { development: FIRST, staging: LATER } } });
+      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Merge', 'Withdraw']);
+    });
+
+    it('does not offer Approve again to the user who approved the release', async () => {
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ada' });
+      expect((await buttons())[1]).toEqual(['Change 18', 'Merge', 'Withdraw']);
+    });
+
+    it('offers Merge only where the driver says the user may merge, whatever the access', async () => {
+      const alter = (driver: { listReleases: (request: never) => Promise<unknown> }) => {
+        const listReleases = driver.listReleases.bind(driver);
+        driver.listReleases = async (request) => {
+          const answer = (await listReleases(request)) as { ok: boolean; value: { items: { hints?: unknown }[] } };
+          for (const item of answer.value.items) item.hints = { mayApprove: false, mayMerge: false };
+          return answer;
+        };
+      };
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ben', alter: alter as never });
+      expect((await buttons())[1]).toEqual(['Change 18', 'Withdraw']);
+    });
+
+    it('does not offer Merge to a user without the access to merge a release', async () => {
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ben', access: { ben: { development: FIRST, staging: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } } });
+      expect((await buttons())[1]).toEqual(['Change 18', 'Withdraw']);
     });
 
     it('offers only what the driver says the user may do', async () => {
@@ -296,13 +341,13 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(listed(dialogue).map(([title, warning]) => [title, warning])).toEqual([26, 25, 24, 23, 22, 21, 20].map((number) => [`Change ${number}`, WARNING]));
     });
 
-    it('merges the release when it is confirmed, and its changes are then awaiting deployment', async () => {
+    it('approves the release when it is confirmed, and its changes are then awaiting merge, with the approval beneath', async () => {
       const { posted } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ada' });
       confirm(await ask('Change 18', 'Approve'), 'Approve');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
-      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment'], ['Change 18', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')]]));
-      expect((await buttons()).flat()).not.toContain('Approve');
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal'], ['Change 18', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')], ['Change 17', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')]]));
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Merge', 'Withdraw'], ['Change 17'], ['Change 15']]);
     });
 
     it('shows the refusal of the driver in the dialogue, which stays open, when the hint was wrong', async () => {
@@ -322,6 +367,57 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(dialogue.open).toBe(true);
       expect((within(dialogue).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
       expect((await statuses())[1]?.[1]).toBe('Awaiting approval');
+    });
+  });
+
+  describe('with a driver that merges as it approves', () => {
+    const alter = (driver: Record<string, (request: never) => Promise<unknown>>) => {
+      const real = (operation: string) => (driver[operation] as (request: never) => Promise<unknown>).bind(driver);
+      const [access, approveRelease, mergeRelease] = [real('access'), real('approveRelease'), real('mergeRelease')];
+      driver.access = async (request) => ((await access(request)) as string[]).filter((member) => !member.startsWith('MERGE_'));
+      driver.approveRelease = async (request) => {
+        const approved = (await approveRelease(request)) as { ok: boolean };
+        return approved.ok ? mergeRelease(request) : approved;
+      };
+    };
+
+    it('puts the changes of a release on the branch when Approve is confirmed, and never offers Merge', async () => {
+      const { posted } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ada', alter: alter as never });
+      expect((await buttons())[1]).toEqual(['Change 18', 'Approve', 'Withdraw']);
+      confirm(await ask('Change 18', 'Approve'), 'Approve');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment'], ['Change 18', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')]]));
+      expect((await buttons()).flat()).not.toContain('Merge');
+    });
+  });
+
+  describe('merging a release', () => {
+    it('asks first, naming the server, with every change of the release and the warnings that Propose showed', async () => {
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ben' });
+      const dialogue = await ask('Change 18', 'Merge');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Merge the release to Staging');
+      expect(listed(dialogue)).toEqual([
+        ['Change 18', WARNING],
+        ['Change 17'],
+      ]);
+    });
+
+    it('merges the release when it is confirmed, and its changes are then awaiting deployment', async () => {
+      const { posted } = await open({ ...OFFER, releases: [APPROVAL], user: 'ben' });
+      confirm(await ask('Change 18', 'Merge'), 'Merge');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/merge-release', body: { release: 'release-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment'], ['Change 18', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ben Hughes')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ben Hughes')]]));
+      expect((await buttons()).flat()).not.toContain('Merge');
+    });
+
+    it('gives each approval of a merged release a line of its own', async () => {
+      const approvals = [...APPROVAL.approvals, { approver: 'cy', approvedAt: '2026-12-11T09:55:00.000Z' }];
+      await open({ ...OFFER, releases: [{ ...APPROVAL, approvals }], user: 'ben' });
+      confirm(await ask('Change 18', 'Merge'), 'Merge');
+      await closed();
+      await waitFor(async () => expect((await statuses())[1]).toEqual(['Change 18', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Approved by Cy Thomas'), expect.stringContaining('Merged by Ben Hughes')]));
     });
   });
 
@@ -345,6 +441,14 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status]) => [title, status])).toEqual([['Change 19', 'Available'], ['Change 18', 'Available'], ['Change 17', 'Available']]));
       expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
     });
+
+    it('closes a release that was approved and not merged, and its changes are available again', async () => {
+      const { posted } = await open({ ...OFFER, releases: [APPROVAL], user: 'ben' });
+      confirm(await ask('Change 18', 'Withdraw'), 'Withdraw');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/withdraw-release', body: { release: 'release-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Available', 'Available', 'Available']));
+    });
   });
 
   describe('a draft', () => {
@@ -361,7 +465,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']);
     });
 
-    it('is approved by a user who did not author it, and is then a change on the branch that is awaiting deployment', async () => {
+    it('is approved by a user who did not author it, and is then awaiting merge', async () => {
       const { posted } = await open({ ...DRAFTS, user: 'ada' });
       const dialogue = await ask('Draft 1', 'Approve');
       expect(text(within(dialogue).getByRole('heading'))).toBe('Approve the release to Development');
@@ -369,8 +473,28 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       confirm(dialogue, 'Approve');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
+      await waitFor(async () => expect((await statuses()).slice(0, 2)).toEqual([['Draft 2', 'Draft', expect.stringContaining('Prepared')], ['Draft 1', 'Awaiting merge', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by you')]]));
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Merge', 'Withdraw']);
+    });
+
+    it('is merged once it is approved, and is then a change on the branch that is awaiting deployment', async () => {
+      const { posted } = await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy' });
+      const dialogue = await ask('Draft 1', 'Merge');
+      expect(text(within(dialogue).getByRole('heading'))).toBe('Merge the release to Development');
+      expect(listed(dialogue)).toEqual([['Draft 1']]);
+      confirm(dialogue, 'Merge');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/merge-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Draft 2', 'Draft'], ['Draft 1', 'Awaiting deployment'], ['Change 15', 'Deployed']]));
       expect(authorOf(await row('Draft 1'))).toBe('Cy Thomas / Approved on Development by Ada Okafor');
+    });
+
+    it('is a draft again once it is withdrawn after it was approved', async () => {
+      const { posted } = await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], user: 'cy' });
+      confirm(await ask('Draft 1', 'Withdraw'), 'Withdraw');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/withdraw-draft', body: { draft: 'draft-1' } });
+      await waitFor(async () => expect((await statuses())[1]).toEqual(['Draft 1', 'Draft', expect.stringContaining('Prepared')]));
     });
 
     it('is a draft again once its proposal is withdrawn', async () => {
@@ -400,11 +524,11 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect((await statuses())[1]?.[1]).toBe('Awaiting approval');
     });
 
-    it('marks the next server at once when it is approved, because the change is then available to it', async () => {
-      await open({ ...DRAFTS, applied: { development: applied(15), staging: applied(15) }, changes: [DEPLOYED], user: 'ada' });
+    it('marks the next server at once when it is merged, because the change is then available to it', async () => {
+      await open({ ...DRAFTS, drafts: [APPROVED, PREPARED], applied: { development: applied(15), staging: applied(15) }, changes: [DEPLOYED], user: 'ada' });
       await table();
       expect(icon('Staging')).toBeUndefined();
-      confirm(await ask('Draft 1', 'Approve'), 'Approve');
+      confirm(await ask('Draft 1', 'Merge'), 'Merge');
       await closed();
       await waitFor(() => expect(icon('Staging')).toBe('marker blue'));
     });
@@ -740,12 +864,12 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
           return listChanges(request);
         };
       };
-      await open({ ...OFFER, releases: [PROPOSAL], user: 'ada', alter: alter as never });
-      const dialogue = await ask('Change 18', 'Approve');
+      await open({ ...OFFER, releases: [APPROVAL], user: 'ben', alter: alter as never });
+      const dialogue = await ask('Change 18', 'Merge');
       stage = 1;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await until(() => stage === 2);
-      confirm(dialogue, 'Approve');
+      confirm(dialogue, 'Merge');
       await closed();
       stage = 3;
       first();
@@ -753,7 +877,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
       const offered = [...(await table()).querySelectorAll('td.acts button')] as HTMLButtonElement[];
-      expect(offered.map((each) => [text(each), each.disabled])).toEqual([['Approve', true], ['Withdraw', true]]);
+      expect(offered.map((each) => [text(each), each.disabled])).toEqual([['Merge', true], ['Withdraw', true]]);
       second();
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Blocked by deployment', 'Awaiting deployment', 'Awaiting deployment']));
     });

@@ -19,10 +19,12 @@ export type Fault = { kind: typeof FaultKind.FAIL; message: string } | { kind: t
 
 export type Actor = {
   proposeDraft(server: string, draft: string): Promise<Result<Draft>>;
-  approveDraft(server: string, draft: string): Promise<Result<Change>>;
+  approveDraft(server: string, draft: string): Promise<Result<Draft | Change>>;
+  mergeDraft(server: string, draft: string): Promise<Result<Change>>;
   withdrawDraft(server: string, draft: string): Promise<Result<Draft>>;
   proposeRelease(server: string, upTo: string): Promise<Result<Release>>;
   approveRelease(server: string, release: string): Promise<Result<Release>>;
+  mergeRelease(server: string, release: string): Promise<Result<Release>>;
   withdrawRelease(server: string, release: string): Promise<Result<Release>>;
 };
 
@@ -146,9 +148,11 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
       return {
         proposeDraft: (server, draft) => acting((session) => inner.proposeDraft({ session, server, draft })),
         approveDraft: (server, draft) => acting((session) => inner.approveDraft({ session, server, draft })),
+        mergeDraft: (server, draft) => acting((session) => inner.mergeDraft({ session, server, draft })),
         withdrawDraft: (server, draft) => acting((session) => inner.withdrawDraft({ session, server, draft })),
         proposeRelease: (server, upTo) => acting((session) => inner.proposeRelease({ session, server, upTo })),
         approveRelease: (server, release) => acting((session) => inner.approveRelease({ session, server, release })),
+        mergeRelease: (server, release) => acting((session) => inner.mergeRelease({ session, server, release })),
         withdrawRelease: (server, release) => acting((session) => inner.withdrawRelease({ session, server, release })),
       };
     },

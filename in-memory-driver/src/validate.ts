@@ -7,8 +7,8 @@ type Fail = (message: string) => never;
 
 const members: string[] = Object.values(Access);
 const readMembers: string[] = [Access.READ_CHANGES, Access.READ_DRAFTS];
-const draftMembers: string[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT];
-const releaseMembers: string[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE];
+const draftMembers: string[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+const releaseMembers: string[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
 
 function failing(prefix: string): Fail {
   return (message) => {
@@ -232,12 +232,17 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     const draft = object(each, path, fail);
     identifier(draft, path, ids, 'change or draft');
     if (server(draft.server, `${path}.server`).upstream !== undefined) fail(`${path}.server is ${String(draft.server)}, and drafts belong to a server with no upstream`);
-    described(draft, path, fail, user);
+    const { author } = described(draft, path, fail, user);
     date(draft.preparedAt, `${path}.preparedAt`, fail);
     if ((draft.proposer === undefined) !== (draft.proposedAt === undefined)) fail(`${path} must have both proposer and proposedAt, or neither`);
+    if ((draft.approver === undefined) !== (draft.approvedAt === undefined)) fail(`${path} must have both approver and approvedAt, or neither`);
+    if (draft.proposer === undefined && draft.approver !== undefined) fail(`${path} has an approver and no proposer, and a draft is proposed before it is approved`);
     if (draft.proposer === undefined) continue;
     user(draft.proposer, `${path}.proposer`);
-    date(draft.proposedAt, `${path}.proposedAt`, fail);
+    const proposed = Date.parse(date(draft.proposedAt, `${path}.proposedAt`, fail));
+    if (draft.approver === undefined) continue;
+    if (user(draft.approver, `${path}.approver`) === author) fail(`${path}.approver is ${author}, who authored it`);
+    if (Date.parse(date(draft.approvedAt, `${path}.approvedAt`, fail)) < proposed) fail(`${path}.approvedAt is before the draft was proposed`);
   }
 
   const releases = new Set<string>();
@@ -248,10 +253,22 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     identifier(release, path, releases, 'release');
     const { name, upstream } = server(release.server, `${path}.server`);
     if (upstream === undefined) fail(`${path}.server is ${name}, which has no upstream to receive a release from`);
-    user(release.proposer, `${path}.proposer`);
-    date(release.proposedAt, `${path}.proposedAt`, fail);
+    const proposer = user(release.proposer, `${path}.proposer`);
+    let latest = Date.parse(date(release.proposedAt, `${path}.proposedAt`, fail));
+    const approvers = new Set<string>();
+    for (const [place, each] of list(release.approvals ?? [], `${path}.approvals`, fail).entries()) {
+      const at = `${path}.approvals[${place}]`;
+      const approval = object(each, at, fail);
+      const approver = user(approval.approver, `${at}.approver`);
+      if (approver === proposer) fail(`${at}.approver is ${proposer}, who proposed the release`);
+      if (approvers.has(approver)) fail(`${at}.approver is ${approver}, who has already approved the release`);
+      approvers.add(approver);
+      const approved = Date.parse(date(approval.approvedAt, `${at}.approvedAt`, fail));
+      if (approved < latest) fail(`${at}.approvedAt is before ${place === 0 ? 'the release was proposed' : 'the approval listed before it'}`);
+      latest = approved;
+    }
     link(release.link, `${path}.link`, fail);
-    if (receiving.has(name)) fail(`${path} is a second proposed release to ${name}, and a server has one at a time`);
+    if (receiving.has(name)) fail(`${path} is a second open release to ${name}, and a server has one at a time`);
     receiving.add(name);
     const since = typeof release.upTo === 'string' ? reached.get(release.upTo) : undefined;
     if (!since || own(since, upstream) === undefined || own(since, name) !== undefined) fail(`${path}.upTo is ${String(release.upTo)}, which is not a change that is available to ${name}`);

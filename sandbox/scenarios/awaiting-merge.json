@@ -1,0 +1,69 @@
+{
+  "description": "Development has a draft that Donna proposed and Sarah approved. Rose proposed a release to Staging and Donna approved it. Neither is merged, and the release blocks a newer change",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "rose",
+      "approver": "donna",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.4.0",
+      "since": {"development": "-5d"}
+    },
+    {
+      "id": "summer-offers",
+      "title": "Summer offers",
+      "comment": "Offers for the 2027 school holidays, and the page that shows them",
+      "author": "sarah",
+      "approver": "rose",
+      "migrations": [{"namespace": "default", "level": 8, "name": "0008.summer-offers.yaml"}],
+      "changeTypes": ["MIGRATIONS", "CODE"],
+      "packageVersion": "1.5.0",
+      "since": {"development": "-3d"}
+    },
+    {
+      "id": "late-availability",
+      "title": "Late availability",
+      "comment": "Discounts for breaks booked within a week",
+      "author": "donna",
+      "approver": "sarah",
+      "migrations": [{"namespace": "default", "level": 9, "name": "0009.late-availability.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.5.0",
+      "since": {"development": "-1d"}
+    }
+  ],
+  "drafts": [
+    {
+      "id": "glamping-pods",
+      "server": "development",
+      "title": "Glamping pods",
+      "comment": "A new model for the 2027 catalogue",
+      "author": "sarah",
+      "migrations": [{"namespace": "default", "level": 10, "name": "0010.glamping-pods.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.5.0",
+      "preparedAt": "-2d"
+    },
+    {
+      "id": "vat-2027",
+      "server": "development",
+      "title": "VAT from April 2027",
+      "comment": "The reduced rate for holiday accommodation",
+      "author": "rose",
+      "migrations": [{"namespace": "default", "level": 11, "name": "0011.vat-2027.yaml"}],
+      "changeTypes": ["MIGRATIONS"],
+      "packageVersion": "1.5.0",
+      "preparedAt": "-1d",
+      "proposer": "donna",
+      "proposedAt": "-3h",
+      "approver": "sarah",
+      "approvedAt": "-30m"
+    }
+  ],
+  "releases": [{"id": "summer-to-staging", "server": "staging", "upTo": "summer-offers", "proposer": "rose", "proposedAt": "-2h", "approvals": [{"approver": "donna", "approvedAt": "-1h"}]}],
+  "state": {"development": {"versions": ["1.5.0"]}}
+}

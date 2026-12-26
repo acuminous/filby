@@ -48,7 +48,7 @@ export function stubDriver(interfaceVersion: string, method: Method = 'PASSWORD'
     },
     forget: () => sessions.clear(),
     interfaceVersion,
-    capabilities: async () => ({ name, signIn: method }),
+    capabilities: async () => ({ name, signIn: method, mergesOnApproval: false }),
     signIn: called('signIn', (request): Result<SignInStep> => {
       if (request.method !== method) return { ok: false, refusal: { reason: 'OTHER', message: `Sign in to ${name} by ${method}` } };
       if (request.method === 'DEVICE') return { ok: true, value: { status: 'AWAITING_CODE', attempt: attempt(), code: CODE, link: DEVICE_LINK, expiresAt, retryAfterSeconds: 5 } };
@@ -74,11 +74,13 @@ export function stubDriver(interfaceVersion: string, method: Method = 'PASSWORD'
     getDraft: unused('getDraft'),
     proposeDraft: unused('proposeDraft'),
     approveDraft: unused('approveDraft'),
+    mergeDraft: unused('mergeDraft'),
     withdrawDraft: unused('withdrawDraft'),
     listChanges: unused('listChanges'),
     listReleases: unused('listReleases'),
     proposeRelease: unused('proposeRelease'),
     approveRelease: unused('approveRelease'),
+    mergeRelease: unused('mergeRelease'),
     withdrawRelease: unused('withdrawRelease'),
     getOrigin: unused('getOrigin'),
   };
