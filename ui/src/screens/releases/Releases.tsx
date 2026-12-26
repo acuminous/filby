@@ -395,10 +395,9 @@ function ChangeRow({ row, known, now, user, from, first, actions, settling, chos
         </td>
         <td class="author">
           <div class="who">{change.author.name}</div>
-          {change.approver && <div class="detail who">{first ? `Approved on ${first}` : 'Approved'}</div>}
           {change.approver && (
             <div class="detail step">
-              <span class="lead">by {change.approver.name}</span>
+              <span class="lead">{first ? `Approved on ${first} by ${change.approver.name}` : `Approved by ${change.approver.name}`}</span>
               {change.approvedAt && ' '}
               {change.approvedAt && <Moment iso={change.approvedAt} now={now} />}
             </div>

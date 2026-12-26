@@ -158,7 +158,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         ['Change 17', 'Available'],
         ['Change 15', 'Deployed', `Proposed by Ben Hughes 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Approved by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Merged by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Deployed 1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`],
       ]);
-      expect((await rows()).map((each) => authorOf(each))).toEqual(['Ada Okafor / Approved on Development / by Ben Hughes', 'Cy Thomas / Approved on Development / by Ben Hughes', 'Ada Okafor / Approved on Development / by Ben Hughes', 'Ada Okafor / Approved on Development / by Ben Hughes']);
+      expect((await rows()).map((each) => authorOf(each))).toEqual(['Ada Okafor / Approved on Development by Ben Hughes', 'Cy Thomas / Approved on Development by Ben Hughes', 'Ada Okafor / Approved on Development by Ben Hughes', 'Ada Okafor / Approved on Development by Ben Hughes']);
     });
 
     it('leaves the available changes out of the count of pending changes and of the level of the branch', async () => {

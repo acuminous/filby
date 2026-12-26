@@ -334,13 +334,13 @@ describe('Releases', () => {
 
     it('names the author, with the approver beneath when there is one', async () => {
       await open();
-      expect((await rows()).map((each) => authorOf(each))).toEqual(['Cy Thomas / Approved on Development / by Ben Hughes', 'Cy Thomas / Approved on Development / by Ada Okafor', 'Cy Thomas / Approved on Development / by Ada Okafor', 'Ben Hughes']);
+      expect((await rows()).map((each) => authorOf(each))).toEqual(['Cy Thomas / Approved on Development by Ben Hughes', 'Cy Thomas / Approved on Development by Ada Okafor', 'Cy Thomas / Approved on Development by Ada Okafor', 'Ben Hughes']);
     });
 
     it('says on which server a change was approved as a draft, and when', async () => {
       await open();
       const lines = [...((await rows())[2]?.querySelectorAll('td.author .detail') ?? [])].map(text);
-      expect(lines).toEqual(['Approved on Development', `by Ada Okafor 8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
+      expect(lines).toEqual([`Approved on Development by Ada Okafor 8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
     });
 
     it('leaves the last column empty', async () => {

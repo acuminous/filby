@@ -1835,7 +1835,7 @@ table.documents .nest .panel {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
-  margin: 0 0.875rem 0.5rem;
+  margin: 1.25rem 0.875rem 0.625rem;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
@@ -1953,16 +1953,16 @@ table.documents .nest .panel {
 }
 
 table.index.releases {
-  min-width: 56rem;
+  min-width: 61rem;
   table-layout: fixed;
 }
 
 table.index.releases th:nth-child(2) {
-  width: 15rem;
+  width: 23rem;
 }
 
 table.index.releases th:nth-child(3) {
-  width: 22rem;
+  width: 20rem;
 }
 
 table.index.releases th:nth-child(4) {
@@ -1974,7 +1974,7 @@ table.index.releases.acting {
 }
 
 table.index.releases.acting th:nth-child(4) {
-  width: 14rem;
+  width: 9rem;
 }
 
 table.index.releases .who,
@@ -2082,8 +2082,13 @@ table.index.releases td.acts {
   text-align: right;
 }
 
+table.index.releases td.acts .btn {
+  display: flex;
+  width: 100%;
+}
+
 table.index.releases td.acts .btn + .btn {
-  margin-left: 0.375rem;
+  margin-top: 0.375rem;
 }
 
 table.index.releases td.acts .btn svg,
