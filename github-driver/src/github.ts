@@ -6,6 +6,8 @@ const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const REFRESH_MARGIN = 60_000;
 const CACHE_LIMIT = 2000;
 
+export const AT_ONCE = 8;
+
 export class SignedOut extends Error {
   constructor() {
     super('The session has ended');
@@ -33,6 +35,20 @@ export type DeviceAnswer = {
 };
 
 export type GitHub = ReturnType<typeof createGitHub>;
+
+export async function mapLimited<Item, Value>(items: Item[], limit: number, map: (item: Item) => Promise<Value>): Promise<Value[]> {
+  const values: Value[] = new Array(items.length);
+  let next = 0;
+  const work = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      values[index] = await map(items[index] as Item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, work));
+  return values;
+}
 
 export function unexpected(reply: Reply<unknown>, what: string): Error {
   const message = (reply.body as { message?: unknown } | undefined)?.message;

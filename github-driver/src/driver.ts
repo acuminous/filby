@@ -3,7 +3,7 @@ import type { Driver, Page, PageRequest, Refusal, Result, SignInStep, User } fro
 import { Access, ChangeListing, interfaceVersion, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
 import { createChanges } from './changes.js';
 import type { TokenAnswer } from './github.js';
-import { createGitHub, SignedOut } from './github.js';
+import { AT_ONCE, createGitHub, mapLimited, SignedOut } from './github.js';
 import { createHistory } from './history.js';
 import { createPulls } from './pulls.js';
 import type { Account, Configuration, Server, Session, Tokens } from './types.js';
@@ -53,7 +53,7 @@ async function paged<Found, Item>(found: Found[], page: PageRequest, describe: (
   const within = window(found, page);
   if (!within.ok) return within;
   const { from, to, total } = within.value;
-  return answer({ items: await Promise.all(found.slice(from, to).map(describe)), total });
+  return answer({ items: await mapLimited(found.slice(from, to), AT_ONCE, describe), total });
 }
 
 export function createOperations(configuration: Configuration): Driver {

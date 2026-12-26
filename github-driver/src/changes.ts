@@ -1,7 +1,7 @@
 import type { Approval, Change, ChangeRelease, Migration, Origin, User } from '@filby/driver-interface';
 import { ChangeType } from '@filby/driver-interface';
 import type { GitHub } from './github.js';
-import { unexpected } from './github.js';
+import { AT_ONCE, mapLimited, unexpected } from './github.js';
 import type { ApiCommit, ApiFile, History } from './history.js';
 import { fromTrailer, isLink, parseMessage, pullNumber } from './message.js';
 import type { Account, Commit, Configuration, Line, Segment, Server, Session } from './types.js';
@@ -150,7 +150,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
   async function listed(session: Session, line: Line, server: Server | undefined, from: number, to: number): Promise<Change[]> {
     const carried = server ? await history.segments(session, line, server) : [];
     const indexes = Array.from({ length: Math.max(to - from, 0) }, (_, offset) => from + offset);
-    return Promise.all(indexes.map((index) => change(session, line, carried, index)));
+    return mapLimited(indexes, AT_ONCE, (index) => change(session, line, carried, index));
   }
 
   async function version(session: Session, sha: string): Promise<string | undefined> {

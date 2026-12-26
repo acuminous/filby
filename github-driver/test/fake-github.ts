@@ -132,6 +132,8 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   let sequence = 0;
   let limited = false;
   let failing: number | undefined;
+  let answering = 0;
+  let busiest = 0;
 
   function tick(): string {
     ticks += 1;
@@ -572,8 +574,13 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   nock(API)
     .persist()
     .get(/.*/)
-    .reply(function (uri) {
-      return api(uri, this.req.headers as unknown as Record<string, string | undefined>) as [number, nock.Body, Record<string, string>?];
+    .reply(async function (uri) {
+      const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
+      answering += 1;
+      busiest = Math.max(busiest, answering);
+      await new Promise((resolve) => setImmediate(resolve));
+      answering -= 1;
+      return api(uri, headers) as [number, nock.Body, Record<string, string>?];
     });
   nock(SITE)
     .persist()
@@ -628,8 +635,10 @@ export function createFakeGitHub(repository = 'example/reference-data') {
       failing = status;
     },
     requests: () => requests,
+    busiest: () => busiest,
     forget() {
       requests = [];
+      busiest = 0;
     },
     made: (pattern: RegExp, status?: number) => requests.filter(({ path, status: answered }) => pattern.test(path) && (status === undefined || answered === status)).length,
   };

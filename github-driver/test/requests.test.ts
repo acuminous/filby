@@ -54,6 +54,7 @@ describe('The requests the driver makes to GitHub', () => {
     const second = await everything();
     assert.deepEqual(second, first);
     const made = github.requests();
+    assert.deepEqual(made.filter(({ status }) => status !== 304).map(({ path, conditional }) => ({ path, conditional })), []);
     assert.deepEqual([...new Set(made.map(({ status }) => status))], [304]);
     assert.ok(made.every(({ conditional }) => conditional));
     assert.equal(github.made(/\/commits\/[0-9a-f]{40}/), 0);

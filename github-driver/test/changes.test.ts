@@ -144,6 +144,7 @@ describe('The changes on the first server', () => {
     assert.deepEqual(ids(third.items), shas.slice(200));
     assert.equal(github.made(/\/commits\?sha=/), 3);
     assert.equal(github.made(/\/commits\/[0-9a-f]{40}$/), 30);
+    assert.ok(github.busiest() > 1 && github.busiest() <= 8, `Expected at most 8 requests at once but there were ${github.busiest()}`);
     assert.deepEqual(ids((await present({ number: 2, size: 7 })).items), shas.slice(7, 14));
     assert.deepEqual(await present({ number: 4, size: 100 }), { items: [], total: 230 });
   });
