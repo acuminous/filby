@@ -166,7 +166,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
 
   async function waiting(request, driver) {
     const result = await driver.waiting(request);
-    return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove } } : refused(result));
+    return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove, toMerge: result.value.toMerge } } : refused(result));
   }
 
   function step(request, entry, result) {

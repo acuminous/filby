@@ -113,7 +113,7 @@ export function standingOf({ rows, server, settled }: Summary): Standing | undef
 export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean, unanswered?: Unanswered): Marker | undefined {
   if (unanswered) return unanswered;
   if (standing?.partial) return 'amber';
-  if (waiting?.toApprove) return 'blue';
+  if (waiting?.toApprove || waiting?.toMerge) return 'blue';
   return waiting?.toPropose && !(upstream && standing?.awaiting) ? 'blue' : undefined;
 }
 

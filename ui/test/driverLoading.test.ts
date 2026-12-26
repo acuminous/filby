@@ -199,12 +199,12 @@ describe('loading drivers', () => {
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
       expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE']);
-      expect(await read('production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false } });
+      expect(await read('production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false, toMerge: false } });
       expect((await read('example/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
         ['Time out the health check', 'DRAFT'],
         ['Log the response of a failed webhook', 'PROPOSED'],
       ]);
-      expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true } });
+      expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true, toMerge: false } });
     });
 
     it('lets one user propose a release to Production, another approve it and not the user who proposed it, who may merge it', async () => {

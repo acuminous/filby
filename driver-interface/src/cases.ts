@@ -1245,8 +1245,8 @@ export const cases: Case[] = [
     needs: [],
     async run(fixture) {
       const { driver, first, second, one } = await start(fixture);
-      assert.deepEqual(accepted(await driver.waiting({ session: one, server: first })), { toPropose: false, toApprove: false });
-      assert.deepEqual(accepted(await driver.waiting({ session: one, server: second })), { toPropose: false, toApprove: false });
+      assert.deepEqual(accepted(await driver.waiting({ session: one, server: first })), { toPropose: false, toApprove: false, toMerge: false });
+      assert.deepEqual(accepted(await driver.waiting({ session: one, server: second })), { toPropose: false, toApprove: false, toMerge: false });
     },
   },
   {
@@ -1257,14 +1257,14 @@ export const cases: Case[] = [
       const { driver, first, one, two } = await start(fixture);
       const waiting = async (session: string) => accepted(await driver.waiting({ session, server: first }));
       const id = await fixture.draftArrives(arrival('one', '001-draft'));
-      assert.deepEqual(await waiting(one), { toPropose: true, toApprove: false });
-      assert.deepEqual(await waiting(two), { toPropose: true, toApprove: false });
+      assert.deepEqual(await waiting(one), { toPropose: true, toApprove: false, toMerge: false });
+      assert.deepEqual(await waiting(two), { toPropose: true, toApprove: false, toMerge: false });
       accepted(await driver.proposeDraft({ session: one, server: first, draft: id }));
       assert.equal((await waiting(one)).toPropose, false);
-      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: true });
+      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: true, toMerge: false });
       await approveAndMergeDraft(driver, { approver: two, merger: one }, first, id);
-      assert.deepEqual(await waiting(one), { toPropose: false, toApprove: false });
-      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: false });
+      assert.deepEqual(await waiting(one), { toPropose: false, toApprove: false, toMerge: false });
+      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: false, toMerge: false });
     },
   },
   {
@@ -1275,15 +1275,89 @@ export const cases: Case[] = [
       const { driver, first, second, one, two } = await start(fixture);
       const waiting = async (session: string) => accepted(await driver.waiting({ session, server: second }));
       const { newest } = await threeChanges(fixture);
-      assert.deepEqual(await waiting(one), { toPropose: true, toApprove: false });
-      assert.deepEqual(await waiting(two), { toPropose: true, toApprove: false });
-      assert.deepEqual(accepted(await driver.waiting({ session: one, server: first })), { toPropose: false, toApprove: false });
+      assert.deepEqual(await waiting(one), { toPropose: true, toApprove: false, toMerge: false });
+      assert.deepEqual(await waiting(two), { toPropose: true, toApprove: false, toMerge: false });
+      assert.deepEqual(accepted(await driver.waiting({ session: one, server: first })), { toPropose: false, toApprove: false, toMerge: false });
       const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
       assert.equal((await waiting(one)).toPropose, false);
-      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: true });
+      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: true, toMerge: false });
       await approveAndMergeRelease(driver, { approver: two, merger: one }, second, release.id);
-      assert.deepEqual(await waiting(one), { toPropose: false, toApprove: false });
-      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: false });
+      assert.deepEqual(await waiting(one), { toPropose: false, toApprove: false, toMerge: false });
+      assert.deepEqual(await waiting(two), { toPropose: false, toApprove: false, toMerge: false });
+    },
+  },
+  {
+    name: 'An approved draft waits to be merged, and no longer once it is merged',
+    applies: mergingSeparately,
+    needs: [readDrafts, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const { driver, first, one, two } = await start(fixture);
+      const waiting = async (session: string) => accepted(await driver.waiting({ session, server: first }));
+      const id = await fixture.draftArrives(arrival('one', '001-draft'));
+      accepted(await driver.proposeDraft({ session: one, server: first, draft: id }));
+      for (const session of [one, two]) assert.equal((await waiting(session)).toMerge, false);
+      accepted(await driver.approveDraft({ session: two, server: first, draft: id }));
+      for (const session of [one, two]) {
+        const { hints } = accepted(await driver.getDraft({ session, server: first, draft: id }));
+        if (typeof hints?.mayMerge === 'boolean') assert.equal((await waiting(session)).toMerge, hints.mayMerge);
+      }
+      assert.equal((await waiting(one)).toMerge, true);
+      accepted(await driver.mergeDraft({ session: one, server: first, draft: id }));
+      for (const session of [one, two]) assert.equal((await waiting(session)).toMerge, false);
+    },
+  },
+  {
+    name: 'An approved release waits to be merged, and no longer once it is merged',
+    applies: mergingSeparately,
+    needs: [proposeRelease, approveRelease, mergeRelease],
+    async run(fixture) {
+      const { driver, second, one, two } = await start(fixture);
+      const waiting = async (session: string) => accepted(await driver.waiting({ session, server: second }));
+      const { newest } = await threeChanges(fixture);
+      const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
+      for (const session of [one, two]) assert.equal((await waiting(session)).toMerge, false);
+      accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
+      for (const session of [one, two]) {
+        const [listed] = accepted(await driver.listReleases({ session, server: second, state: ReleaseState.APPROVED, page: { number: 1, size: 1 } })).items;
+        if (typeof listed?.hints?.mayMerge === 'boolean') assert.equal((await waiting(session)).toMerge, listed.hints.mayMerge);
+      }
+      assert.equal((await waiting(one)).toMerge, true);
+      accepted(await driver.mergeRelease({ session: one, server: second, release: release.id }));
+      for (const session of [one, two]) assert.equal((await waiting(session)).toMerge, false);
+    },
+  },
+  {
+    name: 'A driver that merges on approval never has a draft waiting to be merged',
+    applies: mergingOnApproval,
+    needs: [readDrafts, proposeDraft, approveDraft],
+    async run(fixture) {
+      const { driver, first, one, two } = await start(fixture);
+      const nothing = async () => {
+        for (const session of [one, two]) assert.equal(accepted(await driver.waiting({ session, server: first })).toMerge, false);
+      };
+      const id = await fixture.draftArrives(arrival('one', '001-draft'));
+      await nothing();
+      accepted(await driver.proposeDraft({ session: one, server: first, draft: id }));
+      await nothing();
+      accepted(await driver.approveDraft({ session: two, server: first, draft: id }));
+      await nothing();
+    },
+  },
+  {
+    name: 'A driver that merges on approval never has a release waiting to be merged',
+    applies: mergingOnApproval,
+    needs: [proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, second, one, two } = await start(fixture);
+      const nothing = async () => {
+        for (const session of [one, two]) assert.equal(accepted(await driver.waiting({ session, server: second })).toMerge, false);
+      };
+      const { newest } = await threeChanges(fixture);
+      await nothing();
+      const release = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
+      await nothing();
+      accepted(await driver.approveRelease({ session: two, server: second, release: release.id }));
+      await nothing();
     },
   },
   {

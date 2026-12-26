@@ -7,7 +7,7 @@ import { createFixture } from '../src/fixture.js';
 import type { Configuration } from '../src/index.js';
 import { everyDraftAccess, everyReleaseAccess, everything, forBoth, quiet, roles } from './support.js';
 
-const otherDrivers = ['A device sign-in starts with a code and a link, and waits', 'A redirect sign-in starts with a link to follow', 'A sign-in that was never started cannot be continued', 'A driver that merges on approval answers an approval of a draft with the change', 'A driver that merges on approval answers an approval of a release with the merged release'];
+const otherDrivers = ['A device sign-in starts with a code and a link, and waits', 'A redirect sign-in starts with a link to follow', 'A sign-in that was never started cannot be continued', 'A driver that merges on approval answers an approval of a draft with the change', 'A driver that merges on approval answers an approval of a release with the merged release', 'A driver that merges on approval never has a draft waiting to be merged', 'A driver that merges on approval never has a release waiting to be merged'];
 
 const draftCases = cases.filter((each) => each.needs.some((need) => need.server === 'first')).map((each) => each.name);
 const releaseCases = cases.filter((each) => each.needs.some((need) => need.server === 'second')).map((each) => each.name);
@@ -44,7 +44,7 @@ registerCases(fixture(noMerging), 'An in-memory driver whose users cannot merge'
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods and for a driver that merges on approval when both users have every access', async () => {
-    assert.equal(cases.length, 64);
+    assert.equal(cases.length, 68);
     assert.deepEqual(await skippedNames(everything), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsRead), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherDrivers);
@@ -53,13 +53,13 @@ describe('The compliance cases that are skipped', () => {
   it('include every case that needs a draft when the users have no access to drafts', async () => {
     const names = await skippedNames(noDrafts);
     assert.deepEqual([...names].sort(), [...new Set([...otherDrivers, ...draftCases])].sort());
-    assert.equal(names.length, 24);
+    assert.equal(names.length, 27);
   });
 
   it('include every case that acts on a release when the users cannot', async () => {
     const names = await skippedNames(noReleaseActions);
     assert.deepEqual([...names].sort(), [...new Set([...otherDrivers, ...releaseCases])].sort());
-    assert.equal(names.length, 24);
+    assert.equal(names.length, 27);
   });
 
   it('include every case that approves when the users cannot', async () => {

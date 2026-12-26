@@ -8,7 +8,7 @@ The first version of the in-memory driver, for the holiday park example and for 
 - Signing in with a user name and a password, for the users its configuration lists.
 - Access for each user on each server, and for a visitor who has not signed in, taken from its configuration.
 - A seed that holds the changes on each server with who released them to it, the drafts for a first server and the releases that are proposed, or approved and not merged, when the driver is created.
-- Proposing, approving, merging and withdrawing a draft or a release. Approving does not merge, as on GitHub. The author of a draft and the proposer of a release cannot approve it, and may merge it once it is approved. A release can have several approvals. The driver reports who may approve and merge through hints.
+- Proposing, approving, merging and withdrawing a draft or a release. Approving does not merge, as on GitHub. The author of a draft and the proposer of a release cannot approve it, and may merge it once it is approved. A release can have several approvals. The driver reports who may approve and merge through hints, and `waiting` reports an approved draft or release to each user who has the access to merge it.
 - `createFixture` in `@filby/in-memory-driver/fixture`, which returns the fixture that the compliance cases of the driver interface need.
 - The name of each server's branch, taken from `branch` in the server's `source` and otherwise from the server's identifier.
 - `createFilbyDriver`, the factory that Filby UI calls to load the driver from a configuration file. Its options hold the users, the access and the seed, and its servers come from Filby UI, so access and the seed name each server by the identifier Filby UI gives it, such as `staging`.

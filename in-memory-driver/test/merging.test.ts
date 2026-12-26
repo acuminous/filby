@@ -125,12 +125,18 @@ describe('A release that is approved and not merged', () => {
     assert.deepEqual(ids(accepted(await driver.proposeRelease({ session: approver, server: 'Production', upTo: 'catalogue' })).changes), ['catalogue', 'parks']);
   });
 
-  it('stops another release from being proposed, and nothing waits to be proposed or approved', async () => {
+  it('stops another release from being proposed, and waits only to be merged, by each user who may merge it', async () => {
     const { driver, ada: proposer, ben: approver, cy: other } = await started();
     accepted(await driver.approveRelease({ session: approver, server: 'Production', release }));
     const refusal = refused(await driver.proposeRelease({ session: other, server: 'Production', upTo: 'catalogue' }), RefusalReason.PROPOSAL_OPEN);
     assert.equal(refusal.message, 'Another release to Production is awaiting merge');
-    for (const session of [proposer, approver, other]) assert.deepEqual(accepted(await driver.waiting({ session, server: 'Production' })), { toPropose: false, toApprove: false });
+    for (const session of [proposer, approver, other]) {
+      const waiting = accepted(await driver.waiting({ session, server: 'Production' }));
+      const [listed] = accepted(await driver.listReleases({ session, server: 'Production', state: ReleaseState.APPROVED, page: { number: 1, size: 1 } })).items;
+      assert.deepEqual(waiting, { toPropose: false, toApprove: false, toMerge: listed?.hints?.mayMerge });
+    }
+    accepted(await driver.mergeRelease({ session: proposer, server: 'Production', release }));
+    assert.equal(accepted(await driver.waiting({ session: proposer, server: 'Production' })).toMerge, false);
   });
 
   it('can be held by a seed, with its approvals', async () => {
@@ -181,6 +187,8 @@ describe('The hints of a release', () => {
     const driver = createDriver(configured({ users: { ada: all, ben: { Staging: everyDraftAccess, Production: withoutMerge } } }), seeded(), quiet);
     const session = await signIn(driver, 'ben');
     assert.deepEqual(accepted(await driver.approveRelease({ session, server: 'Production', release })).hints, { mayApprove: false, mayMerge: false });
+    assert.equal(accepted(await driver.waiting({ session, server: 'Production' })).toMerge, false);
+    assert.equal(accepted(await driver.waiting({ session: await signIn(driver, 'ada'), server: 'Production' })).toMerge, true);
     refused(await driver.mergeRelease({ session, server: 'Production', release }), RefusalReason.NOT_PERMITTED);
   });
 });
@@ -237,12 +245,14 @@ describe('A draft that is approved and not merged', () => {
     refused(await driver.mergeDraft({ session, server: 'Staging', draft: 'summer-offers' }), RefusalReason.WRONG_STATE);
   });
 
-  it('cannot be proposed again, and waits for nobody to approve it', async () => {
+  it('cannot be proposed again, and waits to be merged and for nobody to approve it', async () => {
     const { driver, ada: session, cy: other } = await started({ ...seeded(), drafts: seeded().drafts.slice(1) });
-    assert.deepEqual(accepted(await driver.waiting({ session: other, server: 'Staging' })), { toPropose: false, toApprove: true });
+    assert.deepEqual(accepted(await driver.waiting({ session: other, server: 'Staging' })), { toPropose: false, toApprove: true, toMerge: false });
     accepted(await driver.approveDraft({ session, server: 'Staging', draft: 'summer-offers' }));
     refused(await driver.proposeDraft({ session: other, server: 'Staging', draft: 'summer-offers' }), RefusalReason.WRONG_STATE);
-    assert.deepEqual(accepted(await driver.waiting({ session: other, server: 'Staging' })), { toPropose: false, toApprove: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: other, server: 'Staging' })), { toPropose: false, toApprove: false, toMerge: true });
+    accepted(await driver.mergeDraft({ session: other, server: 'Staging', draft: 'summer-offers' }));
+    assert.deepEqual(accepted(await driver.waiting({ session: other, server: 'Staging' })), { toPropose: false, toApprove: false, toMerge: false });
   });
 
   it('can be held by a seed, with its approver', async () => {

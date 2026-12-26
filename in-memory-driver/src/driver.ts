@@ -174,12 +174,14 @@ export function createOperations(configuration: Configuration, store: Store): Dr
         return answer({
           toPropose: access.includes(Access.PROPOSE_DRAFT) && drafts.some((draft) => !draft.proposer),
           toApprove: access.includes(Access.APPROVE_DRAFT) && drafts.some((draft) => draft.proposer && !draft.approver && draft.author.id !== user.id),
+          toMerge: access.includes(Access.MERGE_DRAFT) && drafts.some((draft) => draft.approver),
         });
       }
       const open = store.open(server);
       return answer({
         toPropose: access.includes(Access.PROPOSE_RELEASE) && !open && store.available(server).length > 0,
         toApprove: access.includes(Access.APPROVE_RELEASE) && open?.state === ReleaseState.PROPOSED && open.proposer.id !== user.id,
+        toMerge: access.includes(Access.MERGE_RELEASE) && open?.state === ReleaseState.APPROVED,
       });
     },
 

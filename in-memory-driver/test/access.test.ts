@@ -201,15 +201,15 @@ describe('What waits for a user', () => {
     const ada = await signIn(driver, 'ada');
     const ben = await signIn(driver, 'ben');
     const cy = await signIn(driver, 'cy');
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Staging' })), { toPropose: true, toApprove: true });
-    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Staging' })), { toPropose: true, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Staging' })), { toPropose: false, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: false, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Production' })), { toPropose: false, toApprove: true });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Staging' })), { toPropose: true, toApprove: true, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Staging' })), { toPropose: true, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Staging' })), { toPropose: false, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Production' })), { toPropose: false, toApprove: true, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
     accepted(await driver.withdrawRelease({ session: ada, server: 'Production', release: 'release-to-production' }));
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: true, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: true, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
   });
 });
 

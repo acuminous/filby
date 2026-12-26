@@ -113,6 +113,7 @@ export type PackageVersion = {
 export type Waiting = {
   toPropose: boolean;
   toApprove: boolean;
+  toMerge: boolean;
 };
 
 export type PageRequest = {

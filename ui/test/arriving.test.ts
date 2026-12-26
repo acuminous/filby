@@ -240,36 +240,43 @@ describe('what a server has outstanding', () => {
 
 describe('the marker on a Releases entry', () => {
   const CLEAR = { partial: false, awaiting: false };
-  const NOTHING = { toPropose: false, toApprove: false };
+  const NOTHING = { toPropose: false, toApprove: false, toMerge: false };
 
   it('is amber while a release is partially deployed, whatever is waiting', () => {
-    expect(markerOf({ partial: true, awaiting: false }, { toPropose: true, toApprove: true }, true)).toBe('amber');
+    expect(markerOf({ partial: true, awaiting: false }, { toPropose: true, toApprove: true, toMerge: false }, true)).toBe('amber');
     expect(markerOf({ partial: true, awaiting: true }, undefined, true)).toBe('amber');
   });
 
   it('is blue while something can be proposed or a proposal by someone else awaits approval', () => {
-    expect(markerOf(CLEAR, { toPropose: true, toApprove: false }, true)).toBe('blue');
-    expect(markerOf(CLEAR, { toPropose: false, toApprove: true }, true)).toBe('blue');
-    expect(markerOf(undefined, { toPropose: true, toApprove: false }, true)).toBe('blue');
+    expect(markerOf(CLEAR, { toPropose: true, toApprove: false, toMerge: false }, true)).toBe('blue');
+    expect(markerOf(CLEAR, { toPropose: false, toApprove: true, toMerge: false }, true)).toBe('blue');
+    expect(markerOf(undefined, { toPropose: true, toApprove: false, toMerge: false }, true)).toBe('blue');
+  });
+
+  it('is blue while an approved draft or release waits for the user to merge it, even while a release is awaiting deployment', () => {
+    expect(markerOf(CLEAR, { toPropose: false, toApprove: false, toMerge: true }, true)).toBe('blue');
+    expect(markerOf(CLEAR, { toPropose: false, toApprove: false, toMerge: true }, false)).toBe('blue');
+    expect(markerOf({ partial: false, awaiting: true }, { toPropose: false, toApprove: false, toMerge: true }, true)).toBe('blue');
+    expect(markerOf({ partial: true, awaiting: false }, { toPropose: false, toApprove: false, toMerge: true }, true)).toBe('amber');
   });
 
   it('is absent when nothing is waiting for the user', () => {
     expect(markerOf(CLEAR, NOTHING, true)).toBeUndefined();
     expect(markerOf(CLEAR, undefined, true)).toBeUndefined();
     expect(markerOf(undefined, undefined, false)).toBeUndefined();
-    expect(markerOf(CLEAR, { toPropose: true, toApprove: true }, true, 'silent')).toBe('silent');
+    expect(markerOf(CLEAR, { toPropose: true, toApprove: true, toMerge: false }, true, 'silent')).toBe('silent');
     expect(markerOf({ partial: true, awaiting: false }, undefined, true, 'failed')).toBe('failed');
   });
 
   it('is absent when the only thing outstanding is a release that is awaiting deployment', () => {
-    expect(markerOf({ partial: false, awaiting: true }, { toPropose: true, toApprove: false }, true)).toBeUndefined();
+    expect(markerOf({ partial: false, awaiting: true }, { toPropose: true, toApprove: false, toMerge: false }, true)).toBeUndefined();
   });
 
   it('is blue for a draft on a first server while a change there is awaiting deployment, because a draft is not blocked', () => {
-    expect(markerOf({ partial: false, awaiting: true }, { toPropose: true, toApprove: false }, false)).toBe('blue');
+    expect(markerOf({ partial: false, awaiting: true }, { toPropose: true, toApprove: false, toMerge: false }, false)).toBe('blue');
   });
 
   it('is blue for a proposal to approve while a release is awaiting deployment', () => {
-    expect(markerOf({ partial: false, awaiting: true }, { toPropose: false, toApprove: true }, true)).toBe('blue');
+    expect(markerOf({ partial: false, awaiting: true }, { toPropose: false, toApprove: true, toMerge: false }, true)).toBe('blue');
   });
 });

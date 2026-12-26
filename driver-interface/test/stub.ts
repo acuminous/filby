@@ -51,6 +51,8 @@ export type Fault =
   | 'withdrawingKeepsDraftApproval'
   | 'hintsEveryoneMayMerge'
   | 'nothingEverWaits'
+  | 'nothingWaitsToBeMerged'
+  | 'somethingAlwaysWaitsToBeMerged'
   | 'onePackageVersionForEveryChange'
   | 'packageVersionForAnyChange'
   | 'packageVersionForAnyServer';
@@ -255,16 +257,18 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     async waiting({ session, server }) {
       const current = user(session);
-      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false }) : refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to see what is waiting for you');
-      if (fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false });
+      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false, toMerge: false }) : refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to see what is waiting for you');
+      if (fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false, toMerge: false });
+      const merging = (approved: boolean) => fault === 'somethingAlwaysWaitsToBeMerged' || (fault !== 'nothingWaitsToBeMerged' && !mergesOnApproval && approved);
       if (server === servers.first) {
         return answer({
           toPropose: drafts.some((draft) => draft.state === DraftState.DRAFT),
           toApprove: drafts.some((draft) => draft.state === DraftState.PROPOSED && draft.author.id !== current.id),
+          toMerge: merging(drafts.some((draft) => draft.state === DraftState.APPROVED)),
         });
       }
       const waiting = releases.find((release) => release.server === server && open.includes(release.state));
-      return answer({ toPropose: !waiting && available(server).length > 0, toApprove: waiting?.state === ReleaseState.PROPOSED && waiting.proposer.id !== current.id });
+      return answer({ toPropose: !waiting && available(server).length > 0, toApprove: waiting?.state === ReleaseState.PROPOSED && waiting.proposer.id !== current.id, toMerge: merging(waiting?.state === ReleaseState.APPROVED) });
     },
 
     async listDrafts({ session, server, page: request }) {
