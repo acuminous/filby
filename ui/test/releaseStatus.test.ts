@@ -172,10 +172,11 @@ describe('summarise', () => {
     });
   });
 
-  describe('the type of a change', () => {
-    it('says whether the change adds migrations, code or both', () => {
-      const types = summarise([change([migration(1)]), change([], true), change([migration(2)], true), change([])], []).rows.map(({ type }) => type);
-      expect(types).toEqual(['Migrations only', 'Code only', 'Migrations and code', undefined]);
+  describe('the package version of a change', () => {
+    it('is given for a change that includes code, and not for one that adds migrations only', () => {
+      const changes = [change([migration(1)], false, { id: 'data' }), change([], true, { id: 'code' }), change([migration(2)], true, { id: 'both' }), change([], false, { id: 'neither' })];
+      const versions = summarise(changes, [], true, packages('1.0.0', { data: '1.3.0', code: '1.3.0', both: '1.2.0', neither: '1.1.0' })).rows.map(({ version }) => version);
+      expect(versions).toEqual([undefined, '1.3.0', '1.2.0', undefined]);
     });
   });
 

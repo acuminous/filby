@@ -20,15 +20,13 @@ export type Marker = 'amber' | 'blue';
 
 export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'release'>;
 
-export type ChangeType = 'Migrations only' | 'Code only' | 'Migrations and code';
-
 export type ChangeMigration = Migration & { applied: boolean };
 
 export type Packages = { versions: ReadonlyMap<string, string | null>; running: string | undefined };
 
 export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'CODE_UNCERTAIN' | 'VERSION';
 
-export type Row = { key: string; change: Subject; type: ChangeType | undefined; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; notices: RowNotice[] };
+export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; notices: RowNotice[] };
 
 export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; settled: boolean; more: boolean };
 
@@ -72,7 +70,7 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
   const held = new Set(summary.rows.map(({ change }) => change.id));
   const fresh = [...drafts, ...available].filter(({ id }) => !held.has(id));
   const named = summary.branch.some(({ namespace }) => namespace !== undefined) || new Set([...fresh, ...summary.rows.map(({ change }) => change)].flatMap(({ migrations }) => migrations).map(({ namespace }) => namespace)).size > 1;
-  const describe = (subject: Subject) => ({ change: subject, type: typeOf(subject), levels: added(subject.migrations, named), migrations: subject.migrations.map((migration) => ({ ...migration, applied: false })) });
+  const describe = (subject: Subject) => ({ change: subject, levels: added(subject.migrations, named), migrations: subject.migrations.map((migration) => ({ ...migration, applied: false })) });
   const there = upstream && new Set(upstream.map(key));
   const carried = new Set(proposal?.changes);
   const blocked = blockOf(summary, proposal);
@@ -149,7 +147,7 @@ function toRow(change: Change, times: Map<string, string>, named: boolean, packa
   const migrations = change.migrations.map((migration) => ({ ...migration, applied: times.has(key(migration)) }));
   const status = statusOf(migrations, code);
   const at = status === 'DEPLOYED' && migrations.length > 0 ? latest(migrations.map((migration) => times.get(key(migration)) as string)) : change.since;
-  return { key: `present/${change.id}`, change, type: typeOf(change), levels: added(change.migrations, named), ...versioned(change, packages, []), migrations, status, at };
+  return { key: `present/${change.id}`, change, levels: added(change.migrations, named), ...versioned(change, packages, []), migrations, status, at };
 }
 
 function statusOf(migrations: ChangeMigration[], code: Code): ChangeStatus {
@@ -192,7 +190,7 @@ function versionOf(change: Subject | undefined, packages: Packages | undefined) 
 function versioned(change: Subject, packages: Packages | undefined, notices: RowNotice[]): { version?: string; notices: RowNotice[] } {
   const version = packages?.versions.get(change.id);
   if (version === null) return { notices: [...notices, 'VERSION'] };
-  return { ...(version !== undefined && { version }), notices };
+  return { ...(version !== undefined && change.changeTypes.includes('CODE') && { version }), notices };
 }
 
 function undeployed(migrations: boolean, code: boolean, uncertain: boolean): RowNotice[] {
@@ -200,12 +198,6 @@ function undeployed(migrations: boolean, code: boolean, uncertain: boolean): Row
   if (migrations) return ['MIGRATIONS'];
   if (uncertain) return ['CODE_UNCERTAIN'];
   return code ? ['CODE'] : [];
-}
-
-function typeOf({ changeTypes }: Subject): ChangeType | undefined {
-  const code = changeTypes.includes('CODE');
-  if (!changeTypes.includes('MIGRATIONS')) return code ? 'Code only' : undefined;
-  return code ? 'Migrations and code' : 'Migrations only';
 }
 
 function highest(places: Place[], named: boolean): Level[] {

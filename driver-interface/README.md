@@ -67,7 +67,7 @@ Servers are arranged in a pipeline. A change enters at the first server and is c
 | Origin | Who authored a migration, who approved it, and who proposed and approved the release that carried it to a server |
 | User | The person the driver acts as. `id` identifies the person in the system behind the driver, and `name` is what Filby UI shows |
 
-A draft and a change both have a title, a comment, the migrations they add, and `changeTypes`, which lists what they alter. It holds `MIGRATIONS` when the list of migrations is not empty, and only then. It holds `CODE` when they alter any other file. A driver may not be able to tell application code from a document or a script, so `CODE` means no more than that. Filby UI uses the list to describe a row as migrations only, code only, or both.
+A draft and a change both have a title, a comment, the migrations they add, and `changeTypes`, which lists what they alter. It holds `MIGRATIONS` when the list of migrations is not empty, and only then. It holds `CODE` when they alter any other file. A driver may not be able to tell application code from a document or a script, so `CODE` means no more than that. Filby UI uses the list to decide which changes show a package version, and which it compares with the version a server is running.
 
 A change names everyone who moved it forward. Its `author` prepared it, and its `approver` approved it as a draft, when it was one. Both are the same on every server that has the change. Its `release` names the `proposer` and the `approver` of the most recent release that carried it, with the time of that approval as `approvedAt`.
 

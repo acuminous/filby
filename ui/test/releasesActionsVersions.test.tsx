@@ -22,7 +22,7 @@ const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: 
 type Versioned = { getPackageVersion?: (request: { change: string }) => Promise<unknown> };
 
 function many(count: number, from = 20) {
-  return Array.from({ length: count }, (_, index) => change(from + index, new Date(Date.UTC(2026, 11, 10, 10) + index * 60000).toISOString(), { packageVersion: `2.${index}.0` }));
+  return Array.from({ length: count }, (_, index) => change(from + index, new Date(Date.UTC(2026, 11, 10, 10) + index * 60000).toISOString(), { changeTypes: ['MIGRATIONS' as const, 'CODE' as const], packageVersion: `2.${index}.0` }));
 }
 
 function refusing(...ids: string[]) {
@@ -125,27 +125,27 @@ describe('Package versions in the dialogues of the Releases page', () => {
     const TAGS = [
       ['Change 19', 'Migration level 19', 'Package version 1.6.0'],
       ['Change 18', 'Package version 1.5.0'],
-      ['Change 17', 'Migration level 17', 'Package version 1.4.0'],
+      ['Change 17', 'Migration level 17'],
     ];
 
     it('are its migration level and its package version in the Propose dialogue, as on the page', async () => {
       await open(OFFER);
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       const dialogue = await ask('Change 19', 'Propose');
       expect(listedTags(dialogue)).toEqual(TAGS);
       expect(listedTags(dialogue)).toEqual([await pageTags('Change 19'), await pageTags('Change 18'), await pageTags('Change 17')]);
-      expect(items(dialogue).map((each) => each.querySelector('.version svg')?.getAttribute('class'))).toEqual(Array(3).fill(expect.stringContaining('lucide-package')));
+      expect(items(dialogue).map((each) => each.querySelector('.version svg')?.getAttribute('class'))).toEqual([expect.stringContaining('lucide-package'), expect.stringContaining('lucide-package'), undefined]);
     });
 
     it('are the same in the Approve dialogue', async () => {
       await open({ ...OFFER, releases: [PROPOSAL] });
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       expect(listedTags(await ask('Change 19', 'Approve'))).toEqual(TAGS);
     });
 
     it('are the same in the Withdraw dialogue', async () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       expect(listedTags(await ask('Change 19', 'Withdraw'))).toEqual(TAGS);
     });
 
@@ -187,7 +187,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
 
     it('have no code warning once the upstream server runs the package version of the change', async () => {
       await open({ ...OFFER, versions: { development: ['1.5.0'], staging: ['1.4.0'] } });
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       expect(notices(await ask('Change 19', 'Propose'))).toEqual([['Change 19', `notice warning: ${BOTH}`], ['Change 18'], ['Change 17', `notice warning: ${MIGRATIONS}`]]);
     });
   });
@@ -288,7 +288,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
 
     it('are not asked for a draft, which has none', async () => {
       const prepared = { ...draft(2, '2026-12-11T09:40:00.000Z'), packageVersion: '1.4.1' };
-      const { sent } = await open({ changes: [DEPLOYED], drafts: [prepared], applied: { development: applied(15) }, versions: { development: ['1.4.0'] }, packageVersions: true, user: 'ada', url: '/development/releases' });
+      const { sent } = await open({ changes: [{ ...DEPLOYED, changeTypes: ['MIGRATIONS', 'CODE'] }], drafts: [prepared], applied: { development: applied(15) }, versions: { development: ['1.4.0'] }, packageVersions: true, user: 'ada', url: '/development/releases' });
       await versioned('Change 15');
       const before = sent.length;
       const dialogue = await ask('Draft 2', 'Propose');
@@ -323,7 +323,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
   describe('after a release is approved', () => {
     it('reads Awaiting deployment for a change that includes code until the server runs its package version', async () => {
       const { staging } = await open({ ...OFFER, releases: [PROPOSAL] });
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       press(await ask('Change 19', 'Approve'), 'Approve');
       await closed();
       const standing = async () => (await statuses()).slice(0, 3).map(([title, status]) => [title, status]);
@@ -361,7 +361,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
 
     it('reads Awaiting approval, with the tags, straight after a release is proposed', async () => {
       await open(OFFER);
-      await versioned('Change 19', 'Change 18', 'Change 17');
+      await versioned('Change 19', 'Change 18');
       press(await ask('Change 19', 'Propose'), 'Propose');
       await closed();
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Awaiting approval', 'Awaiting approval', 'Awaiting approval']));

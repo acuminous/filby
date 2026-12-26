@@ -73,15 +73,14 @@ describe('What is on its way to a server, on the Releases page', () => {
       expect((await statuses())[1]).toEqual(['Draft 1', 'Awaiting approval', `Proposed 5 minutes ago · ${formatDateTime('2026-12-11T09:55:00.000Z')}`]);
     });
 
-    it('shows a draft as it shows a change: its link, the levels and migrations it adds, its comment, its type and its author', async () => {
+    it('shows a draft as it shows a change: its link, the levels and migrations it adds, its comment and its author', async () => {
       await open({ ...setup, user: 'ada' });
       const found = await row('Draft 1');
       expect(found.querySelector('a.name')?.getAttribute('href')).toBe('https://repository.example.com/drafts/1');
       expect(texts(found, '.level')).toEqual(['Migration level 20']);
       expect(text(found.querySelector('.comment'))).toBe('Offers for the Easter fortnight');
       expect([...found.querySelectorAll('.files a')].map((link) => [text(link), link.getAttribute('href')])).toEqual([['0020.easter-offers.yaml', 'https://repository.example.com/migrations/0020.easter-offers.yaml']]);
-      expect([text(found.querySelector('td.type')), text(found.querySelector('td.author'))]).toEqual(['Migrations only', 'Cy Thomas']);
-      expect(text((await row('Draft 2')).querySelector('td.type'))).toBe('Code only');
+      expect(text(found.querySelector('td.author'))).toBe('Cy Thomas');
     });
 
     it('shows statuses as text, and warns of nothing', async () => {
@@ -153,12 +152,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         ['Change 17', 'Available', `Merged 3 days ago · ${formatDateTime('2026-12-08T16:40:00.000Z')}`],
         ['Change 15', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`],
       ]);
-      expect((await rows()).map((each) => [text(each.querySelector('td.type')), text(each.querySelector('td.author'))])).toEqual([
-        ['Code only', 'Ada OkaforApproved by Ben Hughes'],
-        ['Migrations only', 'Cy ThomasApproved by Ben Hughes'],
-        ['Migrations only', 'Ada OkaforApproved by Ben Hughes'],
-        ['Migrations only', 'Ada OkaforApproved by Ben Hughes'],
-      ]);
+      expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Ada OkaforApproved by Ben Hughes', 'Cy ThomasApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes']);
     });
 
     it('leaves the available changes out of the count of pending changes and of the level of the branch', async () => {
@@ -232,7 +226,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         const found = await row('Change 18');
         expect(found.className).toBe('warned');
         const cell = found.nextElementSibling?.querySelector('td');
-        expect(cell?.getAttribute('colspan')).toBe('5');
+        expect(cell?.getAttribute('colspan')).toBe('4');
         const pill = cell?.querySelector('.notice');
         expect(pill?.className).toBe('notice warning');
         expect(pill?.firstElementChild?.tagName.toLowerCase()).toBe('svg');

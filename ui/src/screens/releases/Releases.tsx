@@ -346,7 +346,6 @@ function Changes({ rows, more, known, now, user, from, actions, settling, onAsk,
           <thead>
             <tr>
               <th>Change</th>
-              <th>Type</th>
               <th>Author</th>
               <th>Status</th>
               <th />
@@ -365,7 +364,7 @@ function Changes({ rows, more, known, now, user, from, actions, settling, onAsk,
 }
 
 function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
-  const { change, type, status, at } = row;
+  const { change, status, at } = row;
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
   return (
@@ -376,7 +375,6 @@ function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onA
           {change.comment && <div class="detail comment">{change.comment}</div>}
           <ChangeFiles row={row} known={known} />
         </td>
-        <td class="type">{type}</td>
         <td class="author">
           {change.author.name}
           {change.approver && <div class="detail">Approved by {change.approver.name}</div>}
@@ -400,7 +398,7 @@ function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onA
       </tr>
       {warned && (
         <tr class={chosen ? 'notices chosen' : 'notices'}>
-          <td colSpan={5}>
+          <td colSpan={4}>
             <ChangeNotices row={row} from={from} />
           </td>
         </tr>

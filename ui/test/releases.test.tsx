@@ -283,7 +283,7 @@ describe('Releases', () => {
   describe('the table', () => {
     it('has one row for each change on the branch of the server, newest first', async () => {
       await open();
-      expect(texts(await table(), 'thead th')).toEqual(['Change', 'Type', 'Author', 'Status', '']);
+      expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', 'Status', '']);
       expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
@@ -320,11 +320,6 @@ describe('Releases', () => {
       expect((await row('Update dependencies')).querySelector('.files')).toBeNull();
     });
 
-    it('says whether a change adds migrations, code or both', async () => {
-      await open();
-      expect((await rows()).map((each) => text(each.querySelector('td.type')))).toEqual(['Migrations only', 'Migrations and code', 'Code only', 'Migrations only']);
-    });
-
     it('names the author, with the approver beneath when there is one', async () => {
       await open();
       expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Cy ThomasApproved by Ben Hughes', 'Cy ThomasApproved by Ada Okafor', 'Cy ThomasApproved by Ada Okafor', 'Ben Hughes']);
@@ -338,7 +333,7 @@ describe('Releases', () => {
     it('does not open the change when a row is clicked away from its title', async () => {
       await open();
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click');
-      fireEvent.click((await row('Winter offers')).querySelector('td.type') as HTMLElement);
+      fireEvent.click((await row('Winter offers')).querySelector('td.author') as HTMLElement);
       expect(click).not.toHaveBeenCalled();
       expect(location.pathname).toBe('/staging/releases');
     });
@@ -1031,7 +1026,7 @@ describe('Releases', () => {
       vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => (String(input).startsWith('http://localhost:1') ? Promise.reject(new TypeError('fetch failed')) : toUi(input, init)));
       renderAt('/staging/releases');
       expect(await titles()).toEqual(['Winter offers']);
-      expect((await rows()).map((each) => [text(each.querySelector('td.type')), text(each.querySelector('td.standing'))])).toEqual([['Migrations only', '']]);
+      expect((await rows()).map((each) => text(each.querySelector('td.standing')))).toEqual(['']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
       expect(texts(branches(), ':scope > span')).toEqual(['staging', 'Migration level 15']);
       expect(countdown()).toBe('Retrying in 10s');

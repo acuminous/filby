@@ -36,7 +36,7 @@ describe('the rows for what is on its way to a server', () => {
   describe('drafts', () => {
     it('gives a draft the status Draft and the time it was prepared', () => {
       const [row] = arrive({ drafts: [draft('draft-1')], available: [] }, summarise([], applied()), undefined);
-      expect(row).toMatchObject({ key: 'draft/draft-1', status: 'DRAFT', at: '2026-12-08T13:10:00.000Z', type: 'Migrations only', levels: [{ text: '20' }], notices: [] });
+      expect(row).toMatchObject({ key: 'draft/draft-1', status: 'DRAFT', at: '2026-12-08T13:10:00.000Z', levels: [{ text: '20' }], notices: [] });
       expect(row?.proposer).toBeUndefined();
     });
 
@@ -136,11 +136,11 @@ describe('the rows for what is on its way to a server', () => {
         return { running, versions: new Map(Object.entries(versions)) };
       }
 
-      it('gives each available change its package version, and a draft none', () => {
+      it('gives each available change that includes code its package version, and a change with migrations only or a draft none', () => {
         expect(noted([fix, only], packages('1.6.0', { fix: '1.5.2', only: '1.5.1', 'draft-1': '1.7.0' }))).toEqual([
           ['draft-1', undefined, []],
           ['fix', '1.5.2', []],
-          ['only', '1.5.1', []],
+          ['only', undefined, []],
         ]);
       });
 
@@ -177,7 +177,7 @@ describe('the rows for what is on its way to a server', () => {
       });
 
       it('does not warn about code of a change that adds migrations only', () => {
-        expect(noted([only], packages('1.5.1', { only: '1.5.2' }))[1]).toEqual(['only', '1.5.2', []]);
+        expect(noted([only], packages('1.5.1', { only: '1.5.2' }))[1]).toEqual(['only', undefined, []]);
       });
 
       it('gives one warning for migrations and code together when both are yet to reach the upstream server', () => {

@@ -133,12 +133,12 @@ describe('Package versions on the Releases page', () => {
       expect(tags(await row('Fix the handler'))).toEqual(['Fix the handler', 'Package version 1.5.1']);
     });
 
-    it('is on every available change', async () => {
+    it('is on every available change that includes code, and not on one with migrations only', async () => {
       await open(OFFERED);
       expect((await Promise.all(['Change 20', 'Fix the search', 'Change 18'].map(row))).map(tags)).toEqual([
         ['Change 20', 'Migration level 20', 'Package version 1.6.0'],
         ['Fix the search', 'Package version 1.5.2'],
-        ['Change 18', 'Migration level 18', 'Package version 1.5.1'],
+        ['Change 18', 'Migration level 18'],
       ]);
     });
 
@@ -167,7 +167,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('is read for the older changes that the reader pages to', async () => {
-      const older = Array.from({ length: 12 }, (_, index) => change(index + 1, new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString(), { packageVersion: `1.0.${index}` }));
+      const older = Array.from({ length: 12 }, (_, index) => change(index + 1, new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString(), { packageVersion: `1.0.${index}`, changeTypes: ['MIGRATIONS' as const, 'CODE' as const] }));
       const { sent } = await open({ changes: older, applied: { development: [] }, versions: { development: ['1.0.0'] }, url: '/development/releases', packageVersions: true });
       await table();
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
@@ -437,7 +437,7 @@ describe('Package versions on the Releases page', () => {
       ]);
       expect(tags(await row('Fix the search'))).toEqual(['Fix the search']);
       expect(tags(await row('Change 16'))).toEqual(['Change 16', 'Migration level 16']);
-      expect(tags(await row('Change 18'))).toEqual(['Change 18', 'Migration level 18', 'Package version 1.5.1']);
+      expect(tags(await row('Change 18'))).toEqual(['Change 18', 'Migration level 18']);
       expect(pageErrors()).toEqual([]);
     });
 
