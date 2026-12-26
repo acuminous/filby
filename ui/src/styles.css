@@ -1925,6 +1925,34 @@ table.documents .nest .panel {
   color: var(--color-error);
 }
 
+.unlinked-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid color-mix(in oklab, var(--color-warning) 40%, transparent);
+  border-radius: var(--radius-box);
+  background: color-mix(in oklab, var(--color-warning) 8%, var(--color-base-100));
+  font-size: 0.8125rem;
+  color: var(--color-warning);
+}
+
+.unlinked-bar > svg {
+  flex: none;
+  margin-top: 0.1875rem;
+}
+
+.unlinked-bar p {
+  flex: 1;
+  min-width: 0;
+}
+
+.unlinked-bar a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .branches .pending {
   display: inline-flex;
   align-items: center;
@@ -2223,15 +2251,6 @@ table.index.releases tr.notices td {
   width: auto;
   padding-top: 0;
   padding-bottom: 0.75rem;
-}
-
-table.index.releases tr.notices.leading td {
-  padding-top: 0.75rem;
-}
-
-.notice a {
-  color: inherit;
-  text-decoration: underline;
 }
 
 table.index.releases tr.notices .notice + .notice {

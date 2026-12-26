@@ -251,7 +251,15 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} unlinked={unlinked} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && unlinked && (
+        <section class="unlinked-bar" aria-label="Release warning">
+          <TriangleAlert size={14} aria-hidden="true" />
+          <p>
+            <UnlinkedRelease release={unlinked} branch={branches?.branch} />
+          </p>
+        </section>
+      )}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -346,7 +354,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, unlinked, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; unlinked: Unlinked | undefined; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
+function Changes({ rows, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
   const tinted = useSignal<Tint | undefined>(undefined);
@@ -385,13 +393,6 @@ function Changes({ rows, unlinked, more, known, now, user, from, first, actions,
             </tr>
           </thead>
           <tbody>
-            {unlinked && (
-              <tr class="notices leading">
-                <td colSpan={4}>
-                  <UnlinkedRelease release={unlinked} />
-                </td>
-              </tr>
-            )}
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
               <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} first={first} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
             ))}

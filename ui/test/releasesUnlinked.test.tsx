@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Setup, applied, change, menu, open, pager, released, requests, row, serverBar, statuses, table, text, titles } from './pipeline';
 
-const TEXT = 'Release #12 was merged without a merge commit';
+const REST = 'was merged into the staging branch without a merge commit resulting in the changes table becoming out of step with the server. Proposing, approving and merging the most recent change will bring them back in step.';
+const TEXT = `Release #12 ${REST}`;
 const UNLINKED = ['marker unlinked', 'A release was merged without a merge commit'];
 const PARTIAL = ['marker amber', 'A release is partially deployed'];
 const NONE = [undefined, undefined];
@@ -15,8 +16,16 @@ const NEWER = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy' });
 const SQUASHED = { id: 'release-12', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' }], squashed: { merger: 'ben', mergedAt: '2026-12-11T09:50:00.000Z' }, name: '#12', link: 'https://repository.example.com/releases/12' };
 const SETUP: Setup = { changes: [DEPLOYED, OFFERED, NEWER], releases: [SQUASHED], applied: { development: applied(15, 17, 18), staging: applied(15) } };
 
-function leading() {
-  return document.querySelector('table.releases tbody tr:first-child');
+function bar() {
+  return document.querySelector('.unlinked-bar');
+}
+
+function sentence() {
+  return text(bar()?.querySelector('p'));
+}
+
+function button() {
+  return bar()?.querySelector('button') ?? null;
 }
 
 function icon(server: string) {
@@ -50,16 +59,23 @@ describe('A release that was merged without a merge commit', () => {
   });
 
   describe('on the Releases page of the server that received it', () => {
-    it('is named in one warning in the first row of the table, with a link to the release', async () => {
+    it('is named in one bar between the branches and the table, with a link to the release', async () => {
       await open(SETUP);
-      await table();
-      const first = leading();
-      expect([first?.className, text(first)]).toEqual(['notices leading', TEXT]);
-      expect(first?.querySelector('td')?.getAttribute('colspan')).toBe('4');
-      expect(first?.querySelector('.notice')?.className).toBe('notice warning');
-      const link = first?.querySelector('a');
+      const changes = await table();
+      expect(sentence()).toBe(TEXT);
+      expect(bar()?.previousElementSibling?.className).toBe('branches');
+      expect(bar()?.nextElementSibling).toBe(changes.parentElement);
+      const link = bar()?.querySelector('a');
       expect([text(link), link?.getAttribute('href'), link?.getAttribute('target'), link?.getAttribute('rel')]).toEqual(['Release #12', 'https://repository.example.com/releases/12', '_blank', 'noreferrer']);
-      expect(document.querySelectorAll('table.releases .notice')).toHaveLength(1);
+      expect(document.querySelectorAll('.unlinked-bar')).toHaveLength(1);
+      expect(document.querySelectorAll('table.releases .notice')).toHaveLength(0);
+      expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
+    });
+
+    it('has no button, though the row of the most recent change offers Propose', async () => {
+      await open({ ...SETUP, user: 'ben' });
+      await waitFor(async () => expect(within((await row('Change 18')) as HTMLElement).queryByRole('button', { name: 'Propose' })).not.toBeNull());
+      expect([sentence(), button()]).toEqual([TEXT, null]);
     });
 
     it('leaves its changes available, with nothing said under any of them', async () => {
@@ -76,43 +92,43 @@ describe('A release that was merged without a merge commit', () => {
       const { link, ...unlinked } = SQUASHED;
       await open({ ...SETUP, releases: [unlinked] });
       await table();
-      expect([text(leading()), leading()?.querySelector('a')]).toEqual([TEXT, null]);
+      expect([sentence(), bar()?.querySelector('a')]).toEqual([TEXT, null]);
     });
 
     it('is not a link to an address that is not a web address', async () => {
       await open({ ...SETUP, releases: [{ ...SQUASHED, link: 'javascript:alert(1)' }] });
       await table();
-      expect([text(leading()), leading()?.querySelector('a')]).toEqual([TEXT, null]);
+      expect([sentence(), bar()?.querySelector('a')]).toEqual([TEXT, null]);
     });
 
     it('is called a release when the driver gives it no name', async () => {
       const { name, ...unnamed } = SQUASHED;
       await open({ ...SETUP, releases: [unnamed] });
       await table();
-      expect([text(leading()), text(leading()?.querySelector('a'))]).toEqual(['A release was merged without a merge commit', 'A release']);
+      expect([sentence(), text(bar()?.querySelector('a'))]).toEqual([`A release ${REST}`, 'A release']);
     });
 
-    it('stays in the first row on every page of the table', async () => {
+    it('stays above every page of the table', async () => {
       const offered = Array.from({ length: 6 }, (_, index) => change(17 + index, `2026-12-0${index + 2}T10:00:00.000Z`));
       await open({ ...SETUP, changes: [DEPLOYED, ...offered], applied: { development: applied(15, 17, 18, 19, 20, 21, 22), staging: applied(15) } });
       await table();
-      expect(text(leading())).toBe(TEXT);
+      expect(sentence()).toBe(TEXT);
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(() => expect(pager()).toMatch(/^6/));
-      expect(text(leading())).toBe(TEXT);
+      expect(sentence()).toBe(TEXT);
     });
 
     it('is not shown for a release that is proposed', async () => {
       const { squashed, ...proposed } = SQUASHED;
       await open({ ...SETUP, releases: [proposed] });
       expect((await titles()).length).toBe(3);
-      expect(document.querySelector('tr.notices.leading')).toBeNull();
+      expect(bar()).toBeNull();
     });
 
     it('is not asked for, or shown, on the page of a server with no upstream', async () => {
       const { sent } = await open({ ...SETUP, url: '/development/releases' });
       await table();
-      expect(document.querySelector('tr.notices.leading')).toBeNull();
+      expect(bar()).toBeNull();
       expect(requests(sent, 'development').filter((path) => path.startsWith('unlinked'))).toEqual([]);
     });
 
@@ -123,24 +139,24 @@ describe('A release that was merged without a merge commit', () => {
       };
       await open({ ...SETUP, alter: alter as never });
       expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
-      expect(document.querySelector('tr.notices.leading')).toBeNull();
+      expect(bar()).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('goes, with its marker, once a later release that carries its changes is merged from the page', async () => {
       const { acting, driver } = await open({ ...SETUP, user: 'ben' });
       await table();
-      expect(text(leading())).toBe(TEXT);
+      expect(sentence()).toBe(TEXT);
       await waitFor(() => expect(icon('Staging')).toEqual(UNLINKED));
       await act('Change 18', 'Propose');
       await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting approval'));
-      expect(text(leading())).toBe(TEXT);
+      expect(sentence()).toBe(TEXT);
       const [proposal] = ((await driver.listReleases({ session: await acting('ada'), server: 'staging', state: 'PROPOSED', page: { number: 1, size: 1 } })) as { value: { items: { id: string }[] } }).value.items;
       await driver.approveRelease({ session: await acting('ada'), server: 'staging', release: proposal?.id ?? '' });
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting merge'));
       await act('Change 18', 'Merge');
-      await waitFor(() => expect(document.querySelector('tr.notices.leading')).toBeNull());
+      await waitFor(() => expect(bar()).toBeNull());
       expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
       await waitFor(() => expect(icon('Staging')).not.toEqual(UNLINKED));
       expect(await entry('Staging', 'Releases')).not.toEqual(UNLINKED);
