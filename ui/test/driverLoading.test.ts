@@ -122,15 +122,15 @@ describe('loading drivers', () => {
       return made;
     }
 
-    it('lets a visitor read the changes of Example, and signs in each of its users with full access to drafts', async () => {
+    it('lets a visitor read the changes of Park DB (staging), and signs in each of its users with full access to drafts', async () => {
       const made = await ui();
       expect(await (await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/capabilities'))).json()).toEqual({ name: 'In-Memory Stub', signIn: 'PASSWORD' });
-      expect(await (await made.fetch(new Request('http://ui.test/servers/example/access'))).json()).toEqual(['READ_CHANGES']);
+      expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/access'))).json()).toEqual(['READ_CHANGES']);
       for (const userName of ['rose', 'donna', 'sarah']) {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
         expect(await response.json()).toMatchObject({ ok: true, value: { status: 'SIGNED_IN', user: { id: userName } } });
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
-        expect(await (await made.fetch(new Request('http://ui.test/servers/example/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT']);
+        expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT']);
       }
     });
 
@@ -147,45 +147,45 @@ describe('loading drivers', () => {
       expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['log-failed-webhooks', 'sarah'], ['health-check-timeout', undefined]]);
     });
 
-    it('has every migration of the example on the branch of Example, which is main, and none in a draft', async () => {
+    it('has every migration of the example on the branch of Park DB (staging), which is staging, and none in a draft', async () => {
       const made = await ui();
-      expect(await (await made.fetch(new Request('http://ui.test/servers/example/branches'))).json()).toEqual({ ok: true, value: { branch: 'main' } });
-      const { items: value } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
+      expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/branches'))).json()).toEqual({ ok: true, value: { branch: 'staging' } });
+      const { items: value } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/changes?size=100'))).json()).value;
       expect(value.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
       expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Shorten the webhook timeout', 'Add examples to the OpenAPI document', 'Retry failed webhooks for longer']);
     });
 
-    it('has a second server, Production, which receives releases from Example and has every migration on its branch', async () => {
+    it('has a second server, Park DB (production), which receives releases from Park DB (staging) and has every migration on its branch', async () => {
       const made = await ui();
-      const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/production/${route}`))).json();
-      expect(await read('branches')).toEqual({ ok: true, value: { branch: 'production', upstream: 'main' } });
+      const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/park-db-production/${route}`))).json();
+      expect(await read('branches')).toEqual({ ok: true, value: { branch: 'production', upstream: 'staging' } });
       expect(await read('access')).toEqual(['READ_CHANGES']);
       const { items } = (await read('changes?size=100')).value;
       expect(items.flatMap((change: { migrations: { name: string }[] }) => change.migrations.map(({ name }) => name)).reverse()).toEqual(migrations);
       expect(items.every((change: { release?: unknown }) => change.release !== undefined)).toBe(true);
     });
 
-    it('has two changes available to Production that add no migrations, because both servers are the one service and report the same migrations', async () => {
+    it('has two changes available to Park DB (production) that add no migrations, because both servers are the one service and report the same migrations', async () => {
       const made = await ui();
-      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/production/available'))).json()).value;
+      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-production/available'))).json()).value;
       expect(items.map(({ title, migrations }: { title: string; migrations: unknown[] }) => [title, migrations.length])).toEqual([
         ['Shorten the webhook timeout', 0],
         ['Add examples to the OpenAPI document', 0],
       ]);
-      expect(await (await made.fetch(new Request('http://ui.test/servers/production/proposal'))).json()).toEqual({ ok: true, value: {} });
+      expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-production/proposal'))).json()).toEqual({ ok: true, value: {} });
       const { servers } = JSON.parse(fs.readFileSync(example, 'utf8'));
       expect(servers.map(({ name, url }: { name: string; url: string }) => [name, url])).toEqual([
-        ['Example', 'http://localhost:3000'],
-        ['Production', 'http://localhost:3000'],
+        ['Park DB (staging)', 'http://localhost:3000'],
+        ['Park DB (production)', 'http://localhost:3000'],
       ]);
     });
 
     it('gives every change a package version that the example application has reached, so each has a tag and none is awaiting its code', async () => {
       const made = await ui();
       const { version: running } = JSON.parse(fs.readFileSync(path.resolve('../examples/holiday-park/package.json'), 'utf8'));
-      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
+      const { items } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/changes?size=100'))).json()).value;
       const asked = items.map(({ id }: { id: string }) => `change=${encodeURIComponent(id)}`);
-      const blocks = await Promise.all([asked.slice(0, 10), asked.slice(10)].map(async (block) => (await made.fetch(new Request(`http://ui.test/servers/example/package-versions?${block.join('&')}`))).json()));
+      const blocks = await Promise.all([asked.slice(0, 10), asked.slice(10)].map(async (block) => (await made.fetch(new Request(`http://ui.test/servers/park-db-staging/package-versions?${block.join('&')}`))).json()));
       const read = blocks.flatMap(({ value }) => value.items) as { id: string; version: string | null }[];
       expect(read).toHaveLength(17);
       expect(read.filter(({ version }) => version === null)).toEqual([]);
@@ -193,26 +193,26 @@ describe('loading drivers', () => {
       expect(read[0]?.version).toBe(running);
     });
 
-    it('lets each user of the example propose, approve, merge and withdraw a release to Production, and shows them its drafts on Example', async () => {
+    it('lets each user of the example propose, approve, merge and withdraw a release to Park DB (production), and shows them its drafts on Park DB (staging)', async () => {
       const made = await ui();
       const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'donna', password: 'donna' }) }));
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
-      expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE']);
-      expect(await read('production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false, toMerge: false } });
-      expect((await read('example/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
+      expect(await read('park-db-production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE']);
+      expect(await read('park-db-production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false, toMerge: false } });
+      expect((await read('park-db-staging/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
         ['Time out the health check', 'DRAFT'],
         ['Log the response of a failed webhook', 'PROPOSED'],
       ]);
-      expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true, toMerge: false } });
+      expect(await read('park-db-staging/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true, toMerge: false } });
     });
 
-    it('lets one user propose a release to Production, another approve it and not the user who proposed it, who may merge it', async () => {
+    it('lets one user propose a release to Park DB (production), another approve it and not the user who proposed it, who may merge it', async () => {
       const made = await ui();
       const as = async (userName: string) => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
-        return async (route: string, body?: unknown) => (await made.fetch(new Request(`http://ui.test/servers/production/${route}`, { ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }), headers: { Cookie, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } }))).json();
+        return async (route: string, body?: unknown) => (await made.fetch(new Request(`http://ui.test/servers/park-db-production/${route}`, { ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }), headers: { Cookie, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } }))).json();
       };
       const [rose, donna] = [await as('rose'), await as('donna')];
       expect(await rose('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
