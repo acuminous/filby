@@ -69,6 +69,14 @@ describe('createUi', () => {
       expect(await response.json()).toEqual({ servers: [] });
     });
 
+    it('tells the browser a time format of precise, says nothing of the default, and rejects any other', async () => {
+      const told = async (timeFormat?: string) => (await get(createUi({ servers: [], dist: DIST, ...(timeFormat && { timeFormat }) } as never), '/config.json')).json();
+      expect(await told('precise')).toEqual({ servers: [], timeFormat: 'precise' });
+      expect(await told('relative')).toEqual({ servers: [] });
+      expect(await told()).toEqual({ servers: [] });
+      expect(() => createUi({ servers: [], dist: DIST, timeFormat: 'iso' } as never)).toThrow("The option 'timeFormat' is \"iso\", and must be 'relative' or 'precise'");
+    });
+
     it('rejects two servers whose names give the same id', () => {
       const duplicates = [
         { name: 'Blue Green', url: 'http://localhost:3000' },

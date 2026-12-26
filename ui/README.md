@@ -74,6 +74,7 @@ The launcher and `createUi` use the same options.
 | basePath | Root | Mount path of the UI itself, for example /ui. Set this to match the path your application serves. |
 | drivers | | Options for each driver that a server's source names, keyed by the driver's name. See [Drivers](#drivers). |
 | releases | | How the Releases pages read and refresh. See [Releases](#releases). |
+| timeFormat | relative | How the Releases pages and the hook tables show a time: `relative`, such as 3 hours ago, or `precise`, the date and time. |
 
 Each server entry takes a `name` and either `filby` or `url`.
 
@@ -182,6 +183,8 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 | Partially deployed | The change adds several migrations, and the server has applied some of them. Each migration that is not applied has an amber mark. | When the change was merged. |
 | Deployed | The server has applied every migration the change adds, and is running any code the change includes. | When the server applied the migrations. For a change that adds none, Merged and when. |
 | Merged | The change adds no migrations, and the page cannot compare its package version with the version the server is running. | When the change was merged. |
+
+Each time in the table reads as how long ago it was, such as 3 hours ago. Pointing at the cell shows the date and time in its place for as long as the pointer stays, and the cell keeps its size. Clicking the cell changes every time on the page to the date and time, and clicking again changes them back. The Scheduled and Last attempt columns of the hook tables work the same way. Set the [`timeFormat`](#configuration) option to `precise` to start with the date and time, in which case pointing shows how long ago it was. Effective dates are always shown as a date and time.
 
 An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "This change includes migrations not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning about migrations while the upstream server does not answer.
 

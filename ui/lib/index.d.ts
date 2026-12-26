@@ -59,6 +59,7 @@ export interface UiOptions {
   servers: Array<UrlServer | FilbyServer>;
   drivers?: Record<string, SuppliedDriver>;
   releases?: ReleasesOptions;
+  timeFormat?: 'relative' | 'precise';
   basePath?: string;
   dist?: string;
 }

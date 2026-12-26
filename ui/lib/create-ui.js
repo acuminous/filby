@@ -9,16 +9,18 @@ import { createServers } from './servers.js';
 
 const METHODS = ['GET', 'HEAD'];
 const CONFIG_PATH = '/config.json';
+const TIME_FORMATS = ['relative', 'precise'];
 const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
-export function createUi({ servers, drivers, releases, basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = {}) {
+export function createUi({ servers, drivers, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = {}) {
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
   const loaded = createDrivers(list, drivers);
   const timings = createReleases(releases);
+  if (!TIME_FORMATS.includes(timeFormat)) throw new Error(`The option 'timeFormat' is ${JSON.stringify(timeFormat)}, and must be 'relative' or 'precise'`);
   const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), ...(loaded.list.length > 0 && { releases: timings }) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), ...(loaded.list.length > 0 && { releases: timings }), ...(timeFormat !== 'relative' && { timeFormat }) });
 
   async function respond(request) {
     const url = new URL(request.url);

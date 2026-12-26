@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { formatAgo } from '../src/format';
+import { timeFormat } from '../src/times';
 import type { HookStatus } from '../src/types';
 import { type Routes, delivery, hook, hookStatus, pending, polling, serverRoutes, stubApi } from './fixtures';
 import { renderAt } from './render';
@@ -44,7 +46,7 @@ async function table() {
     headers: within(found)
       .getAllByRole('columnheader')
       .map((th) => th.textContent),
-    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => td.textContent)]),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => (td.querySelector('.exact') ?? td).textContent)]),
   };
 }
 
@@ -181,11 +183,28 @@ describe('Hooks', () => {
     ]);
   });
 
-  it('shows the UTC value of a date on hover', async () => {
+  it('shows how long ago or how far ahead a time is, with the date and time held ready beside it and no text that waits for a pointer', async () => {
     stubApi(production());
     renderAt('/production/hooks');
     await table();
-    expect(main().getByText('Jan 1, 2027, 12:00 AM').getAttribute('title')).toBe('2027-01-01T00:00:00.000Z');
+    const exact = main().getByText('Jan 1, 2027, 12:00 AM');
+    const moment = exact.closest('.moment') as HTMLElement;
+    expect(moment.className).toBe('moment relative');
+    expect(moment.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-01T00:00:00.000Z');
+    expect(moment.querySelector('.ago')?.textContent).toBe(formatAgo('2027-01-01T00:00:00.000Z'));
+    expect(screen.getByRole('main').querySelectorAll('[title]')).toHaveLength(0);
+  });
+
+  it('changes every time between the two when a time cell is clicked', async () => {
+    stubApi(production());
+    renderAt('/production/hooks');
+    await table();
+    const moments = () => [...document.querySelectorAll('.moment')].map((each) => each.className);
+    fireEvent.click(main().getByText('Jan 1, 2027, 12:00 AM').closest('td') as HTMLElement);
+    await waitFor(() => expect(new Set(moments())).toEqual(new Set(['moment precise'])));
+    fireEvent.click(main().getByText('Jan 1, 2027, 12:00 AM').closest('td') as HTMLElement);
+    await waitFor(() => expect(new Set(moments())).toEqual(new Set(['moment relative'])));
+    expect(timeFormat.value).toBe('relative');
   });
 
   it('lists the hooks of the server in the address', async () => {

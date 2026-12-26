@@ -9,7 +9,8 @@ import { type Access, type Branches, type Change, type Draft, MalformedError, ty
 import { Paging } from '../../components/Paging';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
-import { formatAgo, formatDateTime, plural } from '../../format';
+import { Moment } from '../../components/Time';
+import { plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { nudge, publish, withdraw } from '../../markers';
@@ -448,11 +449,7 @@ function When({ row: { change, status, proposer, migrations }, at, now, user }: 
       {lead && apart && <div class="detail">{lead}</div>}
       <div class="detail">
         {lead && !apart && `${lead} `}
-        <span class="when">
-          <time dateTime={at}>{formatAgo(at, now)}</time>
-          {' · '}
-          {formatDateTime(at)}
-        </span>
+        <Moment iso={at} now={now} />
       </div>
     </>
   );

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { type HookReport, type Trouble, logged, troubled, worstFirst } from '../hookStatus';
 import type { Polling } from '../types';
 import { IndexTable } from './IndexTable';
-import { Time } from './Time';
+import { Moment, Time } from './Time';
 import { Warning } from './Warning';
 
 export type HookStatusRow = { key: string; cells: ComponentChildren; report: HookReport };
@@ -21,8 +21,8 @@ export function HookStatusTable({ server, columns, rows, polling }: Props) {
           <tr key={key} class={troubled(state) ? state : undefined}>
             <td class="mark">{troubled(state) && <Warning kind={state} label={MARKS[state]} />}</td>
             {cells}
-            <td class="xl:whitespace-nowrap">{report.notification && state !== 'gave-up' && <Time iso={report.notification.scheduledFor} />}</td>
-            <td class="xl:whitespace-nowrap">{report.lastAttempt && <Time iso={report.lastAttempt} />}</td>
+            <td class="xl:whitespace-nowrap">{report.notification && state !== 'gave-up' && <Moment iso={report.notification.scheduledFor} />}</td>
+            <td class="xl:whitespace-nowrap">{report.lastAttempt && <Moment iso={report.lastAttempt} />}</td>
             <td>
               <Delivery {...report} />
             </td>

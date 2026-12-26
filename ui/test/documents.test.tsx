@@ -498,7 +498,7 @@ describe('Documents', () => {
       expect(headings(table)).toEqual(['', 'code', 'name', 'region', 'opened', 'beach_routes', 'models']);
       const [first, second] = rows(table) as [HTMLElement, HTMLElement];
       expect(cells(first)).toEqual(['', 'DC', 'Devon Cliffs', 'South West', 'Mar 1, 2020, 12:00 AM', '2', '2']);
-      expect(first.querySelector('time')?.getAttribute('title')).toBe('2020-03-01T00:00:00.000Z');
+      expect(first.querySelector('time')?.getAttribute('datetime')).toBe('2020-03-01T00:00:00.000Z');
       expect(cells(second)).toEqual(['', 'PV', 'Primrose Valley', 'Yorkshire', 'null', '0', '0']);
       expect(second.querySelector('.null')?.textContent).toBe('null');
     });

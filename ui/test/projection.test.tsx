@@ -241,11 +241,12 @@ describe('Projection', () => {
       expect(main().getAllByRole('link', { name: /\.yaml$/ })).toHaveLength(1);
     });
 
-    it('shows the UTC value of a date on hover', async () => {
+    it('shows an effective date as a date and time, with no text that waits for a pointer', async () => {
       stubApi(production());
       renderAt('/production/projections/Parks/v1');
-      expect((await screen.findByText('Jan 1, 2022, 12:00 AM')).getAttribute('title')).toBe('2022-01-01T00:00:00.000Z');
-      expect(screen.getByText('May 1, 2021, 4:45 PM').getAttribute('title')).toBe('2021-05-01T16:45:00.000Z');
+      const effective = await screen.findByText('Jan 1, 2022, 12:00 AM');
+      expect([effective.getAttribute('datetime'), effective.getAttribute('title')]).toEqual(['2022-01-01T00:00:00.000Z', null]);
+      expect(effective.closest('.moment')).toBeNull();
     });
 
     it('opens the documents at a change set', async () => {

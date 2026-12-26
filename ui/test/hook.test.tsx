@@ -51,13 +51,13 @@ async function notifications() {
     headers: within(found)
       .getAllByRole('columnheader')
       .map((th) => th.textContent),
-    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => td.textContent)]),
+    rows: Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => (td.querySelector('.exact') ?? td).textContent)]),
   };
 }
 
 async function indexRows() {
   const found = await main().findByRole('table');
-  return Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => td.textContent)]);
+  return Array.from(found.querySelectorAll('tbody tr')).map((row) => [row.querySelector('[role=img]')?.getAttribute('aria-label') ?? undefined, ...Array.from(row.querySelectorAll('td')).map((td) => (td.querySelector('.exact') ?? td).textContent)]);
 }
 
 function facts() {

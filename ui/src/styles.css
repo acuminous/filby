@@ -2021,8 +2021,38 @@ dialog.confirm .actions .btn svg {
   flex: none;
 }
 
-table.index.releases .when {
+.moment {
+  display: inline-grid;
   white-space: nowrap;
+}
+
+.moment > .ago,
+.moment > .exact {
+  grid-area: 1 / 1;
+}
+
+.moment > .sep {
+  display: none;
+}
+
+.moment {
+  cursor: pointer;
+  text-align: left;
+}
+
+.moment.relative > .exact,
+.moment.precise > .ago {
+  visibility: hidden;
+}
+
+td:hover:not([data-held]) .moment.relative > .ago,
+td:hover:not([data-held]) .moment.precise > .exact {
+  visibility: hidden;
+}
+
+td:hover:not([data-held]) .moment.relative > .exact,
+td:hover:not([data-held]) .moment.precise > .ago {
+  visibility: visible;
 }
 
 table.index.releases .settled {
