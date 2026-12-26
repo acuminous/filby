@@ -126,7 +126,7 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
   const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' ? [server.name] : [])];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
-  const actions = coming && user !== undefined && !settling.value ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
+  const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
   const packagesFor = (versions: Versions): Packages | undefined => (versioned ? { versions: mergeVersions(held.value?.versions ?? NOTHING.versions, versions), running: upstreamVersion?.lowest } : undefined);
   const rowsOf = ({ action, listed, versions }: Asking) => listed && carriedBy(arrive(listed.coming, listed.summary, listed.upstream, packagesFor(versions)), action.target);
   const carried = async ({ target }: Action, wanted: () => boolean): Promise<Listing> => {
@@ -227,7 +227,7 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} actions={actions} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} actions={actions} settling={settling.value} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -322,7 +322,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, more, known, now, user, from, actions, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Map<string, Action[]>; onAsk: Ask; onMore: () => Promise<void> }) {
+function Changes({ rows, more, known, now, user, from, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
   const tinted = useSignal<Tint | undefined>(undefined);
@@ -354,7 +354,7 @@ function Changes({ rows, more, known, now, user, from, actions, onAsk, onMore }:
           </thead>
           <tbody>
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
-              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} actions={actions.get(row.key) ?? []} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
+              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
             ))}
           </tbody>
         </table>
@@ -364,7 +364,7 @@ function Changes({ rows, more, known, now, user, from, actions, onAsk, onMore }:
   );
 }
 
-function ChangeRow({ row, known, now, user, from, actions, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Action[]; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
+function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
   const { change, type, status, at } = row;
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
@@ -394,7 +394,7 @@ function ChangeRow({ row, known, now, user, from, actions, chosen, onAsk, onTint
         </td>
         <td class="acts">
           {actions.map((action) => (
-            <ActButton key={action.verb} action={action} onAsk={onAsk} onTint={onTint} onUntint={onUntint} />
+            <ActButton key={action.verb} action={action} disabled={settling} onAsk={onAsk} onTint={onTint} onUntint={onUntint} />
           ))}
         </td>
       </tr>
@@ -409,7 +409,7 @@ function ChangeRow({ row, known, now, user, from, actions, chosen, onAsk, onTint
   );
 }
 
-function ActButton({ action, onAsk, onTint, onUntint }: { action: Action; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
+function ActButton({ action, disabled, onAsk, onTint, onUntint }: { action: Action; disabled: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
   const { label, Icon } = VERBS[action.verb];
   const tint = () => onTint(action.verb, action.carries);
   const clear = () => onUntint(action.verb);
@@ -421,7 +421,7 @@ function ActButton({ action, onAsk, onTint, onUntint }: { action: Action; onAsk:
     onAsk(action, opener);
   };
   return (
-    <button type="button" class="btn btn-sm btn-primary" onClick={(event) => open(event.currentTarget)} onMouseEnter={tint} onMouseLeave={clear} onFocus={(event) => event.currentTarget.matches(':focus-visible') && tint()} onBlur={clear}>
+    <button type="button" class="btn btn-sm btn-primary" disabled={disabled} onClick={(event) => open(event.currentTarget)} onMouseEnter={tint} onMouseLeave={clear} onFocus={(event) => event.currentTarget.matches(':focus-visible') && tint()} onBlur={clear}>
       <Icon size={14} aria-hidden="true" />
       {label}
     </button>

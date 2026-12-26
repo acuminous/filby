@@ -244,7 +244,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/propose-release', body: { upTo: 'change-18' } });
       await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal', expect.any(String)], ['Change 18', 'Awaiting approval', expect.stringContaining('Proposed by you')], ['Change 17', 'Awaiting approval', expect.stringContaining('Proposed by you')]]));
-      await waitFor(async () => expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]));
+      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
       await waitFor(() => expect(icon('Staging')).toBeUndefined());
     });
 
@@ -336,7 +336,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/withdraw-release', body: { release: 'release-1' } });
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status]) => [title, status])).toEqual([['Change 19', 'Available'], ['Change 18', 'Available'], ['Change 17', 'Available']]));
-      await waitFor(async () => expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]));
+      expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
     });
   });
 
@@ -351,7 +351,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/propose-draft', body: { draft: 'draft-2' } });
       await waitFor(async () => expect((await statuses())[0]).toEqual(['Draft 2', 'Awaiting approval', expect.stringContaining('Proposed by you')]));
-      await waitFor(async () => expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']));
+      expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']);
     });
 
     it('is approved by a user who did not author it, and is then a change on the branch that is awaiting deployment', async () => {
@@ -374,7 +374,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/withdraw-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses())[1]).toEqual(['Draft 1', 'Draft', expect.stringContaining('Prepared')]));
-      await waitFor(async () => expect((await buttons())[1]).toEqual(['Draft 1', 'Propose']));
+      expect((await buttons())[1]).toEqual(['Draft 1', 'Propose']);
     });
 
     it('cannot be approved by its author: the refusal of the driver is shown when the hint was wrong', async () => {
@@ -652,7 +652,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       expect(await tinted()).toEqual([]);
     });
 
-    it('does not show a reading that was on its way when the action was confirmed, and offers no button until the next one arrives', async () => {
+    it('does not show a reading that was on its way when the action was confirmed, and disables the buttons until the next one arrives', async () => {
       let stage = 0;
       let first: () => void = () => {};
       let second: () => void = () => {};
@@ -681,8 +681,8 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await until(() => stage === 4);
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
-      expect((await buttons()).flat()).not.toContain('Approve');
-      expect((await buttons()).flat()).not.toContain('Withdraw');
+      const offered = [...(await table()).querySelectorAll('td.acts button')] as HTMLButtonElement[];
+      expect(offered.map((each) => [text(each), each.disabled])).toEqual([['Approve', true], ['Withdraw', true]]);
       second();
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Blocked by deployment', 'Awaiting deployment', 'Awaiting deployment']));
     });
