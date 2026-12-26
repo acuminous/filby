@@ -1,8 +1,8 @@
 {
  "name": "Without a signed-in user, the driver reads drafts where its access says so and refuses otherwise",
- "recordedAt": "2026-12-26T17:59:39.960Z",
+ "recordedAt": "2026-12-26T19:36:26.306Z",
  "returned": [
-  "14"
+  "20"
  ],
  "steps": [
   {
@@ -34,8 +34,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -67,8 +67,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,

@@ -1,8 +1,8 @@
 {
  "name": "An approved draft waits to be merged, and no longer once it is merged",
- "recordedAt": "2026-12-26T18:20:17.792Z",
+ "recordedAt": "2026-12-26T19:56:02.230Z",
  "returned": [
-  "48"
+  "54"
  ],
  "steps": [
   {
@@ -34,8 +34,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -67,8 +67,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -121,8 +121,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -133,13 +133,13 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -149,11 +149,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:33Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:17Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -161,11 +161,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -180,11 +180,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -208,7 +208,7 @@
     "sent": {
      "query": "mutation Ready($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
      "variables": {
-      "id": "PR_48"
+      "id": "PR_54"
      }
     },
     "status": 200,
@@ -226,13 +226,13 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -242,11 +242,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:36Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:19Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -254,11 +254,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -273,11 +273,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -293,41 +293,8 @@
     },
     {
      "user": "one",
-     "method": "POST",
-     "path": "/graphql",
-     "sent": {
-      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
-      "variables": {
-       "owner": "example",
-       "name": "recordings",
-       "number": 48
-      }
-     },
-     "status": 200,
-     "body": {
-      "data": {
-       "repository": {
-        "pullRequest": {
-         "number": 48,
-         "reviewDecision": null,
-         "viewerDidAuthor": true,
-         "viewerLatestReview": null
-        }
-       }
-      }
-     }
-    },
-    {
-     "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
-     "status": 200,
-     "body": []
-    },
-    {
-     "user": "one",
-     "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/files?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/files?per_page=100",
      "status": 200,
      "body": [
       {
@@ -345,7 +312,40 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/issues/48/events?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "POST",
+     "path": "/graphql",
+     "sent": {
+      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
+      "variables": {
+       "owner": "example",
+       "name": "recordings",
+       "number": 54
+      }
+     },
+     "status": 200,
+     "body": {
+      "data": {
+       "repository": {
+        "pullRequest": {
+         "number": 54,
+         "reviewDecision": null,
+         "viewerDidAuthor": true,
+         "viewerLatestReview": null
+        }
+       }
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/issues/54/events?per_page=100",
      "status": 200,
      "body": [
       {
@@ -358,7 +358,7 @@
         "type": "User"
        },
        "event": "ready_for_review",
-       "created_at": "2026-12-26T18:20:36Z"
+       "created_at": "2026-12-26T19:56:19Z"
       }
      ]
     },
@@ -370,9 +370,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_48",
-       "html_url": "https://github.com/example/recordings/pull/48",
-       "number": 48,
+       "node_id": "PR_54",
+       "html_url": "https://github.com/example/recordings/pull/54",
+       "number": 54,
        "state": "open",
        "title": "Title of 001-draft",
        "user": {
@@ -382,11 +382,11 @@
         "type": "User"
        },
        "body": "Comment on 001-draft",
-       "created_at": "2026-12-26T18:20:33Z",
-       "updated_at": "2026-12-26T18:20:36Z",
+       "created_at": "2026-12-26T19:56:17Z",
+       "updated_at": "2026-12-26T19:56:19Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+       "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
        "head": {
         "ref": "rec-64-draft-1",
         "repo": {
@@ -394,11 +394,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+        "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
         "user": {
          "login": "example",
          "id": 2000,
@@ -413,11 +413,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
         "user": {
          "login": "example",
          "id": 2000,
@@ -448,7 +448,7 @@
         "pullRequests": {
          "nodes": [
           {
-           "number": 48,
+           "number": 54,
            "reviewDecision": null,
            "viewerDidAuthor": true,
            "viewerLatestReview": null
@@ -470,8 +470,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -487,9 +487,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_48",
-       "html_url": "https://github.com/example/recordings/pull/48",
-       "number": 48,
+       "node_id": "PR_54",
+       "html_url": "https://github.com/example/recordings/pull/54",
+       "number": 54,
        "state": "open",
        "title": "Title of 001-draft",
        "user": {
@@ -499,11 +499,11 @@
         "type": "User"
        },
        "body": "Comment on 001-draft",
-       "created_at": "2026-12-26T18:20:33Z",
-       "updated_at": "2026-12-26T18:20:36Z",
+       "created_at": "2026-12-26T19:56:17Z",
+       "updated_at": "2026-12-26T19:56:19Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+       "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
        "head": {
         "ref": "rec-64-draft-1",
         "repo": {
@@ -511,11 +511,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+        "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
         "user": {
          "login": "example",
          "id": 2000,
@@ -530,11 +530,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
         "user": {
          "login": "example",
          "id": 2000,
@@ -565,7 +565,7 @@
         "pullRequests": {
          "nodes": [
           {
-           "number": 48,
+           "number": 54,
            "reviewDecision": null,
            "viewerDidAuthor": false,
            "viewerLatestReview": null
@@ -586,13 +586,13 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -602,11 +602,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:36Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:19Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -614,11 +614,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -633,11 +633,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -660,7 +660,7 @@
       "variables": {
        "owner": "example",
        "name": "recordings",
-       "number": 48
+       "number": 54
       }
      },
      "status": 200,
@@ -668,7 +668,7 @@
       "data": {
        "repository": {
         "pullRequest": {
-         "number": 48,
+         "number": 54,
          "reviewDecision": null,
          "viewerDidAuthor": false,
          "viewerLatestReview": null
@@ -683,10 +683,10 @@
    "write": {
     "user": "two",
     "method": "POST",
-    "path": "/repos/example/recordings/pulls/48/reviews",
+    "path": "/repos/example/recordings/pulls/54/reviews",
     "sent": {
      "event": "APPROVE",
-     "commit_id": "82b3457b09fac6586537f7395d7eabcee9f4e0f5"
+     "commit_id": "78e6adcb3b615c19858d9e858a61ce3bd6057c09"
     },
     "status": 200,
     "body": {
@@ -700,21 +700,21 @@
      },
      "body": "",
      "state": "APPROVED",
-     "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-     "submitted_at": "2026-12-26T18:20:44Z"
+     "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+     "submitted_at": "2026-12-26T19:56:25Z"
     }
    },
    "reads": [
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -724,11 +724,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:36Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:19Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -736,11 +736,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -755,11 +755,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -775,36 +775,8 @@
     },
     {
      "user": "two",
-     "method": "POST",
-     "path": "/graphql",
-     "sent": {
-      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
-      "variables": {
-       "owner": "example",
-       "name": "recordings",
-       "number": 48
-      }
-     },
-     "status": 200,
-     "body": {
-      "data": {
-       "repository": {
-        "pullRequest": {
-         "number": 48,
-         "reviewDecision": "APPROVED",
-         "viewerDidAuthor": false,
-         "viewerLatestReview": {
-          "state": "APPROVED"
-         }
-        }
-       }
-      }
-     }
-    },
-    {
-     "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/files?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/files?per_page=100",
      "status": 200,
      "body": [
       {
@@ -821,8 +793,36 @@
     },
     {
      "user": "two",
+     "method": "POST",
+     "path": "/graphql",
+     "sent": {
+      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
+      "variables": {
+       "owner": "example",
+       "name": "recordings",
+       "number": 54
+      }
+     },
+     "status": 200,
+     "body": {
+      "data": {
+       "repository": {
+        "pullRequest": {
+         "number": 54,
+         "reviewDecision": "APPROVED",
+         "viewerDidAuthor": false,
+         "viewerLatestReview": {
+          "state": "APPROVED"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
      "status": 200,
      "body": [
       {
@@ -836,8 +836,8 @@
        },
        "body": "",
        "state": "APPROVED",
-       "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-       "submitted_at": "2026-12-26T18:20:44Z"
+       "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+       "submitted_at": "2026-12-26T19:56:25Z"
       }
      ]
     },
@@ -864,7 +864,7 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/issues/48/events?per_page=100",
+     "path": "/repos/example/recordings/issues/54/events?per_page=100",
      "status": 200,
      "body": [
       {
@@ -877,20 +877,20 @@
         "type": "User"
        },
        "event": "ready_for_review",
-       "created_at": "2026-12-26T18:20:36Z"
+       "created_at": "2026-12-26T19:56:19Z"
       }
      ]
     },
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -900,11 +900,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:36Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:19Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -912,11 +912,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -931,11 +931,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -951,8 +951,34 @@
     },
     {
      "user": "one",
+     "method": "POST",
+     "path": "/graphql",
+     "sent": {
+      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
+      "variables": {
+       "owner": "example",
+       "name": "recordings",
+       "number": 54
+      }
+     },
+     "status": 200,
+     "body": {
+      "data": {
+       "repository": {
+        "pullRequest": {
+         "number": 54,
+         "reviewDecision": "APPROVED",
+         "viewerDidAuthor": true,
+         "viewerLatestReview": null
+        }
+       }
+      }
+     }
+    },
+    {
+     "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/files?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/files?per_page=100",
      "status": 200,
      "body": [
       {
@@ -969,34 +995,8 @@
     },
     {
      "user": "one",
-     "method": "POST",
-     "path": "/graphql",
-     "sent": {
-      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
-      "variables": {
-       "owner": "example",
-       "name": "recordings",
-       "number": 48
-      }
-     },
-     "status": 200,
-     "body": {
-      "data": {
-       "repository": {
-        "pullRequest": {
-         "number": 48,
-         "reviewDecision": "APPROVED",
-         "viewerDidAuthor": true,
-         "viewerLatestReview": null
-        }
-       }
-      }
-     }
-    },
-    {
-     "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1010,8 +1010,8 @@
        },
        "body": "",
        "state": "APPROVED",
-       "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-       "submitted_at": "2026-12-26T18:20:44Z"
+       "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+       "submitted_at": "2026-12-26T19:56:25Z"
       }
      ]
     },
@@ -1038,7 +1038,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/issues/48/events?per_page=100",
+     "path": "/repos/example/recordings/issues/54/events?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1051,7 +1051,7 @@
         "type": "User"
        },
        "event": "ready_for_review",
-       "created_at": "2026-12-26T18:20:36Z"
+       "created_at": "2026-12-26T19:56:19Z"
       }
      ]
     },
@@ -1063,9 +1063,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_48",
-       "html_url": "https://github.com/example/recordings/pull/48",
-       "number": 48,
+       "node_id": "PR_54",
+       "html_url": "https://github.com/example/recordings/pull/54",
+       "number": 54,
        "state": "open",
        "title": "Title of 001-draft",
        "user": {
@@ -1075,11 +1075,11 @@
         "type": "User"
        },
        "body": "Comment on 001-draft",
-       "created_at": "2026-12-26T18:20:33Z",
-       "updated_at": "2026-12-26T18:20:36Z",
+       "created_at": "2026-12-26T19:56:17Z",
+       "updated_at": "2026-12-26T19:56:19Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+       "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
        "head": {
         "ref": "rec-64-draft-1",
         "repo": {
@@ -1087,11 +1087,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+        "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1106,11 +1106,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1141,7 +1141,7 @@
         "pullRequests": {
          "nodes": [
           {
-           "number": 48,
+           "number": 54,
            "reviewDecision": "APPROVED",
            "viewerDidAuthor": true,
            "viewerLatestReview": null
@@ -1162,13 +1162,13 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -1178,11 +1178,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:36Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:19Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -1190,11 +1190,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -1209,11 +1209,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -1230,7 +1230,7 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/files?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/files?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1254,7 +1254,7 @@
       "variables": {
        "owner": "example",
        "name": "recordings",
-       "number": 48
+       "number": 54
       }
      },
      "status": 200,
@@ -1262,7 +1262,7 @@
       "data": {
        "repository": {
         "pullRequest": {
-         "number": 48,
+         "number": 54,
          "reviewDecision": "APPROVED",
          "viewerDidAuthor": false,
          "viewerLatestReview": {
@@ -1276,7 +1276,7 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1290,8 +1290,8 @@
        },
        "body": "",
        "state": "APPROVED",
-       "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-       "submitted_at": "2026-12-26T18:20:44Z"
+       "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+       "submitted_at": "2026-12-26T19:56:25Z"
       }
      ]
     },
@@ -1305,7 +1305,7 @@
     {
      "user": "two",
      "method": "GET",
-     "path": "/repos/example/recordings/issues/48/events?per_page=100",
+     "path": "/repos/example/recordings/issues/54/events?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1318,7 +1318,7 @@
         "type": "User"
        },
        "event": "ready_for_review",
-       "created_at": "2026-12-26T18:20:36Z"
+       "created_at": "2026-12-26T19:56:19Z"
       }
      ]
     },
@@ -1330,9 +1330,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_48",
-       "html_url": "https://github.com/example/recordings/pull/48",
-       "number": 48,
+       "node_id": "PR_54",
+       "html_url": "https://github.com/example/recordings/pull/54",
+       "number": 54,
        "state": "open",
        "title": "Title of 001-draft",
        "user": {
@@ -1342,11 +1342,11 @@
         "type": "User"
        },
        "body": "Comment on 001-draft",
-       "created_at": "2026-12-26T18:20:33Z",
-       "updated_at": "2026-12-26T18:20:36Z",
+       "created_at": "2026-12-26T19:56:17Z",
+       "updated_at": "2026-12-26T19:56:19Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+       "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
        "head": {
         "ref": "rec-64-draft-1",
         "repo": {
@@ -1354,11 +1354,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+        "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1373,11 +1373,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1408,7 +1408,7 @@
         "pullRequests": {
          "nodes": [
           {
-           "number": 48,
+           "number": 54,
            "reviewDecision": "APPROVED",
            "viewerDidAuthor": false,
            "viewerLatestReview": {
@@ -1436,9 +1436,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_48",
-       "html_url": "https://github.com/example/recordings/pull/48",
-       "number": 48,
+       "node_id": "PR_54",
+       "html_url": "https://github.com/example/recordings/pull/54",
+       "number": 54,
        "state": "open",
        "title": "Title of 001-draft",
        "user": {
@@ -1448,11 +1448,11 @@
         "type": "User"
        },
        "body": "Comment on 001-draft",
-       "created_at": "2026-12-26T18:20:33Z",
-       "updated_at": "2026-12-26T18:20:36Z",
+       "created_at": "2026-12-26T19:56:17Z",
+       "updated_at": "2026-12-26T19:56:19Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+       "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
        "head": {
         "ref": "rec-64-draft-1",
         "repo": {
@@ -1460,11 +1460,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+        "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1479,11 +1479,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
         "user": {
          "login": "example",
          "id": 2000,
@@ -1514,7 +1514,7 @@
         "pullRequests": {
          "nodes": [
           {
-           "number": 48,
+           "number": 54,
            "reviewDecision": "APPROVED",
            "viewerDidAuthor": true,
            "viewerLatestReview": null
@@ -1535,13 +1535,13 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48",
+     "path": "/repos/example/recordings/pulls/54",
      "status": 200,
      "body": {
       "id": 0,
-      "node_id": "PR_48",
-      "html_url": "https://github.com/example/recordings/pull/48",
-      "number": 48,
+      "node_id": "PR_54",
+      "html_url": "https://github.com/example/recordings/pull/54",
+      "number": 54,
       "state": "open",
       "title": "Title of 001-draft",
       "user": {
@@ -1551,11 +1551,11 @@
        "type": "User"
       },
       "body": "Comment on 001-draft",
-      "created_at": "2026-12-26T18:20:33Z",
-      "updated_at": "2026-12-26T18:20:44Z",
+      "created_at": "2026-12-26T19:56:17Z",
+      "updated_at": "2026-12-26T19:56:25Z",
       "closed_at": null,
       "merged_at": null,
-      "merge_commit_sha": "55f327d5ab1e586d2a358996e673cfcfcaa0ef3b",
+      "merge_commit_sha": "1221450cb706be29da56deaef79d3c206075eafb",
       "head": {
        "ref": "rec-64-draft-1",
        "repo": {
@@ -1563,11 +1563,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5",
+       "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09",
        "user": {
         "login": "example",
         "id": 2000,
@@ -1582,11 +1582,11 @@
         "node_id": "node",
         "name": "recordings",
         "full_name": "example/recordings",
-        "created_at": "2026-12-26T12:40:08Z",
-        "updated_at": "2026-12-26T17:00:39Z",
+        "created_at": "2026-12-26T19:08:49Z",
+        "updated_at": "2026-12-26T19:13:49Z",
         "html_url": "https://github.com/example/recordings"
        },
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "user": {
         "login": "example",
         "id": 2000,
@@ -1603,7 +1603,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1617,8 +1617,8 @@
        },
        "body": "",
        "state": "APPROVED",
-       "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-       "submitted_at": "2026-12-26T18:20:44Z"
+       "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+       "submitted_at": "2026-12-26T19:56:25Z"
       }
      ]
     },
@@ -1631,7 +1631,7 @@
       "variables": {
        "owner": "example",
        "name": "recordings",
-       "number": 48
+       "number": 54
       }
      },
      "status": 200,
@@ -1639,7 +1639,7 @@
       "data": {
        "repository": {
         "pullRequest": {
-         "number": 48,
+         "number": 54,
          "reviewDecision": "APPROVED",
          "viewerDidAuthor": true,
          "viewerLatestReview": null
@@ -1654,16 +1654,16 @@
    "write": {
     "user": "one",
     "method": "PUT",
-    "path": "/repos/example/recordings/pulls/48/merge",
+    "path": "/repos/example/recordings/pulls/54/merge",
     "sent": {
      "merge_method": "squash",
      "commit_title": "Title of 001-draft",
-     "commit_message": "Comment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/48",
-     "sha": "82b3457b09fac6586537f7395d7eabcee9f4e0f5"
+     "commit_message": "Comment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/54",
+     "sha": "78e6adcb3b615c19858d9e858a61ce3bd6057c09"
     },
     "status": 200,
     "body": {
-     "sha": "41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+     "sha": "5d22552c7afd6404dda4438da7d58ad64146e92f",
      "merged": true,
      "message": "Pull Request successfully merged"
     }
@@ -1672,26 +1672,26 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits?sha=41f8512c564c82ee0b747a030eb45d7c3f6ab2fa&per_page=100",
+     "path": "/repos/example/recordings/commits?sha=5d22552c7afd6404dda4438da7d58ad64146e92f&per_page=100",
      "status": 200,
      "body": [
       {
-       "sha": "41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+       "sha": "5d22552c7afd6404dda4438da7d58ad64146e92f",
        "node_id": "node",
        "commit": {
         "author": {
-         "name": "Someone",
-         "email": "someone@example.com",
-         "date": "2026-12-26T18:20:57Z"
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T19:56:38Z"
         },
         "committer": {
          "name": "GitHub",
          "email": "noreply@github.com",
-         "date": "2026-12-26T18:20:57Z"
+         "date": "2026-12-26T19:56:38Z"
         },
-        "message": "Title of 001-draft\n\nComment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/48"
+        "message": "Title of 001-draft\n\nComment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/54"
        },
-       "html_url": "https://github.com/example/recordings/commit/41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+       "html_url": "https://github.com/example/recordings/commit/5d22552c7afd6404dda4438da7d58ad64146e92f",
        "author": {
         "login": "user-1",
         "id": 1001,
@@ -1706,28 +1706,28 @@
        },
        "parents": [
         {
-         "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
-         "html_url": "https://github.com/example/recordings/commit/1bfcfa449f9289293a675030b07185a3fb070eec"
+         "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
+         "html_url": "https://github.com/example/recordings/commit/a89fa1c737a6a196b6348328d357c9ae028c0558"
         }
        ]
       },
       {
-       "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
+       "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:20:21Z"
+         "date": "2026-12-26T19:56:05Z"
         },
         "committer": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:20:21Z"
+         "date": "2026-12-26T19:56:05Z"
         },
         "message": "Start"
        },
-       "html_url": "https://github.com/example/recordings/commit/1bfcfa449f9289293a675030b07185a3fb070eec",
+       "html_url": "https://github.com/example/recordings/commit/a89fa1c737a6a196b6348328d357c9ae028c0558",
        "author": {
         "login": "user-1",
         "id": 1001,
@@ -1747,25 +1747,25 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+     "path": "/repos/example/recordings/commits/5d22552c7afd6404dda4438da7d58ad64146e92f",
      "status": 200,
      "body": {
-      "sha": "41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+      "sha": "5d22552c7afd6404dda4438da7d58ad64146e92f",
       "node_id": "node",
       "commit": {
        "author": {
-        "name": "Someone",
-        "email": "someone@example.com",
-        "date": "2026-12-26T18:20:57Z"
+        "name": "user-1",
+        "email": "1001+user-1@users.noreply.github.com",
+        "date": "2026-12-26T19:56:38Z"
        },
        "committer": {
         "name": "GitHub",
         "email": "noreply@github.com",
-        "date": "2026-12-26T18:20:57Z"
+        "date": "2026-12-26T19:56:38Z"
        },
-       "message": "Title of 001-draft\n\nComment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/48"
+       "message": "Title of 001-draft\n\nComment on 001-draft\n\nAuthored-by: user-1 <1001+user-1@users.noreply.github.com>\nApproved-by: user-2 <1002+user-2@users.noreply.github.com>\nDraft: https://github.com/example/recordings/pull/54"
       },
-      "html_url": "https://github.com/example/recordings/commit/41f8512c564c82ee0b747a030eb45d7c3f6ab2fa",
+      "html_url": "https://github.com/example/recordings/commit/5d22552c7afd6404dda4438da7d58ad64146e92f",
       "author": {
        "login": "user-1",
        "id": 1001,
@@ -1780,8 +1780,8 @@
       },
       "parents": [
        {
-        "sha": "1bfcfa449f9289293a675030b07185a3fb070eec",
-        "html_url": "https://github.com/example/recordings/commit/1bfcfa449f9289293a675030b07185a3fb070eec"
+        "sha": "a89fa1c737a6a196b6348328d357c9ae028c0558",
+        "html_url": "https://github.com/example/recordings/commit/a89fa1c737a6a196b6348328d357c9ae028c0558"
        }
       ],
       "files": [
@@ -1801,7 +1801,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/48/reviews?per_page=100",
+     "path": "/repos/example/recordings/pulls/54/reviews?per_page=100",
      "status": 200,
      "body": [
       {
@@ -1815,8 +1815,8 @@
        },
        "body": "",
        "state": "APPROVED",
-       "html_url": "https://github.com/example/recordings/pull/48#pullrequestreview-1",
-       "submitted_at": "2026-12-26T18:20:44Z"
+       "html_url": "https://github.com/example/recordings/pull/54#pullrequestreview-1",
+       "submitted_at": "2026-12-26T19:56:25Z"
       }
      ]
     },

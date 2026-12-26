@@ -7,7 +7,10 @@ import { createWorld, steps } from './ruled.js';
 import { recorded } from './split.js';
 import type { Live, Person } from './tape.js';
 
-type Tokens = { accessToken(file: string, clientId?: string): Promise<string> };
+type Tokens = { accessToken(file: string, clientId?: string, margin?: number): Promise<string> };
+type Addresses = { confirmNoreply(options: { repository: string; token: string; logins: string[]; fetch: typeof fetch }): Promise<unknown> };
+
+const RUN = 2 * 60 * 60;
 
 const usage = 'Usage: FILBY_GITHUB_USER_ONE=<token file> FILBY_GITHUB_USER_TWO=<token file> npm run record -- <owner/name> [--again] [--ruled] [case number ...]';
 const [repository, ...rest] = process.argv.slice(2);
@@ -22,6 +25,7 @@ if (!repository || !/^[\w.-]+\/[\w.-]+$/.test(repository) || !files.one || !file
 }
 
 const { accessToken } = (await import(new URL('../../scripts/tokens.js', import.meta.url).href)) as Tokens;
+const { confirmNoreply } = (await import(new URL('../../scripts/addresses.js', import.meta.url).href)) as Addresses;
 const fetched = globalThis.fetch;
 
 async function who(token: string): Promise<{ login: string; id: number; name: string | null }> {
@@ -30,9 +34,15 @@ async function who(token: string): Promise<{ login: string; id: number; name: st
   return (await response.json()) as { login: string; id: number; name: string | null };
 }
 
-const tokens = { one: await accessToken(files.one.replace(/^~/, homedir())), two: await accessToken(files.two.replace(/^~/, homedir())) };
+const tokens = { one: await accessToken(files.one.replace(/^~/, homedir()), undefined, RUN), two: await accessToken(files.two.replace(/^~/, homedir()), undefined, RUN) };
 const people = { one: await who(tokens.one), two: await who(tokens.two) };
 if (people.one.id === people.two.id) throw new Error('The two token files belong to the same user, and the cases need two');
+try {
+  await confirmNoreply({ repository, token: tokens.one, logins: [people.one.login, people.two.login], fetch: fetched });
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+}
 const [owner = '', name = ''] = repository.split('/');
 const forbidden = [owner, name, process.env.FILBY_GITHUB_CLIENT_ID ?? '', ...Object.values(people).flatMap(({ login, id, name: called }) => [login, String(id), called ?? ''])];
 const live: Live = { repository, run: Date.now().toString(36), tokens, people, fetch: fetched, forbidden };

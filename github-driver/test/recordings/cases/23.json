@@ -1,8 +1,8 @@
 {
  "name": "A change that a server neither has nor is offered has no package version",
- "recordedAt": "2026-12-26T18:03:53.545Z",
+ "recordedAt": "2026-12-26T19:40:33.426Z",
  "returned": [
-  "9fa4388480d092b2a29fcf24d272f565c866f0d2"
+  "c6aa371cd959276dd176c9930430f519675e1a45"
  ],
  "steps": [
   {
@@ -51,8 +51,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,

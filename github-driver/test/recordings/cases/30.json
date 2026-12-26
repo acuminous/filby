@@ -1,8 +1,8 @@
 {
  "name": "The origin of a migration that arrived names who authored it",
- "recordedAt": "2026-12-26T18:06:13.148Z",
+ "recordedAt": "2026-12-26T19:42:52.123Z",
  "returned": [
-  "97b6d06f848423c3d9a6f8a7aa3bec77274ae691"
+  "e06e37ba568c32927ac5ad481d370f8eb92b0070"
  ],
  "steps": [
   {
@@ -51,8 +51,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -67,22 +67,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "sha": "e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "message": "Title of 001-arrived\n\nComment on 001-arrived"
        },
-       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "html_url": "https://github.com/example/recordings/commit/e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "author": {
         "login": "user-2",
         "id": 1002,
@@ -102,21 +102,21 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/contents/migrations?ref=97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+     "path": "/repos/example/recordings/contents/migrations?ref=e06e37ba568c32927ac5ad481d370f8eb92b0070",
      "status": 200,
      "body": [
       {
        "name": "001-arrived.yaml",
        "path": "migrations/001-arrived.yaml",
        "sha": "245be09a9285ba7ab2cdb6e6e6495611f3fcc0c5",
-       "html_url": "https://github.com/example/recordings/blob/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/migrations/001-arrived.yaml",
+       "html_url": "https://github.com/example/recordings/blob/e06e37ba568c32927ac5ad481d370f8eb92b0070/migrations/001-arrived.yaml",
        "type": "file"
       },
       {
        "name": "application.json",
        "path": "migrations/application.json",
        "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
-       "html_url": "https://github.com/example/recordings/blob/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/migrations/application.json",
+       "html_url": "https://github.com/example/recordings/blob/e06e37ba568c32927ac5ad481d370f8eb92b0070/migrations/application.json",
        "type": "file"
       }
      ]
@@ -124,26 +124,26 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits?sha=97b6d06f848423c3d9a6f8a7aa3bec77274ae691&path=migrations%2F001-arrived.yaml&per_page=100",
+     "path": "/repos/example/recordings/commits?sha=e06e37ba568c32927ac5ad481d370f8eb92b0070&path=migrations%2F001-arrived.yaml&per_page=100",
      "status": 200,
      "body": [
       {
-       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "sha": "e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "message": "Title of 001-arrived\n\nComment on 001-arrived"
        },
-       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "html_url": "https://github.com/example/recordings/commit/e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "author": {
         "login": "user-2",
         "id": 1002,
@@ -163,32 +163,32 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/pulls?per_page=100",
+     "path": "/repos/example/recordings/commits/e06e37ba568c32927ac5ad481d370f8eb92b0070/pulls?per_page=100",
      "status": 200,
      "body": []
     },
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+     "path": "/repos/example/recordings/commits/e06e37ba568c32927ac5ad481d370f8eb92b0070",
      "status": 200,
      "body": {
-      "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+      "sha": "e06e37ba568c32927ac5ad481d370f8eb92b0070",
       "node_id": "node",
       "commit": {
        "author": {
         "name": "user-2",
         "email": "1002+user-2@users.noreply.github.com",
-        "date": "2026-12-26T18:06:15Z"
+        "date": "2026-12-26T19:42:54Z"
        },
        "committer": {
         "name": "user-2",
         "email": "1002+user-2@users.noreply.github.com",
-        "date": "2026-12-26T18:06:15Z"
+        "date": "2026-12-26T19:42:54Z"
        },
        "message": "Title of 001-arrived\n\nComment on 001-arrived"
       },
-      "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+      "html_url": "https://github.com/example/recordings/commit/e06e37ba568c32927ac5ad481d370f8eb92b0070",
       "author": {
        "login": "user-2",
        "id": 1002,
@@ -219,7 +219,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/pulls?per_page=100",
+     "path": "/repos/example/recordings/commits/e06e37ba568c32927ac5ad481d370f8eb92b0070/pulls?per_page=100",
      "status": 200,
      "body": []
     },
@@ -243,22 +243,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "sha": "e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:06:15Z"
+         "date": "2026-12-26T19:42:54Z"
         },
         "message": "Title of 001-arrived\n\nComment on 001-arrived"
        },
-       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "html_url": "https://github.com/example/recordings/commit/e06e37ba568c32927ac5ad481d370f8eb92b0070",
        "author": {
         "login": "user-2",
         "id": 1002,
