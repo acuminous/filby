@@ -1,7 +1,6 @@
 {
   "name": "@filby/github-driver",
   "version": "0.1.0",
-  "private": true,
   "description": "A Filby UI driver that signs users in to GitHub and reads a team's changes from a repository's branches and pull requests",
   "type": "module",
   "author": "Stephen Cresswell",
