@@ -123,7 +123,7 @@ export type PageRequest = {
 
 export type Page<Item> = {
   items: Item[];
-  total: number;
+  more: boolean;
 };
 
 export const SignInMethod = {

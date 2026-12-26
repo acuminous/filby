@@ -38,7 +38,7 @@ function paged<Item>(items: Item[], { number, size }: PageRequest): Result<Page<
   if (!Number.isInteger(number) || number < 1) return refuse(RefusalReason.OTHER, 'A page number must be a whole number above zero');
   if (!Number.isInteger(size) || size < 1) return refuse(RefusalReason.OTHER, 'A page size must be a whole number above zero');
   const start = (number - 1) * size;
-  return answer({ items: items.slice(start, start + size), total: items.length });
+  return answer({ items: items.slice(start, start + size), more: start + size < items.length });
 }
 
 function newestFirst<Item>(items: Item[]): Item[] {

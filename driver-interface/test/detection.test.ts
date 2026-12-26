@@ -7,8 +7,8 @@ import { createStub } from './stub.js';
 
 const changesWithoutUser = 'Without a signed-in user, the driver reads changes where its access says so and refuses otherwise';
 const draftsWithoutUser = 'Without a signed-in user, the driver reads drafts where its access says so and refuses otherwise';
-const pagedChanges = 'Changes are read a page at a time, by page number, with a total';
-const pagedDrafts = 'Drafts are read a page at a time, by page number, with a total';
+const pagedChanges = 'Changes are read a page at a time, by page number, each saying whether there are more';
+const pagedDrafts = 'Drafts are read a page at a time, by page number, each saying whether there are more';
 const draftApprovalHint = 'A hint about approving a draft agrees with what the driver lets the user do';
 const releaseApprovalHint = 'A hint about approving a release agrees with what the driver lets the user do';
 const approvedDraft = 'An approved draft is not a change until it is merged';
@@ -33,7 +33,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   actsWithoutUser: { names: ['No draft is proposed, approved, merged or withdrawn without a signed-in user', 'No release is proposed, approved, merged or withdrawn without a signed-in user'] },
   ignoresPageSize: { names: [pagedChanges, pagedDrafts] },
   ignoresPageNumber: { names: [pagedChanges, pagedDrafts] },
-  totalCountsThePage: { names: [pagedChanges, pagedDrafts] },
+  neverSaysMore: { names: [pagedChanges, pagedDrafts] },
   originIgnoresNamespace: { names: ['Migrations that share a level in different namespaces are kept apart'] },
   originOfAnotherLevel: { names: ['The origin of a migration that arrived names who authored it'] },
   listsOldestFirst: { names: ['The first server lists every open draft, whoever authored it, newest first', 'Changes are listed newest first'] },

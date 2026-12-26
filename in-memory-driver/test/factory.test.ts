@@ -81,7 +81,7 @@ describe('The factory that Filby UI calls', () => {
   it('starts with nothing when the options hold no seed', async () => {
     const { seed, ...unseeded } = options;
     const driver = createFilbyDriver({ options: unseeded, servers });
-    assert.deepEqual(accepted(await driver.listChanges({ server: 'staging', listing: ChangeListing.PRESENT, page })), { items: [], total: 0 });
+    assert.deepEqual(accepted(await driver.listChanges({ server: 'staging', listing: ChangeListing.PRESENT, page })), { items: [], more: false });
   });
 
   it('warns once that it keeps everything in memory', () => {

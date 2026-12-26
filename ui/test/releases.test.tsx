@@ -91,7 +91,7 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     const seen = every.value.items.filter(({ title }) => !unseen.has(title));
     const start = (request.page.number - 1) * request.page.size;
     if (url.startsWith(`/${request.server}/`)) between?.(request.page.number, driver);
-    return { ok: true, value: { items: seen.slice(start, start + request.page.size), total: seen.length } };
+    return { ok: true, value: { items: seen.slice(start, start + request.page.size), more: start + request.page.size < seen.length } };
   };
   const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: made }, ...(releases && { releases }) } as never));
   if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
