@@ -1,12 +1,14 @@
 import { ChevronLeft, ChevronRight } from 'lucide-preact';
 
 import { plural } from '../format';
+import { useQuery } from '../hooks';
 import type { ProjectionPaging } from '../types';
 
 type Props = { paging: ProjectionPaging | null; page: number; size: number | undefined; total: number; prev: boolean; next: boolean; more?: boolean; noun?: string; onPage: (page: number) => void; onSize: (size: number | undefined) => void };
 
 export function Paging({ paging, page, size, total, prev, next, more, noun, onPage, onSize }: Props) {
-  if (!prev && !next) return noun && total > 0 ? <div class="pager">{plural(total, noun)}</div> : null;
+  const chosen = useQuery().has('fby_page_size');
+  if (!prev && !next && !chosen) return noun && total > 0 ? <div class="pager">{plural(total, noun)}</div> : null;
   const before = size === undefined ? (page === 1 ? 0 : total) : (page - 1) * size;
   const last = Math.min(total, size === undefined ? total : before + size);
   const changeSize = (event: Event) => {

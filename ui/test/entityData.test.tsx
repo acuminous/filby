@@ -650,7 +650,7 @@ describe('Entity data', () => {
       const body = await screen.findByLabelText('Response body');
       expect(body.textContent).toBe('code,name,rate\r\nStandard,Standard rate,20.00\r\n');
       expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=2&code=Standard&fby_page=1&fby_page_size=50&fby_format=csv']);
-      expect(total()).toBe('1 record');
+      expect(total()).toBe('Page size1–1 of 1');
       expect(buttons()).toEqual(['Download CSV', 'Copy response body']);
       fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
       expect(saved.map(({ blob, name }) => [name, blob.type])).toEqual([['VAT Rate v1 change set 2 aggregate.csv', 'text/csv']]);

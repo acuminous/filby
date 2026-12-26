@@ -424,6 +424,18 @@ describe('Releases', () => {
       await waitFor(async () => expect(await rows()).toHaveLength(10));
       expect(location.search).toBe('?fby_page_size=10');
     });
+
+    it('keeps the paging control, with both steps disabled, when the chosen page size holds every change, so that it can be changed back', async () => {
+      await open({ changes: many(12), url: '/development/releases' });
+      await table();
+      const size = () => within(document.querySelector('.pager') as HTMLElement).getByLabelText('Page size') as HTMLInputElement;
+      fireEvent.change(size(), { target: { value: '12' } });
+      await waitFor(async () => expect(await rows()).toHaveLength(12));
+      expect(size().value).toBe('12');
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+      fireEvent.change(size(), { target: { value: '4' } });
+      await waitFor(async () => expect(await rows()).toHaveLength(4));
+    });
   });
 
   describe('refreshing', () => {

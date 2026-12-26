@@ -4,6 +4,7 @@
 
 Filby UI can load drivers, which connect it to the system that holds a team's changes, and users can sign in to that system. A server with a driver has a Releases page, which lists the changes on the server's branch and says which of them the server has applied. With no driver configured, the UI behaves as it did in 1.0.0, apart from the two changes to every page that end this list.
 
+- The paging control stays on screen while a page size has been chosen, with Previous page and Next page disabled when every row fits, so that the page size can be changed back. It used to disappear. The Releases page reads further changes when the chosen page size holds more than it has read.
 - A change that a release carried to a server shows who proposed, approved and merged the release on three lines beneath its status, each with its time. A deployed change has a fourth line, Deployed, with the time the server applied its migrations.
 - The Releases pages and the Scheduled and Last attempt columns of the hook tables show a time as how long ago it was, such as 3 hours ago. Pointing at the cell shows the date and time in its place without resizing the cell, and clicking the cell changes every such time until it is clicked again. The `timeFormat` option takes `relative`, the default, or `precise`, which starts with the date and time. Effective dates are unchanged.
 - No time has hover text. Each used to show its ISO 8601 timestamp after a delay.

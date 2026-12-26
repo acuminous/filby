@@ -340,6 +340,15 @@ function Changes({ rows, more, known, now, user, from, actions, settling, onAsk,
     }
     turn(to);
   };
+  const filled = useRef(-1);
+  useEffect(() => {
+    if (!more || fetching.value || rows.length >= shown * size || filled.current === rows.length) return;
+    filled.current = rows.length;
+    fetching.value = true;
+    void onMore().finally(() => {
+      fetching.value = false;
+    });
+  }, [more, rows.length, shown, size]);
   return (
     <>
       <div class="panel scrolls">

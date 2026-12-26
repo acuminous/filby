@@ -958,6 +958,14 @@ describe('Documents', () => {
       expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
     });
 
+    it('keeps the page size on screen, with both steps disabled, when the chosen page size holds every document', async () => {
+      stub({ [API]: { body: DOCUMENTS, headers: { 'X-Total-Count': '2' } } }, [declaration({ ...PARKS, paging: null })]);
+      renderAt(`${AT}/2?fby_page_size=10`);
+      expect(((await screen.findByLabelText(/Page size/)) as HTMLInputElement).value).toBe('10');
+      expect(await screen.findByText('1–2 of 2')).toBeTruthy();
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+    });
+
     it('has no maximum page size when the projection declares no paging, and shows every document once the page size is cleared', async () => {
       stub({ [API]: { body: DOCUMENTS, headers: NEXT } }, [declaration({ ...PARKS, paging: null })]);
       renderAt(`${AT}/2?fby_page_size=2`);

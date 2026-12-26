@@ -169,6 +169,11 @@ describe('Projections', () => {
     fireEvent.change(screen.getByLabelText(/Page size/), { target: { value: '10' } });
     await waitFor(() => expect(location.search).toBe('?fby_page_size=10'));
     expect((await table()).rows).toHaveLength(10);
+    fireEvent.change(screen.getByLabelText(/Page size/), { target: { value: '30' } });
+    await waitFor(() => expect(location.search).toBe('?fby_page_size=30'));
+    expect((await table()).rows).toHaveLength(30);
+    expect(document.querySelector('.pager')?.textContent).toBe('Page size1–30 of 30');
+    expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
   });
 
   it('shows no pager when the projections fit on one page', async () => {
