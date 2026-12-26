@@ -843,9 +843,19 @@ Filby's HTTP handlers accept a standard [Request](https://developer.mozilla.org/
 
 #### Projection API
 
-Use `filby.fetchProjections(request, options)` to serve projections, change logs and the generated OpenAPI document. The [framework examples](#framework-integration) mount the projection API at `/api`.
+Use `filby.fetchProjections(request, options)` to serve projections, change logs, the change set in force and the generated OpenAPI document. The [framework examples](#framework-integration) mount the projection API at `/api`.
 
-To read the current data, follow the redirect to the active change set. To reproduce an earlier result, pass its id as `fby_change_set_id`. URL-encode projection names in the path, for example `VAT%20Rates`. See [HTTP API](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#http-api) for routes, status codes and headers.
+A client chooses a change set in one of three ways. Each suits a different need.
+
+| Need | Request |
+| ---- | ------- |
+| The data in force now, or at a given time | The projection without fby\_change\_set\_id. Follow the redirect to the change set in force. Add fby\_at to choose a time other than now. |
+| The change set id before reading any data | /changeset, which returns the change set in force now or at the time in its at parameter. |
+| Every change set, including scheduled ones | /changelog, for example to mirror each snapshot or to list what is scheduled. |
+
+The redirect and `/changeset` use the database's clock and Filby's rule for what is in force, so every client receives the same answer. Request `/changeset` without a projection when a client reads several projections that must agree with one another, such as prices and the VAT rates that apply to them. The id it returns is a consistent snapshot of every projection, so pass it to each one as `fby_change_set_id`. Keep the id to reproduce the result later.
+
+A time in the future returns what is scheduled to be in force then, which changes if another change set is scheduled first. URL-encode projection names in the path, for example `VAT%20Rates`. See [HTTP API](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#http-api) for routes, status codes and headers.
 
 <a id="serving-administrative-routes-over-http"></a>
 
@@ -1013,7 +1023,7 @@ See [CSV responses](https://github.com/acuminous/filby/blob/main/framework/REFER
 
 #### Caching and response headers
 
-A projection URL pinned to a change set id serves an immutable snapshot that caches can reuse for one year. The current-data redirect and change log use `Cache-Control: no-cache` so clients revalidate before reuse. See [Response headers](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#response-headers) for the full caching rules.
+A projection URL pinned to a change set id serves an immutable snapshot that caches can reuse for one year. The redirect, the change log and `/changeset` use `Cache-Control: no-cache` so clients revalidate before reuse. See [Response headers](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#response-headers) for the full caching rules.
 
 #### Error handling
 

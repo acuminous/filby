@@ -4,6 +4,7 @@ import { sql } from '../database/sql.js';
 const METHODS = ['GET', 'HEAD'];
 const PROJECTION_PATH = /^\/projections\/([^/]+)\/v(\d+)$/;
 const INTEGER = /^\d+$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 class HttpError extends Error {
   constructor(status, message, headers) {
@@ -55,8 +56,15 @@ function getInteger(url, name) {
   return Number(value);
 }
 
+function getTimestamp(url, name) {
+  const value = url.searchParams.get(name);
+  if (value === null) return undefined;
+  if (!TIMESTAMP.test(value)) throw new HttpError(400, `Query parameter '${name}' must be an ISO 8601 timestamp with a time zone offset`);
+  return value;
+}
+
 function json(status, body, headers) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
-export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getInteger, json };
+export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getInteger, getTimestamp, json };

@@ -5,6 +5,7 @@ import { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFil
 import { Notifier } from './notifications/notifier.js';
 import { InstanceRecord } from './instances/instance-record.js';
 import { getDocuments } from './documents/get-documents.js';
+import { getChangeSetInForce } from './change-sets/get-change-set-in-force.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
@@ -237,9 +238,17 @@ class Filby {
    */
   async getCurrentChangeSet(projection) {
     return this.withTransaction(async (tx) => {
-      const { rows } = await tx.query(sql.changeSets.getCurrent, [projection.id]);
+      const { rows } = await tx.query(sql.changeSets.getInForceForProjection, [projection.id, undefined]);
       return rows.map(toChangeSet)[0];
     });
+  }
+
+  /**
+   * @param {{ projection?: Projection, at?: Date | string }} [options]
+   * @returns {Promise<ChangeSet | undefined>}
+   */
+  async getChangeSetInForce(options) {
+    return this.withTransaction((tx) => getChangeSetInForce(tx, options));
   }
 
   /**

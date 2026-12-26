@@ -290,6 +290,47 @@ describe('API', () => {
       eq(changeSet.id, 1);
     });
 
+    it('should yield the change set in force at a time for the given projection', async () => {
+      await insertRatesChangeSets();
+
+      const projection = await filby.getProjection('VAT Rates', 1);
+      eq((await filby.getChangeSetInForce({ projection, at: new Date('2021-04-04T23:59:59.999Z') })).id, 1);
+      eq((await filby.getChangeSetInForce({ projection, at: new Date('2021-04-05T00:00:00.000Z') })).id, 4);
+      eq((await filby.getChangeSetInForce({ projection, at: '2021-04-05T00:30:00+01:00' })).id, 1);
+      eq((await filby.getChangeSetInForce({ projection, at: new Date('2020-04-04T23:59:59.999Z') })), undefined);
+
+      const changeSet = await filby.getChangeSetInForce({ projection, at: new Date('2020-06-01T00:00:00.000Z') });
+      deq({ ...changeSet, lastModified: undefined, entityTag: undefined }, { id: 1, effective: new Date('2020-04-05T00:00:00.000Z'), description: '2020 VAT Rates', lastModified: undefined, entityTag: undefined, reissuedFrom: undefined });
+      deq(changeSet, await filby.getChangeSet(1));
+    });
+
+    it('should yield the newest change set in force at a time across all projections', async () => {
+      await insertRatesChangeSets();
+
+      eq((await filby.getChangeSetInForce({ at: new Date('2020-04-04T23:59:59.999Z') })), undefined);
+      eq((await filby.getChangeSetInForce({ at: new Date('2020-06-01T00:00:00.000Z') })).id, 1);
+      eq((await filby.getChangeSetInForce({ at: new Date('2020-12-01T00:00:00.000Z') })).id, 2);
+      eq((await filby.getChangeSetInForce({ at: new Date('2021-06-01T00:00:00.000Z') })).id, 4);
+      deq(await filby.getChangeSetInForce({ at: new Date('2021-06-01T00:00:00.000Z') }), await filby.getChangeSet(4));
+    });
+
+    it('should yield the change set in force now when no time is given', async () => {
+      await insertRatesChangeSets();
+
+      const projection = await filby.getProjection('CGT Rates', 1);
+      eq((await filby.getChangeSetInForce({ projection })).id, 2);
+      eq((await filby.getChangeSetInForce()).id, 4);
+      deq(await filby.getCurrentChangeSet(projection), await filby.getChangeSetInForce({ projection }));
+    });
+
+    it('should not yield a superseded change set as in force at a time', async () => {
+      await insertRatesChangeSets();
+
+      const projection = await filby.getProjection('VAT Rates', 1);
+      eq((await filby.getChangeSetInForce({ projection, at: new Date('2021-01-01T00:00:00.000Z') })).id, 1);
+      eq((await filby.getChangeSetInForce({ at: new Date('2021-01-01T00:00:00.000Z') })).id, 2);
+    });
+
     it('should list change sets in order of change set id when added out of effective order', async (t) => {
       await filby.applyYaml(t.name, `
 - operation: ADD_ENTITY
@@ -540,6 +581,34 @@ describe('API', () => {
   async function backendPid(instance) {
     const { rows } = await instance.withTransaction((tx) => tx.query('SELECT pg_backend_pid() AS pid'));
     return rows[0].pid;
+  }
+
+  async function insertRatesChangeSets() {
+    const nextYear = new Date().getFullYear() + 1;
+    await filby.withTransaction(async (tx) => {
+      await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
+        (1, 'VAT Rates', 1, 'get_vat_rates_v1'),
+        (2, 'CGT Rates', 1, 'get_cgt_rates_v1')`);
+      await tx.query(`INSERT INTO fby_entity (id, name, version, table_name, aggregate_function) VALUES
+        (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate'),
+        (2, 'CGT Rate', 1, 'cgt_rate_v1', 'get_cgt_rate_v1_aggregate')`);
+      await tx.query(`INSERT INTO fby_projection_entity (projection_id, entity_id) VALUES
+        (1, 1),
+        (2, 2)`);
+      await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
+        (1, '2020-04-05T00:00:00.000Z', '2020 VAT Rates'),
+        (2, '2020-10-01T00:00:00.000Z', '2020 CGT Rates'),
+        (3, '2020-11-01T00:00:00.000Z', 'Superseded VAT Rates'),
+        (4, '2021-04-05T00:00:00.000Z', '2021 VAT Rates'),
+        (5, '${nextYear}-04-05T00:00:00.000Z', '${nextYear} VAT Rates')`);
+      await tx.query(`INSERT INTO fby_data_frame (change_set_id, entity_id, action) VALUES
+        (1, 1, 'SET'),
+        (2, 2, 'SET'),
+        (3, 1, 'SET'),
+        (4, 1, 'SET'),
+        (5, 1, 'SET')`);
+      await tx.query('UPDATE fby_change_set SET superseded_by = 5 WHERE id = 3');
+    });
   }
 
   function vatRate(year, rate) {

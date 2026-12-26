@@ -31,6 +31,10 @@ declare class Filby {
         since?: number;
     }): Promise<ChangeSet[]>;
     getCurrentChangeSet(projection: Projection): Promise<ChangeSet | undefined>;
+    getChangeSetInForce(options?: {
+        projection?: Projection;
+        at?: Date | string;
+    }): Promise<ChangeSet | undefined>;
     getChangeSet(changeSetId: number): Promise<ChangeSet | undefined>;
     getNotificationStatus(): Promise<NotificationStatus>;
     getAggregates<T>(changeSetId: number, entityName: string, entityVersion: number): Promise<T[]>;

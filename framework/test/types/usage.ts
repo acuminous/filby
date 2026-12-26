@@ -81,6 +81,9 @@ async function usage(): Promise<void> {
   const changeLog: ChangeSet[] = await filby.getChangeLog(projection);
   const since: ChangeSet[] = await filby.getChangeLog(projection, { since: 1 });
   const current: ChangeSet | undefined = await filby.getCurrentChangeSet(projection);
+  const inForce: ChangeSet | undefined = await filby.getChangeSetInForce({ projection, at: new Date() });
+  const inForceAcrossProjections: ChangeSet | undefined = await filby.getChangeSetInForce({ at: '2026-01-01T00:00:00Z' });
+  const inForceNow: ChangeSet | undefined = await filby.getChangeSetInForce();
   const changeSet: ChangeSet | undefined = await filby.getChangeSet(1);
   const aggregates: Park[] = await filby.getAggregates<Park>(1, 'Park', 1);
   const options: DocumentOptions = { parameters: { code: 'DC' }, pageOffset: 0, pageSize: 10 };

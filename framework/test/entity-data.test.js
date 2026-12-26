@@ -833,7 +833,7 @@ describe('Entity data', () => {
       const response = await filby.fetchProjections(new Request('http://localhost/openapi.json'));
       eq(response.status, 200);
       const text = await response.text();
-      deq(Object.keys(JSON.parse(text).paths), ['/projections', '/changelog', '/projections/VAT%20Rates/v1']);
+      deq(Object.keys(JSON.parse(text).paths), ['/projections', '/changelog', '/changeset', '/projections/VAT%20Rates/v1']);
       for (const term of ['/entities', 'change-sets', 'aggregate', 'delta', 'EntityChangeSet', 'EntityDelta']) eq(text.includes(term), false, term);
     });
   });
