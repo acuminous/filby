@@ -8,6 +8,8 @@ import { type Applied, type Marker, type Standing, type Unanswered, markerOf, st
 import type { ReleaseTimings, Server } from './types';
 import { lowestVersion } from './versions';
 
+const TICK = 1000;
+
 type Published = { standing: Standing | undefined; reading: number; unanswered: Unanswered | undefined; unlinked: boolean };
 
 type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; unanswered?: Unanswered; unlinked: boolean };
@@ -94,28 +96,61 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
   return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.unanswered : held?.unanswered, onScreen ? page?.unlinked : held?.unlinked);
 }
 
+const dues = signal<Record<string, number>>({});
+
 export function useHookStatus(server: Server) {
   const interval = server.driver ? server.releases?.refreshInterval : undefined;
+  const status = useStatus(server.id);
+  const readAt = status.status === 'ready' ? status.data.readAt : undefined;
+  const tried = useSignal(0);
 
   useEffect(() => {
-    if (!interval) return;
+    if (!interval || readAt === undefined) return;
+    const due = Math.max(readAt, tried.value) + interval;
+    dues.value = { ...dues.value, [server.id]: due };
     let missed = false;
     const load = () => {
+      if (Date.now() < due) return;
       missed = document.visibilityState === 'hidden';
-      if (!missed) renewStatus(server.id);
+      if (missed) return;
+      tried.value = Date.now();
+      renewStatus(server.id);
     };
     const shown = () => {
       if (missed) load();
     };
-    const timer = setInterval(load, interval);
+    const timer = setInterval(load, TICK);
     document.addEventListener('visibilitychange', shown);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', shown);
     };
-  }, [server.id, interval]);
+  }, [server.id, interval, readAt, tried.value]);
 
-  return useStatus(server.id);
+  return status;
+}
+
+export function useStatusRefresh(server: Server) {
+  const busy = useSignal(false);
+  const now = useSignal(Date.now());
+  const due = server.driver && server.releases?.refreshInterval ? dues.value[server.id] : undefined;
+
+  useEffect(() => {
+    if (due === undefined) return;
+    now.value = Date.now();
+    const timer = setInterval(() => {
+      now.value = Date.now();
+    }, TICK);
+    return () => clearInterval(timer);
+  }, [due]);
+
+  const refresh = () => {
+    busy.value = true;
+    renewStatus(server.id).finally(() => {
+      busy.value = false;
+    });
+  };
+  return { busy: busy.value, seconds: due === undefined ? undefined : Math.max(0, Math.ceil((due - now.value) / TICK)), refresh };
 }
 
 async function readWaiting(server: string, kept: Waiting | undefined) {

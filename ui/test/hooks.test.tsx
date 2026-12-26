@@ -92,6 +92,21 @@ describe('Hooks', () => {
     expect((await table()).rows.map((row) => row.at(-1))).toEqual(['Failed (3/3)', 'Failing (2/3)']);
   });
 
+  it('reads the status again when Refresh is pressed, with no countdown for a server that has no source', async () => {
+    let served: HookStatus[] = [];
+    const quiet = hook({ name: 'a/quiet' });
+    const requests = stubApi({ ...production([], [quiet]), '/servers/production/admin/status': () => ({ body: { hooks: served, notifications: { instance: polling() } } }) });
+    renderAt('/production/hooks');
+    expect((await table()).rows.map(([warning]) => warning)).toEqual([undefined]);
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    expect(button.textContent).toBe('Refresh');
+    served = [hookStatus(quiet, [delivery({ pending: [pending({ attempts: 3, lastAttempted: '2026-07-01T00:59:00.000Z' })] })])];
+    fireEvent.click(button);
+    await waitFor(() => expect(main().getByRole('img', { name: 'Failing' })).toBeTruthy());
+    expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh');
+  });
+
   it('marks a hook as overdue in orange once its notification is more than two minutes late', async () => {
     const late = hook({ name: 'a/late' });
     const due = hook({ name: 'b/due' });

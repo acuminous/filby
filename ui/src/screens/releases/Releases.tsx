@@ -1,12 +1,13 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { ArrowUp, Check, CircleAlert, LogIn, RefreshCw, Server as ServerIcon, TriangleAlert } from 'lucide-preact';
+import { ArrowUp, Check, CircleAlert, LogIn, Server as ServerIcon, TriangleAlert } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
 import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getUnlinked, getVersions } from '../../api/releases';
 import { Paging } from '../../components/Paging';
+import { Refresh } from '../../components/Refresh';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
 import { Moment } from '../../components/Time';
@@ -127,12 +128,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const failed = data.server.status === 'failed' ? data.server : undefined;
   const troubled = silent || data.version?.status === 'error';
   const failure = failureOf(branch);
-  const button = (
-    <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
-      <RefreshCw size={14} aria-hidden="true" />
-      Refresh
-    </button>
-  );
+  const button = <Refresh busy={busy} seconds={seconds} onClick={refresh} />;
   const listed = branch.status === 'read' && held.value !== undefined;
   const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended), packagesOf(version));
   const coming = listed ? held.value?.coming : undefined;
@@ -219,10 +215,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
         <div>
           <h1>Releases</h1>
         </div>
-        <div class="aside refresh">
-          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `Refreshing in ${seconds}s`}</span>}
-          {button}
-        </div>
+        <div class="aside">{button}</div>
         <VersionError servers={unread} />
       </header>
       <section class={failed ? 'server-bar failed' : troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">

@@ -3,6 +3,7 @@ import { useRoute } from 'preact-iso';
 import { getEntity } from '../../api/entities';
 import { ApiError } from '../../api/http';
 import { getChangeSets, getProjection } from '../../api/projections';
+import { StatusRefresh } from '../../components/Refresh';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { TabStrip } from '../../components/TabStrip';
 import { Timeline } from '../../components/Timeline';
@@ -54,6 +55,11 @@ function Page({ server, name, version, tab }: PageProps) {
           </div>
           {description && <p class="description">{description}</p>}
         </div>
+        {tab === 'hooks' && (
+          <div class="aside">
+            <StatusRefresh server={server} />
+          </div>
+        )}
       </header>
       <TabStrip
         label="Projection"

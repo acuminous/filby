@@ -1,4 +1,4 @@
-import { waitFor } from '@testing-library/preact';
+import { fireEvent, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { delivery, hook, hookStatus, pending } from './fixtures';
@@ -150,6 +150,19 @@ describe('Reading for the markers in the menu', () => {
       staging.hooks = [];
       await minute(sent, 'parks-staging', 'admin/status');
       await waitFor(() => expect(icon('Staging')).toEqual(NONE));
+    });
+
+    it('counts down to the next read in the Refresh button of the Hooks page, and starts again when Refresh is pressed', async () => {
+      const { sent } = await open({ ...OFFER, url: '/parks-staging/hooks' });
+      await asked(sent, 'parks-staging', 'admin/status');
+      const button = () => screen.getByRole('button', { name: /^Refresh/ }).textContent;
+      await waitFor(() => expect(button()).toBe('Refresh60s'));
+      await vi.advanceTimersByTimeAsync(25000);
+      expect(button()).toBe('Refresh35s');
+      const { length } = sent;
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
+      await asked(sent, 'parks-staging', 'admin/status', length);
+      await waitFor(() => expect(button()).toBe('Refresh60s'));
     });
 
     it('is not read while the browser tab is hidden, and is read when the tab is shown again', async () => {

@@ -1856,10 +1856,25 @@ table.documents .nest .panel {
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
 }
 
-.page-header .refresh {
-  font-size: 0.8125rem;
+.btn.refresh {
   font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+
+.btn.refresh .count {
+  min-width: 1.75rem;
+  font-weight: 400;
+  text-align: right;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+.btn.refresh .turning {
+  animation: turning 1s linear infinite;
+}
+
+@keyframes turning {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .level,

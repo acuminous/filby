@@ -469,13 +469,13 @@ describe('Releases', () => {
   });
 
   describe('refreshing', () => {
-    it('counts down to the next refresh beside a Refresh button', async () => {
+    it('counts down to the next refresh inside the Refresh button', async () => {
       await open();
       await table();
-      expect(countdown()).toBe('Refreshing in 60s');
-      expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+      expect(countdown()).toBe('60s');
+      expect(screen.getByRole('button', { name: /^Refresh/ }).textContent).toBe('Refresh60s');
       await vi.advanceTimersByTimeAsync(12000);
-      expect(countdown()).toBe('Refreshing in 48s');
+      expect(countdown()).toBe('48s');
     });
 
     it('reads the branch and the server again every 60 seconds, and starts the countdown again', async () => {
@@ -489,28 +489,28 @@ describe('Releases', () => {
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
       expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]);
       expect((await statuses())[1]).toEqual(['New parks and their prices', 'Deployed', `Proposed by Ben Hughes 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Approved by Ada Okafor 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Merged by Ada Okafor 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Deployed just now · ${formatDateTime('2026-12-11T10:00:30.000Z')}`]);
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
     });
 
     it('refreshes at once when Refresh is pressed, and starts the countdown again', async () => {
       const { sent, staging } = await open();
       await table();
       await vi.advanceTimersByTimeAsync(20000);
-      expect(countdown()).toBe('Refreshing in 40s');
+      expect(countdown()).toBe('40s');
       staging.applied = [applied(17), applied(16), applied(15)];
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
       expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]);
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
     });
 
     it('keeps the table and its page on screen while it refreshes', async () => {
       await open({ changes: many(12), url: '/parks-development/releases?fby_page=2' });
       expect(await titles()).toEqual(['Change 7', 'Change 6', 'Change 5', 'Change 4', 'Change 3']);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       expect(document.querySelector('table.releases')).toBeTruthy();
       expect(screen.queryByText('Loading…')).toBeNull();
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
       expect(await titles()).toEqual(['Change 7', 'Change 6', 'Change 5', 'Change 4', 'Change 3']);
     });
 
@@ -522,13 +522,13 @@ describe('Releases', () => {
       expect([driverReads(sent), staging.reads.length]).toEqual([1, 1]);
       setVisibility('visible');
       await waitFor(() => expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]));
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
     });
 
     it('refreshes as often as the releases option says', async () => {
       const { sent } = await open({ releases: { refreshInterval: '15s' } });
       await table();
-      expect(countdown()).toBe('Refreshing in 15s');
+      expect(countdown()).toBe('15s');
       await vi.advanceTimersByTimeAsync(15000);
       await waitFor(() => expect(driverReads(sent)).toBe(2));
     });
@@ -544,7 +544,7 @@ describe('Releases', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect([driverReads(sent), staging.reads.length]).toEqual([1, 1]);
         staging.applied = [applied(17), applied(16), applied(15)];
-        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
         await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
         expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]);
         expect(countdown()).toBeUndefined();
@@ -554,8 +554,8 @@ describe('Releases', () => {
         const { sent, staging } = await open({ releases: { refreshInterval: '0s' } });
         await table();
         staging.down = 502;
-        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-        await waitFor(() => expect(countdown()).toBe('Refreshing in 10s'));
+        fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
+        await waitFor(() => expect(countdown()).toBe('10s'));
         await vi.advanceTimersByTimeAsync(10000);
         await waitFor(() => expect(staging.reads.length).toBe(3));
         staging.down = undefined;
@@ -580,7 +580,7 @@ describe('Releases', () => {
       const { staging } = await open({ applied: [applied(17), applied(16), applied(15)] });
       await table();
       staging.pageMax = 2;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(staging.reads.slice(1)).toEqual(['?fby_page=1&fby_page_size=1000', '?fby_page=2&fby_page_size=1000']));
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
     });
@@ -710,9 +710,9 @@ describe('Releases', () => {
       const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/parks-development/releases?fby_page=4' });
       await table();
       await turnTo('21–25 of 26');
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(reads(sent)).toEqual([FIRST, SECOND, FIRST]));
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
       expect(pager()).toBe('21–25 of 26');
       expect(await titles()).toEqual(['Change 45', 'Change 44', 'Change 43', 'Change 42', 'Change 41']);
       expect(pending()).toBe('25 changes pending');
@@ -843,7 +843,7 @@ describe('Releases', () => {
       const { sent, driver } = await open20({ changes: many(66), hidden: ['Change 66'], applied: levels(62, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62']);
       driver.arrive('Change 66');
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(async () => expect(await titles()).toEqual(['Change 66', 'Change 65', 'Change 64', 'Change 63', 'Change 62']));
       expect(pending()).toBe('4 changes pending');
       expect(texts(branches(), '.level')).toEqual(['Migration level 66']);
@@ -854,7 +854,7 @@ describe('Releases', () => {
       const { sent, development } = await open20({ changes: many(65), applied: levels(62, 1), url: '/parks-development/releases' });
       expect((await statuses()).map(([, status]) => status)).toEqual(['Awaiting deployment', 'Awaiting deployment', 'Awaiting deployment', 'Deployed']);
       development.applied = levels(64, 1);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Change 65', 'Awaiting deployment'], ['Change 64', 'Deployed']]));
       expect(pending()).toBe('1 change pending');
       expect(reads(sent)).toEqual([FIRST, FIRST]);
@@ -864,7 +864,7 @@ describe('Releases', () => {
       const { sent, development } = await open20({ changes: many(65), applied: levels(65, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65']);
       development.applied = levels(30, 1);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(pending()).toBe('20+ changes pending'));
       expect(pager()).toBe('1–5');
       expect(reads(sent)).toEqual([FIRST, FIRST]);
@@ -875,7 +875,7 @@ describe('Releases', () => {
       const { sent, driver } = await open20({ changes: many(90), hidden: late, applied: levels(65, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65']);
       for (const title of late) driver.arrive(title);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(pending()).toBe('25 changes pending'));
       expect(pager()).toBe('1–5 of 26');
       expect(reads(sent)).toEqual([FIRST, FIRST, SECOND]);
@@ -891,7 +891,7 @@ describe('Releases', () => {
       await waitFor(async () => expect(await titles()).toEqual(Array.from({ length: 26 }, (_, index) => `Change ${65 - index}`)));
       expect(pending()).toBe('25 changes pending');
       expect(reads(sent)).toEqual([FIRST, SECOND]);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(async () => expect(await titles()).toEqual(Array.from({ length: 28 }, (_, index) => `Change ${67 - index}`)));
       expect(reads(sent)).toEqual([FIRST, SECOND, FIRST]);
     });
@@ -989,7 +989,7 @@ describe('Releases', () => {
     async function stop(staging: Target, down: Target['down']) {
       await table();
       staging.down = down;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
     }
 
@@ -998,14 +998,14 @@ describe('Releases', () => {
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(texts(branches(), ':scope > span')).toEqual(['main', 'parks-staging', 'Migration level 17', 'Package version 0.0.0']);
-      expect(countdown()).toBe('Refreshing in 10s');
+      expect(countdown()).toBe('10s');
       expect([driverReads(sent), staging.reads.length]).toEqual([1, 2]);
       await vi.advanceTimersByTimeAsync(9000);
-      expect(countdown()).toBe('Refreshing in 1s');
+      expect(countdown()).toBe('1s');
       expect(staging.reads.length).toBe(2);
       await vi.advanceTimersByTimeAsync(1000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 10s'));
+      await waitFor(() => expect(countdown()).toBe('10s'));
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(driverReads(sent)).toBe(1);
@@ -1019,7 +1019,7 @@ describe('Releases', () => {
       staging.applied = [applied(17, '2026-12-11T10:00:05.000Z'), applied(16, '2026-12-11T10:00:05.000Z'), applied(15)];
       await vi.advanceTimersByTimeAsync(10000);
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 17', 'Up to date']));
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
       expect(await confirmed()).toEqual([
         ['Summer season dates', 'Available'],
         ['New parks and their prices', 'Deployed'],
@@ -1042,7 +1042,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(180000);
       expect(staging.reads.length).toBe(8);
       staging.down = undefined;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', '1 change pending']));
       expect(await confirmed()).toEqual(CONFIRMED);
       expect(driverReads(sent)).toBe(2);
@@ -1053,7 +1053,7 @@ describe('Releases', () => {
       await stop(staging, 502);
       await vi.advanceTimersByTimeAsync(50000);
       await waitFor(() => expect(staging.reads.length).toBe(7));
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(staging.reads.length).toBe(8));
       await vi.advanceTimersByTimeAsync(50000);
       await waitFor(() => expect(staging.reads.length).toBe(13));
@@ -1064,7 +1064,7 @@ describe('Releases', () => {
     it('retries as often, and gives up as soon, as the releases option says', async () => {
       const { staging } = await open({ releases: { retryInterval: '2s', retryTimeout: '6s' } });
       await stop(staging, 502);
-      expect(countdown()).toBe('Refreshing in 2s');
+      expect(countdown()).toBe('2s');
       await vi.advanceTimersByTimeAsync(2000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await vi.advanceTimersByTimeAsync(2000);
@@ -1085,7 +1085,7 @@ describe('Releases', () => {
       expect((await rows()).map((each) => text(each.querySelector('td.standing')))).toEqual(['']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
       expect(texts(branches(), ':scope > span')).toEqual(['parks-staging', 'Migration level 15']);
-      expect(countdown()).toBe('Refreshing in 10s');
+      expect(countdown()).toBe('10s');
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe("Error 502 Server 'Parks (Staging)' could not be reached");
       expect(serverBar().className).toBe('server-bar failed');
@@ -1148,7 +1148,7 @@ describe('Releases', () => {
       await bar(BAR);
       expect(versionError()).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(countdown()).toBe('Refreshing in 60s');
+      expect(countdown()).toBe('60s');
     });
 
     it.each([
@@ -1163,14 +1163,14 @@ describe('Releases', () => {
       await bar(BAR);
       expect(text(versionError())).toBe(ERROR);
       const header = document.querySelector('header.page-header') as HTMLElement;
-      expect([...header.children].map((child) => child.className)).toEqual(['', 'aside refresh', 'version-error-row']);
+      expect([...header.children].map((child) => child.className)).toEqual(['', 'aside', 'version-error-row']);
       expect(header.lastElementChild?.firstElementChild).toBe(versionError());
       expect(versionError()?.getAttribute('role')).toBe('alert');
       expect(versionError()?.querySelector(':scope > .lucide-triangle-alert:first-child')?.getAttribute('aria-hidden')).toBe('true');
       expect(versionError()?.querySelector('[title], title')).toBeNull();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
-      expect(countdown()).toBe('Refreshing in 60s');
+      expect(countdown()).toBe('60s');
     });
 
     it('names the server of the page in the error', async () => {
@@ -1186,7 +1186,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(60000);
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0 – 1.6.0', '1 change pending']);
       staging.versions = ['1.6.0'];
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
     });
 
@@ -1199,15 +1199,15 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = instances;
       staging.versions = ['1.6.0'];
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(text(versionError())).toBe(ERROR));
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       await vi.advanceTimersByTimeAsync(60000);
-      await waitFor(() => expect(countdown()).toBe('Refreshing in 60s'));
+      await waitFor(() => expect(countdown()).toBe('60s'));
       expect(text(versionError())).toBe(ERROR);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = undefined;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.6.0', '1 change pending']);
       expect(versionError()).toBeNull();
     });
@@ -1216,10 +1216,10 @@ describe('Releases', () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = 500;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(text(versionError())).toBe(ERROR));
       staging.down = 502;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(text(versionError())).toBe(ERROR);
     });
@@ -1228,10 +1228,10 @@ describe('Releases', () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = 500;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(text(versionError())).toBe(ERROR));
       staging.instances = 404;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(BAR);
       expect(versionError()).toBeNull();
     });
@@ -1241,7 +1241,7 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.down = down;
       staging.versions = ['1.6.0'];
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(versionError()).toBeNull();
       staging.down = undefined;
@@ -1253,10 +1253,10 @@ describe('Releases', () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = instances;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       expect(versionError()).toBeNull();
-      expect(countdown()).toBe('Refreshing in 10s');
+      expect(countdown()).toBe('10s');
       expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
@@ -1264,7 +1264,7 @@ describe('Releases', () => {
       const { staging } = await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
       staging.instances = 502;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/parks-staging/admin/instances');
@@ -1282,7 +1282,7 @@ describe('Releases', () => {
         ['Winter offers', 'Deployed'],
       ]);
       expect(versionError()).toBeNull();
-      expect(countdown()).toBe('Refreshing in 10s');
+      expect(countdown()).toBe('10s');
       staging.instances = undefined;
       await vi.advanceTimersByTimeAsync(10000);
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
@@ -1292,7 +1292,7 @@ describe('Releases', () => {
       const { staging } = await open({ instances: 500 });
       await bar(BAR);
       staging.down = 502;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Not responding']);
       expect(text(versionError())).toBe(ERROR);
     });
@@ -1301,7 +1301,7 @@ describe('Releases', () => {
       const { staging } = await open({ instances: 500 });
       await bar(BAR);
       staging.down = 500;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await bar(['Staging', 'Migration level 15', 'Error 500 No answer for /servers/parks-staging/admin/migrations']);
       await vi.advanceTimersByTimeAsync(60000);
       await waitFor(() => expect(versionError()).toBeNull());
@@ -1314,12 +1314,12 @@ describe('Releases', () => {
       const { staging } = await open();
       await table();
       staging.down = status;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', `Error ${status} No answer for /servers/parks-staging/admin/migrations`]));
       expect(serverBar().className).toBe('server-bar troubled');
       expect(await titles()).toHaveLength(4);
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(countdown()).toBe('Refreshing in 10s');
+      expect(countdown()).toBe('10s');
       await vi.advanceTimersByTimeAsync(10000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await vi.advanceTimersByTimeAsync(50000);
@@ -1337,13 +1337,13 @@ describe('Releases', () => {
       const { staging } = await open();
       await table();
       staging.down = 500;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(serverBar().className).toBe('server-bar troubled'));
       await vi.advanceTimersByTimeAsync(60000);
       await screen.findByRole('alert');
       staging.down = 404;
       const reads = staging.reads.length;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(text(screen.getByRole('alert'))).toBe('Error 404 No answer for /servers/parks-staging/admin/migrations'));
       expect(staging.reads.length).toBe(reads + 1);
       expect(serverBar().className).toBe('server-bar failed');
@@ -1352,7 +1352,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(120000);
       expect(staging.reads.length).toBe(reads + 1);
       staging.down = undefined;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(serverBar().className).toBe('server-bar'));
       expect(await titles()).toHaveLength(4);
     });
@@ -1361,7 +1361,7 @@ describe('Releases', () => {
       const { staging } = await open();
       await table();
       staging.down = 500;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(serverBar().className).toBe('server-bar troubled'));
       staging.down = undefined;
       await vi.advanceTimersByTimeAsync(10000);
@@ -1373,7 +1373,7 @@ describe('Releases', () => {
       const { staging } = await open();
       await table();
       staging.down = 'malformed';
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Error The server did not list its applied migrations']));
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe('Error The server did not list its applied migrations');
@@ -1389,7 +1389,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(60000);
       expect(text(await screen.findByRole('alert'))).toBe('Error 404 No answer for /servers/parks-staging/admin/migrations');
       staging.down = undefined;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       expect(await titles()).toHaveLength(4);
     });
   });

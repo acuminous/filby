@@ -1,12 +1,15 @@
+import { useSignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 
-import { getHook, getStatus } from '../../api/hooks';
+import { getHook } from '../../api/hooks';
 import { HookStatusTable } from '../../components/HookStatus';
+import { StatusRefresh } from '../../components/Refresh';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
 import { forProjection, report } from '../../hookStatus';
 import { both, useEscape, useResource } from '../../hooks';
-import { useLists } from '../../model';
+import { revisitStatus, useLists, useStatus } from '../../model';
 import { changeSetsPath, indexPath } from '../../routes';
 import { useServer } from '../../server';
 import type { HookDeclaration, Reference, Server, Status } from '../../types';
@@ -15,11 +18,26 @@ export function Hook() {
   const { params } = useRoute();
   const server = useServer();
   const name = params.name ?? '';
-  const resource = both(
-    useResource(() => load(server.id, name), `${server.id}/${name}`),
+  const key = `${server.id}/${name}`;
+  const visited = useSignal<string | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    revisitStatus(server.id).then(() => {
+      if (current) visited.value = key;
+    });
+    return () => {
+      current = false;
+    };
+  }, [key]);
+  const read = both(
+    both(
+      useResource(() => getHook(server.id, name), key),
+      useStatus(server.id),
+    ),
     useLists(server.id),
   );
-  const description = resource.status === 'ready' ? resource.data[0].declaration.description : null;
+  const resource: typeof read = visited.value === key ? read : { status: 'loading' };
+  const description = resource.status === 'ready' ? resource.data[0][0].description : null;
   useEscape(indexPath(server.id, 'hooks'));
   return (
     <>
@@ -29,17 +47,15 @@ export function Hook() {
           <h1 class="mono">{name}</h1>
           {description && <p class="description">{description}</p>}
         </div>
+        <div class="aside">
+          <StatusRefresh server={server} />
+        </div>
       </header>
       {resource.status === 'loading' && <Loading />}
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}
-      {resource.status === 'ready' && <Declaration server={server} {...resource.data[0]} projections={resource.data[1].projections} />}
+      {resource.status === 'ready' && <Declaration server={server} declaration={resource.data[0][0]} status={resource.data[0][1]} projections={resource.data[1].projections} />}
     </>
   );
-}
-
-async function load(server: string, name: string) {
-  const [declaration, status] = await Promise.all([getHook(server, name), getStatus(server)]);
-  return { declaration, status };
 }
 
 type Props = { server: Server; declaration: HookDeclaration; status: Status; projections: Reference[] };

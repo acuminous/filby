@@ -1,4 +1,5 @@
 import { Covered, HookStatusTable } from '../../components/HookStatus';
+import { StatusRefresh } from '../../components/Refresh';
 import { PageHeader } from '../../components/PageHeader';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
 import { Trail } from '../../components/Trail';
@@ -16,7 +17,9 @@ export function HooksIndex() {
   return (
     <>
       <Trail server={server} />
-      <PageHeader name="Hooks" />
+      <PageHeader name="Hooks">
+        <StatusRefresh server={server} />
+      </PageHeader>
       {resource.status === 'loading' && <Loading />}
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}
       {resource.status === 'ready' && resource.data[0].hooks.length === 0 && <Empty>No hooks</Empty>}

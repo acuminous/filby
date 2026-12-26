@@ -239,6 +239,17 @@ describe('Hook', () => {
     expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
   });
 
+  it('reads the status again when Refresh is pressed', async () => {
+    let served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE })])], notifications: { instance: polling() } };
+    const requests = stubApi({ ...production([], [EVERY]), '/servers/production/admin/status': () => ({ body: served }) });
+    renderAt(EVERY_PATH);
+    expect((await notifications()).rows.map(([mark]) => mark)).not.toContain('Failing');
+    served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], notifications: { instance: polling() } };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(main().getByRole('img', { name: 'Failing' })).toBeTruthy());
+    expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
+  });
+
   it('opens a hook whose name has / and * in it from its link on the hooks index', async () => {
     const requests = stubApi(production());
     renderAt('/production/hooks');
