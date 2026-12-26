@@ -540,18 +540,59 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
   });
 
   describe('a dialogue and the page behind it', () => {
-    it('does not come back by itself after the page has shown an error in place of the table', async () => {
-      const { staging } = await open({ ...OFFER, user: 'ada' });
+    function failing() {
+      const state = { down: false };
+      const alter = (driver: { listChanges: (request: never) => Promise<unknown> }) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (state.down) throw new Error('The repository is down');
+          return listChanges(request);
+        };
+      };
+      return { state, alter: alter as never };
+    }
+
+    function branchLine() {
+      const line = document.querySelector('.branches') as HTMLElement;
+      return [line.className, text(line.querySelector('.pending'))];
+    }
+
+    it('keeps the table, shows the error on the line of branches, disables the buttons and asks the driver alone every 10 seconds when the driver fails, then turns the error red after 1 minute', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { state, alter } = failing();
+      const { staging } = await open({ ...OFFER, user: 'ada', alter });
+      expect((await button('Change 18', 'Propose')).disabled).toBe(false);
+      state.down = true;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(branchLine()).toEqual(['branches troubled', "Error 502 The driver '@filby/in-memory-driver' failed"]));
+      expect((await button('Change 18', 'Propose')).disabled).toBe(true);
+      expect(document.querySelector('.server-bar')?.className).toBe('server-bar');
+      expect(text(document.querySelector('.refresh span'))).toBe('Refreshing change data in 10s');
+      const reads = staging.reads.length;
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(staging.reads.length).toBe(reads);
+      await vi.advanceTimersByTimeAsync(30000);
+      await waitFor(() => expect(branchLine()).toEqual(['branches failed', "Error 502 The driver '@filby/in-memory-driver' failed"]));
+      expect(document.querySelector('table.releases')).not.toBeNull();
+      expect(text(document.querySelector('.refresh span'))).toBe('Refreshing in 60s');
+      state.down = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(branchLine()).toEqual(['branches', undefined]));
+      expect((await button('Change 18', 'Propose')).disabled).toBe(false);
+    });
+
+    it('closes the dialogue when the driver fails, and does not bring it back by itself', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { state, alter } = failing();
+      await open({ ...OFFER, user: 'ada', alter });
       await ask('Change 18', 'Propose');
-      staging.down = 500;
+      state.down = true;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(document.querySelector('.server-bar.troubled')).not.toBeNull());
-      await vi.advanceTimersByTimeAsync(60000);
-      await waitFor(() => expect(document.querySelector('table.releases')).toBeNull());
+      await waitFor(() => expect(branchLine()[0]).toBe('branches troubled'));
       expect(screen.queryByRole('dialog')).toBeNull();
-      staging.down = undefined;
+      state.down = false;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await table();
+      await waitFor(() => expect(branchLine()[0]).toBe('branches'));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(screen.queryByRole('dialog')).toBeNull();
     });

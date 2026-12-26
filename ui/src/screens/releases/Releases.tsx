@@ -1,7 +1,7 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { ArrowUp, Check, LogIn, RefreshCw, Server as ServerIcon, TriangleAlert } from 'lucide-preact';
+import { ArrowUp, Check, CircleAlert, LogIn, RefreshCw, Server as ServerIcon, TriangleAlert } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
@@ -38,7 +38,9 @@ type Coming = Arriving & { ended: boolean };
 
 type Held = { changes: Change[]; ended: boolean; coming: Coming; versions: Versions };
 
-type Branch = { status: 'unread' } | { status: 'read'; trouble?: ApiError } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
+type Failure = { error: ApiError; since: number; ended: boolean };
+
+type Branch = { status: 'unread' } | { status: 'read'; trouble?: ApiError; failure?: Failure } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
 type Version = { status: 'read' | 'error'; range: string | undefined; lowest: string | undefined };
 
@@ -46,7 +48,7 @@ type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
 
 type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Silent;
 
-type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number; error: ApiError } | { status: 'failed'; error: ApiError } };
+type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered'; at: number } | { status: 'silent'; since: number; error: ApiError } | { status: 'failed'; error: ApiError } };
 
 type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
 
@@ -85,7 +87,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const moved = useRef({ count: 0 }).current;
   const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, asking, moved, timings };
   const packagesOf = (running: Version | undefined): Packages | undefined => (held.value ? { versions: held.value.versions, running: running?.lowest } : undefined);
-  const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
+  const delayOf = (reading: Reading) => ({ answered: retrying(reading.branch) ? timings.retryInterval : timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked, wanted) => read(source, previous, asked, wanted), `${server.id}/${user ?? ''}`, delayOf);
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
   const unanswered = data === undefined || data.server.status === 'answered' ? undefined : data.server.status;
@@ -106,7 +108,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   useEffect(() => {
     if (!busy) settling.value = false;
   }, [busy]);
-  const tabled = data !== undefined && data.server.status !== 'failed';
+  const tabled = data !== undefined && failureOf(data.branch) === undefined;
   useEffect(() => {
     if (!tabled) asked.value = undefined;
   }, [tabled]);
@@ -114,19 +116,20 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const { branches, branch, confirmed, version, upstreamVersion } = data;
   const waiting = data.server.status === 'silent' ? data.server : undefined;
   const silent = waiting !== undefined;
+  const failed = data.server.status === 'failed' ? data.server : undefined;
   const troubled = silent || data.version?.status === 'error';
+  const failure = failureOf(branch);
   const button = (
     <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
       <RefreshCw size={14} aria-hidden="true" />
       Refresh
     </button>
   );
-  if (data.server.status === 'failed') return <Frame server={server} error={data.server.error} aside={button} />;
   const listed = branch.status === 'read' && held.value !== undefined;
   const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended), packagesOf(version));
   const coming = listed ? held.value?.coming : undefined;
   const arriving = coming ? arrive(coming, summary, data.upstream, packagesOf(upstreamVersion)) : [];
-  const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' ? [server.name] : [])];
+  const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' && !failed ? [server.name] : [])];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
   const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
@@ -209,33 +212,44 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           <h1>Releases</h1>
         </div>
         <div class="aside refresh">
-          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
+          {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent && retrying(branch) ? 'Refreshing' : silent ? 'Refreshing server data' : retrying(branch) ? 'Refreshing change data' : 'Refreshing'} in ${seconds}s`}</span>}
           {button}
         </div>
         <VersionError servers={unread} />
       </header>
-      <section class={troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
+      <section class={failed ? 'server-bar failed' : troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
-        {summary.server && <Levels levels={summary.server} />}
-        {version?.range && <PackageVersion version={version.range} />}
-        {waiting ? (
+        {!failed && summary.server && <Levels levels={summary.server} />}
+        {!failed && version?.range && <PackageVersion version={version.range} />}
+        {failed ? (
+          <span class="pending" role="alert">
+            <CircleAlert size={14} aria-hidden="true" />
+            {errorOf(failed.error)}
+          </span>
+        ) : waiting ? (
           <span class="pending silent">
             <TriangleAlert size={14} aria-hidden="true" />
             {troubleOf(waiting.error)}
           </span>
         ) : listed && <Pending summary={summary} />}
       </section>
-      <p class="branches">
+      <p class={failure ? (failure.ended ? 'branches failed' : 'branches troubled') : 'branches'}>
         <BranchLine branches={branches} />
         {listed && <Levels levels={summary.branch} />}
         {listed && summary.version !== undefined && <PackageVersion version={summary.version} />}
+        {failure && (
+          <span class="pending" role={failure.ended ? 'alert' : undefined}>
+            {failure.ended ? <CircleAlert size={14} aria-hidden="true" /> : <TriangleAlert size={14} aria-hidden="true" />}
+            {errorOf(failure.error)}
+          </span>
+        )}
       </p>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || failure !== undefined} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -501,18 +515,23 @@ function leadOf(status: Row['status'], proposer: string | undefined) {
 }
 
 async function read(source: Source, previous: Reading | undefined, asked: boolean, wanted: () => boolean): Promise<Reading> {
+  const { refreshInterval } = source.timings;
+  const fresh = previous?.server.status === 'answered' && (!refreshInterval || Date.now() - previous.server.at < refreshInterval);
+  if (!asked && fresh && retrying(previous.branch)) return { ...previous, ...(await readDriver(source, previous, asked, wanted)) };
   const answer = await readServer(source.server, source.timings.retryInterval);
-  if (answer.status === 'answered') return { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered' } };
+  if (answer.status === 'answered') return { ...(await readDriver(source, previous, asked, wanted)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered', at: Date.now() } };
   if (previous?.server.status === 'failed') return { ...previous, server: { status: 'failed', error: answer.error } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
   if (Date.now() - since >= source.timings.retryTimeout) return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, access: kept?.access ?? [], confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: { status: 'failed', error: answer.error } };
-  return { ...(kept ?? { ...(await readDriver(source, previous, wanted)), confirmed: answer.applied, version: undefined }), server: { status: 'silent', since, error: answer.error } };
+  const again = kept && (asked ? failureOf(kept.branch) !== undefined : retrying(kept.branch));
+  const driven = kept && !again ? kept : await readDriver(source, previous, asked, wanted);
+  return { ...(kept ?? { confirmed: answer.applied, version: undefined }), ...driven, server: { status: 'silent', since, error: answer.error } };
 }
 
-async function readDriver(source: Source, previous: Reading | undefined, wanted: () => boolean) {
+async function readDriver(source: Source, previous: Reading | undefined, asked: boolean, wanted: () => boolean) {
   const { server, signedIn, timings } = source;
-  const [branches, branch, upstream, access] = await Promise.all([readBranches(server), readBranch(source, signedIn, timings.pageSize, wanted), readUpstream(source), signedIn ? getAccess(server).catch(() => previous?.access ?? []) : []]);
+  const [branches, branch, upstream, access] = await Promise.all([readBranches(server), readBranch(source, signedIn, timings.pageSize, wanted, { before: failureOf(previous?.branch), asked }), readUpstream(source), signedIn ? getAccess(server).catch(() => previous?.access ?? []) : []]);
   return { branches, branch, upstream: upstream.applied, upstreamVersion: upstream.version, access };
 }
 
@@ -547,12 +566,24 @@ async function readVersion(server: string, timeout: number): Promise<Version | S
   }
 }
 
+function failureOf(branch: Branch | undefined) {
+  return branch?.status === 'read' ? branch.failure : undefined;
+}
+
+function retrying(branch: Branch) {
+  const failure = failureOf(branch);
+  return failure !== undefined && !failure.ended;
+}
+
 function isSilence(error: ApiError) {
   return !(error instanceof MalformedError) && RESTARTING.includes(error.status);
 }
 
 function troubleOf(error: ApiError) {
-  if (isSilence(error) && error.status !== 503) return 'Not responding';
+  return isSilence(error) && error.status !== 503 ? 'Not responding' : errorOf(error);
+}
+
+function errorOf(error: ApiError) {
   return `${error.status ? `Error ${error.status}` : 'Error'} ${error.message}`;
 }
 
@@ -570,8 +601,8 @@ class RefusedError extends Error {
   }
 }
 
-async function readBranch(source: Source, signedIn: boolean, size: number, wanted: () => boolean): Promise<Branch> {
-  const { server, held, moved } = source;
+async function readBranch(source: Source, signedIn: boolean, size: number, wanted: () => boolean, { before, asked }: { before: Failure | undefined; asked: boolean }): Promise<Branch> {
+  const { server, held, moved, timings } = source;
   const hold = (value: Held | undefined) => {
     if (!wanted()) return;
     moved.count += 1;
@@ -590,6 +621,10 @@ async function readBranch(source: Source, signedIn: boolean, size: number, wante
     readVersions(source);
     return failed ? { status: 'read', trouble: coming } : { status: 'read' };
   } catch (err) {
+    if (!(err instanceof RefusedError) && held.value) {
+      const since = before && (before.ended || !asked) ? before.since : Date.now();
+      return { status: 'read', failure: { error: toApiError(err), since, ended: Date.now() - since >= timings.retryTimeout } };
+    }
     if (!(err instanceof RefusedError)) return unread({ status: 'error', error: toApiError(err) });
     return unread(err.refusal.reason === 'NOT_SIGNED_IN' && !signedIn ? { status: 'signed-out' } : { status: 'refused', refusal: err.refusal });
   }

@@ -1913,6 +1913,35 @@ table.documents .nest .panel {
   color: inherit;
 }
 
+.server-bar.failed {
+  border-color: color-mix(in oklab, var(--color-error) 35%, transparent);
+  background: color-mix(in oklab, var(--color-error) 8%, var(--color-base-100));
+}
+
+.server-bar.failed,
+.server-bar.failed > svg,
+.server-bar.failed .pending {
+  color: var(--color-error);
+}
+
+.branches .pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+  font-family: var(--font-sans, inherit);
+}
+
+.branches.troubled,
+.branches.troubled .pending {
+  color: var(--color-warning);
+}
+
+.branches.failed,
+.branches.failed .pending {
+  color: var(--color-error);
+}
+
 .server-bar > svg {
   flex: none;
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
