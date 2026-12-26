@@ -86,7 +86,14 @@ function Marker({ kind }: { kind: keyof typeof MARKERS }) {
 }
 
 function Sign({ kind, size }: { kind: keyof typeof MARKERS; size: number }) {
-  if (kind === 'blue') return null;
+  if (kind === 'blue') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="11" fill="currentColor" />
+        <path d="M12 17v-5M12 7.5h.01" fill="none" stroke="var(--color-info-content)" stroke-width="2.8" stroke-linecap="round" />
+      </svg>
+    );
+  }
   const Icon = kind === 'red' || kind === 'failed' ? CircleAlert : TriangleAlert;
   return <Icon size={size} strokeWidth={2.2} aria-hidden="true" />;
 }

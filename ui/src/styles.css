@@ -227,21 +227,13 @@ code,
   font-size: 0.6875rem;
 }
 
-.sidebar li a .marker.blue {
-  width: 0.625rem;
-  margin-right: calc((1ch - 0.625rem) / 2);
-}
-
 .marker {
   display: inline-flex;
   flex: none;
 }
 
 .marker.blue {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  background: var(--color-info);
+  color: var(--color-info);
 }
 
 .marker.amber,

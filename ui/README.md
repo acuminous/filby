@@ -243,7 +243,7 @@ A marker on a server's icon in the menu, 10 pixels across, says that the server 
 
 | Marker | On | Shown while |
 | --- | --- | --- |
-| A blue dot | The server's icon and its Releases entry | The signed-in user can propose a draft or a release, or can approve one that someone else proposed. |
+| A blue circle with a white i | The server's icon and its Releases entry | The signed-in user can propose a draft or a release, or can approve one that someone else proposed. |
 | An amber warning triangle | The server's icon and its Releases entry | A change on the server's branch is partially deployed. |
 | A red circled exclamation mark | The server's icon and its Hooks entry | A hook on the server is overdue, failing, in error or has failed. It takes the place of the Hooks count. |
 | An amber warning triangle | The server's icon and its Releases entry | The server is not responding, and Filby UI is still trying. It takes the place of the other amber marker and the blue marker until the server answers. |
