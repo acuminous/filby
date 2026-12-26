@@ -40,18 +40,23 @@ Filby is developed in one repository, organised as an npm workspace. The framewo
 
 ### UI
 
-<p align="center">
-  <a href="docs/images/grades-timeline.jpg"><img src="docs/images/grades-timeline.jpg" alt="The Grades projection timeline in Filby UI" width="47%"></a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="docs/images/grades-design.jpg"><img src="docs/images/grades-design.jpg" alt="The Grades projection design in Filby UI" width="47%"></a>
-</p>
-<p align="center">
-  <a href="docs/images/grades-gold.jpg"><img src="docs/images/grades-gold.jpg" alt="The Gold grade shown as a table in Filby UI" width="47%"></a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="docs/images/grades-json.jpg"><img src="docs/images/grades-json.jpg" alt="The Gold grade shown as JSON in Filby UI" width="47%"></a>
-</p>
+[Filby UI](ui/README.md) is a web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. When it is connected to the repository that holds a service's migrations, its Releases page shows which changes each server has been given and whether the server has applied them, and a team can propose, approve and merge a release from it. The screenshots are from the holiday park example.
 
-[Filby UI](ui/README.md) is a web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. The screenshots show the Grades projection in the holiday park example: its timeline and design, then the Gold grade as a table and as JSON.
+![The Grades projection timeline in Filby UI, with a change set for each year's catalogue](docs/images/grades-timeline.jpg)
+
+*The timeline of the Grades projection. Each change set has the date it takes effect, and the one in force is marked live.*
+
+![The Grades projection design in Filby UI, with its filter and a diagram of the entities it reads](docs/images/grades-design.jpg)
+
+*The design of the Grades projection: the filter it accepts, and the entities and fields it returns.*
+
+![The Gold grade shown as JSON in Filby UI, beneath the request that returns it](docs/images/grades-json.jpg)
+
+*The Gold grade at change set 7, as JSON. The request above the response can be copied and run.*
+
+![The Releases page of the Production environment in Filby UI, with two available changes and one deployed](docs/images/releases.jpg)
+
+*The Releases page for Production. Two changes approved on Staging are available to propose, and one is deployed.*
 
 ### Tutorials
 
