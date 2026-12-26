@@ -1951,7 +1951,7 @@ table.index.releases .level + .version,
 dialog.confirm .name + .level,
 dialog.confirm li .level + .level,
 dialog.confirm .name + .version,
-dialog.confirm .level + .version {
+dialog.confirm li .level + .version {
   margin-left: 0.5rem;
   border-color: var(--color-base-300);
   background: transparent;
@@ -1962,7 +1962,7 @@ dialog.confirm .level + .version {
 table.index.releases .level + .level,
 table.index.releases .level + .version,
 dialog.confirm li .level + .level,
-dialog.confirm .level + .version {
+dialog.confirm li .level + .version {
   margin-left: 0.25rem;
 }
 

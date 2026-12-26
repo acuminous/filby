@@ -162,6 +162,7 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
     if (refused !== undefined && current) asked.value = { ...current, error: refused, busy: false };
     if (refused !== undefined && !current) trouble.value = new ApiError(0, refused);
     if (refused !== undefined) return;
+    if (current && held.value) held.value = { ...held.value, versions: mergeVersions(held.value.versions, current.versions) };
     if (current) asked.value = undefined;
     nudge();
     refresh();

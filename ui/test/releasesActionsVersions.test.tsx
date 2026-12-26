@@ -314,6 +314,25 @@ describe('Package versions in the dialogues of the Releases page', () => {
       await waitFor(async () => expect(await standing()).toEqual([['Change 19', 'Deployed'], ['Change 18', 'Deployed'], ['Change 17', 'Deployed']]));
     });
 
+    it('reads Awaiting deployment at once for a change from a later page, whose package version only the dialogue had read', async () => {
+      const { alter, gate } = gated();
+      const coded = many(12).map((each) => ({ ...each, migrations: [], changesOtherThanMigrations: true }));
+      await open({ ...LONG, changes: [DEPLOYED, ...coded], releases: [{ ...PROPOSAL, upTo: 'change-26' }], alter });
+      await versioned('Change 31');
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await versioned('Change 26', 'Change 22');
+      const dialogue = await ask('Change 26', 'Approve');
+      await waitFor(() => expect(listedTags(dialogue).every((each) => each.length === 2)).toBe(true));
+      gate.closed = true;
+      press(dialogue, 'Approve');
+      await closed();
+      await waitFor(async () => expect((await statuses()).map(([, status]) => status)).toContain('Awaiting deployment'));
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(async () => expect(await titles()).toContain('Change 20'));
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Change 21', 'Awaiting deployment'], ['Change 20', 'Awaiting deployment'], ['Change 15', 'Deployed']]);
+      gate.open();
+    });
+
     it('reads Awaiting approval, with the tags, straight after a release is proposed', async () => {
       await open(OFFER);
       await versioned('Change 19', 'Change 18', 'Change 17');
