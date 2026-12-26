@@ -25,6 +25,14 @@ export function createFilbyDriver({ options, servers }) {
 }
 `;
 
+const ENV_DRIVER = `
+const name = process.env.EXAMPLE_SYSTEM_NAME;
+
+export function createFilbyDriver({ options }) {
+  return { interfaceVersion: options.version, capabilities: async () => ({ name, signIn: 'PASSWORD' }) };
+}
+`;
+
 describe('loading drivers', () => {
   let directory: string;
 
@@ -52,6 +60,7 @@ describe('loading drivers', () => {
     install('unbuilt-driver', { 'package.json': JSON.stringify({ name: 'unbuilt-driver', version: '1.0.0', type: 'module', main: 'dist/index.js' }) });
     install('import-only-driver', { 'package.json': JSON.stringify({ name: 'import-only-driver', version: '1.0.0', type: 'module', exports: { '.': { types: './index.d.ts', import: './index.js' } } }), 'index.js': DRIVER });
     install('closed-driver', { 'package.json': JSON.stringify({ name: 'closed-driver', version: '1.0.0', type: 'module', exports: { './internal': './index.js' } }), 'index.js': DRIVER });
+    install('env-driver', { 'package.json': manifest('env-driver'), 'index.js': ENV_DRIVER });
     install('broken-driver', { 'package.json': manifest('broken-driver'), 'index.js': "import 'a-package-it-needs';\n" });
   });
 
@@ -83,15 +92,6 @@ describe('loading drivers', () => {
     it('gives a driver with no options an empty object', async () => {
       const options = await load(configuration('bare.json', '@example/repository-driver', null));
       expect(options.drivers['@example/repository-driver'].options).toEqual({});
-    });
-
-    it('leaves alone a driver that a JavaScript module supplies itself', async () => {
-      const location = path.join(directory, 'supplied.js');
-      const server = (name: string, driver: string) => `{ name: '${name}', url: 'https://filby.example.com', source: { driver: '${driver}' } }`;
-      fs.writeFileSync(location, `const factory = () => ({});\nexport default { servers: [${server('Staging', 'made-here')}, ${server('Preview', 'made-there')}], drivers: { 'made-here': factory, 'made-there': { factory, options: { token: 'abc' } } } };\n`);
-      const { drivers } = await load(location);
-      expect(drivers['made-here']).toBeTypeOf('function');
-      expect(drivers['made-there']).toEqual({ factory: drivers['made-here'], options: { token: 'abc' } });
     });
 
     it('stops with the commands that install a package that is missing', async () => {
@@ -245,6 +245,20 @@ describe('loading drivers', () => {
         const cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
         expect(cookie).toBe('filby-ui-session-example-repository-driver=session-1');
         expect(await (await fetch(`${base}/drivers/example-repository-driver/user`, { headers: { Cookie: cookie } })).json()).toMatchObject({ ok: true, value: { id: 'ada' } });
+      } finally {
+        child.kill();
+        await exited;
+      }
+    });
+
+    it('loads the variables of the file that --env names before it imports a driver', async () => {
+      const env = path.join(directory, 'driver.env');
+      fs.writeFileSync(env, 'EXAMPLE_SYSTEM_NAME=Example Repository\n');
+      const child = spawn(process.execPath, [BIN, '--config', configuration('env.json', 'env-driver', { version: interfaceVersion }), '--env', env], { env: { PATH: process.env.PATH, PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+      const exited = once(child, 'exit');
+      try {
+        const base = (await firstLine(child.stdout)).replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
+        expect(await (await fetch(`${base}/drivers/env-driver/capabilities`)).json()).toEqual({ name: 'Example Repository', signIn: 'PASSWORD' });
       } finally {
         child.kill();
         await exited;

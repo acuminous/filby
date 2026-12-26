@@ -6,7 +6,6 @@ const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
 const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
 export function createServers(servers) {
-  if (!Array.isArray(servers)) throw new Error('The servers option must be a list');
   const list = servers.map(createServer);
   for (const [index, server] of list.entries()) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
@@ -19,30 +18,12 @@ export function rewritePrefix(value, origin, from, to) {
   return value.replace(new RegExp(`(^|<)(?:${escapeRegExp(origin)})?${escapeRegExp(from)}(?=[/?>]|$)`, 'g'), (_, lead) => `${lead}${to}`);
 }
 
-function createServer(server, index) {
-  const { name, url, filby, tour, source, release } = server ?? {};
-  if (typeof name !== 'string' || !name) throw new Error(`Server ${index + 1} has no name`);
+function createServer(server) {
+  const { name, url, filby, tour, source, release } = server;
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
-  const id = toId(name);
-  if (!id) throw new Error(`Server '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
   const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id, name, apiUrl: urls?.api, tour: tour === undefined ? undefined : createTour(name, tour), source, release, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
-}
-
-function createTour(name, tour) {
-  if (!Array.isArray(tour?.steps) || tour.steps.length === 0) throw new Error(`The tour of server '${name}' needs a list of steps`);
-  return { steps: tour.steps.map((step, index) => createStep(name, step, index)) };
-}
-
-function createStep(name, step, index) {
-  const { path, target, title, text } = step ?? {};
-  const fail = (problem) => new Error(`Step ${index + 1} of the tour of server '${name}' ${problem}`);
-  if (typeof path !== 'string' || !path.startsWith('/')) throw fail('needs a path that starts with /');
-  if (target !== undefined && (typeof target !== 'string' || !target)) throw fail('has a target that is not a CSS selector');
-  if (typeof title !== 'string' || !title) throw fail('has no title');
-  if (typeof text !== 'string' || !text) throw fail('has no text');
-  return { path, target, title, text };
+  return { id: toId(name), name, apiUrl: urls?.api, tour, source, release, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
 export function toId(name) {
@@ -50,8 +31,9 @@ export function toId(name) {
 }
 
 function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) {
-  const { origin, pathname } = parse(name, url);
-  const paths = { api: join(pathname, apiPath), admin: join(pathname, adminPath) };
+  const { origin, pathname } = new URL(url);
+  const base = trim(pathname);
+  const paths = { api: join(base, apiPath), admin: join(base, adminPath) };
   const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
   const send = async (request, kind, prefix, rest) => {
     const condition = request.headers.get('If-None-Match');
@@ -83,17 +65,6 @@ async function relay(request, send, kind, prefix, rest) {
     if (value && !ABSOLUTE.test(value)) headers.set(name, value);
   }
   return new Response(response.body, { status: response.status, headers });
-}
-
-function parse(name, url) {
-  const parsed = web(url);
-  if (!parsed) throw new Error(`Server '${name}' has an invalid url '${url}'; it must start with http:// or https://`);
-  return { origin: parsed.origin, pathname: trim(parsed.pathname) };
-}
-
-function web(url) {
-  const parsed = URL.canParse(url) ? new URL(url) : undefined;
-  return parsed && ['http:', 'https:'].includes(parsed.protocol) ? parsed : undefined;
 }
 
 function unreachable(name) {

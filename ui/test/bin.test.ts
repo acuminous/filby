@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { configure, usage } from '../lib/config.js';
+import { validateConfig } from '../lib/validate-config.js';
 import { type Seen, type Server, application, close, listen } from './upstream.js';
 
 const BIN = path.resolve('bin/filby-ui.js');
@@ -22,7 +23,7 @@ const SERVERS = [
   { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference' },
 ];
 const REMOVED = {
-  FILBY_UI_CONFIG: 'test/fixtures/servers.js',
+  FILBY_UI_CONFIG: 'test/fixtures/removed.json',
   FILBY_API_HOST: 'localhost',
   FILBY_API_PORT: '3000',
   FILBY_API_PROTOCOL: 'https',
@@ -32,6 +33,22 @@ const REMOVED = {
 };
 
 describe('config', () => {
+  let directory: string;
+
+  function write(name: string, content: string) {
+    const file = path.join(directory, name);
+    fs.writeFileSync(file, content);
+    return file;
+  }
+
+  beforeAll(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-ui-config-'));
+  });
+
+  afterAll(() => {
+    fs.rmSync(directory, { recursive: true });
+  });
+
   it('requires --config', async () => {
     await expect(configure([], {})).rejects.toThrow("Missing option '--config'");
     await expect(configure([], REMOVED)).rejects.toThrow("Missing option '--config'");
@@ -47,9 +64,42 @@ describe('config', () => {
     expect((await configure(['--config', path.resolve('test/fixtures/servers.json')], {})).options).toEqual(OPTIONS);
   });
 
-  it('takes the options from the default export of a JavaScript module', async () => {
-    const { options } = await configure(['--config', 'test/fixtures/servers.js'], {});
-    expect(options.servers).toMatchObject([{ name: 'Production' }, { name: 'Staging', apiPath: '/reference', adminPath: '/manage' }]);
+  it('refuses a JavaScript module, and any other file that is not JSON', async () => {
+    const module = write('servers.js', "export default { servers: [{ name: 'Production', url: 'https://filby.example.com' }] };\n");
+    await expect(configure(['--config', module], {})).rejects.toThrow(`Config '${module}' is not JSON: Unexpected token`);
+    const empty = write('empty.json', '');
+    await expect(configure(['--config', empty], {})).rejects.toThrow(`Config '${empty}' is not JSON: Unexpected end of JSON input`);
+  });
+
+  it('checks the file against the schema that the package publishes', async () => {
+    const config = (content: unknown) => configure(['--config', write('checked.json', JSON.stringify(content))], {});
+    const production = { name: 'Production', url: 'https://filby.example.com' };
+    await expect(config([production])).rejects.toThrow('Invalid config: / must be object');
+    await expect(config({ servers: [{ name: 'Production' }] })).rejects.toThrow("Invalid config: /servers/0 must have required property 'url'");
+    await expect(config({ servers: [{ name: 'Production', filby: {} }] })).rejects.toThrow("Invalid config: /servers/0 must NOT have additional property 'filby'");
+    await expect(config({ servers: [production], drivers: { 'repository-driver': 'token' } })).rejects.toThrow('Invalid config: /drivers/repository-driver must be object');
+    await expect(config({ $schema: 7, servers: [production] })).rejects.toThrow('Invalid config: /$schema must be string');
+    await expect(config({ servers: [production], dist: 'build' })).rejects.toThrow("Invalid config: / must NOT have additional property 'dist'");
+    await expect(config({ servers: [production], releases: { retryInterval: '0s' } })).rejects.toThrow('Invalid config: /releases/retryInterval must match format "positive-human-duration"');
+  });
+
+  it('accepts a file that names its schema', async () => {
+    const config = { $schema: './node_modules/@filby/ui/schema.json', ...OPTIONS };
+    expect((await configure(['--config', write('named.json', JSON.stringify(config))], {})).options).toEqual(config);
+  });
+
+  it('publishes the schema with the package, where an editor can read it', () => {
+    const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    expect(manifest.files).toContain('schema.json');
+    expect(manifest.exports['./schema.json']).toBe('./schema.json');
+    expect(JSON.parse(fs.readFileSync('schema.json', 'utf8')).properties.$schema).toEqual(expect.objectContaining({ type: 'string' }));
+  });
+
+  it('accepts every JSON example in the README', () => {
+    const readme = fs.readFileSync('README.md', 'utf8');
+    const examples = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
+    expect(examples.length).toBeGreaterThan(0);
+    for (const example of examples) expect(() => validateConfig(JSON.parse(example)), example).not.toThrow();
   });
 
   it('listens on port 4000 unless PORT names another', async () => {
@@ -66,7 +116,7 @@ describe('config', () => {
   });
 
   it('describes the launcher as it is published', () => {
-    expect(usage()).toMatch(/^Usage: filby-ui --config <file>\n/);
+    expect(usage()).toMatch(/^Usage: filby-ui --config <file> \[--env <file>\]\n/);
     expect(usage()).toMatch(/npx @filby\/ui --config filby-ui\.json$/);
     expect(usage()).toContain('PORT');
     expect(usage()).not.toMatch(/FILBY_|filby\.fetch\b|github:/);
@@ -79,18 +129,31 @@ describe('bin', () => {
   const staging: Seen[] = [];
   const upstreams: Server[] = [];
   let ports: number[];
-  let applications: Record<string, string>;
+  let directory: string;
+  let applications: string;
+
+  function write(name: string, content: string) {
+    const file = path.join(directory, name);
+    fs.writeFileSync(file, content);
+    return file;
+  }
 
   beforeAll(async () => {
     const handlers = [application({ '/api': 'projections', '/admin': 'admin' }, production), application({ '/reference': 'projections', '/manage': 'admin' }, staging)];
     const listening = await Promise.all(handlers.map(listen));
     upstreams.push(...listening.map(({ server }) => server));
     ports = listening.map(({ port }) => port);
-    applications = { PRODUCTION_URL: `http://localhost:${ports[0]}`, PRODUCTION_TOKEN: 'secret', STAGING_URL: `http://localhost:${ports[1]}` };
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-ui-bin-'));
+    const servers = [
+      { name: 'Production', url: `http://localhost:${ports[0]}`, headers: { Authorization: 'Bearer secret' } },
+      { name: 'Staging', url: `http://localhost:${ports[1]}`, apiPath: '/reference', adminPath: '/manage' },
+    ];
+    applications = write('applications.json', JSON.stringify({ servers }));
   });
 
   afterAll(async () => {
     await Promise.all(upstreams.map(close));
+    fs.rmSync(directory, { recursive: true });
   });
 
   it('prints the problem and its usage, and does not listen, without --config', async () => {
@@ -113,9 +176,62 @@ describe('bin', () => {
     expect(stderr.endsWith(`\n${usage()}\n`), stderr).toBe(true);
   });
 
+  it('prints every problem and its usage, and does not listen, when the file does not match the schema', async () => {
+    const servers = [
+      { name: 'Production', url: 'http://localhost:1', apiPath: 7 },
+      { name: 'Staging', url: 'nonsense' },
+    ];
+    const stderr = `Invalid config: /servers/0/apiPath must be string\nInvalid config: /servers/1/url must be an http:// or https:// address\n${usage()}\n`;
+    expect(await run(['--config', write('invalid.json', JSON.stringify({ servers }))])).toEqual({ code: 1, stdout: '', stderr });
+  });
+
   it('prints the problem and its usage, and does not listen, when createUi rejects the options', async () => {
-    const env = { PRODUCTION_URL: 'http://localhost:1', STAGING_URL: 'nonsense' };
-    expect(await run(['--config', 'test/fixtures/servers.js'], env)).toEqual({ code: 1, stdout: '', stderr: `Server 'Staging' has an invalid url 'nonsense'; it must start with http:// or https://\n${usage()}\n` });
+    const servers = [
+      { name: 'Blue Green', url: 'http://localhost:1' },
+      { name: 'blue-green', url: 'http://localhost:2' },
+    ];
+    expect(await run(['--config', write('duplicates.json', JSON.stringify({ servers }))])).toEqual({ code: 1, stdout: '', stderr: `Servers 'Blue Green' and 'blue-green' have the same id 'blue-green'\n${usage()}\n` });
+  });
+
+  it('prints the problem and its usage, and does not listen, when the file is a JavaScript module', async () => {
+    const module = write('servers.js', "export default { servers: [{ name: 'Production', url: 'https://filby.example.com' }] };\n");
+    const { code, stdout, stderr } = await run(['--config', module]);
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr.startsWith(`Config '${module}' is not JSON: Unexpected token`), stderr).toBe(true);
+    expect(stderr.endsWith(`\n${usage()}\n`), stderr).toBe(true);
+  });
+
+  it('loads the variables of the file that --env names before it reads PORT', async () => {
+    const port = await unused();
+    const env = write('port.env', `PORT=${port}\n`);
+    await launch(['--config', 'test/fixtures/servers.json', '--env', env], { PORT: undefined }, process.cwd(), async (line) => {
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+    });
+  });
+
+  it('keeps the value of a variable that is already set when the file of --env sets it too', async () => {
+    const [port, other] = [await unused(), await unused()];
+    const env = write('kept.env', `PORT=${other}\n`);
+    await launch(['--config', 'test/fixtures/servers.json', '--env', env], { PORT: String(port) }, process.cwd(), async (line) => {
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+    });
+  });
+
+  it('takes the path of --env relative to the working directory', async () => {
+    const port = await unused();
+    write('relative.env', `PORT=${port}\n`);
+    await launch(['--config', path.resolve('test/fixtures/servers.json'), '--env', 'relative.env'], { PORT: undefined }, directory, async (line) => {
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+    });
+  });
+
+  it('prints the problem and its usage, and does not listen, when the file of --env does not exist', async () => {
+    const { code, stdout, stderr } = await run(['--config', 'test/fixtures/servers.json', '--env', 'test/fixtures/missing.env']);
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toMatch(/^Cannot read env file 'test\/fixtures\/missing\.env': ENOENT.*\n/);
+    expect(stderr.endsWith(`\n${usage()}\n`), stderr).toBe(true);
   });
 
   it('serves the servers a JSON file lists, under the base path it sets', async () => {
@@ -127,8 +243,8 @@ describe('bin', () => {
     });
   });
 
-  it('serves the servers the default export of a JavaScript module lists', async () => {
-    await launch(['--config', 'test/fixtures/servers.js'], applications, process.cwd(), async (line) => {
+  it('serves the servers a JSON file lists at the root, with their paths and headers', async () => {
+    await launch(['--config', applications], {}, process.cwd(), async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Production, Staging$/);
       expect(match, line).not.toBeNull();
       const base = match?.[1];
@@ -165,7 +281,7 @@ describe('bin', () => {
   });
 
   it('serves the build with assets that resolve from any of its routes', async () => {
-    await launch(['--config', path.resolve('test/fixtures/servers.js')], applications, os.tmpdir(), async (line) => {
+    await launch(['--config', applications], {}, os.tmpdir(), async (line) => {
       const base = line.replace(/^.*(http:\/\/localhost:\d+).*$/, '$1');
       const response = await fetch(`${base}/production/projections/Parks/v1`);
       expect(response.status).toBe(200);
@@ -214,7 +330,7 @@ describe('bin', () => {
   });
 });
 
-async function launch(args: string[], env: Record<string, string>, cwd: string, check: (line: string) => Promise<void>) {
+async function launch(args: string[], env: Record<string, string | undefined>, cwd: string, check: (line: string) => Promise<void>) {
   const child = spawn(process.execPath, [BIN, ...args], { env: { PATH: process.env.PATH, PORT: '0', ...env }, cwd, stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = once(child, 'exit');
   try {

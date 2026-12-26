@@ -14,7 +14,8 @@
     ".": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
-    }
+    },
+    "./schema.json": "./schema.json"
   },
   "bin": {
     "filby-ui": "bin/filby-ui.js"
@@ -23,6 +24,7 @@
     "bin",
     "lib",
     "dist",
+    "schema.json",
     "CHANGELOG.md"
   ],
   "publishConfig": {
@@ -43,11 +45,13 @@
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@acuminous/ajv-formats-human-duration": "^1.0.0",
     "@filby/driver-interface": "^0.1.0",
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@hono/node-server": "^2.1.5",
     "@preact/signals": "^2.11.3",
+    "ajv": "^8.20.0",
     "driver.js": "^1.14.0",
     "hono": "^4.13.13",
     "lucide-preact": "^1.61.0",

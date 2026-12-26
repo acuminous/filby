@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Filby UI configuration",
+  "description": "The file that the Filby UI launcher reads with --config",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Where this schema is, so that an editor can check and complete the file",
+      "type": "string"
+    },
+    "servers": {
+      "description": "Services in menu order",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Display name and source of the server id in UI links. It needs a character from a to z or 0 to 9",
+            "type": "string",
+            "pattern": "[A-Za-z0-9]"
+          },
+          "url": {
+            "description": "Address of the Filby application, starting with http:// or https://",
+            "type": "string",
+            "format": "web-address"
+          },
+          "apiPath": {
+            "description": "Where the application mounts fetchProjections",
+            "type": "string",
+            "default": "/api"
+          },
+          "adminPath": {
+            "description": "Where the application mounts fetchAdmin",
+            "type": "string",
+            "default": "/admin"
+          },
+          "headers": {
+            "description": "Headers sent with every request to the application",
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "tour": {
+            "description": "A guided tour of the server",
+            "type": "object",
+            "properties": {
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "description": "The page the step is shown on, within the server",
+                      "type": "string",
+                      "pattern": "^/"
+                    },
+                    "target": {
+                      "description": "CSS selector of the element the step points at",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": ["path", "title", "text"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["steps"],
+            "additionalProperties": false
+          },
+          "source": {
+            "description": "Where the server's changes are kept. The driver's own documentation lists the other keys",
+            "type": "object",
+            "properties": {
+              "driver": {
+                "description": "The driver's package. It needs a character from a to z or 0 to 9",
+                "type": "string",
+                "pattern": "[A-Za-z0-9]"
+              }
+            },
+            "required": ["driver"]
+          },
+          "release": {
+            "description": "The server that this one receives releases from",
+            "type": "object",
+            "properties": {
+              "from": {
+                "description": "The name of that server",
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "url"],
+        "dependencies": {
+          "release": ["source"]
+        },
+        "additionalProperties": false
+      }
+    },
+    "basePath": {
+      "description": "Mount path of the UI itself, for example /ui",
+      "type": "string"
+    },
+    "drivers": {
+      "description": "Options for each driver that a server's source names, keyed by the driver's name",
+      "type": "object",
+      "additionalProperties": { "type": "object" }
+    },
+    "releases": {
+      "description": "How the Releases pages read and refresh",
+      "type": "object",
+      "properties": {
+        "refreshInterval": {
+          "description": "How often a Releases page and the menu read again, as a duration such as 1m. 0s stops both refreshing by themselves",
+          "type": "string",
+          "format": "human-duration",
+          "default": "1m"
+        },
+        "retryInterval": {
+          "description": "How often a Releases page asks again after a failure, as a duration greater than zero such as 10s",
+          "type": "string",
+          "format": "positive-human-duration",
+          "default": "10s"
+        },
+        "retryTimeout": {
+          "description": "How long a Releases page keeps asking after a failure, as a duration greater than zero such as 1m",
+          "type": "string",
+          "format": "positive-human-duration",
+          "default": "1m"
+        },
+        "pageSize": {
+          "description": "How many drafts or changes a Releases page asks the driver for at a time",
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100,
+          "default": 10
+        }
+      },
+      "additionalProperties": false
+    },
+    "timeFormat": {
+      "description": "How the Releases pages and the hook tables show a time",
+      "enum": ["relative", "precise"],
+      "default": "relative"
+    }
+  },
+  "required": ["servers"],
+  "additionalProperties": false
+}
