@@ -1,3 +1,5 @@
+import { FRAMING } from './headers.js';
+
 const PASSTHROUGH = ['Content-Type', 'ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count'];
 const REWRITTEN = ['Location', 'Link'];
 const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
@@ -54,8 +56,8 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers }) 
   const send = async (request, kind, prefix, rest) => {
     const condition = request.headers.get('If-None-Match');
     const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual' };
-    const response = await fetch(`${urls[kind]}${rest}`, init).catch(() => unreachable(name));
-    return { response, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
+    const response = await fetch(`${urls[kind]}${rest}`, init).catch(() => undefined);
+    return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
   return { send, urls };
 }
@@ -69,7 +71,8 @@ function local(filby) {
 }
 
 async function relay(request, send, kind, prefix, rest) {
-  const { response, rewrite } = await send(request, kind, prefix, rest);
+  const { response, rewrite, own } = await send(request, kind, prefix, rest);
+  if (own) return response;
   const headers = new Headers();
   for (const name of PASSTHROUGH) {
     const value = response.headers.get(name);
@@ -94,7 +97,7 @@ function web(url) {
 }
 
 function unreachable(name) {
-  return new Response(JSON.stringify({ error: `Server '${name}' could not be reached` }), { status: 502, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' } });
+  return new Response(JSON.stringify({ error: `Server '${name}' could not be reached` }), { status: 502, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
 }
 
 function join(pathname, path) {

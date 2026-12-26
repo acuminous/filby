@@ -206,6 +206,26 @@ describe('loading drivers', () => {
       ]);
       expect(await read('example/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true } });
     });
+
+    it('lets one user propose a release to Production and another approve it, and not the user who proposed it', async () => {
+      const made = await ui();
+      const as = async (userName: string) => {
+        const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
+        const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
+        return async (route: string, body?: unknown) => (await made.fetch(new Request(`http://ui.test/servers/production/${route}`, { ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }), headers: { Cookie, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } }))).json();
+      };
+      const [ada, ben] = [await as('ada'), await as('ben')];
+      expect(await ada('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
+      const { proposal } = (await ada('proposal')).value;
+      expect([proposal.changes, proposal.hints]).toEqual([['webhook-timeout', 'openapi-examples'], { mayApprove: false }]);
+      expect((await ada('approve-release', { release: proposal.id })).refusal.reason).toBe('AUTHOR_CANNOT_APPROVE');
+      expect((await ben('proposal')).value.proposal.hints).toEqual({ mayApprove: true });
+      expect(await ben('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
+      expect((await ben('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approver: { name: string } } }) => [title, release.proposer.name, release.approver.name])).toEqual([
+        ['Shorten the webhook timeout', 'Ada Okafor', 'Ben Hughes'],
+        ['Add examples to the OpenAPI document', 'Ada Okafor', 'Ben Hughes'],
+      ]);
+    });
   });
 
   describe('bin', () => {

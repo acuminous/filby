@@ -51,7 +51,7 @@ Filby is developed in one repository, organised as an npm workspace. The framewo
   <a href="docs/images/grades-json.jpg"><img src="docs/images/grades-json.jpg" alt="The Gold grade shown as JSON in Filby UI" width="47%"></a>
 </p>
 
-[Filby UI](ui/README.md) is a read-only web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. The screenshots show the Grades projection in the holiday park example: its timeline and design, then the Gold grade as a table and as JSON.
+[Filby UI](ui/README.md) is a web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. The screenshots show the Grades projection in the holiday park example: its timeline and design, then the Gold grade as a table and as JSON.
 
 ### Tutorials
 

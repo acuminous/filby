@@ -1,5 +1,7 @@
-import { ArrowUpRight, Database, Package } from 'lucide-preact';
+import { ArrowRight, ArrowUpRight, Database, GitBranch, Package } from 'lucide-preact';
 
+import type { Branches } from '../../api/releases';
+import { MigrationFile } from '../../components/MigrationFile';
 import { Notice } from '../../components/Notice';
 import type { Level, Row, RowNotice } from '../../releases';
 
@@ -12,6 +14,21 @@ const UNDEPLOYED: Record<Exclude<RowNotice, 'VERSION'>, string> = {
 };
 
 export type ChangeNotice = { kind: 'warning' | 'error'; text: string };
+
+export function BranchLine({ branches }: { branches: Branches | undefined }) {
+  return (
+    <>
+      <GitBranch size={14} aria-hidden="true" />
+      {branches?.upstream && (
+        <>
+          <span>{branches.upstream}</span>
+          <ArrowRight size={14} role="img" aria-label="to" />
+        </>
+      )}
+      {branches && <span>{branches.branch}</span>}
+    </>
+  );
+}
 
 export function Levels({ levels }: { levels: Level[] }) {
   return (
@@ -45,6 +62,20 @@ export function ChangeHeading({ row }: { row: Row }) {
       <Levels levels={row.levels} />
       {row.version !== undefined && <PackageVersion version={row.version} />}
     </>
+  );
+}
+
+export function ChangeFiles({ row: { migrations, status }, known }: { row: Row; known: boolean }) {
+  if (migrations.length === 0) return null;
+  return (
+    <ul class="files">
+      {migrations.map(({ namespace, level, name, link, applied }) => (
+        <li key={`${namespace}/${level}`}>
+          <MigrationFile migration={{ name, url: link ?? null }} />
+          {known && status === 'PARTIAL' && !applied && <span class="unapplied" role="img" aria-label="Not applied" />}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -280,6 +280,7 @@ describe('createUi', () => {
       const response = await get(unreachable, '/servers/production/api/projections');
       expect(response.status).toBe(502);
       expect(response.headers.get('Cache-Control')).toBe('no-cache');
+      expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
       const body = await response.text();
       expect(JSON.parse(body)).toEqual({ error: "Server 'Production' could not be reached" });
       expect(body).not.toContain(String(port));
@@ -365,6 +366,17 @@ describe('createUi', () => {
       const response = await get(ui, '/servers/production/admin/missing');
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: 'No route for /servers/production/admin/missing' });
+    });
+  });
+
+  describe('framing', () => {
+    it("lets only a page of the UI's own origin frame a page, the configuration or the answer of a driver route", async () => {
+      const ui = createUi({ dist: DIST, basePath: '/filby', servers: [{ name: 'Production', filby: instance() }] });
+      for (const route of ['/filby/', '/filby/production/releases', '/filby/config.json', '/filby/missing.js', '/elsewhere', '/filby/servers/staging/api/echo']) {
+        const response = await get(ui, route);
+        expect(response.headers.get('Content-Security-Policy'), route).toBe("frame-ancestors 'self'");
+      }
+      expect((await get(ui, '/filby/config.json', { method: 'POST' })).headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
     });
   });
 

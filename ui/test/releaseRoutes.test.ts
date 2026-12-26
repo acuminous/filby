@@ -151,6 +151,13 @@ describe('the routes of the Releases page', () => {
       expect(answer.value.items).toEqual([{ id: 'change-9', version: null }, { id: 'change-1', version: '1.4.2' }]);
     });
 
+    it('forbids a page of another site to frame its answer, whatever the answer is', async () => {
+      const made = reading(memory([versioned(1, '1.4.2')]));
+      const answers = [await send(made, '/servers/staging/package-versions?change=change-1'), await send(made, '/servers/staging/package-versions?change='), await send(made, '/servers/elsewhere/package-versions?change=change-1'), await send(made, '/servers/staging/package-versions?change=change-1', { method: 'POST' })];
+      expect(answers.map(({ status }) => status)).toEqual([200, 400, 404, 405]);
+      expect(answers.map(({ headers }) => headers.get('Content-Security-Policy'))).toEqual(Array(4).fill("frame-ancestors 'self'"));
+    });
+
     it('asks the driver once for a change that is named more than once', async () => {
       const driver = memory([versioned(1, '1.4.2'), versioned(2, '1.5.0')]);
       const read = vi.spyOn(driver, 'getPackageVersion');
