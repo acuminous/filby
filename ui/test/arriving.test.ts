@@ -163,7 +163,11 @@ describe('the rows for what is on its way to a server', () => {
       it('warns that the code may not be deployed when a change shares the version the upstream server runs with the change before it', () => {
         expect(noted([fix, only], packages('1.5.2', { fix: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
         expect(noted([fix], packages('1.5.2', { fix: '1.5.2', 'change-15': '1.5.2' }))[1]).toEqual(['fix', '1.5.2', ['CODE_UNCERTAIN']]);
-        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
+      });
+
+      it('warns of migrations and code when a change shares that version and the upstream server has not applied its migrations', () => {
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.2' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS_AND_CODE']]);
+        expect(noted([both, only], packages('1.5.2', { both: '1.5.2', only: '1.5.1' }), applied(15, 16))[1]).toEqual(['both', '1.5.2', ['MIGRATIONS']]);
       });
 
       it('does not warn of a shared version once the upstream server runs a higher one, or has applied the migrations of the change or of a newer one', () => {

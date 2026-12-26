@@ -196,7 +196,7 @@ function versioned(change: Subject, packages: Packages | undefined, notices: Row
 }
 
 function undeployed(migrations: boolean, code: boolean, uncertain: boolean): RowNotice[] {
-  if (migrations && code) return ['MIGRATIONS_AND_CODE'];
+  if (migrations && (code || uncertain)) return ['MIGRATIONS_AND_CODE'];
   if (migrations) return ['MIGRATIONS'];
   if (uncertain) return ['CODE_UNCERTAIN'];
   return code ? ['CODE'] : [];
