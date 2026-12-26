@@ -2022,7 +2022,8 @@ table.index.releases td.author {
 }
 
 table.index.releases td.standing {
-  width: 19rem;
+  width: 1%;
+  white-space: nowrap;
 }
 
 table.index.releases td.acts {
