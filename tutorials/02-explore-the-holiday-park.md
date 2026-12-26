@@ -43,7 +43,7 @@ npm ci
 npm run example:holiday-park
 ```
 
-Leave the API running. In a second terminal at the repository root, start Filby UI and open the [projection catalogue](http://localhost:4000/example/projections).
+Leave the API running. In a second terminal at the repository root, start Filby UI and open the [projection catalogue](http://localhost:4000/park-db-staging/projections).
 
 ```bash
 npm run example:ui
@@ -75,13 +75,13 @@ Grades is a projection an application could use to display a caravan grade and i
    curl 'http://localhost:3000/api/projections/Grades/v1?fby_change_set_id=7&code=Gold'
    ```
 
-4. Follow Grades v1 in the breadcrumb and open [Design](http://localhost:4000/example/projections/Grades/v1/design). The root entity, Grade, supplies one document per grade. A *nest* adds a list of related records, such as the Grade Model entries that supply the qualifying years. Each entry uses a *lookup* to fetch a single Model record for its code and name. A second nest supplies the list of required attributes. See the [Grades declaration](../examples/migrations/0000.define-schema.yaml).
+4. Follow Grades v1 in the breadcrumb and open [Design](http://localhost:4000/park-db-staging/projections/Grades/v1/design). The root entity, Grade, supplies one document per grade. A *nest* adds a list of related records, such as the Grade Model entries that supply the qualifying years. Each entry uses a *lookup* to fetch a single Model record for its code and name. A second nest supplies the list of required attributes. See the [Grades declaration](../examples/migrations/0000.define-schema.yaml).
 
    ![Grades design showing the models and attributes nests and the Model lookup](../docs/images/grades-design.jpg)
 
 ## 3. Compare catalogue releases
 
-Use the catalogue timeline to see how prices have changed and to check an upcoming release. For example, to investigate which list price was available on 1 June 2025, open [Catalogue v1](http://localhost:4000/example/projections/Catalogue/v1). Choose the latest change set effective on or before that date, change set 4. Filter by code VIC and expand Victory, then the Victory Vermont. Its 2025 list price was £15,995.
+Use the catalogue timeline to see how prices have changed and to check an upcoming release. For example, to investigate which list price was available on 1 June 2025, open [Catalogue v1](http://localhost:4000/park-db-staging/projections/Catalogue/v1). Choose the latest change set effective on or before that date, change set 4. Filter by code VIC and expand Victory, then the Victory Vermont. Its 2025 list price was £15,995.
 
 Use the change set picker above the table to open the 2027 catalogue, change set 12. The filter carries across. The model is now called Victory Vermont Classic and the 2027 list price is £16,950.
 
@@ -93,7 +93,7 @@ A fixed change set id also lets several services read the same snapshot while th
 
 ## 4. Trace a VAT rate back to its CSV
 
-The example loads the same four VAT change sets as Tutorial 1. Open the [VAT Rates timeline](http://localhost:4000/example/projections/VAT%20Rates/v1) to see the 2010 baseline, the rise to 20%, and the addition and removal of the temporary family attraction rate. Filby assigns ids across the whole database, so the last two VAT change sets have different ids here.
+The example loads the same four VAT change sets as Tutorial 1. Open the [VAT Rates timeline](http://localhost:4000/park-db-staging/projections/VAT%20Rates/v1) to see the 2010 baseline, the rise to 20%, and the addition and removal of the temporary family attraction rate. Filby assigns ids across the whole database, so the last two VAT change sets have different ids here.
 
 ![VAT Rates timeline showing the four change sets from the 2010 baseline to the end of the temporary rate](../docs/images/vat-rates-timeline.jpg)
 
@@ -105,7 +105,7 @@ Return to the timeline and follow the migration filename under change set 9. The
 
 ## 5. See what changed on a park record
 
-The projection shows the records as they stood on a date. To see what an individual change set wrote, open the entity’s timeline. Choose Entities in the sidebar, open [Park v1](http://localhost:4000/example/entities/Park/v1) and filter by code RI to find Richmond and its later rename to Skegness.
+The projection shows the records as they stood on a date. To see what an individual change set wrote, open the entity’s timeline. Choose Entities in the sidebar, open [Park v1](http://localhost:4000/park-db-staging/entities/Park/v1) and filter by code RI to find Richmond and its later rename to Skegness.
 
 ![Park timeline filtered to code RI, showing the initial load and the rename](../docs/images/park-history.jpg)
 
@@ -119,7 +119,7 @@ You can also see a removal. The [Greenacres migration](../examples/migrations/00
 
 ### Add an optional field to v1
 
-Open the [Park v1 Design tab](http://localhost:4000/example/entities/Park/v1/design). The Since column for `opened` shows change set 13. Filby leaves the field out of earlier snapshots. From change set 13 onward, the field carries the opening date or `null` if no date was supplied.
+Open the [Park v1 Design tab](http://localhost:4000/park-db-staging/entities/Park/v1/design). The Since column for `opened` shows change set 13. Filby leaves the field out of earlier snapshots. From change set 13 onward, the field carries the opening date or `null` if no date was supplied.
 
 ![Park Design tab showing the opened field is nullable and first appears at change set 13](../docs/images/park-opened-since.jpg)
 
@@ -129,13 +129,13 @@ Compare Devon Cliffs [at change set 12](http://localhost:3000/api/projections/Pa
 
 Parks (Detailed) v1 returns one season record per customer type with separate fields for the current and next season. Parks (Detailed) v2 returns a separate record for each year and customer type, with `opens` and `closes` fields. A client reading `current_season_start` would need to change its code, so the example publishes v2 alongside v1. Compare Devon Cliffs in [Parks (Detailed) v1](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v1?fby_change_set_id=13&code=DC) and [Parks (Detailed) v2](http://localhost:3000/api/projections/Parks%20%28Detailed%29/v2?fby_change_set_id=14&code=DC).
 
-The new shape comes from a new version of the Park Season entity. Open [Park Season v2 Design](http://localhost:4000/example/entities/Park%20Season/v2/design). Its key includes the year so a park can have more than one season for the same customer type. You can switch to v1 using the version picker. See the [seasons migration](../examples/migrations/0013.seasons-by-year.yaml).
+The new shape comes from a new version of the Park Season entity. Open [Park Season v2 Design](http://localhost:4000/park-db-staging/entities/Park%20Season/v2/design). Its key includes the year so a park can have more than one season for the same customer type. You can switch to v1 using the version picker. See the [seasons migration](../examples/migrations/0013.seasons-by-year.yaml).
 
 ![Park Season v2 Design showing park code, customer type and year as key fields](../docs/images/park-season-design.jpg)
 
 ## 7. Inspect an enum
 
-An enum defines the values a field can take and the order they sort in. On the Park Season v2 Design tab, follow [customer_type](http://localhost:4000/example/enums/customer_type) in the Type column. The Customer Type enum lists Guest first and Owner second, the same order you see in the projection’s seasons list.
+An enum defines the values a field can take and the order they sort in. On the Park Season v2 Design tab, follow [customer_type](http://localhost:4000/park-db-staging/enums/customer_type) in the Type column. The Customer Type enum lists Guest first and Owner second, the same order you see in the projection’s seasons list.
 
 The Used by table shows which fields use the enum. Follow Park Season v2 to return to its design.
 
@@ -143,7 +143,7 @@ The Used by table shows which fields use the enum. Follow Park Season v2 to retu
 
 ## 8. Check hook notifications
 
-A hook lets the application respond to a Filby event, for example by sending a webhook to another service. Choose [Hooks](http://localhost:4000/example/hooks) in the sidebar and open **httpbin/add-change-set/parks-minimal-v1**. The example sends a webhook when a change set affecting Parks (Minimal) v1 is loaded, even if the change takes effect later.
+A hook lets the application respond to a Filby event, for example by sending a webhook to another service. Choose [Hooks](http://localhost:4000/park-db-staging/hooks) in the sidebar and open **httpbin/add-change-set/parks-minimal-v1**. The example sends a webhook when a change set affecting Parks (Minimal) v1 is loaded, even if the change takes effect later.
 
 In Notifications, check the last attempt and status for Parks (Minimal) v1. This is where you can see whether a notification is waiting, needs a retry or has exhausted its attempts.
 

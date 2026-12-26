@@ -49,7 +49,7 @@ The UI needs a running Filby service to display data. The supplied configuration
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Stub and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release, another can approve it and either can merge it. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Stub and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release, another can approve it and either can merge it. The menu lists two servers, Park DB (staging) and Park DB (production), so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
 
 ## Configuration
 

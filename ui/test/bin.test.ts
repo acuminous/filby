@@ -315,16 +315,16 @@ describe('bin', () => {
     });
   });
 
-  it('serves the example application as Example, with its tour, and as Production, which receives releases from it, as npm run example:ui starts it', async () => {
+  it('serves the example application as Park DB (staging), with its tour, and as Park DB (production), which receives releases from it, as npm run example:ui starts it', async () => {
     const { scripts } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'package.json'), 'utf8'));
     expect(scripts['example:ui']).toMatch(/ node ui\/bin\/filby-ui\.js --config examples\/holiday-park\/filby-ui\.json$/);
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
-      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example, Production$/);
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Park DB \(staging\), Park DB \(production\)$/);
       expect(match, line).not.toBeNull();
       const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
-      const server = { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
+      const server = { id: 'park-db-staging', name: 'Park DB (staging)', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
-      const production = { id: 'production', name: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'example' };
+      const production = { id: 'park-db-production', name: 'Park DB (production)', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
     });
   });
