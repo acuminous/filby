@@ -206,6 +206,46 @@ describe('createUi', () => {
       expect(seen[0]).toMatchObject({ method: 'GET', path: '/api/echo?types=a&types=b&code=D%20C', headers: { authorization: 'Bearer secret' } });
     });
 
+    describe('credentials from the environment', () => {
+      const made = (servers: Parameters<typeof createUi>[0]['servers']) => createUi({ dist: DIST, servers });
+      const sent = async (made: Ui, id: string) => {
+        seen.length = 0;
+        await get(made, `/servers/${id}/api/echo`);
+        return seen[0]?.headers;
+      };
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+      });
+
+      it('sends the variable named from the id of the server as Authorization, in place of one in its headers, and keeps the other headers', async () => {
+        vi.stubEnv('FILBY_UI_PRE_PROD_EU_AUTHORIZATION', 'Bearer from-the-environment');
+        const headers = await sent(made([{ name: 'Pre-prod (EU)', url: origin, headers: { authorization: 'Bearer from-the-file', 'X-Team': 'parks' } }]), 'pre-prod-eu');
+        expect(headers).toMatchObject({ authorization: 'Bearer from-the-environment', 'x-team': 'parks' });
+      });
+
+      it('sends it for a server with no headers, and to that server alone', async () => {
+        vi.stubEnv('FILBY_UI_PRODUCTION_AUTHORIZATION', 'Basic abc123');
+        const both = made([{ name: 'Production', url: origin }, { name: 'Staging', url: `${origin}/staging/`, apiPath: '/reference/' }]);
+        expect((await sent(both, 'production'))?.authorization).toBe('Basic abc123');
+        expect((await sent(both, 'staging'))?.authorization).toBeUndefined();
+      });
+
+      it('sends what the headers give when the server has no variable', async () => {
+        expect((await sent(made([{ name: 'Production', url: origin, headers: { Authorization: 'Bearer secret' } }]), 'production'))?.authorization).toBe('Bearer secret');
+      });
+
+      it('warns about a variable that matches no server with a url, and not about one that does', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubEnv('FILBY_UI_PRODUCTION_AUTHORIZATION', 'Bearer a');
+        vi.stubEnv('FILBY_UI_STAGING_AUTHORIZATION', 'Bearer b');
+        vi.stubEnv('FILBY_UI_LOCAL_AUTHORIZATION', 'Bearer c');
+        made([{ name: 'Production', url: origin }, { name: 'Local', filby: instance() }]);
+        expect(warn.mock.calls.map(([message]) => message).sort()).toEqual(['The environment variable FILBY_UI_LOCAL_AUTHORIZATION matches no server with a url', 'The environment variable FILBY_UI_STAGING_AUTHORIZATION matches no server with a url']);
+      });
+    });
+
     it('passes a request under the admin prefix to the url and admin path, with the configured headers', async () => {
       const response = await get(ui, '/servers/production/admin/echo?name=Parks');
       expect(response.status).toBe(200);
