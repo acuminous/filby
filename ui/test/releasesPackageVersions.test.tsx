@@ -210,7 +210,6 @@ describe('Package versions on the Releases page', () => {
       await refresh();
       expect((await statuses())[0]).toEqual(['Fix the handler', 'Deployed', `Proposed by Ben Hughes 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Merged by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.1', 'Up to date']);
-      expect((await row('Fix the handler')).querySelector('td.standing > div')?.className).toBe('settled');
     });
 
     it('says when a deployed code only change was merged, on a server that no release carried it to', async () => {

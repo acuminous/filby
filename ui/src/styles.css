@@ -2075,10 +2075,6 @@ td:hover:not([data-held]) .moment.precise > .ago {
   visibility: visible;
 }
 
-table.index.releases .settled {
-  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
-}
-
 .unapplied {
   display: inline-flex;
   align-items: center;

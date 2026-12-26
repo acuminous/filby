@@ -399,7 +399,7 @@ function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onA
         <td class="standing">
           {status && (known || isArriving(status)) && (
             <>
-              <div class={status === 'DEPLOYED' || status === 'MERGED' ? 'settled' : undefined}>
+              <div>
                 {STATUS_LABELS[status]}
                 {status === 'PARTIAL' && <span class="unapplied" aria-hidden="true" />}
               </div>
