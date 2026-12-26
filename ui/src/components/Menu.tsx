@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2, TriangleAlert } from 'lucide-preact';
+import { ChevronDown, CircleAlert, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2, TriangleAlert } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
@@ -18,7 +18,7 @@ type Section = Kind | 'releases';
 
 type Props = { servers: Server[]; viewed: Server | undefined; section: Section | undefined };
 
-const MARKERS = { red: 'A hook needs attention', silent: 'The server is not responding', amber: 'A release is partially deployed', blue: 'Something to act on' };
+const MARKERS = { red: 'A hook needs attention', failed: 'The server has stopped responding', silent: 'The server is not responding', amber: 'A release is partially deployed', blue: 'Something to act on' };
 
 export function Menu({ servers, viewed, section }: Props) {
   const chosen = useSignal<Record<string, boolean>>({});
@@ -56,7 +56,7 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
   const user = session?.state.status === 'ready' ? (session.state.user?.id ?? null) : undefined;
   const releases = useReleasesMarker(server, user, current === 'releases');
   const trouble = status.status === 'ready' && worstOf(status.data) !== undefined;
-  const marker = trouble ? 'red' : releases;
+  const marker = releases === 'failed' ? releases : trouble ? 'red' : releases;
   return (
     <div>
       <button type="button" class="server" aria-expanded={open} onClick={onToggle}>
@@ -86,7 +86,9 @@ function Marker({ kind }: { kind: keyof typeof MARKERS }) {
 }
 
 function Sign({ kind, size }: { kind: keyof typeof MARKERS; size: number }) {
-  return kind === 'blue' ? null : <TriangleAlert size={size} strokeWidth={2.2} aria-hidden="true" />;
+  if (kind === 'blue') return null;
+  const Icon = kind === 'red' || kind === 'failed' ? CircleAlert : TriangleAlert;
+  return <Icon size={size} strokeWidth={2.2} aria-hidden="true" />;
 }
 
 function Kinds({ server, current, trouble, releases }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined }) {

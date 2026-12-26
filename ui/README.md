@@ -245,8 +245,9 @@ A marker on a server's icon in the menu, 10 pixels across, says that the server 
 | --- | --- | --- |
 | A blue dot | The server's icon and its Releases entry | The signed-in user can propose a draft or a release, or can approve one that someone else proposed. |
 | An amber warning triangle | The server's icon and its Releases entry | A change on the server's branch is partially deployed. |
-| A red warning triangle | The server's icon and its Hooks entry | A hook on the server is overdue, failing, in error or has failed. It takes the place of the Hooks count. |
-| A red warning triangle | The server's icon and its Releases entry | The server is not responding. It takes the place of the amber and blue markers until the server answers. |
+| A red circled exclamation mark | The server's icon and its Hooks entry | A hook on the server is overdue, failing, in error or has failed. It takes the place of the Hooks count. |
+| An amber warning triangle | The server's icon and its Releases entry | The server is not responding, and Filby UI is still trying. It takes the place of the other amber marker and the blue marker until the server answers. |
+| A red circled exclamation mark | The server's icon and its Releases entry | The server has not responded for `releases.retryTimeout`. |
 
 A server's icon shows one marker, which is red before amber and amber before blue. The blue marker depends on who is signed in, so two users can see different markers for one server. It is not shown for a proposal that the user cannot approve, or while a server with an upstream has a change awaiting deployment, because nothing can then be proposed to it. A visitor who has not signed in never sees the blue marker, sees the amber one where the driver lets a visitor read the changes, and always sees the red one.
 

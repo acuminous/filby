@@ -4,13 +4,13 @@ import { useEffect, useRef } from 'preact/hooks';
 import { type Change, type Waiting, getApplied, getNewestChanges, getVersions, getWaiting } from './api/releases';
 import { renewStatus, useStatus } from './model';
 import { type Versions, mergeVersions, readPackageVersions } from './packageVersions';
-import { type Applied, type Marker, type Standing, markerOf, standingOf, summarise } from './releases';
+import { type Applied, type Marker, type Standing, type Unanswered, markerOf, standingOf, summarise } from './releases';
 import type { ReleaseTimings, Server } from './types';
 import { lowestVersion } from './versions';
 
-type Published = { standing: Standing | undefined; reading: number; silent: boolean };
+type Published = { standing: Standing | undefined; reading: number; unanswered: Unanswered | undefined };
 
-type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; silent?: boolean };
+type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; unanswered?: Unanswered };
 
 type Known = { scope: string; versions: Versions; running: string | undefined };
 
@@ -26,11 +26,11 @@ export function nudge() {
   acted.value += 1;
 }
 
-export function publish(server: string, standing: Standing | undefined, asked = true, silent = false) {
+export function publish(server: string, standing: Standing | undefined, asked = true, unanswered?: Unanswered) {
   const before = published.value[server];
   if (!asked && !before) return;
   if (asked) readings += 1;
-  published.value = { ...published.value, [server]: { standing, silent, reading: before && !asked ? before.reading : readings } };
+  published.value = { ...published.value, [server]: { standing, unanswered, reading: before && !asked ? before.reading : readings } };
 }
 
 export function withdraw(server: string) {
@@ -41,6 +41,7 @@ export function withdraw(server: string) {
 export function useReleasesMarker(server: Server, user: string | null | undefined, onScreen: boolean): Marker | undefined {
   const read = useSignal<Read | undefined>(undefined);
   const known = useRef<Known | undefined>(undefined);
+  const silentSince = useRef<number | undefined>(undefined);
   const page = onScreen ? published.value[server.id] : undefined;
   const scope = `${server.id}/${user}/${onScreen}`;
   const key = `${scope}/${page?.reading}/${acted.value}`;
@@ -56,9 +57,12 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       const kept = read.value?.scope === scope ? read.value : undefined;
       const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
       if (branch === 'failed' || branch === 'silent' || !branch) {
-        if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, silent: branch === 'silent' };
+        silentSince.current = branch === 'silent' ? (silentSince.current ?? Date.now()) : undefined;
+        const unanswered = silentSince.current === undefined ? undefined : Date.now() - silentSince.current >= timings.retryTimeout ? 'failed' : 'silent';
+        if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, unanswered };
         return;
       }
+      silentSince.current = undefined;
       const held = (): Known => (known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined });
       const running = await readRunning(server.id, timings.retryInterval, held().running);
       known.current = { ...held(), running };
@@ -87,7 +91,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
   }, [key]);
 
   const held = read.value?.scope === scope ? read.value : undefined;
-  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.silent : held?.silent);
+  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.unanswered : held?.unanswered);
 }
 
 export function useHookStatus(server: Server) {

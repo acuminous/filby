@@ -1,7 +1,7 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { ArrowUp, Check, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
+import { ArrowUp, Check, LogIn, RefreshCw, Server as ServerIcon, ServerCrash } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
@@ -89,7 +89,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked, wanted) => read(source, previous, asked, wanted), `${server.id}/${user ?? ''}`, delayOf);
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
-  const unanswered = data !== undefined && data.server.status !== 'answered';
+  const unanswered = data === undefined || data.server.status === 'answered' ? undefined : data.server.status;
   useEffect(() => {
     if (data) publish(server.id, standing, true, unanswered);
   }, [data?.branch]);
@@ -114,6 +114,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
   if (!data) return <Frame server={server} />;
   const { branches, branch, confirmed, version, upstreamVersion } = data;
   const silent = data.server.status === 'silent';
+  const troubled = silent || data.version?.status === 'error';
   const button = (
     <button type="button" class="btn btn-sm" disabled={busy} onClick={refresh}>
       <RefreshCw size={14} aria-hidden="true" />
@@ -218,12 +219,12 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
         </div>
         <VersionError servers={unread} />
       </header>
-      <section class="server-bar" aria-label="Server">
-        <ServerIcon size={14} aria-hidden="true" />
+      <section class={troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
+        {troubled ? <ServerCrash size={14} aria-hidden="true" /> : <ServerIcon size={14} aria-hidden="true" />}
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
         {version?.range && <PackageVersion version={version.range} />}
-        {silent ? <span class="pending">Not responding</span> : listed && <Pending summary={summary} />}
+        {silent ? <span class="pending silent">Not responding</span> : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
