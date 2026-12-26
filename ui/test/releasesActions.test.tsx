@@ -244,7 +244,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       confirm(await ask('Change 18', 'Propose'), 'Propose');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/propose-release', body: { upTo: 'change-18' } });
-      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal', expect.any(String)], ['Change 18', 'Awaiting approval', expect.stringContaining('Proposed by you')], ['Change 17', 'Awaiting approval', expect.stringContaining('Proposed by you')]]));
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal'], ['Change 18', 'Awaiting approval', expect.stringContaining('Proposed by you')], ['Change 17', 'Awaiting approval', expect.stringContaining('Proposed by you')]]));
       expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
       await waitFor(() => expect(icon('Staging')).toBeUndefined());
     });
@@ -295,7 +295,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       confirm(await ask('Change 18', 'Approve'), 'Approve');
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/approve-release', body: { release: 'release-1' } });
-      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment', expect.any(String)], ['Change 18', 'Awaiting deployment', expect.stringContaining('Released by Ben Hughes, approved by Ada Okafor')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Released by Ben Hughes, approved by Ada Okafor')]]));
+      await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by deployment'], ['Change 18', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')], ['Change 17', 'Awaiting deployment', expect.stringContaining('Proposed by Ben Hughes'), expect.stringContaining('Approved by Ada Okafor'), expect.stringContaining('Merged by Ada Okafor')]]));
       expect((await buttons()).flat()).not.toContain('Approve');
     });
 

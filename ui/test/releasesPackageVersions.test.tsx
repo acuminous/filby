@@ -204,11 +204,11 @@ describe('Package versions on the Releases page', () => {
   describe('the status of a change that includes code', () => {
     it('is Awaiting deployment for a code only change until the server runs its package version, and Deployed after', async () => {
       const { staging } = await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.5.0'] } });
-      expect((await statuses())[0]).toEqual(['Fix the handler', 'Awaiting deployment', `Released by Ben Hughes, approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
+      expect((await statuses())[0]).toEqual(['Fix the handler', 'Awaiting deployment', `Proposed by Ben Hughes 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Merged by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.0', '1 change pending']);
       staging.versions = ['1.5.1'];
       await refresh();
-      expect((await statuses())[0]).toEqual(['Fix the handler', 'Deployed', `Released by Ben Hughes, approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
+      expect((await statuses())[0]).toEqual(['Fix the handler', 'Deployed', `Proposed by Ben Hughes 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Merged by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.1', 'Up to date']);
       expect((await row('Fix the handler')).querySelector('td.standing > div')?.className).toBe('settled');
     });

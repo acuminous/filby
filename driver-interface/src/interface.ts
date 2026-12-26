@@ -42,8 +42,10 @@ export type Draft = {
 
 export type ChangeRelease = {
   proposer: User;
+  proposedAt: string;
   approver: User;
   approvedAt: string;
+  merger: User;
 };
 
 export type Change = {

@@ -439,25 +439,36 @@ function Carried({ row, from, noted }: { row: Row; from: string | undefined; not
   );
 }
 
-function When({ row: { change, status, proposer, migrations }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
+function When({ row: { change, status, proposer, migrations, merged }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
+  const arriving = status !== undefined && isArriving(status);
   const applied = status === 'DEPLOYED' && migrations.length > 0;
-  const released = change.release ? `Released by ${change.release.proposer.name}, approved by ${change.release.approver.name}` : status === 'DEPLOYED' && !applied ? 'Merged' : undefined;
-  const lead = status && isArriving(status) ? leadOf(status, proposer && proposer.id === user ? 'you' : proposer?.name) : released;
-  const apart = applied;
+  const release = arriving || !merged ? undefined : change.release;
+  if (release && merged) {
+    return (
+      <>
+        <Step lead={`Proposed by ${release.proposer.name}`} at={release.proposedAt} now={now} />
+        <Step lead={`Approved by ${release.approver.name}`} at={release.approvedAt} now={now} />
+        <Step lead={`Merged by ${release.merger.name}`} at={merged} now={now} />
+        {applied && <Step lead="Deployed" at={at} now={now} />}
+      </>
+    );
+  }
+  if (arriving && status !== 'DRAFT' && status !== 'PROPOSED') return null;
+  const lead = arriving ? leadOf(status, proposer && proposer.id === user ? 'you' : proposer?.name) : status === 'DEPLOYED' && !applied ? 'Merged' : undefined;
+  return <Step lead={lead} at={at} now={now} />;
+}
+
+function Step({ lead, at, now }: { lead: string | undefined; at: string; now: number }) {
   return (
-    <>
-      {lead && apart && <div class="detail">{lead}</div>}
-      <div class="detail">
-        {lead && !apart && `${lead} `}
-        <Moment iso={at} now={now} />
-      </div>
-    </>
+    <div class="detail">
+      {lead && `${lead} `}
+      <Moment iso={at} now={now} />
+    </div>
   );
 }
 
 function leadOf(status: Row['status'], proposer: string | undefined) {
   if (status === 'DRAFT') return 'Prepared';
-  if (status !== 'PROPOSED') return 'Merged';
   return proposer ? `Proposed by ${proposer}` : 'Proposed';
 }
 

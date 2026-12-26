@@ -277,7 +277,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (release.proposer.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
       const approvedAt = store.now();
       const held = new Set(store.present(server).map((each) => each.change.id));
-      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt, release: { proposer: release.proposer, approver: acting.value, approvedAt } })));
+      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt, release: { proposer: release.proposer, proposedAt: release.proposedAt, approver: acting.value, approvedAt, merger: acting.value } })));
       release.state = ReleaseState.APPROVED;
       release.approver = acting.value;
       release.approvedAt = approvedAt;

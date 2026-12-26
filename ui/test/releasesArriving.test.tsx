@@ -144,13 +144,13 @@ describe('What is on its way to a server, on the Releases page', () => {
   describe('available changes, on a server with an upstream', () => {
     const setup = { changes: [DEPLOYED, OFFERED, NEWEST, CODE], applied: { development: applied(15, 17, 18), staging: applied(15) } };
 
-    it('lists every change the upstream has and the server lacks before the changes on the branch, newest first, with Merged and when it reached the upstream', async () => {
+    it('lists every change the upstream has and the server lacks before the changes on the branch, newest first, with nothing beneath the status', async () => {
       await open(setup);
       expect(await statuses()).toEqual([
-        ['Change 19', 'Available', `Merged 1 day ago · ${formatDateTime('2026-12-10T09:00:00.000Z')}`],
-        ['Change 18', 'Available', `Merged 2 days ago · ${formatDateTime('2026-12-09T14:05:00.000Z')}`],
-        ['Change 17', 'Available', `Merged 3 days ago · ${formatDateTime('2026-12-08T16:40:00.000Z')}`],
-        ['Change 15', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`],
+        ['Change 19', 'Available'],
+        ['Change 18', 'Available'],
+        ['Change 17', 'Available'],
+        ['Change 15', 'Deployed', `Proposed by Ben Hughes 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Approved by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Merged by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Deployed 1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`],
       ]);
       expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Ada OkaforApproved by Ben Hughes', 'Cy ThomasApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes']);
     });
@@ -173,9 +173,9 @@ describe('What is on its way to a server, on the Releases page', () => {
     it('blocks every available change while a change on the branch is awaiting deployment', async () => {
       await open({ changes: [DEPLOYED, AWAITING, OFFERED, NEWEST], applied: { development: applied(15, 16, 17, 18), staging: applied(15) } });
       expect((await statuses()).slice(0, 3)).toEqual([
-        ['Change 18', 'Blocked by deployment', `Merged 2 days ago · ${formatDateTime('2026-12-09T14:05:00.000Z')}`],
-        ['Change 17', 'Blocked by deployment', `Merged 3 days ago · ${formatDateTime('2026-12-08T16:40:00.000Z')}`],
-        ['Change 16', 'Awaiting deployment', `Released by Ben Hughes, approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`],
+        ['Change 18', 'Blocked by deployment'],
+        ['Change 17', 'Blocked by deployment'],
+        ['Change 16', 'Awaiting deployment', `Proposed by Ben Hughes 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Merged by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`],
       ]);
     });
 
@@ -193,7 +193,7 @@ describe('What is on its way to a server, on the Releases page', () => {
     it('shows the changes of the proposed release as Awaiting approval with who proposed it, and blocks the newer ones', async () => {
       await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], user: 'ada' });
       expect((await statuses()).slice(0, 3)).toEqual([
-        ['Change 19', 'Blocked by proposal', `Merged 1 day ago · ${formatDateTime('2026-12-10T09:00:00.000Z')}`],
+        ['Change 19', 'Blocked by proposal'],
         ['Change 18', 'Awaiting approval', `Proposed by Ben Hughes 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`],
         ['Change 17', 'Awaiting approval', `Proposed by Ben Hughes 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`],
       ]);
@@ -314,8 +314,8 @@ describe('What is on its way to a server, on the Releases page', () => {
         await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-17' });
         await vi.advanceTimersByTimeAsync(60000);
         await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status, line]) => [title, status, line?.split(' · ')[0]])).toEqual([
-          ['Change 19', 'Blocked by proposal', 'Merged 1 day ago'],
-          ['Change 18', 'Blocked by proposal', 'Merged 2 days ago'],
+          ['Change 19', 'Blocked by proposal', undefined],
+          ['Change 18', 'Blocked by proposal', undefined],
           ['Change 17', 'Awaiting approval', 'Proposed by Ben Hughes 1 minute ago'],
         ]));
       });

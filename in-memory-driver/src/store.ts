@@ -132,7 +132,7 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
           const since = own(each.since, server.name);
           if (since === undefined) continue;
           const by = own(each.releasedBy ?? {}, server.name);
-          present(server.name).push(compact({ change, since, release: by && { proposer: user(by.proposer), approver: user(by.approver), approvedAt: since } }));
+          present(server.name).push(compact({ change, since, release: by && { proposer: user(by.proposer), proposedAt: by.proposedAt ?? by.approvedAt ?? since, approver: user(by.approver), approvedAt: by.approvedAt ?? since, merger: user(by.merger ?? by.approver) } }));
         }
       }
 

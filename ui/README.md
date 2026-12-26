@@ -175,7 +175,7 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 | --- | --- | --- |
 | Draft | A draft that has not been proposed. | Prepared, and when. |
 | Awaiting approval | A draft that has been proposed, or an available change that the server's proposed release carries. | Proposed by and who, or Proposed by you, and when. |
-| Available | An available change that can be proposed. | Merged, and when the change reached the upstream's branch. |
+| Available | An available change that can be proposed. | Nothing. |
 | Blocked by proposal | An available change that the server's proposed release does not carry. A server has one proposed release at a time. | As for Available. |
 | Blocked by deployment | An available change, while a change on the server's branch is awaiting deployment. | As for Available. |
 | Blocked by partially deployed release | An available change, while a change on the server's branch is partially deployed. | As for Available. |
@@ -183,6 +183,8 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 | Partially deployed | The change adds several migrations, and the server has applied some of them. Each migration that is not applied has an amber mark. | When the change was merged. |
 | Deployed | The server has applied every migration the change adds, and is running any code the change includes. | When the server applied the migrations. For a change that adds none, Merged and when. |
 | Merged | The change adds no migrations, and the page cannot compare its package version with the version the server is running. | When the change was merged. |
+
+A change that a release carried to the server has a line for each step of that release in place of the line above: Proposed by, Approved by and Merged by, each with the user and the time. Once the server has applied the change's migrations, a fourth line reads Deployed, with the time it applied them.
 
 Each time in the table reads as how long ago it was, such as 3 hours ago. Pointing at the cell shows the date and time in its place for as long as the pointer stays, and the cell keeps its size. Clicking the cell changes every time on the page to the date and time, and clicking again changes them back. The Scheduled and Last attempt columns of the hook tables work the same way. Set the [`timeFormat`](#configuration) option to `precise` to start with the date and time, in which case pointing shows how long ago it was. Effective dates are always shown as a date and time.
 

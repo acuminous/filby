@@ -26,7 +26,7 @@ export type Packages = { versions: ReadonlyMap<string, string | null>; running: 
 
 export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'CODE_UNCERTAIN' | 'VERSION';
 
-export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; notices: RowNotice[] };
+export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; notices: RowNotice[] };
 
 export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; settled: boolean; more: boolean };
 
@@ -147,7 +147,7 @@ function toRow(change: Change, times: Map<string, string>, named: boolean, packa
   const migrations = change.migrations.map((migration) => ({ ...migration, applied: times.has(key(migration)) }));
   const status = statusOf(migrations, code);
   const at = status === 'DEPLOYED' && migrations.length > 0 ? latest(migrations.map((migration) => times.get(key(migration)) as string)) : change.since;
-  return { key: `present/${change.id}`, change, levels: added(change.migrations, named), ...versioned(change, packages, []), migrations, status, at };
+  return { key: `present/${change.id}`, change, levels: added(change.migrations, named), ...versioned(change, packages, []), migrations, status, at, merged: change.since };
 }
 
 function statusOf(migrations: ChangeMigration[], code: Code): ChangeStatus {

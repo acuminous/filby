@@ -17,7 +17,7 @@ const APPLIED = '2026-12-10T08:00:00.000Z';
 const SIGN_IN = 'Sign in to In-Memory Repository';
 const READ = ['READ_CHANGES'];
 
-type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
+type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; proposedAt?: string; approver: string; approvedAt?: string; merger?: string }> };
 type Down = number | 'no connection' | 'timeout' | 'malformed';
 type Target = { applied: Applied[]; down?: Down; pageMax?: number; reads: string[]; versions?: (string | null)[]; instances?: Down | { body: unknown } };
 type Memory = { arrive(title: string): void };
@@ -376,15 +376,27 @@ describe('Releases', () => {
       expect(document.body.textContent).not.toMatch(/fail/i);
     });
 
-    it('names the release first for a change that a release carried to the server', async () => {
+    it('says who proposed, approved and merged the release that carried a change to the server, each with its time', async () => {
       await open();
-      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Awaiting deployment', `Released by Ben Hughes, approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`]);
-      expect((await statuses())[2]).toEqual(['Update dependencies', 'Merged', `Released by Ben Hughes, approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
+      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Awaiting deployment', `Proposed by Ben Hughes 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Approved by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Merged by Ada Okafor 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`]);
+      expect((await statuses())[2]).toEqual(['Update dependencies', 'Merged', `Proposed by Ben Hughes 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Approved by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`, `Merged by Ada Okafor 7 days ago · ${formatDateTime('2026-12-04T10:05:00.000Z')}`]);
     });
 
-    it('names the release on a line of its own for a deployed change, whose time is when the server applied it', async () => {
+    it('shows a release that was proposed, approved and merged at different times, and merged by someone other than its approver', async () => {
+      const by = { proposer: 'ben', proposedAt: '2026-12-11T09:50:00.000Z', approver: 'ada', approvedAt: '2026-12-11T09:52:00.000Z', merger: 'cy' };
+      await open({ changes: [WINTER, DEPENDENCIES, { ...PARKS, releasedBy: { staging: by } }, SEASON] });
+      expect((await statuses())[1]).toEqual([
+        'New parks and their prices',
+        'Awaiting deployment',
+        `Proposed by Ben Hughes 10 minutes ago · ${formatDateTime(by.proposedAt)}`,
+        `Approved by Ada Okafor 8 minutes ago · ${formatDateTime(by.approvedAt)}`,
+        `Merged by Cy Thomas 3 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`,
+      ]);
+    });
+
+    it('adds Deployed and when the server applied it beneath the release of a deployed change', async () => {
       await open();
-      expect((await statuses())[3]).toEqual(['Winter offers', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `1 day ago · ${formatDateTime(APPLIED)}`]);
+      expect((await statuses())[3]).toEqual(['Winter offers', 'Deployed', `Proposed by Ben Hughes 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Approved by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Merged by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Deployed 1 day ago · ${formatDateTime(APPLIED)}`]);
     });
 
     it('shows statuses as text, with none in a badge', async () => {
@@ -434,7 +446,7 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(1000);
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('Up to date'));
       expect([driverReads(sent), staging.reads.length]).toEqual([2, 2]);
-      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Deployed', 'Released by Ben Hughes, approved by Ada Okafor', `just now · ${formatDateTime('2026-12-11T10:00:30.000Z')}`]);
+      expect((await statuses())[1]).toEqual(['New parks and their prices', 'Deployed', `Proposed by Ben Hughes 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Approved by Ada Okafor 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Merged by Ada Okafor 4 minutes ago · ${formatDateTime('2026-12-11T09:57:00.000Z')}`, `Deployed just now · ${formatDateTime('2026-12-11T10:00:30.000Z')}`]);
       await waitFor(() => expect(countdown()).toBe('Refreshes in 60s'));
     });
 

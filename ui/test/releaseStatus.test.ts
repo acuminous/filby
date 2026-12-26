@@ -33,7 +33,7 @@ function code(id: string, overrides: Partial<Change> = {}) {
 }
 
 function release(approvedAt: string, proposer = BEN, approver = ADA) {
-  return { release: { proposer, approver, approvedAt } };
+  return { release: { proposer, proposedAt: approvedAt, approver, approvedAt, merger: approver } };
 }
 
 function shown(changes: Change[], reported: Applied[] | undefined, ended = true) {

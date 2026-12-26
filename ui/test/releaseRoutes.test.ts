@@ -111,7 +111,7 @@ describe('the routes of the Releases page', () => {
             author: { id: 'ada', name: 'Ada Okafor' },
             approver: { id: 'cy', name: 'Cy Thomas' },
             since: '2026-12-03T09:00:00.000Z',
-            release: { proposer: { id: 'cy', name: 'Cy Thomas' }, approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-12-03T09:00:00.000Z' },
+            release: { proposer: { id: 'cy', name: 'Cy Thomas' }, proposedAt: '2026-12-03T09:00:00.000Z', approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-12-03T09:00:00.000Z', merger: { id: 'ada', name: 'Ada Okafor' } },
           },
           ],
         },

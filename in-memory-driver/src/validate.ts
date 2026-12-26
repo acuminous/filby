@@ -217,6 +217,12 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
       const by = object(own(releasedBy, name), `${path}.releasedBy.${name}`, fail);
       const proposer = user(by.proposer, `${path}.releasedBy.${name}.proposer`);
       if (user(by.approver, `${path}.releasedBy.${name}.approver`) === proposer) fail(`${path}.releasedBy.${name}.approver is ${proposer}, who proposed the release`);
+      if (by.merger !== undefined) user(by.merger, `${path}.releasedBy.${name}.merger`);
+      const merged = Date.parse(String(own(since, name)));
+      const approved = by.approvedAt === undefined ? merged : Date.parse(date(by.approvedAt, `${path}.releasedBy.${name}.approvedAt`, fail));
+      const proposed = by.proposedAt === undefined ? approved : Date.parse(date(by.proposedAt, `${path}.releasedBy.${name}.proposedAt`, fail));
+      if (approved > merged) fail(`${path}.releasedBy.${name}.approvedAt is after the change reached ${name}`);
+      if (proposed > approved) fail(`${path}.releasedBy.${name}.proposedAt is after the release was approved`);
     }
     reached.set(id, since);
   }

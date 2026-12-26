@@ -859,8 +859,10 @@ export const cases: Case[] = [
       assert.deepEqual(ids([newer, older]), [middle, oldest]);
       for (const change of [newer, older]) {
         isUser(change.release?.proposer, userOne);
+        isDate(change.release?.proposedAt);
         isUser(change.release?.approver, userTwo);
         isDate(change.release?.approvedAt);
+        isUser(change.release?.merger, userTwo);
         assert.equal(change.approver, undefined);
       }
       isUser(newer.author, userTwo);
@@ -907,8 +909,10 @@ export const cases: Case[] = [
       isUser(onSecond.author, userTwo);
       assert.equal(onSecond.approver, undefined);
       isUser(onSecond.release?.proposer, userOne);
+      isDate(onSecond.release?.proposedAt);
       isUser(onSecond.release?.approver, userTwo);
       isDate(onSecond.release?.approvedAt);
+      isUser(onSecond.release?.merger, userTwo);
       const onFirst = accepted(await driver.getOrigin({ session: one, server: first, namespace: 'default', level: 1 }));
       isUser(onFirst.author, userTwo);
       assert.equal(onFirst.release, undefined);
@@ -946,8 +950,10 @@ export const cases: Case[] = [
       isUser(change.author, userOne);
       isUser(change.approver, userTwo);
       isUser(change.release?.proposer, userTwo);
+      isDate(change.release?.proposedAt);
       isUser(change.release?.approver, userOne);
       isDate(change.release?.approvedAt);
+      isUser(change.release?.merger, userOne);
       assert.equal(only(await changes(first, ChangeListing.PRESENT)).release, undefined);
     },
   },

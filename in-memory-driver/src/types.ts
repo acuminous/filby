@@ -35,7 +35,10 @@ export type SeedMigration = {
 
 export type SeedReleasedBy = {
   proposer: string;
+  proposedAt?: string;
   approver: string;
+  approvedAt?: string;
+  merger?: string;
 };
 
 export type SeedChange = {

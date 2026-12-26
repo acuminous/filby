@@ -222,11 +222,11 @@ List changes oldest first. A change has these keys as well as the ones above.
 |-----|----------|---------|
 | `approver` | No | The user who approved it before it reached the first server. It cannot be the author |
 | `since` | Yes | The servers that have the change, by identifier, each with the date and time the change reached it |
-| `releasedBy` | For a change on a server with an upstream | The users who proposed and approved the release that carried the change to each such server, by the server's identifier. The approver cannot be the proposer |
+| `releasedBy` | For a change on a server with an upstream | The users who proposed and approved the release that carried the change to each such server, by the server's identifier. The approver cannot be the proposer. Each entry can also have `proposedAt`, `approvedAt` and `merger` |
 
 A change that is on a server must also be on that server's upstream. A change that is on the upstream and not on the server is available to the server, and can be proposed in a release. In the seed above, Parks is available to Production.
 
-A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The date in `since` is the time the release was approved. In the seed above, Ben proposed the release that carried Initial VAT rates to Production and Ada approved it.
+A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The date in `since` is the time the release was merged. The release was approved at that time too, and proposed when it was approved, unless the entry gives `approvedAt` and `proposedAt`. The approver merged it, unless the entry names another user as `merger`. When a user approves a release in the driver, the approval merges it, so that user is both. In the seed above, Ben proposed the release that carried Initial VAT rates to Production and Ada approved it.
 
 The driver reports the two users wherever the interface asks who released a change. A change that a server has names the release to that server, as does the answer to where one of its migrations came from. A change that is available to a server names the release that carried it to the upstream. In a pipeline of three servers, a change that is on the second and available to the third therefore names who released it to the second. Parks names no release as an available change, because Staging is a first server and receives changes from drafts.
 

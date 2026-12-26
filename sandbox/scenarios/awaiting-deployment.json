@@ -12,7 +12,7 @@
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-3d", "staging": "-2h"},
-      "releasedBy": {"staging": {"proposer": "rose", "approver": "donna"}}
+      "releasedBy": {"staging": {"proposer": "rose", "proposedAt": "-3h", "approver": "donna", "approvedAt": "-150m", "merger": "sarah"}}
     },
     {
       "id": "summer-offers",
@@ -24,7 +24,7 @@
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-1d", "staging": "-2h"},
-      "releasedBy": {"staging": {"proposer": "rose", "approver": "donna"}}
+      "releasedBy": {"staging": {"proposer": "rose", "proposedAt": "-3h", "approver": "donna", "approvedAt": "-150m", "merger": "sarah"}}
     },
     {
       "id": "late-availability",

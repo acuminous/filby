@@ -90,7 +90,10 @@ describe('The scenarios of the sandbox', () => {
   it('have changes awaiting deployment', async () => {
     const { development, staging } = await loaded('awaiting-deployment');
     assert.deepEqual(pending(staging), ['summer-offers', 'pitch-prices']);
-    assert.deepEqual(staging.changes.slice(0, 2).map(({ release }) => release.approvedAt), [staging.changes[0].since, staging.changes[0].since]);
+    const [newer, older] = staging.changes.map(({ release, since }) => ({ ...release, since }));
+    assert.deepEqual(newer, older);
+    assert.ok(newer.proposedAt < newer.approvedAt && newer.approvedAt < newer.since);
+    assert.deepEqual([newer.proposer.id, newer.approver.id, newer.merger.id], ['rose', 'donna', 'sarah']);
     assert.deepEqual(pending(development), ['late-availability']);
     assert.deepEqual(ids(staging.available), ['late-availability']);
   });
