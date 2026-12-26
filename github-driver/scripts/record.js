@@ -64,12 +64,25 @@ function scrubText(text) {
     .replaceAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (address) => (/@(users\.noreply\.github\.com|github\.com|example\.com)$/.test(address) ? address : 'someone@example.com'));
 }
 
+function scrubContent(content) {
+  const lines = Buffer.from(scrubText(Buffer.from(content, 'base64').toString('utf8'))).toString('base64').match(/.{1,60}/g) ?? [];
+  return lines.map((line) => `${line}\n`).join('');
+}
+
 function scrub(value, key) {
   if (Array.isArray(value)) return value.map((each) => scrub(each));
   if (value && typeof value === 'object') {
     const person = typeof value.login === 'string' ? [...people.keys()].indexOf(value.login) : -1;
+    const stranger = typeof value.name === 'string' && typeof value.email === 'string' && scrubText(value.email) === 'someone@example.com';
     const entries = Object.entries(value).filter(([name]) => (typeof value.login === 'string' ? account.has(name) : kept.has(name)));
-    return Object.fromEntries(entries.map(([name, each]) => [name, name === 'id' && typeof value.login === 'string' ? (person < 0 ? 2000 : 1001 + person) : scrub(each, name)]));
+    return Object.fromEntries(
+      entries.map(([name, each]) => {
+        if (name === 'id' && typeof value.login === 'string') return [name, person < 0 ? 2000 : 1001 + person];
+        if (name === 'name' && stranger) return [name, 'Someone'];
+        if (name === 'content' && value.encoding === 'base64' && typeof each === 'string') return [name, scrubContent(each)];
+        return [name, scrub(each, name)];
+      }),
+    );
   }
   if (typeof value === 'string') return scrubText(value);
   return key === 'id' ? 0 : value;

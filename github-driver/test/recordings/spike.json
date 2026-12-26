@@ -38,7 +38,7 @@
         "sha": "f9eb6ae5305f054a5af2b4453e9e94916f4d004d",
         "commit": {
           "author": {
-            "name": "user-2",
+            "name": "Someone",
             "email": "someone@example.com",
             "date": "2026-12-26T13:12:11Z"
           },
@@ -214,7 +214,7 @@
       "sha": "f9eb6ae5305f054a5af2b4453e9e94916f4d004d",
       "commit": {
         "author": {
-          "name": "user-2",
+          "name": "Someone",
           "email": "someone@example.com",
           "date": "2026-12-26T13:12:11Z"
         },
@@ -259,25 +259,25 @@
     }
   },
   {
-    "path": "/repos/example/recordings/commits/f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
+    "path": "/repos/example/recordings/commits/986d80e6309dfc12812413747ecab9c8fb06b8a4",
     "status": 200,
     "etag": "W/\"recorded-5\"",
     "body": {
-      "sha": "f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
+      "sha": "986d80e6309dfc12812413747ecab9c8fb06b8a4",
       "commit": {
         "author": {
           "name": "User 1",
           "email": "1001+user-1@users.noreply.github.com",
-          "date": "2026-12-26T12:50:56Z"
+          "date": "2026-12-26T12:53:24Z"
         },
         "committer": {
-          "name": "User 1",
-          "email": "1001+user-1@users.noreply.github.com",
-          "date": "2026-12-26T12:50:56Z"
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-26T12:53:24Z"
         },
-        "message": "Seed the migrations"
+        "message": "q6-one (#4)\n\n* Manifest for q6-one\n\n* Add 0004.one.yaml"
       },
-      "html_url": "https://github.com/example/recordings/commit/f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
+      "html_url": "https://github.com/example/recordings/commit/986d80e6309dfc12812413747ecab9c8fb06b8a4",
       "author": {
         "login": "user-1",
         "id": 1001,
@@ -285,32 +285,27 @@
         "type": "User"
       },
       "committer": {
-        "login": "user-1",
-        "id": 1001,
-        "html_url": "https://github.com/user-1",
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
         "type": "User"
       },
-      "parents": [],
+      "parents": [
+        {
+          "sha": "2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a",
+          "html_url": "https://github.com/example/recordings/commit/2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a"
+        }
+      ],
       "files": [
         {
-          "sha": "390d3be93799f0ab7ef37f20511afe5284a2a505",
-          "filename": "README.md",
+          "sha": "822a9045ed0f94527dc688b4c2d84a407796c6fe",
+          "filename": "migrations/0004.one.yaml",
           "status": "added"
         },
         {
-          "sha": "0857d4720997573411fa63ca1ea46c7931e4cef8",
-          "filename": "migrations/0000.define-schema.yaml",
-          "status": "added"
-        },
-        {
-          "sha": "b9aba59c40619faf9d6ccc94a68fcb3130349318",
-          "filename": "migrations/0001.initial-vat-rates.yaml",
-          "status": "added"
-        },
-        {
-          "sha": "59a09d4d47ba79aeca78115bd731b04332d41053",
-          "filename": "package.json",
-          "status": "added"
+          "sha": "c96fdbbbc1eb97af179c4fd49aa99741790d673b",
+          "filename": "migrations/manifest.json",
+          "status": "modified"
         }
       ]
     }
@@ -410,25 +405,25 @@
     }
   },
   {
-    "path": "/repos/example/recordings/commits/986d80e6309dfc12812413747ecab9c8fb06b8a4",
+    "path": "/repos/example/recordings/commits/f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
     "status": 200,
     "etag": "W/\"recorded-8\"",
     "body": {
-      "sha": "986d80e6309dfc12812413747ecab9c8fb06b8a4",
+      "sha": "f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
       "commit": {
         "author": {
           "name": "User 1",
           "email": "1001+user-1@users.noreply.github.com",
-          "date": "2026-12-26T12:53:24Z"
+          "date": "2026-12-26T12:50:56Z"
         },
         "committer": {
-          "name": "GitHub",
-          "email": "noreply@github.com",
-          "date": "2026-12-26T12:53:24Z"
+          "name": "User 1",
+          "email": "1001+user-1@users.noreply.github.com",
+          "date": "2026-12-26T12:50:56Z"
         },
-        "message": "q6-one (#4)\n\n* Manifest for q6-one\n\n* Add 0004.one.yaml"
+        "message": "Seed the migrations"
       },
-      "html_url": "https://github.com/example/recordings/commit/986d80e6309dfc12812413747ecab9c8fb06b8a4",
+      "html_url": "https://github.com/example/recordings/commit/f4d46aa097b4ea48e0aca81da709da08f3c2d64d",
       "author": {
         "login": "user-1",
         "id": 1001,
@@ -436,27 +431,32 @@
         "type": "User"
       },
       "committer": {
-        "login": "web-flow",
-        "id": 2000,
-        "html_url": "https://github.com/web-flow",
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
         "type": "User"
       },
-      "parents": [
-        {
-          "sha": "2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a",
-          "html_url": "https://github.com/example/recordings/commit/2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a"
-        }
-      ],
+      "parents": [],
       "files": [
         {
-          "sha": "822a9045ed0f94527dc688b4c2d84a407796c6fe",
-          "filename": "migrations/0004.one.yaml",
+          "sha": "390d3be93799f0ab7ef37f20511afe5284a2a505",
+          "filename": "README.md",
           "status": "added"
         },
         {
-          "sha": "c96fdbbbc1eb97af179c4fd49aa99741790d673b",
-          "filename": "migrations/manifest.json",
-          "status": "modified"
+          "sha": "0857d4720997573411fa63ca1ea46c7931e4cef8",
+          "filename": "migrations/0000.define-schema.yaml",
+          "status": "added"
+        },
+        {
+          "sha": "b9aba59c40619faf9d6ccc94a68fcb3130349318",
+          "filename": "migrations/0001.initial-vat-rates.yaml",
+          "status": "added"
+        },
+        {
+          "sha": "59a09d4d47ba79aeca78115bd731b04332d41053",
+          "filename": "package.json",
+          "status": "added"
         }
       ]
     }
@@ -600,13 +600,13 @@
     "body": []
   },
   {
-    "path": "/repos/example/recordings/pulls/2/reviews?per_page=100",
+    "path": "/repos/example/recordings/pulls/4/reviews?per_page=100",
     "status": 200,
     "etag": "W/\"recorded-13\"",
     "body": []
   },
   {
-    "path": "/repos/example/recordings/pulls/4/reviews?per_page=100",
+    "path": "/repos/example/recordings/pulls/2/reviews?per_page=100",
     "status": 200,
     "etag": "W/\"recorded-14\"",
     "body": []
@@ -1298,7 +1298,7 @@
         "sha": "f9eb6ae5305f054a5af2b4453e9e94916f4d004d",
         "commit": {
           "author": {
-            "name": "user-2",
+            "name": "Someone",
             "email": "someone@example.com",
             "date": "2026-12-26T13:12:11Z"
           },
