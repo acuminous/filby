@@ -120,7 +120,7 @@ describe('the routes of the Releases page', () => {
 
     it('reads as the signed-in user, and passes on the refusal of the driver', async () => {
       const made = ui([{ ...change(1, { staging: '2026-12-01T09:00:00.000Z', production: '2026-12-03T09:00:00.000Z' }), releasedBy: { production: { proposer: 'cy', approver: 'ada' } } }]);
-      expect(await (await send(made, '/servers/production/changes')).json()).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Sign in to In-Memory Repository to read the changes on production' } });
+      expect(await (await send(made, '/servers/production/changes')).json()).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Sign in to In-Memory Stub to read the changes on production' } });
       expect(await (await send(made, '/servers/production/changes', { headers: await signedIn(made, 'cy') })).json()).toEqual({ ok: false, refusal: { reason: 'NOT_PERMITTED', message: 'Cy Thomas is not permitted to read the changes on production' } });
       expect((await (await send(made, '/servers/production/changes', { headers: await signedIn(made, 'ada') })).json()).ok).toBe(true);
     });

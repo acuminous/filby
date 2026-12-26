@@ -59,7 +59,7 @@ export function describeRelease(release: StoredRelease): Release {
 }
 
 export function createOperations(configuration: Configuration, store: Store): Driver {
-  const name = configuration.name ?? 'In-Memory Repository';
+  const name = configuration.name ?? 'In-Memory Stub';
   const nobody = granted(configuration.access?.nobody);
   const users = new Map(Object.entries(configuration.access?.users ?? {}).map(([userName, access]) => [userName, granted(access)]));
 

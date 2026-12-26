@@ -47,7 +47,7 @@ Filby UI loads a driver that a server's `source` names in its configuration file
   ],
   "drivers": {
     "@filby/in-memory-driver": {
-      "name": "In-Memory Repository",
+      "name": "In-Memory Stub",
       "users": [
         { "userName": "ada", "name": "Ada Okafor", "password": "ada" },
         { "userName": "ben", "name": "Ben Hughes", "password": "ben" },
@@ -99,7 +99,7 @@ The driver checks its options and the seed as Filby UI starts, and stops it with
 
 | Key | Required | Meaning |
 |-----|----------|---------|
-| `name` | No | What Filby UI calls the system that users sign in to, in text such as "Sign in to In-Memory Repository". The default is `In-Memory Repository` |
+| `name` | No | What Filby UI calls the system that users sign in to, in text such as "Sign in to In-Memory Stub". The default is `In-Memory Stub` |
 | `users` | Yes | The users who can sign in |
 | `access` | No | What each user, and a visitor who has not signed in, may do on each server. Without it nobody can read or do anything |
 | `seed` | No | The drafts, changes and releases that exist when the driver is created, as [the seed](#the-seed) describes. Without it the driver starts with none |

@@ -65,7 +65,7 @@ describe('The sandbox', () => {
       assert.deepEqual((await ui('/servers/staging/branches')).body, { ok: true, value: { branch: 'staging', upstream: 'main' } });
       const { body } = await ui('/servers/staging/changes?page=1&size=5');
       assert.deepEqual(ids(body.value.items), ['summer-offers', 'pitch-prices', 'season-dates', 'catalogue-2026', 'park-webhooks']);
-      assert.deepEqual((await ui('/drivers/filby-in-memory-driver/capabilities')).body, { name: 'In-Memory Repository', signIn: 'PASSWORD' });
+      assert.deepEqual((await ui('/drivers/filby-in-memory-driver/capabilities')).body, { name: 'In-Memory Stub', signIn: 'PASSWORD' });
     });
 
     it('which reads what a server has applied, its versions and its hooks from the stub', async () => {

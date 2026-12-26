@@ -48,7 +48,7 @@ The UI needs a running Filby service to display data. The supplied configuration
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Repository and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release and another can approve it. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Stub and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release and another can approve it. The menu lists two servers, Example and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
 
 ## Configuration
 
@@ -141,7 +141,7 @@ When a package is not installed, the launcher stops and prints both commands for
 
 ### Signing in
 
-While a driver is configured and nobody is signed in to it, a banner at the top of every page holds a button named after the driver's system, such as Sign in to In-Memory Repository. The banner stays in view as the page scrolls. With more than one driver, it holds a button for each one that has nobody signed in.
+While a driver is configured and nobody is signed in to it, a banner at the top of every page holds a button named after the driver's system, such as Sign in to In-Memory Stub. The banner stays in view as the page scrolls. With more than one driver, it holds a button for each one that has nobody signed in.
 
 How a user signs in depends on the driver.
 

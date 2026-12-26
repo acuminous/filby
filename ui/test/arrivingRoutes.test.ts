@@ -84,7 +84,7 @@ describe('the routes for what is on its way to a server', () => {
 
     it('passes on the refusal of the driver', async () => {
       const made = ui({ drafts: [draft(1)] });
-      expect(await read(made, '/servers/development/drafts')).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Sign in to In-Memory Repository to read the drafts for development' } });
+      expect(await read(made, '/servers/development/drafts')).toEqual({ ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Sign in to In-Memory Stub to read the drafts for development' } });
       expect(await read(made, '/servers/development/drafts', 'cy')).toEqual({ ok: false, refusal: { reason: 'NOT_PERMITTED', message: 'Cy Thomas is not permitted to read the drafts for development' } });
     });
   });

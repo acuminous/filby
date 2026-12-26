@@ -89,7 +89,7 @@ describe('Markers in the menu', () => {
       fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
       await waitFor(() => expect(icon('Development')).toEqual(NONE));
       const banner = within(await screen.findByRole('region', { name: 'Sign in' }));
-      fireEvent.click(banner.getByRole('button', { name: 'Sign in to In-Memory Repository' }));
+      fireEvent.click(banner.getByRole('button', { name: 'Sign in to In-Memory Stub' }));
       fireEvent.input(await banner.findByLabelText('User name'), { target: { value: 'cy' } });
       fireEvent.input(banner.getByLabelText('Password'), { target: { value: 'cy' } });
       fireEvent.click(banner.getByRole('button', { name: 'Sign in' }));

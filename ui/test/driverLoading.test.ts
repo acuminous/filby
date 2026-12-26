@@ -124,7 +124,7 @@ describe('loading drivers', () => {
 
     it('lets a visitor read the changes of Example, and signs in each of its users with full access to drafts', async () => {
       const made = await ui();
-      expect(await (await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/capabilities'))).json()).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
+      expect(await (await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/capabilities'))).json()).toEqual({ name: 'In-Memory Stub', signIn: 'PASSWORD' });
       expect(await (await made.fetch(new Request('http://ui.test/servers/example/access'))).json()).toEqual(['READ_CHANGES']);
       for (const userName of ['rose', 'donna', 'sarah']) {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));

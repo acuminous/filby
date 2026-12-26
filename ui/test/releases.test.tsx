@@ -14,7 +14,7 @@ const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
 const DRIVER = '@filby/in-memory-driver';
 const NOW = '2026-12-11T10:00:00.000Z';
 const APPLIED = '2026-12-10T08:00:00.000Z';
-const SIGN_IN = 'Sign in to In-Memory Repository';
+const SIGN_IN = 'Sign in to In-Memory Stub';
 const READ = ['READ_CHANGES'];
 
 type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; proposedAt?: string; approver: string; approvedAt?: string; merger?: string }> };
@@ -880,7 +880,7 @@ describe('Releases', () => {
 
     it('shows a message and a sign-in button in place of the table where the driver can show nothing, and asks the driver for no changes', async () => {
       const { sent } = await open({ nobody: {} });
-      expect(await screen.findByText('You must be signed in to In-Memory Repository to see release details')).toBeTruthy();
+      expect(await screen.findByText('You must be signed in to In-Memory Stub to see release details')).toBeTruthy();
       expect(within(screen.getByRole('main')).getByRole('button', { name: SIGN_IN })).toBeTruthy();
       expect(document.querySelector('table.releases')).toBeNull();
       expect(driverReads(sent)).toBe(0);
@@ -903,7 +903,7 @@ describe('Releases', () => {
       await open({ nobody: {}, user: 'ada' });
       expect(await titles()).toHaveLength(4);
       fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
-      expect(await screen.findByText('You must be signed in to In-Memory Repository to see release details')).toBeTruthy();
+      expect(await screen.findByText('You must be signed in to In-Memory Stub to see release details')).toBeTruthy();
       expect(document.querySelector('table.releases')).toBeNull();
     });
   });
