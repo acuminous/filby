@@ -28,6 +28,7 @@ import { Confirm, VERBS } from './Confirm';
 import { VersionError } from './VersionError';
 
 const PAGE_SIZE = 5;
+const VERSIONS_AT_ONCE = 4;
 const WEB_ADDRESS = /^https?:\/\//i;
 const RESTARTING = [0, 502, 503, 504];
 
@@ -138,15 +139,17 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
     const current = open();
     if (!current) return;
     asked.value = { ...current, ...answer };
-    if (!versioned || !('listed' in answer)) return;
+    if (!versioned || !('listed' in answer) || 'draft' in action.target) return;
     const wanted = unreadVersions(
       (rowsOf({ ...current, ...answer }) ?? []).map(({ change }) => change.id),
       held.value?.versions ?? NOTHING.versions,
     ).filter((id) => !asking.has(id));
-    readPackageVersions(server.id, wanted, NOTHING.versions, timings.retryInterval, (id, version) => {
-      const shown = open();
-      if (shown) asked.value = { ...shown, versions: mergeVersions(shown.versions, new Map([[id, version]])) };
-    });
+    for (let first = 0; first < wanted.length && open(); first += VERSIONS_AT_ONCE) {
+      await readPackageVersions(server.id, wanted.slice(first, first + VERSIONS_AT_ONCE), NOTHING.versions, timings.retryInterval, (id, version) => {
+        const shown = open();
+        if (shown) asked.value = { ...shown, versions: mergeVersions(shown.versions, new Map([[id, version]])) };
+      });
+    }
   };
   const dismiss = () => {
     if (asked.value?.error) refresh();

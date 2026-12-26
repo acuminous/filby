@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Setup, applied, change, open, pager, released, row, statuses, text, texts, titles } from './pipeline';
+import { type Setup, applied, change, draft, open, pager, released, row, statuses, text, texts, titles } from './pipeline';
 
 const MIGRATIONS = 'This change includes migrations not yet deployed to Development';
 const CODE = 'This change includes code not yet deployed to Development';
@@ -269,6 +269,32 @@ describe('Package versions in the dialogues of the Releases page', () => {
       await waitFor(async () => expect(await titles()).toContain('Change 26'));
       await versioned('Change 26', 'Change 22');
       expect(asked(sent, before).sort()).toEqual(['change-22', 'change-23', 'change-24', 'change-25', 'change-26']);
+    });
+
+    it('are not asked for once the dialogue is cancelled, beyond those already on their way', async () => {
+      const { alter, gate } = gated();
+      const { sent } = await open({ ...LONG, alter });
+      await versioned('Change 31', 'Change 30', 'Change 29', 'Change 28', 'Change 27');
+      gate.closed = true;
+      const before = sent.length;
+      const dialogue = await ask('Change 30', 'Propose');
+      await waitFor(() => expect(asked(sent, before)).toHaveLength(4));
+      press(dialogue, 'Cancel');
+      await closed();
+      gate.open();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked(sent, before)).toHaveLength(4);
+    });
+
+    it('are not asked for a draft, which has none', async () => {
+      const prepared = { ...draft(2, '2026-12-11T09:40:00.000Z'), packageVersion: '1.4.1' };
+      const { sent } = await open({ changes: [DEPLOYED], drafts: [prepared], applied: { development: applied(15) }, versions: { development: ['1.4.0'] }, packageVersions: true, user: 'ada', url: '/development/releases' });
+      await versioned('Change 15');
+      const before = sent.length;
+      const dialogue = await ask('Draft 2', 'Propose');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked(sent, before)).toEqual([]);
+      expect(listedTags(dialogue)).toEqual([['Draft 2']]);
     });
 
     it('do not make the dialogue ready again when one arrives while the action is on its way', async () => {
