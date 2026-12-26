@@ -137,11 +137,13 @@ describe('The scenarios of the sandbox', () => {
     assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
   });
 
-  it('have a release that was squashed, whose changes are still available', async () => {
+  it('have a release that was squashed, whose changes are still available and which the server has applied', async () => {
     const { staging, state } = await loaded('squashed-release');
     assert.deepEqual(staging.releases.map(({ id, name, link, state: held, unlinked, merger, changes }) => ({ id, name, link, state: held, unlinked, merger: merger.id, changes })), [{ id: 'prices-to-staging', name: '#12', link: 'https://changes.example.com/releases/12', state: 'MERGED', unlinked: true, merger: 'rose', changes: [] }]);
     assert.deepEqual(ids(staging.available), ['late-availability', 'pitch-prices']);
     assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
+    assert.deepEqual(staging.squashed.map(({ id, status }) => [id, status]), [['late-availability', 'DEPLOYED'], ['pitch-prices', 'DEPLOYED']]);
+    assert.deepEqual(staging.levels, { branch: { default: 8 }, server: { default: 8 } });
     const answer = await (await fetch(`${state.ui}/servers/staging/unlinked`)).json();
     assert.deepEqual(answer, { ok: true, value: { unlinked: { id: 'prices-to-staging', name: '#12', link: 'https://changes.example.com/releases/12' } } });
   });

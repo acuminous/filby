@@ -67,7 +67,7 @@ The Driver stub panel is the driver.
 | Make something arrive | Adds a change to the branch of the first server, or a draft for it. The migrations are numbered after the highest on any branch. A change with no migrations is code only. Unless you give it a package version, an arrival with code takes the patch version after the highest on the server, and an arrival with migrations only takes the highest as it is |
 | Faults | Makes one operation of the driver fail, or answer after a wait, until you restore it. `listChanges` is the operation that reads a branch for the Releases page, and `getPackageVersion` reads the package version of each change |
 
-Each server has a panel. The lines at its top give the level its branch has reached, the level the server has applied, the number of changes it has still to apply or to run, the version of each instance and whether it is answering. A Squashed line names the newest merged release while it is one that was squashed and its changes have not arrived. The tables under them list the drafts and changes, each with its migration levels and its package version.
+Each server has a panel. The lines at its top give the level its branch has reached, the level the server has applied, the number of changes it has still to apply or to run, the version of each instance and whether it is answering. A Squashed line names the newest merged release while it is one that was squashed and its changes have not arrived. Until they arrive, the branch level and the number of changes to apply count them, although the table of changes does not list them. The tables under them list the drafts and changes, each with its migration levels and its package version.
 
 | Control | What it does |
 |---------|--------------|
@@ -76,7 +76,7 @@ Each server has a panel. The lines at its top give the level its branch has reac
 | Versions | Sets the version that each instance reports, separated by commas. Write `none` for an instance that reports no version, and leave the box empty for a server with no instances |
 | Hook state | Makes a hook deliver, fail, or give up. Reload Filby UI to see it |
 | Propose, Approve, Merge, Withdraw | Acts on a draft, on the changes available from the upstream server, or on the release awaiting approval or merge, as the user chosen in "Act as" |
-| Squash release | Merges the release awaiting approval or merge without a merge commit, as that user, in the way a squash on GitHub does. Its changes stay available, and the Releases page of the server warns about the release until a later one is merged |
+| Squash release | Merges the release awaiting approval or merge without a merge commit, as that user, in the way a squash on GitHub does. Its changes reach the server's branch, so the server can apply them, but they stay available. The Releases page of the server warns about the release until a later one is merged |
 
 A change reaches a later server only in a release. To put a new change on Staging, make it arrive on Development and propose a release up to it on the Staging panel. Choose another user and approve the release, then merge it as any user. The user who proposed a release cannot approve it, as on GitHub.
 
@@ -92,7 +92,7 @@ A scenario is a starting state. Each is a JSON file in [`scenarios`](https://git
 | `not-responding` | Staging accepts no connection, as while it is being deployed. A release is waiting for it |
 | `awaiting-approval` | Development has a draft, and a draft that Donna has proposed. Rose has proposed a release to Staging, which blocks a newer change |
 | `awaiting-merge` | Development has a draft that Donna proposed and Sarah approved. Rose proposed a release to Staging and Donna approved it. Neither is merged, and the release blocks a newer change |
-| `squashed-release` | Rose proposed a release to Staging and Donna approved it. It was then squashed, so Staging has a release that was merged without a merge commit, and its two changes are still available. Propose them again, approve and merge to clear the warning |
+| `squashed-release` | Rose proposed a release to Staging and Donna approved it. It was then squashed, so Staging has a release that was merged without a merge commit, and its two changes are still available although Staging has applied them. Propose them again, approve and merge to clear the warning |
 | `migration-warning` | Two changes are available to Staging with migrations that Development has not applied |
 | `code-awaiting-deployment` | A change of code alone has reached Staging, which is still running the version before it. Set the versions of Staging to `1.5.0` to deploy it |
 | `code-warning` | Three changes are available to Staging, and Development has deployed none of them. One has migrations, one has code and one has both, so each carries a different warning |
