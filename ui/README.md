@@ -66,7 +66,7 @@ npx @filby/ui --config filby-ui.json
 
 The launcher resolves the configuration path from the working directory. Set `PORT` to change the UI’s listening port from 4000.
 
-The launcher and `createUi` use the same options.
+The file is JSON, and holds these options. [`createUi`](#embedding) takes the same options in code.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -76,18 +76,40 @@ The launcher and `createUi` use the same options.
 | releases | | How the Releases pages read and refresh. See [Releases](#releases). |
 | timeFormat | relative | How the Releases pages and the hook tables show a time: `relative`, such as 3 hours ago, or `precise`, the date and time. |
 
-Each server entry takes a `name` and either `filby` or `url`.
+Each server entry takes a `name` and a `url`. In code, an entry can take `filby` in place of `url`.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
-| name | Required | Display name and source of the server id in UI links. |
-| filby | | Initialised Filby instance for in-process access. |
-| url | | Address of a remote Filby application. |
+| name | Required | Display name and source of the server id in UI links. It needs a character from a to z or 0 to 9. |
+| url | Required | Address of a remote Filby application, starting with http:// or https://. |
+| filby | | Initialised Filby instance for in-process access. For `createUi` only, in place of `url`. |
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
 | adminPath | /admin | For a URL entry, where the application mounts fetchAdmin. |
 | headers | | For a URL entry, headers sent with every upstream request. |
+| tour | | A guided tour of the server, as `{ "steps": [...] }`, which the UI offers the first time the server is opened. Each step takes a `path`, which is the page it is shown on and starts with /, a `title` and a `text`. It can take a `target`, the CSS selector of the element it points at. |
 | source | | Where the server's changes are kept, and the driver that reads them. See [Drivers](#drivers). |
 | release | | The server that this one receives releases from, as `{ "from": "<name>" }`. See [Drivers](#drivers). |
+
+Filby UI checks the file against a JSON schema as it starts. When the file does not match, the launcher stops and prints a line for each fault. Each line gives the path of the option, such as `/servers/0/url` for the `url` of the first server, and what is allowed there. An option that the schema does not list is a fault, so a misspelt name is reported and not ignored.
+
+The schema is published with the package as `schema.json`. Name it in the file as `$schema`, and an editor that reads JSON schemas checks and completes the file as you type. With `@filby/ui` installed in the project that holds the file, give the path from the file to the schema.
+
+```json
+{
+  "$schema": "./node_modules/@filby/ui/schema.json",
+  "servers": [{ "name": "Reference data", "url": "http://localhost:3000" }]
+}
+```
+
+When nothing is installed, as when `npx` fetches the UI, give the address of the schema for the version you run, such as `https://raw.githubusercontent.com/acuminous/filby/ui-v1.1.0/ui/schema.json`.
+
+The launcher uses each value as the file gives it, and takes none of them from the environment. A [driver](#drivers) reads its secrets, such as a token, from environment variables that its own documentation names, so the file need not hold them. To keep those variables in a file, name it with `--env`.
+
+```bash
+npx @filby/ui --config filby-ui.json --env .env
+```
+
+The file has one `NAME=value` on each line, and the launcher resolves its path from the working directory. The launcher loads it before it reads `PORT` and before it imports a driver. A variable that is already set in the environment keeps its value.
 
 ## Drivers
 
@@ -118,9 +140,9 @@ Give a server a `source` to say where its changes are kept. The `source` names t
 
 A server with a `source` and no `release` is the first server of a pipeline. A server and its upstream use the same driver, and the upstream has a `source` of its own. Servers still appear in the menu in the order the file lists them, which need not be the order of a pipeline.
 
-Options that belong to a driver as a whole go under `drivers`, keyed by the name that `source.driver` gives. The driver's own documentation lists its options and the keys it reads from a `source`. Filby UI passes both to the driver and keeps them from the browser. The [in-memory driver](https://github.com/acuminous/filby/tree/main/in-memory-driver#readme) keeps users and changes in memory for examples and tests, and the holiday park example uses it.
+Options that belong to a driver as a whole go under `drivers`, keyed by the name that `source.driver` gives. The driver's own documentation lists its options, the keys it reads from a `source` and the [environment variables](#configuration) it reads its secrets from. Filby UI passes both to the driver and keeps them from the browser. The [in-memory driver](https://github.com/acuminous/filby/tree/main/in-memory-driver#readme) keeps users and changes in memory for examples and tests, and the holiday park example uses it.
 
-Filby UI checks the configuration as it starts, and stops with a message that names the server or the driver at fault.
+As it starts, Filby UI also checks that the servers and the drivers fit together, which the schema cannot say. It stops with a message that names the server or the driver at fault, such as a server whose `release` names a server that the file does not list.
 
 ### Installing a driver
 
@@ -259,7 +281,7 @@ A server whose migrations cannot be read may be restarting after a deployment, s
 
 A failure of the driver is handled separately, and affects the table and not the server bar. When the driver fails to read the changes on the branch, the page keeps the rows it holds, shows the error in amber at the right of the line of branches, and disables the buttons, since it can no longer confirm what they would act on. It then asks the driver again every 10 seconds, without asking the server, for up to 1 minute. After that the error turns red and the page goes back to reading every 60 seconds. If the driver fails as the page opens, there are no rows to keep and the error is shown in place of the table. A page that opens while the server is not answering lists the changes with no status until the server answers.
 
-The `releases` option changes these figures for every server. Write a duration as a string such as `30s` or `5m`, in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax. Filby UI checks each value as it starts, and stops with a message that names the option, the value it was given and what is allowed.
+The `releases` option changes these figures for every server. Write a duration as a string such as `30s` or `5m`, in [parse-duration](https://www.npmjs.com/package/parse-duration) syntax. The two retry durations must be greater than zero. Filby UI checks each value as it starts, as [Configuration](#configuration) describes.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -295,6 +317,8 @@ app.all('/ui/*', (c) => ui.fetch(c.req.raw));
 ```
 
 Open `/ui` on the application. With a Filby instance, the UI reads data in process. To connect to a service running elsewhere, use its URL in the server entry.
+
+`createUi` checks its options against the same schema as the launcher checks a file, and throws an error whose message has a line for each fault. A Filby instance and a driver cannot be written in JSON, so only `createUi` takes them.
 
 `createUi` imports no packages, so an application supplies each [driver](#drivers) itself. Import the driver's `createFilbyDriver` function and pass it under the name that the servers give as `source.driver`, with the driver's options.
 

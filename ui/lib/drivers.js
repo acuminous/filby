@@ -3,14 +3,13 @@ import { interfaceVersion, isCompatible } from '@filby/driver-interface';
 import { toId } from './servers.js';
 
 export function createDrivers(servers, supplied = {}) {
-  if (!isObject(supplied)) throw new Error('The drivers option must be an object keyed by the name of each driver');
-  const sourced = servers.filter((server) => server.source !== undefined || server.release !== undefined).map((server) => ({ server, ...parse(server) }));
+  const sourced = servers.filter((server) => server.source !== undefined).map((server) => ({ server, ...parse(server) }));
   for (const each of sourced) each.upstream = upstreamOf(each, servers, sourced);
   for (const each of sourced) refuseCycle(each, sourced);
 
   const names = [...new Set(sourced.map(({ driver }) => driver))];
   for (const name of Object.keys(supplied)) if (!names.includes(name)) throw new Error(`The drivers option holds '${name}', which no server names in its source`);
-  const drivers = names.map((name) => ({ id: toDriverId(name), name, served: sourced.filter(({ driver }) => driver === name) }));
+  const drivers = names.map((name) => ({ id: toId(name), name, served: sourced.filter(({ driver }) => driver === name) }));
   for (const [index, driver] of drivers.entries()) {
     const earlier = drivers.slice(0, index).find(({ id }) => id === driver.id);
     if (earlier) throw new Error(`Drivers '${earlier.name}' and '${driver.name}' have the same id '${driver.id}'`);
@@ -29,12 +28,8 @@ export function isDriver(entry) {
   return isObject(entry) && typeof entry.interfaceVersion === 'string' && typeof entry.capabilities === 'function';
 }
 
-function parse({ name, source, release }) {
-  if (release !== undefined && (!isObject(release) || typeof release.from !== 'string' || !release.from)) throw new Error(`Server '${name}' has a release that does not say which server it is from`);
-  if (source === undefined) throw new Error(`Server '${name}' has a release and no source`);
-  if (!isObject(source)) throw new Error(`Server '${name}' has a source that is not an object`);
+function parse({ source, release }) {
   const { driver, ...rest } = source;
-  if (typeof driver !== 'string' || !driver) throw new Error(`Server '${name}' has a source that names no driver`);
   return { driver, source: rest, from: release?.from };
 }
 
@@ -72,12 +67,6 @@ function create(name, entry, served) {
   const driver = factory({ options, servers });
   if (!isDriver(driver)) throw new Error(`The factory of the driver '${name}' did not return a driver`);
   return driver;
-}
-
-function toDriverId(name) {
-  const id = toId(name);
-  if (!id) throw new Error(`The driver '${name}' has a name that gives an empty id; it needs a character from a to z or 0 to 9`);
-  return id;
 }
 
 function isObject(value) {

@@ -92,12 +92,14 @@ describe('drivers', () => {
       const drivers = { '@example/repository': driver };
       const invalid = (servers: unknown[], supplied: unknown = drivers) => () => createUi({ servers, drivers: supplied } as never);
       const other = { name: 'Preview', filby: instance(), source: { driver: 'other-driver' } };
-      expect(invalid([{ ...staging, source: 'main' }])).toThrow("Server 'Staging' has a source that is not an object");
-      expect(invalid([{ ...staging, source: { branch: 'main' } }])).toThrow("Server 'Staging' has a source that names no driver");
-      expect(invalid([{ ...staging, source: { driver: '' } }])).toThrow("Server 'Staging' has a source that names no driver");
-      expect(invalid([staging, { ...production, release: 'Staging' }])).toThrow("Server 'Production (EU)' has a release that does not say which server it is from");
-      expect(invalid([staging, { ...production, release: {} }])).toThrow("Server 'Production (EU)' has a release that does not say which server it is from");
-      expect(invalid([staging, { ...local, release: { from: 'Staging' } }])).toThrow("Server 'Local' has a release and no source");
+      expect(invalid([{ ...staging, source: 'main' }])).toThrow('Invalid config: /servers/0/source must be object');
+      expect(invalid([{ ...staging, source: { branch: 'main' } }])).toThrow("Invalid config: /servers/0/source must have required property 'driver'");
+      expect(invalid([{ ...staging, source: { driver: '' } }])).toThrow('Invalid config: /servers/0/source/driver must match pattern "[A-Za-z0-9]"');
+      expect(invalid([staging, { ...production, release: 'Staging' }])).toThrow('Invalid config: /servers/1/release must be object');
+      expect(invalid([staging, { ...production, release: {} }])).toThrow("Invalid config: /servers/1/release must have required property 'from'");
+      expect(invalid([staging, { ...production, release: { from: '' } }])).toThrow('Invalid config: /servers/1/release/from must NOT have fewer than 1 characters');
+      expect(invalid([staging, { ...production, release: { from: 'Staging', to: 'Live' } }])).toThrow("Invalid config: /servers/1/release must NOT have additional property 'to'");
+      expect(invalid([staging, { ...local, release: { from: 'Staging' } }])).toThrow('Invalid config: /servers/1 must have property source when property release is present');
       expect(invalid([staging, { ...production, release: { from: 'staging' } }])).toThrow("Server 'Production (EU)' receives releases from 'staging', which is not a server");
       expect(invalid([{ ...staging, release: { from: 'Staging' } }])).toThrow("Server 'Staging' receives releases from itself");
       expect(invalid([local, { ...production, release: { from: 'Local' } }])).toThrow("Server 'Production (EU)' receives releases from 'Local', which has no source");
@@ -107,11 +109,11 @@ describe('drivers', () => {
       expect(() => createUi({ servers: [staging] })).toThrow("Server 'Staging' names the driver '@example/repository', which was not supplied in the drivers option");
       expect(invalid([staging], { ...drivers, 'other-driver': driver })).toThrow("The drivers option holds 'other-driver', which no server names in its source");
       expect(invalid([local], drivers)).toThrow("The drivers option holds '@example/repository', which no server names in its source");
-      expect(invalid([staging], [driver])).toThrow('The drivers option must be an object keyed by the name of each driver');
+      expect(invalid([staging], [driver])).toThrow('Invalid config: /drivers must be object');
       expect(invalid([staging], { '@example/repository': { token: 'hunter2' } })).toThrow("The driver '@example/repository' was given options and no factory");
       expect(invalid([staging], { '@example/repository': () => ({ token: 'hunter2' }) })).toThrow("The factory of the driver '@example/repository' did not return a driver");
       expect(invalid([staging, { ...other, source: { driver: 'example repository' } }], { ...drivers, 'example repository': driver })).toThrow("Drivers '@example/repository' and 'example repository' have the same id 'example-repository'");
-      expect(invalid([{ ...staging, source: { driver: '@/' } }], { '@/': driver })).toThrow("The driver '@/' has a name that gives an empty id");
+      expect(invalid([{ ...staging, source: { driver: '@/' } }], { '@/': driver })).toThrow('Invalid config: /servers/0/source/driver must match pattern "[A-Za-z0-9]"');
     });
 
     it('rejects a driver built against a version of the interface that is not compatible with its own', () => {

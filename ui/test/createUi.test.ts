@@ -74,7 +74,7 @@ describe('createUi', () => {
       expect(await told('precise')).toEqual({ servers: [], timeFormat: 'precise' });
       expect(await told('relative')).toEqual({ servers: [] });
       expect(await told()).toEqual({ servers: [] });
-      expect(() => createUi({ servers: [], dist: DIST, timeFormat: 'iso' } as never)).toThrow("The option 'timeFormat' is \"iso\", and must be 'relative' or 'precise'");
+      expect(() => createUi({ servers: [], dist: DIST, timeFormat: 'iso' } as never)).toThrow("Invalid config: /timeFormat must be one of 'relative', 'precise'");
     });
 
     it('rejects two servers whose names give the same id', () => {
@@ -87,15 +87,43 @@ describe('createUi', () => {
     });
 
     it('rejects a server it cannot use', () => {
-      expect(invalid(undefined)).toThrow('The servers option must be a list');
-      expect(invalid([{ url: 'http://localhost:3000' }])).toThrow('Server 1 has no name');
-      expect(invalid([{ name: 'Production', url: 'http://localhost:3000' }, { name: '', url: 'http://localhost:3001' }])).toThrow('Server 2 has no name');
-      expect(invalid([{ name: '!!!', url: 'http://localhost:3000' }])).toThrow("Server '!!!' has a name that gives an empty id");
-      expect(invalid([{ name: ' - ', filby: instance() }])).toThrow("Server ' - ' has a name that gives an empty id");
+      expect(invalid(undefined)).toThrow("Invalid config: / must have required property 'servers'");
+      expect(invalid('Production')).toThrow('Invalid config: /servers must be array');
+      expect(invalid([null])).toThrow('Invalid config: /servers/0 must be object');
+      expect(invalid([{ url: 'http://localhost:3000' }])).toThrow("Invalid config: /servers/0 must have required property 'name'");
+      expect(invalid([{ name: 'Production', url: 'http://localhost:3000' }, { name: '', url: 'http://localhost:3001' }])).toThrow('Invalid config: /servers/1/name must match pattern "[A-Za-z0-9]"');
+      expect(invalid([{ name: '!!!', url: 'http://localhost:3000' }])).toThrow('Invalid config: /servers/0/name must match pattern "[A-Za-z0-9]"');
+      expect(invalid([{ name: ' - ', filby: instance() }])).toThrow('Invalid config: /servers/0/name must match pattern "[A-Za-z0-9]"');
       expect(invalid([{ name: 'Production' }])).toThrow("Server 'Production' needs a url or a filby instance");
       expect(invalid([{ name: 'Production', url: 'http://localhost:3000', filby: instance() }])).toThrow("Server 'Production' has both a url and a filby instance");
-      expect(invalid([{ name: 'Production', url: 'localhost:3000' }])).toThrow("Server 'Production' has an invalid url 'localhost:3000'");
-      expect(invalid([{ name: 'Production', url: 'nonsense' }])).toThrow("Server 'Production' has an invalid url 'nonsense'");
+      expect(invalid([{ name: 'Production', url: 'localhost:3000' }])).toThrow('Invalid config: /servers/0/url must be an http:// or https:// address');
+      expect(invalid([{ name: 'Production', url: 'nonsense' }])).toThrow('Invalid config: /servers/0/url must be an http:// or https:// address');
+      expect(invalid([{ name: 'Production', url: 3000 }])).toThrow('Invalid config: /servers/0/url must be string');
+    });
+
+    it('rejects a path or a header that is not text, on a server given as a url', () => {
+      const production = { name: 'Production', url: 'http://localhost:3000' };
+      expect(invalid([{ ...production, apiPath: '/reference', adminPath: '/manage', headers: { Authorization: 'Bearer secret' } }])).not.toThrow();
+      expect(invalid([{ ...production, apiPath: 7 }])).toThrow('Invalid config: /servers/0/apiPath must be string');
+      expect(invalid([{ ...production, adminPath: false }])).toThrow('Invalid config: /servers/0/adminPath must be string');
+      expect(invalid([{ ...production, headers: 'Bearer secret' }])).toThrow('Invalid config: /servers/0/headers must be object');
+      expect(invalid([{ ...production, headers: { 'X-Attempt': 1 } }])).toThrow('Invalid config: /servers/0/headers/X-Attempt must be string');
+    });
+
+    it('rejects a base path or a build directory that is not text', () => {
+      expect(() => createUi({ servers: [], dist: DIST, basePath: '/filby' })).not.toThrow();
+      expect(() => createUi({ servers: [], basePath: 7 } as never)).toThrow('Invalid config: /basePath must be string');
+      expect(() => createUi({ servers: [], dist: 7 } as never)).toThrow('Invalid config: /dist must be string');
+    });
+
+    it('rejects an option or a property of a server that it does not know', () => {
+      expect(() => createUi({ servers: [], dist: DIST, $schema: './node_modules/@filby/ui/schema.json' } as never)).not.toThrow();
+      expect(() => createUi({ servers: [], port: 4000 } as never)).toThrow("Invalid config: / must NOT have additional property 'port'");
+      expect(invalid([{ name: 'Production', url: 'http://localhost:3000', colour: 'red' }])).toThrow("Invalid config: /servers/0 must NOT have additional property 'colour'");
+    });
+
+    it('reports every fault at once, one to a line', () => {
+      expect(invalid([{ name: 'Production', url: 'nonsense', apiPath: 7 }])).toThrow('Invalid config: /servers/0/url must be an http:// or https:// address\nInvalid config: /servers/0/apiPath must be string');
     });
   });
 
@@ -121,24 +149,24 @@ describe('createUi', () => {
       });
     });
 
-    it('passes on only the properties of a step that the tour reads', async () => {
-      const servers = [{ name: 'Example', url: 'http://localhost:3000', tour: { steps: [{ ...steps[0], onNextClick: 'alert(1)' }], secret: 'hunter2' } }];
-      const response = await get(createUi({ servers, dist: DIST } as never), '/config.json');
-      expect((await response.json()).servers[0].tour).toEqual({ steps: [steps[0]] });
+    it('rejects a property of a tour or of a step that the tour does not read', () => {
+      const toured = (tour: unknown) => () => createUi({ servers: [{ name: 'Example', url: 'http://localhost:3000', tour }] } as never);
+      expect(toured({ steps: [{ ...steps[0], onNextClick: 'alert(1)' }] })).toThrow("Invalid config: /servers/0/tour/steps/0 must NOT have additional property 'onNextClick'");
+      expect(toured({ steps, secret: 'hunter2' })).toThrow("Invalid config: /servers/0/tour must NOT have additional property 'secret'");
     });
 
     it('rejects a tour that could not be shown', () => {
       const toured = (tour: unknown) => () => createUi({ servers: [{ name: 'Example', url: 'http://localhost:3000', tour }] } as never);
-      expect(toured({})).toThrow("The tour of server 'Example' needs a list of steps");
-      expect(toured({ steps: [] })).toThrow("The tour of server 'Example' needs a list of steps");
-      expect(toured(steps)).toThrow("The tour of server 'Example' needs a list of steps");
-      expect(toured({ steps: [steps[0], { ...steps[1], path: 'entities' }] })).toThrow("Step 2 of the tour of server 'Example' needs a path that starts with /");
-      expect(toured({ steps: [{ ...steps[0], path: undefined }] })).toThrow("Step 1 of the tour of server 'Example' needs a path that starts with /");
-      expect(toured({ steps: [{ ...steps[0], target: '' }] })).toThrow("Step 1 of the tour of server 'Example' has a target that is not a CSS selector");
-      expect(toured({ steps: [{ ...steps[0], target: 7 }] })).toThrow("Step 1 of the tour of server 'Example' has a target that is not a CSS selector");
-      expect(toured({ steps: [{ ...steps[0], title: '' }] })).toThrow("Step 1 of the tour of server 'Example' has no title");
-      expect(toured({ steps: [{ ...steps[0], text: undefined }] })).toThrow("Step 1 of the tour of server 'Example' has no text");
-      expect(toured({ steps: [null] })).toThrow("Step 1 of the tour of server 'Example' needs a path that starts with /");
+      expect(toured({})).toThrow("Invalid config: /servers/0/tour must have required property 'steps'");
+      expect(toured({ steps: [] })).toThrow('Invalid config: /servers/0/tour/steps must NOT have fewer than 1 items');
+      expect(toured(steps)).toThrow('Invalid config: /servers/0/tour must be object');
+      expect(toured({ steps: [steps[0], { ...steps[1], path: 'entities' }] })).toThrow('Invalid config: /servers/0/tour/steps/1/path must match pattern "^/"');
+      expect(toured({ steps: [{ ...steps[0], path: undefined }] })).toThrow("Invalid config: /servers/0/tour/steps/0 must have required property 'path'");
+      expect(toured({ steps: [{ ...steps[0], target: '' }] })).toThrow('Invalid config: /servers/0/tour/steps/0/target must NOT have fewer than 1 characters');
+      expect(toured({ steps: [{ ...steps[0], target: 7 }] })).toThrow('Invalid config: /servers/0/tour/steps/0/target must be string');
+      expect(toured({ steps: [{ ...steps[0], title: '' }] })).toThrow('Invalid config: /servers/0/tour/steps/0/title must NOT have fewer than 1 characters');
+      expect(toured({ steps: [{ ...steps[0], text: undefined }] })).toThrow("Invalid config: /servers/0/tour/steps/0 must have required property 'text'");
+      expect(toured({ steps: [null] })).toThrow('Invalid config: /servers/0/tour/steps/0 must be object');
     });
   });
 

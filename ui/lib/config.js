@@ -1,27 +1,30 @@
-import { access, constants, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { findPackageJSON } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { isDriver, isFactory } from './drivers.js';
+import { validateConfig } from './validate-config.js';
 
 export async function configure(args, env) {
-  const { values } = parseArgs({ args, options: { config: { type: 'string' } } });
+  const { values } = parseArgs({ args, options: { config: { type: 'string' }, env: { type: 'string' } } });
   if (values.config === undefined) throw new Error("Missing option '--config'");
+  if (values.env !== undefined) loadEnvFile(values.env);
   return { options: await load(values.config), port: Number(env.PORT || 4000) };
 }
 
 export function usage() {
   return [
-    'Usage: filby-ui --config <file>',
+    'Usage: filby-ui --config <file> [--env <file>]',
     '',
     'Serves a UI for the Filby applications that the file lists.',
-    'The file holds the options for createUi, as JSON or as the default export of a JavaScript module:',
+    'The file holds the configuration as JSON:',
     '',
     '  { "servers": [{ "name": "Production", "url": "https://refdata.example.com" }] }',
     '',
     'A relative path is taken from the working directory.',
+    'Use --env to name a file of environment variables, such as the secrets a driver reads.',
+    'A variable that is already set keeps its value.',
     'Set PORT to the port the UI should listen on (default 4000).',
     'For example: npx @filby/ui --config filby-ui.json',
   ].join('\n');
@@ -29,27 +32,36 @@ export function usage() {
 
 export async function load(file) {
   const location = resolve(file);
-  return withDrivers(await read(file, location), file, location);
+  const config = await read(file, location);
+  validateConfig(config);
+  return withDrivers(config, file, location);
 }
 
-async function read(file, location) {
+function loadEnvFile(file) {
   try {
-    await access(location, constants.R_OK);
-    const url = pathToFileURL(location).href;
-    const module = file.endsWith('.json') ? await import(url, { with: { type: 'json' } }) : await import(url);
-    return module.default;
+    process.loadEnvFile(file);
   } catch (err) {
-    throw new Error(`Cannot read config '${file}': ${err.message}`);
+    throw new Error(`Cannot read env file '${file}': ${err.message}`);
   }
 }
 
-async function withDrivers(options, file, location) {
-  const names = [...new Set((Array.isArray(options?.servers) ? options.servers : []).map((server) => server?.source?.driver).filter((name) => typeof name === 'string' && name))];
-  const given = options?.drivers ?? {};
-  if (names.length === 0 || typeof given !== 'object' || Array.isArray(given)) return options;
-  const drivers = { ...given };
-  for (const name of names) if (!isDriver(given[name]) && !isFactory(given[name])) drivers[name] = { factory: await importFactory(name, file, location), options: given[name] ?? {} };
-  return { ...options, drivers };
+async function read(file, location) {
+  const text = await readFile(location, 'utf8').catch((err) => {
+    throw new Error(`Cannot read config '${file}': ${err.message}`);
+  });
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Config '${file}' is not JSON: ${err.message}`);
+  }
+}
+
+async function withDrivers(config, file, location) {
+  const names = [...new Set(config.servers.flatMap((server) => server.source?.driver ?? []))];
+  if (names.length === 0) return config;
+  const drivers = {};
+  for (const name of names) drivers[name] = { factory: await importFactory(name, file, location), options: config.drivers?.[name] ?? {} };
+  return { ...config, drivers: { ...config.drivers, ...drivers } };
 }
 
 async function importFactory(name, file, location) {

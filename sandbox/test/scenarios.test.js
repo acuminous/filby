@@ -360,8 +360,8 @@ describe('A scenario', () => {
     it('keeps the scenario it has when another is refused', async () => {
       await assert.rejects(sandbox.loadScenario('bad-seed'), { message: 'The seed of the in-memory driver is not valid: changes[1] is on live and not on test-eu, its upstream' });
       await assert.rejects(sandbox.loadScenario('unknown-setting'), { message: "The scenario 'unknown-setting' gives 'live' a 'version', which is not one of level, versions, hooks, mode, routes" });
-      await assert.rejects(sandbox.loadScenario('bad-ui'), { message: "The releases option 'pageSize' is 1, and must be a whole number from 5 to 100" });
-      await assert.rejects(sandbox.loadScenario('bad-url'), { message: "Server 'Test (EU)' has an invalid url 'ftp://example.com'; it must start with http:// or https://" });
+      await assert.rejects(sandbox.loadScenario('bad-ui'), { message: 'Invalid config: /releases/pageSize must be >= 5' });
+      await assert.rejects(sandbox.loadScenario('bad-url'), { message: 'Invalid config: /servers/0/url must be an http:// or https:// address' });
       const { scenario, servers } = await sandbox.state();
       assert.equal(scenario.name, 'twice');
       assert.equal((await fetch(`${servers[0].stub.url}/admin/migrations`)).status, 200);

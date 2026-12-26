@@ -287,34 +287,34 @@ describe('the routes of the Releases page', () => {
 
     it('rejects a releases option that is not an object, or holds something it does not know', () => {
       const made = (releases: unknown) => () => createUi({ dist: DIST, servers: [local], releases } as never);
-      expect(made([])).toThrow('The releases option must be an object');
-      expect(made('10s')).toThrow('The releases option must be an object');
-      expect(made(null)).toThrow('The releases option must be an object');
-      expect(made({ retryEvery: '10s' })).toThrow("The releases option holds 'retryEvery', which is not one of refreshInterval, retryInterval, retryTimeout, pageSize");
+      expect(made([])).toThrow('Invalid config: /releases must be object');
+      expect(made('10s')).toThrow('Invalid config: /releases must be object');
+      expect(made(null)).toThrow('Invalid config: /releases must be object');
+      expect(made({ retryEvery: '10s' })).toThrow("Invalid config: /releases must NOT have additional property 'retryEvery'");
     });
 
     it.each([
-      ['refreshInterval', 60, "is 60, and must be a duration such as '1m'"],
-      ['refreshInterval', '-1s', "is \"-1s\", and must be a duration such as '1m'"],
-      ['refreshInterval', 'often', "is \"often\", and must be a duration such as '1m'"],
-      ['refreshInterval', null, "is null, and must be a duration such as '1m'"],
-      ['retryInterval', 10, "is 10, and must be a duration such as '10s'"],
-      ['retryInterval', 'soon', "is \"soon\", and must be a duration such as '10s'"],
-      ['retryInterval', '-10s', "is \"-10s\", and must be a duration such as '10s'"],
-      ['retryInterval', '0s', 'is "0s", and must be greater than zero'],
-      ['retryTimeout', true, "is true, and must be a duration such as '1m'"],
-      ['retryTimeout', '-1m', "is \"-1m\", and must be a duration such as '1m'"],
-      ['retryTimeout', '', "is \"\", and must be a duration such as '1m'"],
-      ['retryTimeout', '0s', 'is "0s", and must be greater than zero'],
-      ['pageSize', 4, 'is 4, and must be a whole number from 5 to 100'],
-      ['pageSize', 0, 'is 0, and must be a whole number from 5 to 100'],
-      ['pageSize', -10, 'is -10, and must be a whole number from 5 to 100'],
-      ['pageSize', 101, 'is 101, and must be a whole number from 5 to 100'],
-      ['pageSize', 7.5, 'is 7.5, and must be a whole number from 5 to 100'],
-      ['pageSize', '10', 'is "10", and must be a whole number from 5 to 100'],
-      ['pageSize', null, 'is null, and must be a whole number from 5 to 100'],
-    ])('stops as it starts when %s is %j, naming the option, the value and what is allowed', (key, value, problem) => {
-      expect(() => createUi({ dist: DIST, servers: [local], releases: { [key]: value } } as never)).toThrow(`The releases option '${key}' ${problem}`);
+      ['refreshInterval', 60, 'must be string'],
+      ['refreshInterval', '-1s', 'must match format "human-duration"'],
+      ['refreshInterval', 'often', 'must match format "human-duration"'],
+      ['refreshInterval', null, 'must be string'],
+      ['retryInterval', 10, 'must be string'],
+      ['retryInterval', 'soon', 'must match format "positive-human-duration"'],
+      ['retryInterval', '-10s', 'must match format "positive-human-duration"'],
+      ['retryInterval', '0s', 'must match format "positive-human-duration"'],
+      ['retryTimeout', true, 'must be string'],
+      ['retryTimeout', '-1m', 'must match format "positive-human-duration"'],
+      ['retryTimeout', '', 'must match format "positive-human-duration"'],
+      ['retryTimeout', '0s', 'must match format "positive-human-duration"'],
+      ['pageSize', 4, 'must be >= 5'],
+      ['pageSize', 0, 'must be >= 5'],
+      ['pageSize', -10, 'must be >= 5'],
+      ['pageSize', 101, 'must be <= 100'],
+      ['pageSize', 7.5, 'must be integer'],
+      ['pageSize', '10', 'must be integer'],
+      ['pageSize', null, 'must be integer'],
+    ])('stops as it starts when %s is %j, naming the option and what is allowed', (key, value, problem) => {
+      expect(() => createUi({ dist: DIST, servers: [local], releases: { [key]: value } } as never)).toThrow(`Invalid config: /releases/${key} ${problem}`);
     });
   });
 
