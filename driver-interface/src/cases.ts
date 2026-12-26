@@ -683,6 +683,7 @@ export const cases: Case[] = [
       describes(change, expected);
       isUser(change.author, userOne);
       isUser(change.approver, userTwo);
+      isDate(change.approvedAt);
       isDate(change.since);
       assert.deepEqual(await drafts(), []);
       refused(await driver.getDraft({ session: one, server: first, draft: id }), RefusalReason.NOT_FOUND);
@@ -931,6 +932,7 @@ export const cases: Case[] = [
         assert.equal(change.release, undefined);
         isUser(change.author, userOne);
         isUser(change.approver, userTwo);
+      isDate(change.approvedAt);
       }
     },
   },
@@ -949,6 +951,7 @@ export const cases: Case[] = [
       assert.equal(change.id, approved.id);
       isUser(change.author, userOne);
       isUser(change.approver, userTwo);
+      isDate(change.approvedAt);
       isUser(change.release?.proposer, userTwo);
       isDate(change.release?.proposedAt);
       isUser(change.release?.approver, userOne);

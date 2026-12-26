@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Setup, applied, change, draft, menu, migration, open, pager, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
 
-const WARNING = 'This change includes migrations not yet deployed to Development';
+const WARNING = 'Includes migrations not yet deployed to Development';
 const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
 const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
 
@@ -58,6 +58,12 @@ async function until(met: () => boolean) {
 
 function icon(server: string) {
   return menu().getByRole('button', { name: new RegExp(`^${server}`) }).querySelector('.icon .marker')?.className;
+}
+
+function authorOf(row: Element) {
+  const cell = row.querySelector('td.author')?.cloneNode(true) as HTMLElement;
+  for (const moment of cell.querySelectorAll('.moment')) moment.remove();
+  return (cell.textContent ?? '').trim();
 }
 
 describe('Proposing, approving and withdrawing, on the Releases page', () => {
@@ -364,7 +370,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Draft 2', 'Draft'], ['Draft 1', 'Awaiting deployment'], ['Change 15', 'Deployed']]));
-      expect(text((await row('Draft 1')).querySelector('td.author'))).toBe('Cy ThomasApproved by Ada Okafor');
+      expect(authorOf(await row('Draft 1'))).toBe('Cy ThomasApproved on Development by Ada Okafor');
     });
 
     it('is a draft again once its proposal is withdrawn', async () => {

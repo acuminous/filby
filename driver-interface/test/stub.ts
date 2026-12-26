@@ -130,7 +130,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     return offered.map((change) => ({ ...change, release: { proposer: change.author, proposedAt: change.since, approver: change.author, approvedAt: change.since, merger: change.author } }));
   }
 
-  function publicChange({ approvedAt, packageVersion, ...change }: StoredChange): Change {
+  function publicChange({ packageVersion, ...change }: StoredChange): Change {
     return change;
   }
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDateTime } from '../src/format';
 import { applied, change, draft, menu, migration, open, pager, released, requests, row, rows, serverBar, statuses, table, text, texts, titles } from './pipeline';
 
-const WARNING = 'This change includes migrations not yet deployed to Development';
+const WARNING = 'Includes migrations not yet deployed to Development';
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');
 const AWAITING = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z');
@@ -30,6 +30,12 @@ async function openReleases(server: string) {
 
 function next() {
   return screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement;
+}
+
+function authorOf(row: Element) {
+  const cell = row.querySelector('td.author')?.cloneNode(true) as HTMLElement;
+  for (const moment of cell.querySelectorAll('.moment')) moment.remove();
+  return (cell.textContent ?? '').trim();
 }
 
 describe('What is on its way to a server, on the Releases page', () => {
@@ -152,7 +158,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         ['Change 17', 'Available'],
         ['Change 15', 'Deployed', `Proposed by Ben Hughes 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Approved by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Merged by Ada Okafor 16 days ago · ${formatDateTime('2026-11-25T10:30:00.000Z')}`, `Deployed 1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`],
       ]);
-      expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Ada OkaforApproved by Ben Hughes', 'Cy ThomasApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes', 'Ada OkaforApproved by Ben Hughes']);
+      expect((await rows()).map((each) => authorOf(each))).toEqual(['Ada OkaforApproved on Development by Ben Hughes', 'Cy ThomasApproved on Development by Ben Hughes', 'Ada OkaforApproved on Development by Ben Hughes', 'Ada OkaforApproved on Development by Ben Hughes']);
     });
 
     it('leaves the available changes out of the count of pending changes and of the level of the branch', async () => {

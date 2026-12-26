@@ -162,6 +162,12 @@ function many(count: number): SeedChange[] {
   return Array.from({ length: count }, (_, index) => ({ id: `change-${index + 1}`, title: `Change ${index + 1}`, comment: '', author: 'ada', migrations: [migration(index + 1, 'change')], changeTypes: ['MIGRATIONS'], since: { development: new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString() } }));
 }
 
+function authorOf(row: Element) {
+  const cell = row.querySelector('td.author')?.cloneNode(true) as HTMLElement;
+  for (const moment of cell.querySelectorAll('.moment')) moment.remove();
+  return (cell.textContent ?? '').trim();
+}
+
 describe('Releases', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date', 'setInterval', 'clearInterval'] });
@@ -321,7 +327,13 @@ describe('Releases', () => {
 
     it('names the author, with the approver beneath when there is one', async () => {
       await open();
-      expect((await rows()).map((each) => text(each.querySelector('td.author')))).toEqual(['Cy ThomasApproved by Ben Hughes', 'Cy ThomasApproved by Ada Okafor', 'Cy ThomasApproved by Ada Okafor', 'Ben Hughes']);
+      expect((await rows()).map((each) => authorOf(each))).toEqual(['Cy ThomasApproved on Development by Ben Hughes', 'Cy ThomasApproved on Development by Ada Okafor', 'Cy ThomasApproved on Development by Ada Okafor', 'Ben Hughes']);
+    });
+
+    it('says on which server a change was approved as a draft, and when', async () => {
+      await open();
+      const line = (await rows())[2]?.querySelector('td.author .detail') as HTMLElement;
+      expect(text(line)).toBe(`Approved on Development by Ada Okafor 8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`);
     });
 
     it('leaves the last column empty', async () => {

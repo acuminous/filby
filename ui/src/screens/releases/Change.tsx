@@ -82,8 +82,8 @@ export function ChangeFiles({ row: { migrations, status }, known }: { row: Row; 
 export function noticesOf(row: Row, from: string | undefined): ChangeNotice[] {
   return row.notices.flatMap((notice): ChangeNotice[] => {
     if (notice === 'VERSION') return [{ kind: 'error', text: "Error retrieving this change's package version" }];
-    if (notice === 'CODE_UNCERTAIN') return from ? [{ kind: 'warning', text: `This change includes code that may not be deployed to ${from}` }] : [];
-    return from ? [{ kind: 'warning', text: `This change includes ${UNDEPLOYED[notice]} not yet deployed to ${from}` }] : [];
+    if (notice === 'CODE_UNCERTAIN') return from ? [{ kind: 'warning', text: `Includes code that may not be deployed to ${from}` }] : [];
+    return from ? [{ kind: 'warning', text: `Includes ${UNDEPLOYED[notice]} not yet deployed to ${from}` }] : [];
   });
 }
 

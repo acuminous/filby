@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Setup, applied, change, draft, open, pager, released, row, statuses, text, texts, titles } from './pipeline';
 
-const MIGRATIONS = 'This change includes migrations not yet deployed to Development';
-const CODE = 'This change includes code not yet deployed to Development';
-const BOTH = 'This change includes migrations and code not yet deployed to Development';
+const MIGRATIONS = 'Includes migrations not yet deployed to Development';
+const CODE = 'Includes code not yet deployed to Development';
+const BOTH = 'Includes migrations and code not yet deployed to Development';
 const UNREAD = "Error retrieving this change's package version";
 const DEVELOPMENT_ERROR = 'Error retrieving Development server package version';
 const STAGING_ERROR = 'Error retrieving Staging server package version';

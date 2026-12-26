@@ -2018,7 +2018,7 @@ dialog.confirm a.file:hover {
 }
 
 table.index.releases td.author {
-  white-space: nowrap;
+  min-width: 12rem;
 }
 
 table.index.releases td.standing {

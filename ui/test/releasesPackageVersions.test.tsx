@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDateTime } from '../src/format';
 import { type Setup, applied, change, draft, open as launch, statuses as listed, menu, migration, released, requests, row as found, serverBar, table as shown, text, texts, titles } from './pipeline';
 
-const CODE_WARNING = 'This change includes code not yet deployed to Development';
-const MIGRATIONS_WARNING = 'This change includes migrations not yet deployed to Development';
-const BOTH_WARNING = 'This change includes migrations and code not yet deployed to Development';
+const CODE_WARNING = 'Includes code not yet deployed to Development';
+const MIGRATIONS_WARNING = 'Includes migrations not yet deployed to Development';
+const BOTH_WARNING = 'Includes migrations and code not yet deployed to Development';
 const CHANGE_ERROR = "Error retrieving this change's package version";
 const DEVELOPMENT_ERROR = 'Error retrieving Development server package version';
 const STAGING_ERROR = 'Error retrieving Staging server package version';
@@ -330,7 +330,7 @@ describe('Package versions on the Releases page', () => {
       await table();
       expect(notices()).toEqual([
         ['Change 20', CODE_WARNING, 'notice warning'],
-        ['Fix the search', 'This change includes code that may not be deployed to Development', 'notice warning'],
+        ['Fix the search', 'Includes code that may not be deployed to Development', 'notice warning'],
       ]);
     });
 

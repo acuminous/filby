@@ -44,8 +44,8 @@ function newestFirst<Item>(items: Item[]): Item[] {
 }
 
 export function toChange({ change, since, release }: Present): Change {
-  const { id, title, comment, migrations, changeTypes, link, author, approver } = change;
-  return compact({ id, title, comment, migrations, changeTypes, link, author, approver, since, release });
+  const { id, title, comment, migrations, changeTypes, link, author, approver, approvedAt } = change;
+  return compact({ id, title, comment, migrations, changeTypes, link, author, approver, approvedAt: approver && approvedAt, since, release });
 }
 
 export function describeDraft(draft: StoredDraft): Draft {

@@ -34,6 +34,7 @@ describe('A driver created with a seed', () => {
       link: 'https://changes.example.com/1',
       author: ada,
       approver: ben,
+      approvedAt: '2026-11-01T09:00:00.000Z',
       since: '2026-11-01T09:00:00.000Z',
     });
     assert.deepEqual(production[1], { ...staging[3], since: '2026-11-03T09:00:00.000Z', release: { proposer: ben, proposedAt: '2026-11-03T09:00:00.000Z', approver: ada, approvedAt: '2026-11-03T09:00:00.000Z', merger: ada } });
@@ -206,6 +207,7 @@ describe('Approving what a seed holds', () => {
       link: 'https://changes.example.com/drafts/5',
       author: ben,
       approver: ada,
+      approvedAt,
       since: approvedAt,
     });
     assert.deepEqual(ids(await changes(driver, session, 'Staging', ChangeListing.PRESENT)), ['summer-offers', 'catalogue', 'parks', 'webhook-handler', 'vat-rates']);

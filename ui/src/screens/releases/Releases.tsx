@@ -70,14 +70,15 @@ export function Releases() {
   const [session] = useDrivers([server]);
   const servers = useServers();
   const from = servers.status === 'ready' ? servers.data.find(({ id }) => id === server.upstream)?.name : undefined;
+  const first = servers.status === 'ready' ? firstOf(server, servers.data)?.name : undefined;
   if (!server.driver || !server.releases || !session) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
   const user = session.state.user?.id;
-  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} timings={server.releases} driver={session.id} system={session.state.capabilities.name} user={user} />;
+  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} first={first} timings={server.releases} driver={session.id} system={session.state.capabilities.name} user={user} />;
 }
 
-function Page({ server, from, timings, driver, system, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
+function Page({ server, from, first, timings, driver, system, user }: { server: Server; from: string | undefined; first: string | undefined; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
   const held = useSignal<Held | undefined>(undefined);
   const trouble = useSignal<ApiError | undefined>(undefined);
   const asked = useSignal<Asking | undefined>(undefined);
@@ -235,7 +236,7 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}
       {listed && rows.length === 0 && <Empty>No changes</Empty>}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} actions={actions} settling={settling.value} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -330,7 +331,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, more, known, now, user, from, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
+function Changes({ rows, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
   const tinted = useSignal<Tint | undefined>(undefined);
@@ -370,7 +371,7 @@ function Changes({ rows, more, known, now, user, from, actions, settling, onAsk,
           </thead>
           <tbody>
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
-              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
+              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} first={first} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
             ))}
           </tbody>
         </table>
@@ -380,7 +381,7 @@ function Changes({ rows, more, known, now, user, from, actions, settling, onAsk,
   );
 }
 
-function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
+function ChangeRow({ row, known, now, user, from, first, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
   const { change, status, at } = row;
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
@@ -394,7 +395,13 @@ function ChangeRow({ row, known, now, user, from, actions, settling, chosen, onA
         </td>
         <td class="author">
           {change.author.name}
-          {change.approver && <div class="detail">Approved by {change.approver.name}</div>}
+          {change.approver && (
+            <div class="detail">
+              {first ? `Approved on ${first} by ${change.approver.name}` : `Approved by ${change.approver.name}`}
+              {change.approvedAt && ' '}
+              {change.approvedAt && <Moment iso={change.approvedAt} now={now} />}
+            </div>
+          )}
         </td>
         <td class="standing">
           {status && (known || isArriving(status)) && (
@@ -481,6 +488,11 @@ function Step({ lead, at, now }: { lead: string | undefined; at: string; now: nu
       <Moment iso={at} now={now} />
     </div>
   );
+}
+
+function firstOf(server: Server, servers: Server[]): Server | undefined {
+  const upstream = servers.find(({ id }) => id === server.upstream);
+  return upstream ? firstOf(upstream, servers) : server;
 }
 
 function leadOf(status: Row['status'], proposer: string | undefined) {

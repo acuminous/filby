@@ -57,6 +57,7 @@ export type Change = {
   link?: string;
   author: User;
   approver?: User;
+  approvedAt?: string;
   since: string;
   release?: ChangeRelease;
 };

@@ -20,7 +20,7 @@ export type Unanswered = 'silent' | 'failed';
 
 export type Marker = Unanswered | 'amber' | 'blue';
 
-export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'release'>;
+export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'approvedAt' | 'release'>;
 
 export type ChangeMigration = Migration & { applied: boolean };
 
