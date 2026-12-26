@@ -52,20 +52,18 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
         if (current) read.value = { scope, waiting, standing: branch === 'failed' ? kept?.standing : branch && standingOf(summarise(branch.changes, branch.applied, branch.ended)) };
         return;
       }
-      const before: Known = known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined };
-      const running = await readRunning(server.id, timings.retryInterval, before.running);
-      known.current = { ...before, running };
-      const standing = () => standingOf(summarise(branch.changes, branch.applied, branch.ended, { versions: known.current?.versions ?? before.versions, running }));
+      const held = (): Known => (known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined });
+      const running = await readRunning(server.id, timings.retryInterval, held().running);
+      known.current = { ...held(), running };
+      const standing = () => standingOf(summarise(branch.changes, branch.applied, branch.ended, { versions: held().versions, running }));
       if (current) read.value = { scope, waiting, standing: standing() };
       const versions = await readPackageVersions(
         server.id,
         branch.changes.map(({ id }) => id),
-        before.versions,
-        timings.pageSize,
+        held().versions,
         timings.retryInterval,
       );
-      if (known.current?.scope !== scope) return;
-      known.current = { ...known.current, versions: mergeVersions(known.current.versions, versions) };
+      known.current = { ...held(), versions: mergeVersions(held().versions, versions) };
       if (current && read.value?.scope === scope) read.value = { ...read.value, standing: standing() };
     };
     const shown = () => {

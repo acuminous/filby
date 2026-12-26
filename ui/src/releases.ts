@@ -30,7 +30,7 @@ export type RowNotice = 'MIGRATIONS' | 'CODE' | 'MIGRATIONS_AND_CODE' | 'VERSION
 
 export type Row = { key: string; change: Subject; type: ChangeType | undefined; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; proposer?: User; notices: RowNotice[] };
 
-export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; more: boolean };
+export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; settled: boolean; more: boolean };
 
 export const STATUS_LABELS: Record<ChangeStatus | ArrivingStatus, string> = {
   AWAITING: 'Awaiting deployment',
@@ -61,7 +61,10 @@ export function summarise(changes: Change[], reported: Applied[] | undefined, en
   const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change) => toRow(change, times, named, packages));
   const pending = applied && rows.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
   const version = versionOf(changes[0], packages);
-  return { rows, branch: highest(added, named), ...(version !== undefined && { version }), server: applied && highest(applied, named), pending, exact: ended || tail !== undefined, more: !ended && !tail?.closed };
+  const settled = ended || tail !== undefined;
+  const running = packages?.running;
+  const unread = running !== undefined && isSemantic(running) && rows.some(({ change }) => codeOf(change, packages) === 'UNKNOWN');
+  return { rows, branch: highest(added, named), ...(version !== undefined && { version }), server: applied && highest(applied, named), pending, exact: settled && !unread, settled, more: !ended && !tail?.closed };
 }
 
 export function arrive({ drafts, available, proposal }: Arriving, summary: Summary, upstream: Applied[] | undefined, packages?: Packages): Row[] {
@@ -89,10 +92,10 @@ export function isArriving(status: ChangeStatus | ArrivingStatus): status is Arr
   return !PRESENT.includes(status);
 }
 
-export function standingOf({ rows, server, exact }: Summary): Standing | undefined {
+export function standingOf({ rows, server, settled }: Summary): Standing | undefined {
   if (!server) return undefined;
   const standing = { partial: rows.some(({ status }) => status === 'PARTIAL'), awaiting: rows.some(({ status }) => status === 'AWAITING') };
-  return exact || standing.partial || standing.awaiting ? standing : undefined;
+  return settled || standing.partial || standing.awaiting ? standing : undefined;
 }
 
 export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean): Marker | undefined {

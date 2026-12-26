@@ -99,7 +99,8 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
   const older = async () => {
     trouble.value = undefined;
     try {
-      held.value = await readFurther(source, held.value ?? NOTHING);
+      const further = await readFurther(source, held.value ?? NOTHING);
+      held.value = { ...further, versions: held.value?.versions ?? further.versions };
       readVersions(source);
     } catch (err) {
       trouble.value = toApiError(err);
@@ -397,7 +398,7 @@ async function readBranch(source: Source, signedIn: boolean, held: Signal<Held |
     const before = held.value;
     const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, { ...NOTHING, versions: before?.versions ?? NOTHING.versions }), readComing(source, before?.coming).catch(toApiError)]);
     const failed = coming instanceof ApiError;
-    held.value = { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming };
+    held.value = { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming, versions: held.value?.versions ?? present.versions };
     readVersions(source);
     return failed ? { status: 'read', trouble: coming } : { status: 'read' };
   } catch (err) {
@@ -415,9 +416,10 @@ async function readVersions({ server, versioned, held, asking, timings }: Source
   ).filter((id) => !asking.has(id));
   if (wanted.length === 0) return;
   for (const id of wanted) asking.add(id);
-  const read = await readPackageVersions(server, wanted, new Map(), timings.pageSize, timings.retryInterval);
-  for (const id of wanted) asking.delete(id);
-  if (held.value) held.value = { ...held.value, versions: mergeVersions(held.value.versions, read) };
+  await readPackageVersions(server, wanted, new Map(), timings.retryInterval, (id, version) => {
+    asking.delete(id);
+    if (held.value) held.value = { ...held.value, versions: mergeVersions(held.value.versions, new Map([[id, version]])) };
+  });
 }
 
 function unread(held: Signal<Held | undefined>, branch: Branch) {

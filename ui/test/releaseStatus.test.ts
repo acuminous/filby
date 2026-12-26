@@ -1,7 +1,7 @@
 import type { Change } from '@filby/driver-interface';
 import { describe, expect, it } from 'vitest';
 
-import { type Applied, type Packages, summarise } from '../src/releases';
+import { type Applied, type Packages, standingOf, summarise } from '../src/releases';
 
 const ADA = { id: 'ada', name: 'Ada Okafor' };
 const MERGED = '2026-12-09T14:05:00.000Z';
@@ -371,10 +371,34 @@ describe('summarise with package versions', () => {
             ['change-18', 'DEPLOYED'],
           ],
           pending: 1,
-          exact: true,
+          exact: false,
           more: false,
         });
       }
+    });
+
+    it('are not exact while a change that includes code among them has no version to compare with the version the server runs, and still say where they stand', () => {
+      const changes = [code('fix'), change([migration(18)]), code('tidy'), change([migration(17)])];
+      const given = (running: string | undefined, fix: string | null | undefined) => packages(running, { ...versions, fix } as Record<string, string | null>);
+      for (const fix of [undefined, null, 'next']) {
+        const summary = summarise(changes, [applied(18), applied(17)], false, given('1.5.1', fix));
+        expect(summary).toMatchObject({ pending: 0, exact: false, more: false });
+        expect(summary.rows.map(({ status }) => status)).toEqual(['MERGED', 'DEPLOYED']);
+        expect(standingOf(summary)).toEqual({ partial: false, awaiting: false });
+        expect(summarise(changes, [applied(18), applied(17)], true, given('1.5.1', fix)).exact).toBe(false);
+      }
+      expect(summarise(changes, [applied(18), applied(17)], false, given('1.5.2', '1.5.2'))).toMatchObject({ pending: 0, exact: true });
+    });
+
+    it('are exact by migrations alone where the version the server runs is not known or is not a semantic version, or the driver reads no versions', () => {
+      const changes = [code('fix'), change([migration(18)])];
+      expect(summarise(changes, [applied(18)], false, packages(undefined, {}))).toMatchObject({ pending: 0, exact: true });
+      expect(summarise(changes, [applied(18)], false, packages('v1.5.0', {}))).toMatchObject({ pending: 0, exact: true });
+      expect(summarise(changes, [applied(18)], false)).toMatchObject({ pending: 0, exact: true });
+    });
+
+    it('are exact when the only changes without a version to compare hold no code', () => {
+      expect(summarise([change([migration(18)]), change([migration(17)])], [applied(18), applied(17)], false, packages('1.5.1', {}))).toMatchObject({ pending: 0, exact: true });
     });
 
     it('end where they would without package versions while the server runs a version that is not a semantic version', () => {
