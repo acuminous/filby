@@ -11,6 +11,7 @@ This version reads and does not act. A team proposes, approves, merges and withd
 - [Prerequisites](#prerequisites)
 - [Installing](#installing)
 - [Registering a GitHub App](#registering-a-github-app)
+- [Setting up the repository](#setting-up-the-repository)
 - [Configuring Filby UI](#configuring-filby-ui)
   - [Options](#options)
   - [Servers](#servers)
@@ -69,6 +70,16 @@ The driver signs each user in to GitHub through a GitHub App that belongs to the
 | Metadata | Read-only | The repository, and the rules of a branch. GitHub selects it for every app |
 
 A user's token can do no more than the app is permitted and no more than the user is permitted, whichever is less. Give each user of Filby UI read access to the repository on GitHub in the usual way.
+
+## Setting up the repository
+
+Give each server a branch of its own. The first server's branch is where changes enter, by a pull request or by a push. Create each later server's branch from the branch of the server before it, so that the two share their history.
+
+To release changes to a later server, open a pull request into its branch. For the second server, open it from a branch created at the newest change to release, with no further commits. For a server after that, open it from the branch of the server before it.
+
+Merge each release with a merge commit, which needs "Allow merge commits" in the repository's settings. A merge commit joins the history of the two branches, and that is how the driver tells which changes a server has. When a release is squashed or rebased, the server's branch has the content of the changes and none of their commits. The Releases page then shows the server as not having received them, and goes on offering them as available.
+
+Pull requests into the first server's branch can be merged in any way. A squashed pull request and one merged with a merge commit are each one change.
 
 ## Configuring Filby UI
 
@@ -201,9 +212,7 @@ A release is a pull request into the branch of a server that has an upstream. A 
 | Merged | Was merged. The merger is the user who merged it |
 | Withdrawn | Was closed without merging |
 
-A release carries the changes that its pull request would bring to the server's branch, up to the commit the pull request was opened from.
-
-Merge a release with a merge commit, and not by squashing or rebasing. A merge commit keeps the history of the two branches joined, which is how the driver tells that the changes have reached the server. After a squash or a rebase the same changes are offered again.
+A release carries the changes that its pull request would bring to the server's branch, up to the commit the pull request was opened from. A merged release lists its changes when it was merged with a merge commit, as [Setting up the repository](#setting-up-the-repository) describes, and none otherwise.
 
 Each change on a later server names who proposed, approved and merged the release that carried it. They come from the pull request that the merge commit belongs to. A branch that was merged with no pull request names the author of the merge commit as both proposer and merger, with no approvals.
 
@@ -223,7 +232,9 @@ GitHub allows each signed-in user 5,000 requests an hour. Filby UI reads each se
 - For what can change, such as the newest commits on a branch and the open pull requests, the driver asks GitHub whether its copy is still current. GitHub answers "not modified" when it is, and does not count that request against the limit.
 - Nothing one user has read is given to another. Each user's requests are made with their own token.
 
-Listing changes needs the number of changes on the branch, so the first reading for each user walks the whole of the first server's branch, at one request for every 100 commits. A branch of 5,000 commits takes about 50 requests, once.
+The driver reads no further back along a branch than the page it is asked for. GitHub lists 100 commits or 100 pull requests for one request, so the newest page of a server's changes, drafts or releases takes one such request, and each 100 further back takes one more. For a later server the driver also asks GitHub once where the server's branch meets the first server's branch.
+
+Each change, draft or release on a page then takes a few requests of its own, for its files, its pull request and its reviews. A release lists every change it carries, so a release of many changes takes more.
 
 When GitHub limits requests or fails, Filby UI shows the error and tries again as its own README describes.
 

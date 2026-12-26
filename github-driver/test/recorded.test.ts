@@ -17,7 +17,7 @@ const servers: DriverServer[] = [
 const unrecorded: string[] = [];
 const site = 'https://github.com/example/recordings';
 const user = { id: '1001', name: 'User 1', link: 'https://github.com/user-1' };
-const [five, four, manifest, parks, seed] = ['f9eb6ae5305f054a5af2b4453e9e94916f4d004d', '986d80e6309dfc12812413747ecab9c8fb06b8a4', '2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a', '95b94b52812b010ab04488f0cdd48d731de180eb', 'f4d46aa097b4ea48e0aca81da709da08f3c2d64d'] as [string, string, string, string, string];
+const [seven, five, four, manifest, parks, seed] = ['af58f6fed7f7961ef26b9dc27ca4e68a1868e932', 'f9eb6ae5305f054a5af2b4453e9e94916f4d004d', '986d80e6309dfc12812413747ecab9c8fb06b8a4', '2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a', '95b94b52812b010ab04488f0cdd48d731de180eb', 'f4d46aa097b4ea48e0aca81da709da08f3c2d64d'] as [string, string, string, string, string, string];
 
 describe('The driver, replaying answers recorded from a repository on GitHub', () => {
   let driver: Driver;
@@ -51,12 +51,13 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
     assert.deepEqual(await driver.access({ session, server: 'first' }), [Access.READ_CHANGES, Access.READ_DRAFTS]);
   });
 
-  it('reads the first branch as five changes, whether pushed, squashed with trailers or squashed by GitHub', async () => {
-    const { items, total } = await changes('first', ChangeListing.PRESENT);
-    assert.equal(total, 5);
+  it('reads the first branch as six changes, whether pushed, squashed with trailers or squashed by GitHub', async () => {
+    const { items, more } = await changes('first', ChangeListing.PRESENT);
+    assert.equal(more, false);
     assert.deepEqual(
       items.map(({ id, title, comment, changeTypes, link, since }) => ({ id, title, comment, changeTypes, link, since })),
       [
+        { id: seven, title: 'Seven (#9)', comment: '* Add seven\n\n* Note\n\n---------\n\nCo-authored-by: user-3 <someone@example.com>', changeTypes: ['MIGRATIONS'], link: `${site}/pull/9`, since: '2026-12-26T17:07:52Z' },
         { id: five, title: 'Five', comment: 'Body.', changeTypes: ['MIGRATIONS'], link: `${site}/commit/${five}`, since: '2026-12-26T13:12:11Z' },
         { id: four, title: 'q6-one (#4)', comment: '* Manifest for q6-one\n\n* Add 0004.one.yaml', changeTypes: ['MIGRATIONS'], link: `${site}/pull/4`, since: '2026-12-26T12:53:24Z' },
         { id: manifest, title: 'Add manifest (#2)', comment: 'Body line', changeTypes: [], link: `${site}/pull/2`, since: '2026-12-26T12:53:05Z' },
@@ -66,9 +67,9 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
     );
     assert.deepEqual(
       items.map(({ migrations }) => migrations.map(({ name }) => name)),
-      [['0005.five.yaml', '0005.note.yaml'], ['0004.one.yaml'], [], ['0002.parks.yaml'], ['0000.define-schema.yaml', '0001.initial-vat-rates.yaml']],
+      [['0007.note.yaml', '0007.seven.yaml'], ['0005.five.yaml', '0005.note.yaml'], ['0004.one.yaml'], [], ['0002.parks.yaml'], ['0000.define-schema.yaml', '0001.initial-vat-rates.yaml']],
     );
-    assert.equal(items[3]?.migrations[0]?.link, `${site}/blob/${parks}/migrations/0002.parks.yaml`);
+    assert.equal(items[4]?.migrations[0]?.link, `${site}/blob/${parks}/migrations/0002.parks.yaml`);
   });
 
   it('takes the author and the approver from trailers, then from the pull request, then from the commit', async () => {
@@ -76,6 +77,7 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
     assert.deepEqual(
       items.map(({ author, approver }) => ({ author, approver })),
       [
+        { author: { id: '1002', name: 'user-2', link: 'https://github.com/user-2' }, approver: { id: '1003', name: 'user-3', link: 'https://github.com/user-3' } },
         { author: { id: '1@users.noreply.github.com', name: 'One' }, approver: { id: '2@users.noreply.github.com', name: 'Two' } },
         { author: user, approver: undefined },
         { author: user, approver: undefined },
@@ -86,8 +88,8 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
   });
 
   it('reads the second branch as the changes a merge commit carried and the change the branch started from', async () => {
-    const { items, total } = await changes('second', ChangeListing.PRESENT);
-    assert.equal(total, 3);
+    const { items, more } = await changes('second', ChangeListing.PRESENT);
+    assert.equal(more, false);
     const carried = { proposer: user, proposedAt: '2026-12-26T12:53:44Z', approvals: [], merger: user };
     assert.deepEqual(
       items.map(({ id, since, release }) => ({ id, since, release })),
@@ -100,11 +102,12 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
   });
 
   it('offers the second server the changes that only the first branch has', async () => {
-    const { items, total } = await changes('second', ChangeListing.AVAILABLE);
-    assert.equal(total, 2);
+    const { items, more } = await changes('second', ChangeListing.AVAILABLE);
+    assert.equal(more, false);
     assert.deepEqual(
       items.map(({ id, release }) => ({ id, release })),
       [
+        { id: seven, release: undefined },
         { id: five, release: undefined },
         { id: four, release: undefined },
       ],
@@ -112,8 +115,8 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
   });
 
   it('reads the open pull requests against the first branch as drafts that their author may not approve', async () => {
-    const { items, total } = accepted(await driver.listDrafts({ session, server: 'first', page }));
-    assert.equal(total, 2);
+    const { items, more } = accepted(await driver.listDrafts({ session, server: 'first', page }));
+    assert.equal(more, false);
     assert.deepEqual(
       items.map(({ id, title, comment, state, author, proposer, preparedAt, proposedAt, changeTypes, hints, link }) => ({ id, title, comment, state, author, proposer, preparedAt, proposedAt, changeTypes, hints, link })),
       [
@@ -125,8 +128,8 @@ describe('The driver, replaying answers recorded from a repository on GitHub', (
   });
 
   it('reads the merged pull request against the second branch as a release', async () => {
-    const { items, total } = accepted(await driver.listReleases({ session, server: 'second', page }));
-    assert.equal(total, 1);
+    const { items, more } = accepted(await driver.listReleases({ session, server: 'second', page }));
+    assert.equal(more, false);
     const [release] = items;
     assert.deepEqual(
       { ...release, changes: release?.changes.map(({ id }) => id) },

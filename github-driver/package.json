@@ -20,15 +20,19 @@
     "dist",
     "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "interface": "npm run build --workspace @filby/driver-interface",
     "build": "npm run interface && tsc --project tsconfig.build.json",
     "typecheck": "npm run interface && tsc --noEmit",
     "pretest": "npm run interface && tsc",
-    "test": "node --test 'build/test/*.test.js'"
+    "test": "node --test 'build/test/*.test.js'",
+    "prepack": "npm run build"
   },
   "dependencies": {
-    "@filby/driver-interface": "*"
+    "@filby/driver-interface": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

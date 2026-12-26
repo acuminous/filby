@@ -3,10 +3,10 @@ import { DraftState, ReleaseState } from '@filby/driver-interface';
 import type { ApiPull, Changes } from './changes.js';
 import { compact } from './changes.js';
 import type { GitHub } from './github.js';
-import { AT_ONCE, mapLimited, unexpected } from './github.js';
-import type { ApiFile, History } from './history.js';
+import { unexpected } from './github.js';
+import type { ApiFile, History, Labels } from './history.js';
 import { refPath } from './history.js';
-import type { Account, Configuration, Line, Server, Session } from './types.js';
+import type { Account, Configuration, Reply, Server, Session } from './types.js';
 
 type ApiEvent = {
   event: string;
@@ -26,10 +26,13 @@ export type Pulls = ReturnType<typeof createPulls>;
 export function createPulls(configuration: Configuration, github: GitHub, history: History, changes: Changes) {
   const { repo } = history;
 
-  async function pulls(session: Session, branch: string, state: string): Promise<ApiPull[]> {
-    const reply = await github.all<ApiPull>(session, `${repo}/pulls?state=${state}&base=${encodeURIComponent(branch)}&sort=created&direction=desc&per_page=100`);
-    if (reply.status !== 200) throw unexpected(reply, `the pull requests against ${branch}`);
-    return reply.body;
+  async function* pulls(session: Session, branch: string, state: string): AsyncGenerator<ApiPull> {
+    for (let path: string | undefined = `${repo}/pulls?state=${state}&base=${encodeURIComponent(branch)}&sort=created&direction=desc&per_page=100`; path !== undefined; ) {
+      const reply: Reply<ApiPull[]> = await github.get<ApiPull[]>(session, path);
+      if (reply.status !== 200) throw unexpected(reply, `the pull requests against ${branch}`);
+      yield* reply.body;
+      path = reply.next;
+    }
   }
 
   async function pull(session: Session, id: string): Promise<ApiPull | undefined> {
@@ -91,8 +94,8 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     });
   }
 
-  async function drafts(session: Session, server: Server): Promise<ApiPull[]> {
-    return server.upstream === undefined ? pulls(session, server.branch, 'open') : [];
+  async function* drafts(session: Session, server: Server): AsyncGenerator<ApiPull> {
+    if (server.upstream === undefined) yield* pulls(session, server.branch, 'open');
   }
 
   async function openDraft(session: Session, server: Server, id: string): Promise<ApiPull | undefined> {
@@ -106,16 +109,18 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     return approvals.length > 0 ? ReleaseState.APPROVED : ReleaseState.PROPOSED;
   }
 
-  async function carried(session: Session, line: Line, server: Server, upstream: Server, found: ApiPull): Promise<Change[]> {
+  async function carried(session: Session, server: Server, labels: Labels | undefined, found: ApiPull): Promise<Change[]> {
     const merge = found.merged_at !== null && found.merge_commit_sha !== null ? await history.load(session, found.merge_commit_sha) : undefined;
     if (found.merged_at !== null && merge?.parents.length !== 2) return [];
     const [before, chosen] = merge ? (merge.parents as [string, string]) : [found.state === 'open' ? undefined : found.base.sha, found.head.sha];
-    const from = await history.reach(session, line, chosen, true);
-    const to = before === undefined ? await history.position(session, line, server) : await history.reach(session, line, before, true);
-    return changes.listed(session, line, upstream, from, to);
+    const from = await history.chosen(session, server, chosen);
+    if (!from) return [];
+    const held = before === undefined ? await history.start(session, server) : undefined;
+    const until = before === undefined ? (held ? [held] : []) : await history.reached(session, server, before);
+    return changes.listed(session, history.carried(session, labels, from, until));
   }
 
-  async function describe(session: Session, line: Line, server: Server, upstream: Server, listed: ApiPull): Promise<Omit<Release, 'hints'>> {
+  async function describe(session: Session, server: Server, labels: Labels | undefined, listed: ApiPull): Promise<Omit<Release, 'hints'>> {
     const open = listed.state === 'open';
     const found = listed.merged_at !== null && listed.merged_by === undefined ? ((await pull(session, String(listed.number))) ?? listed) : listed;
     const approvals = await changes.approvals(session, found.number, open);
@@ -123,7 +128,7 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
       id: String(found.number),
       server: server.id,
       state: stateOf(found, approvals),
-      changes: await carried(session, line, server, upstream, found),
+      changes: await carried(session, server, labels, found),
       link: found.html_url,
       proposer: await author(session, found.user),
       proposedAt: found.created_at,
@@ -133,22 +138,23 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     });
   }
 
-  async function release(session: Session, line: Line, server: Server, upstream: Server, found: ApiPull): Promise<Release> {
+  async function release(session: Session, server: Server, labels: Labels | undefined, found: ApiPull): Promise<Release> {
     const open = found.state === 'open';
-    const described = open ? await describe(session, line, server, upstream, found) : await github.once(session, `release ${found.number} ${found.updated_at}`, () => describe(session, line, server, upstream, found));
+    const described = open ? await describe(session, server, labels, found) : await github.once(session, `release ${found.number} ${found.updated_at}`, () => describe(session, server, labels, found));
     const { id } = session.user;
     const mayApprove = open && described.proposer.id !== id && !described.approvals.some(({ approver }) => approver.id === id);
     return { ...described, hints: { mayApprove } };
   }
 
-  async function releases(session: Session, server: Server, state: ReleaseState | undefined): Promise<ApiPull[]> {
-    if (server.upstream === undefined) return [];
-    const found = (await pulls(session, server.branch, state === undefined ? 'all' : (states[state] as string))).filter((each) => !each.draft);
-    if (state === undefined) return found;
-    if (state === ReleaseState.MERGED) return found.filter(({ merged_at }) => merged_at !== null);
-    if (state === ReleaseState.WITHDRAWN) return found.filter(({ merged_at }) => merged_at === null);
-    const approved = await mapLimited(found, AT_ONCE, async ({ number }) => (await changes.approvals(session, number)).length > 0);
-    return found.filter((_, index) => approved[index] === (state === ReleaseState.APPROVED));
+  async function* releases(session: Session, server: Server, state: ReleaseState | undefined): AsyncGenerator<ApiPull> {
+    if (server.upstream === undefined) return;
+    for await (const found of pulls(session, server.branch, state === undefined ? 'all' : (states[state] as string))) {
+      if (found.draft) continue;
+      if (state === ReleaseState.MERGED && found.merged_at === null) continue;
+      if (state === ReleaseState.WITHDRAWN && found.merged_at !== null) continue;
+      if ((state === ReleaseState.PROPOSED || state === ReleaseState.APPROVED) && (await changes.approvals(session, found.number)).length > 0 !== (state === ReleaseState.APPROVED)) continue;
+      yield found;
+    }
   }
 
   return { drafts, openDraft, draft, releases, release };

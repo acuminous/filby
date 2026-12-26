@@ -61,6 +61,7 @@ function scrubText(text) {
   return scrubbed
     .replaceAll(owner, placeholder.owner)
     .replaceAll(name, placeholder.repository.split('/')[1])
+    .replaceAll(/(#pullrequestreview-|#issuecomment-|#discussion_r)\d+/g, '$10')
     .replaceAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (address) => (/@(users\.noreply\.github\.com|github\.com|example\.com)$/.test(address) ? address : 'someone@example.com'));
 }
 

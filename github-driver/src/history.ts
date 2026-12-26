@@ -1,6 +1,6 @@
 import type { GitHub } from './github.js';
 import { unexpected } from './github.js';
-import type { Account, Commit, Configuration, Line, Segment, Server, Session } from './types.js';
+import type { Account, Commit, Configuration, Server, Session } from './types.js';
 
 export type ApiCommit = {
   sha: string;
@@ -17,12 +17,14 @@ export type ApiFile = {
 };
 
 type ApiComparison = {
-  merge_base_commit?: { sha: string } | null;
+  merge_base_commit?: ApiCommit | null;
 };
 
 type Head = { state: 'found'; sha: string } | { state: 'missing' } | { state: 'empty' };
 
-const MERGE_BASE_SEARCH = 1000;
+export type Carried = { commit: Commit; merge?: Commit };
+
+export type Labels = { server: Server; base: Commit };
 
 export type History = ReturnType<typeof createHistory>;
 
@@ -61,7 +63,7 @@ export function createHistory(configuration: Configuration, github: GitHub) {
   }
 
   async function head(session: Session, branch: string): Promise<Head> {
-    const reply = await github.get<ApiCommit[]>(session, `${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`);
+    const reply = await github.get<ApiCommit[]>(session, `${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=100`);
     if (reply.status === 409) return { state: 'empty' };
     if (reply.status === 404) return { state: 'missing' };
     const [newest] = reply.status === 200 ? reply.body : [];
@@ -70,93 +72,113 @@ export function createHistory(configuration: Configuration, github: GitHub) {
     return { state: 'found', sha: newest.sha };
   }
 
-  async function line(session: Session, branch: string): Promise<Line | undefined> {
-    const at = await head(session, branch);
-    if (at.state === 'missing') return undefined;
-    if (at.state === 'empty') return { shas: [], index: new Map() };
-    const previous = session.lines.get(branch);
-    if (previous?.shas[0] === at.sha) return previous;
-    const walked: string[] = [];
-    let rest: string[] = [];
-    for (let sha: string | undefined = at.sha; sha !== undefined; ) {
-      const met = previous?.index.get(sha);
-      if (previous && met !== undefined) {
-        rest = previous.shas.slice(met);
-        break;
-      }
-      const commit = await load(session, sha);
-      if (!commit) throw new Error(`GitHub did not return the commit ${sha} of the branch ${branch}`);
-      walked.push(sha);
-      sha = commit.parents[0];
-    }
-    const shas = [...walked, ...rest];
-    const built = { shas, index: new Map(shas.map((sha, position) => [sha, position])) };
-    session.lines.set(branch, built);
-    return built;
+  async function top(session: Session): Promise<string | undefined> {
+    const at = await head(session, first.branch);
+    if (at.state === 'missing') throw new Error(`The branch ${first.branch} was not found in ${configuration.repository}`);
+    return at.state === 'found' ? at.sha : undefined;
   }
 
-  async function root(session: Session): Promise<Line> {
-    const found = await line(session, first.branch);
-    if (!found) throw new Error(`The branch ${first.branch} was not found in ${configuration.repository}`);
-    return found;
-  }
-
-  async function mergeBase(session: Session, from: string, ref: string, revalidate: boolean): Promise<string | undefined> {
-    const reply = await github.get<ApiComparison>(session, `${repo}/compare/${from}...${refPath(ref)}?per_page=1`, revalidate);
+  async function compared(session: Session, from: string, ref: string, revalidate: boolean): Promise<Commit | undefined> {
+    const reply = await github.get<ApiComparison>(session, `${repo}/compare/${refPath(from)}...${refPath(ref)}?per_page=1`, revalidate);
     if (reply.status === 404) return undefined;
-    if (reply.status !== 200) throw unexpected(reply, `how ${ref} compares with ${first.branch}`);
-    return reply.body.merge_base_commit?.sha;
+    if (reply.status !== 200) throw unexpected(reply, `how ${ref} compares with ${from}`);
+    const base = reply.body.merge_base_commit;
+    return base ? (session.commits.get(base.sha) ?? keep(session, base)) : undefined;
   }
 
-  async function reach(session: Session, changes: Line, ref: string, isSha: boolean): Promise<number> {
-    const newest = changes.shas[0];
-    if (newest === undefined) return 0;
-    const direct = changes.index.get(ref);
-    if (direct !== undefined) return direct;
-    let sha = isSha ? await github.once(session, `base ${ref}`, () => mergeBase(session, newest, ref, false)) : await mergeBase(session, newest, ref, true);
-    for (let steps = 0; sha !== undefined && steps < MERGE_BASE_SEARCH; steps += 1) {
-      const found = changes.index.get(sha);
-      if (found !== undefined) return found;
-      sha = (await load(session, sha))?.parents[0];
+  function shared(session: Session, sha: string): Promise<Commit | undefined> {
+    return github.once(session, `base ${sha}`, () => compared(session, first.branch, sha, false));
+  }
+
+  async function start(session: Session, server: Server): Promise<Commit | undefined> {
+    if (server.upstream !== undefined) {
+      const base = await compared(session, first.branch, server.branch, true);
+      if (!base) await top(session);
+      return base;
     }
-    return changes.shas.length;
+    const sha = await top(session);
+    return sha === undefined ? undefined : load(session, sha);
   }
 
-  function position(session: Session, changes: Line, server: Server): Promise<number> {
-    return server.upstream === undefined ? Promise.resolve(0) : reach(session, changes, server.branch, false);
+  function within(session: Session, sha: string, of: Commit): Promise<boolean> {
+    if (sha === of.sha) return Promise.resolve(true);
+    return github.once(session, `within ${of.sha} ${sha}`, async () => (await compared(session, of.sha, sha, false))?.sha === sha);
   }
 
-  function segments(session: Session, changes: Line, server: Server): Promise<Segment[]> {
-    if (server.upstream === undefined) return Promise.resolve([]);
-    return head(session, server.branch).then((at) => {
-      if (at.state !== 'found') return [];
-      return github.once(session, `segments ${server.branch} ${at.sha} ${changes.shas[0]}`, async () => {
-        const list: Segment[] = [];
-        for (let sha: string | undefined = at.sha; sha !== undefined; ) {
-          const commit = await load(session, sha);
-          if (!commit) break;
-          const shared = changes.index.get(commit.sha);
-          if (shared !== undefined) {
-            list.push({ top: shared });
-            break;
-          }
-          const [next, second] = commit.parents;
-          if (second !== undefined) list.push({ top: await reach(session, changes, second, true), merge: commit });
-          sha = next;
+  async function* walk(session: Session, from: Commit | undefined, until: Commit[] = []): AsyncGenerator<Commit> {
+    const limit = until.length > 0 ? Math.min(...until.map(({ committedAt }) => Date.parse(committedAt))) : Number.NEGATIVE_INFINITY;
+    for (let commit = from; commit !== undefined; ) {
+      const { sha } = commit;
+      if (until.some((each) => each.sha === sha) || Date.parse(commit.committedAt) < limit) return;
+      session.known.add(sha);
+      yield commit;
+      const [parent] = commit.parents;
+      if (parent === undefined) return;
+      commit = await load(session, parent);
+      if (!commit) throw new Error(`GitHub did not return the commit ${parent}`);
+    }
+  }
+
+  async function reached(session: Session, server: Server, sha: string): Promise<Commit[]> {
+    const commit = await load(session, sha);
+    const [, merged] = commit?.parents ?? [];
+    const found = commit && merged !== undefined && server.upstream === first.id ? [commit, await load(session, merged)] : [await shared(session, sha)];
+    return found.filter((each) => each !== undefined);
+  }
+
+  function rooted(session: Session, sha: string, base: Commit): Promise<boolean> {
+    if (session.known.has(sha) || sha === base.sha) return Promise.resolve(true);
+    return github.once(session, `rooted ${sha}`, async () => (await compared(session, base.sha, sha, false))?.sha === sha);
+  }
+
+  function newer(one: Commit, other: Commit): boolean {
+    return Date.parse(one.committedAt) > Date.parse(other.committedAt);
+  }
+
+  function chosen(session: Session, server: Server, sha: string): Promise<Commit | undefined> {
+    return server.upstream === first.id ? load(session, sha) : shared(session, sha);
+  }
+
+  async function* labelled(session: Session, { server, base }: Labels, from: Commit, until?: Commit[]): AsyncGenerator<Carried> {
+    const own = await head(session, server.branch);
+    let next = own.state === 'found' ? own.sha : undefined;
+    let merge: Commit | undefined;
+    for await (const commit of walk(session, from, until)) {
+      while (next !== undefined) {
+        const candidate = await load(session, next);
+        if (!candidate || candidate.sha === commit.sha) {
+          merge = undefined;
+          next = undefined;
+          break;
         }
-        return list;
-      });
-    });
-  }
-
-  function carrier(list: Segment[], index: number): Commit | undefined {
-    let found: Commit | undefined;
-    for (const segment of list) {
-      if (segment.top > index) break;
-      found = segment.merge;
+        const [parent, merged] = candidate.parents;
+        if (merged === undefined ? await rooted(session, candidate.sha, base) : (await chosen(session, server, merged))?.sha !== commit.sha) break;
+        if (merged !== undefined) merge = candidate;
+        next = parent;
+      }
+      yield { commit, ...(merge && { merge }) };
     }
-    return found;
   }
 
-  return { repo, first, load, root, reach, position, segments, carrier };
+  async function* carried(session: Session, labels: Labels | undefined, from: Commit | undefined, until?: Commit[]): AsyncGenerator<Carried> {
+    if (!from) return;
+    if (labels && !newer(from, labels.base)) {
+      let met = false;
+      for await (const each of labelled(session, labels, labels.base, until)) {
+        met ||= each.commit.sha === from.sha;
+        if (met) yield each;
+        else if (newer(from, each.commit)) break;
+      }
+      if (met) return;
+    }
+    for await (const commit of walk(session, from, until)) yield { commit };
+  }
+
+  async function labels(session: Session, server: Server | undefined): Promise<Labels | undefined> {
+    if (server?.upstream === undefined) return undefined;
+    const base = await start(session, server);
+    return base && { server, base };
+  }
+
+  return { repo, first, load, head, top, start, reached, chosen, within, carried, labels };
 }

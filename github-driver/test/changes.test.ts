@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import type { Change } from '@filby/driver-interface';
+import type { Change, Page } from '@filby/driver-interface';
 import { ChangeListing, ChangeType, RefusalReason } from '@filby/driver-interface';
 import { accepted, createWorld, ids, page, refused } from './support.js';
 
@@ -12,7 +12,7 @@ const ben = { id: '1002', name: 'Ben Example', link: 'https://github.com/ben-exa
 
 let session: string;
 
-async function present(given = page): Promise<{ items: Change[]; total: number }> {
+async function present(given = page): Promise<Page<Change>> {
   return accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page: given }));
 }
 
@@ -29,8 +29,8 @@ describe('The changes on the first server', () => {
     const side = github.push(number, { author: 'ben', message: 'More parks', changes: { 'migrations/0003.more-parks.yaml': '- more' } });
     const merged = github.accept(number, { by: 'ada', method: 'merge', message: 'Merge pull request #1\n\nParks' });
     const squashed = github.accept(github.open({ base: 'development', user: 'ada', title: 'Prices', changes: { 'src/prices.js': '// prices' } }), { by: 'ada', method: 'squash', message: 'Prices (#2)' });
-    const { items, total } = await present();
-    assert.equal(total, 3);
+    const { items, more } = await present();
+    assert.equal(more, false);
     assert.deepEqual(ids(items), [squashed, merged, direct]);
     assert.ok(!ids(items).includes(side));
     assert.deepEqual(
@@ -140,18 +140,44 @@ describe('The changes on the first server', () => {
     for (let number = 1; number <= 230; number += 1) shas.unshift(github.commit('development', { author: 'ada', message: `Change ${number}`, changes: { 'src/index.js': `// ${number}` } }));
     github.forget();
     const third = await present({ number: 3, size: 100 });
-    assert.equal(third.total, 230);
+    assert.equal(third.more, false);
     assert.deepEqual(ids(third.items), shas.slice(200));
     assert.equal(github.made(/\/commits\?sha=/), 3);
     assert.equal(github.made(/\/commits\/[0-9a-f]{40}$/), 30);
     assert.ok(github.busiest() > 1 && github.busiest() <= 8, `Expected at most 8 requests at once but there were ${github.busiest()}`);
-    assert.deepEqual(ids((await present({ number: 2, size: 7 })).items), shas.slice(7, 14));
-    assert.deepEqual(await present({ number: 4, size: 100 }), { items: [], total: 230 });
+    const second = await present({ number: 2, size: 7 });
+    assert.deepEqual(ids(second.items), shas.slice(7, 14));
+    assert.equal(second.more, true);
+    assert.deepEqual(await present({ number: 4, size: 100 }), { items: [], more: false });
+  });
+
+  it('read one page of commits for the first page of a long branch, and one more for each hundred changes further back', async () => {
+    const shas: string[] = [];
+    for (let number = 1; number <= 450; number += 1) shas.unshift(github.commit('development', { author: 'ada', message: `Change ${number}`, changes: { 'src/index.js': `// ${number}` } }));
+    github.forget();
+    const first = await present({ number: 1, size: 20 });
+    assert.deepEqual(ids(first.items), shas.slice(0, 20));
+    assert.equal(first.more, true);
+    const read = () => github.requests().filter(({ path, status }) => /\/commits\?/.test(path) && status === 200).map(({ path }) => path);
+    assert.deepEqual(read(), ['/repos/example/reference-data/commits?sha=development&per_page=100']);
+    await present({ number: 4, size: 20 });
+    assert.equal(read().length, 1);
+    await present({ number: 5, size: 20 });
+    assert.deepEqual(read().slice(1), [`/repos/example/reference-data/commits?sha=${shas[100]}&per_page=100`]);
+    await present({ number: 9, size: 20 });
+    assert.equal(read().length, 2);
+    await present({ number: 10, size: 20 });
+    assert.equal(read().length, 3);
+    assert.equal(github.made(/\/compare\//), 0);
+    github.forget();
+    const other = await world.signIn('ben');
+    await world.driver.listChanges({ session: other, server: 'development', listing: ChangeListing.PRESENT, page: { number: 1, size: 20 } });
+    assert.equal(github.made(/\/commits\?sha=/), 1);
   });
 
   it('are none in a repository that has no commits', async () => {
-    assert.deepEqual(await present(), { items: [], total: 0 });
-    assert.deepEqual(accepted(await world.driver.listChanges({ session, server: 'staging', listing: ChangeListing.AVAILABLE, page })), { items: [], total: 0 });
+    assert.deepEqual(await present(), { items: [], more: false });
+    assert.deepEqual(accepted(await world.driver.listChanges({ session, server: 'staging', listing: ChangeListing.AVAILABLE, page })), { items: [], more: false });
   });
 
   it('cannot be read when the branch does not exist', async () => {
@@ -175,7 +201,7 @@ describe('The changes on the first server', () => {
     const other = await world.signIn('ben');
     assert.deepEqual(await world.driver.access({ session: other, server: 'development' }), ['READ_CHANGES', 'READ_DRAFTS']);
     assert.deepEqual(await world.driver.access({ session: other, server: 'staging' }), ['READ_CHANGES']);
-    assert.equal(accepted(await world.driver.listChanges({ session: other, server: 'development', listing: ChangeListing.PRESENT, page })).total, 1);
+    assert.equal(accepted(await world.driver.listChanges({ session: other, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 1);
   });
 
   it('are refused for a page that is not a whole number above zero', async () => {

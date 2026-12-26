@@ -66,16 +66,6 @@ export type Reply<Body> = {
   next?: string;
 };
 
-export type Line = {
-  shas: string[];
-  index: Map<string, number>;
-};
-
-export type Segment = {
-  top: number;
-  merge?: Commit;
-};
-
 export type Session = {
   id: string;
   user: User;
@@ -86,6 +76,6 @@ export type Session = {
   inflight: Map<string, Promise<Reply<unknown>>>;
   memo: Map<string, Promise<unknown>>;
   commits: Map<string, Commit>;
-  lines: Map<string, Line>;
+  known: Set<string>;
   readable?: { at: number; value: Promise<boolean> };
 };

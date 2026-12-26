@@ -69,7 +69,7 @@ describe('The requests the driver makes to GitHub', () => {
     await read();
     assert.deepEqual(
       github.requests().map(({ path, status, conditional }) => ({ path, status, conditional })),
-      [{ path: '/repos/example/reference-data/commits?sha=development&per_page=30', status: 304, conditional: true }],
+      [{ path: '/repos/example/reference-data/commits?sha=development&per_page=100', status: 304, conditional: true }],
     );
   });
 
@@ -142,7 +142,7 @@ describe('The requests the driver makes to GitHub', () => {
     await assert.rejects(world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page }), /GitHub answered 502/);
     await assert.rejects(world.driver.access({ session, server: 'development' }), /GitHub answered 502/);
     github.fail(undefined);
-    assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).total, 3);
+    assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 3);
   });
 });
 

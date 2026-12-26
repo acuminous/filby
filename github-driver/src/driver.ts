@@ -42,19 +42,25 @@ function answer<Value>(value: Value): { ok: true; value: Value } {
   return { ok: true, value };
 }
 
-function window<Item>(items: Item[], { number, size }: PageRequest): Result<{ from: number; to: number; total: number }> {
+async function paged<Found, Item>(found: AsyncIterable<Found>, { number, size }: PageRequest, describe: (each: Found) => Promise<Item>): Promise<Result<Page<Item>>> {
   if (!Number.isInteger(number) || number < 1) return refuse(RefusalReason.OTHER, 'A page number must be a whole number above zero');
   if (!Number.isInteger(size) || size < 1) return refuse(RefusalReason.OTHER, 'A page size must be a whole number above zero');
-  const from = Math.min((number - 1) * size, items.length);
-  return answer({ from, to: Math.min(from + size, items.length), total: items.length });
+  const from = (number - 1) * size;
+  const taken: Found[] = [];
+  let passed = 0;
+  let more = false;
+  for await (const each of found) {
+    if (passed >= from + size) {
+      more = true;
+      break;
+    }
+    if (passed >= from) taken.push(each);
+    passed += 1;
+  }
+  return answer({ items: await mapLimited(taken, AT_ONCE, describe), more });
 }
 
-async function paged<Found, Item>(found: Found[], page: PageRequest, describe: (each: Found) => Promise<Item>): Promise<Result<Page<Item>>> {
-  const within = window(found, page);
-  if (!within.ok) return within;
-  const { from, to, total } = within.value;
-  return answer({ items: await mapLimited(found.slice(from, to), AT_ONCE, describe), total });
-}
+async function* nothing(): AsyncGenerator<never> {}
 
 export function createOperations(configuration: Configuration): Driver {
   const { repository, servers, now } = configuration;
@@ -140,7 +146,7 @@ export function createOperations(configuration: Configuration): Driver {
     const account = reply.body as (Account & { name?: string | null }) | undefined;
     if (reply.status !== 200 || !account) throw new Error(`GitHub answered ${reply.status} when asked who signed in`);
     const user: User = { id: String(account.id), name: typeof account.name === 'string' && account.name.trim() !== '' ? account.name.trim() : account.login, link: account.html_url };
-    const session: Session = { id: randomUUID(), user, tokens, ended: false, cache: new Map(), inflight: new Map(), memo: new Map(), commits: new Map(), lines: new Map() };
+    const session: Session = { id: randomUUID(), user, tokens, ended: false, cache: new Map(), inflight: new Map(), memo: new Map(), commits: new Map(), known: new Set() };
     session.memo.set(`user ${account.login}`, Promise.resolve(user));
     sessions.set(session.id, session);
     return answer({ status: SignInStatus.SIGNED_IN, session: session.id, user });
@@ -231,9 +237,8 @@ export function createOperations(configuration: Configuration): Driver {
     },
 
     listDrafts(request) {
-      return reading(request, 'read the drafts', async (session, server) => paged(await pulls.drafts(session, server), request.page, (found) => pulls.draft(session, found)));
+      return reading(request, 'read the drafts', (session, server) => paged(pulls.drafts(session, server), request.page, (found) => pulls.draft(session, found)));
     },
-
     getDraft(request) {
       return reading(request, 'read the draft', async (session, server) => {
         const found = await pulls.openDraft(session, server, request.draft);
@@ -248,40 +253,36 @@ export function createOperations(configuration: Configuration): Driver {
 
     listChanges(request) {
       return reading(request, 'read the changes', async (session, server) => {
-        const line = await history.root(session);
         const upstream = upstreamOf(server);
-        const held = await history.position(session, line, server);
         const available = request.listing === ChangeListing.AVAILABLE;
-        const start = available ? (upstream ? await history.position(session, line, upstream) : held) : held;
-        const end = available ? held : line.shas.length;
-        const within = window(line.shas.slice(start, Math.max(start, end)), request.page);
-        if (!within.ok) return within;
-        const { from, to, total } = within.value;
-        return answer({ items: await changes.listed(session, line, available ? upstream : server, start + from, start + to), total });
+        if (available && !upstream) return paged(nothing(), request.page, async () => undefined as never);
+        const held = await history.start(session, server);
+        const shown = available ? upstream : server;
+        const from = available && upstream ? await history.start(session, upstream) : held;
+        const labels = shown?.upstream !== undefined && from ? { server: shown, base: from } : undefined;
+        return paged(history.carried(session, labels, from, available && held ? [held] : []), request.page, (each) => changes.change(session, each));
       });
     },
-
     getPackageVersion(request) {
       return reading(request, 'read the package version', async (session, server) => {
-        const line = await history.root(session);
-        const upstream = upstreamOf(server);
-        const index = line.index.get(request.change);
-        const newest = Math.min(await history.position(session, line, server), upstream ? await history.position(session, line, upstream) : 0);
-        if (index === undefined || index < newest) return refuse(RefusalReason.NOT_FOUND, `There is no change ${request.change} on ${server.branch} or available to it`);
+        const absent = refuse(RefusalReason.NOT_FOUND, `There is no change ${request.change} on ${server.branch} or available to it`);
+        if (!/^[0-9a-f]{40}$/.test(request.change)) return absent;
+        const newest = await history.start(session, upstreamOf(server) ?? server);
+        const commit = await history.load(session, request.change);
+        if (!newest || !commit || !(await changes.isChange(session, commit, newest))) return absent;
         const version = await changes.version(session, request.change);
         return version === undefined ? refuse(RefusalReason.OTHER, `${configuration.packageFile} gives no version at this change`) : answer({ version });
       });
     },
-
     listReleases(request) {
       return reading(request, 'read the releases', async (session, server) => {
         const upstream = upstreamOf(server);
-        if (!upstream) return paged([], request.page, async () => undefined as never);
-        const line = await history.root(session);
-        return paged(await pulls.releases(session, server, request.state), request.page, (found) => pulls.release(session, line, server, upstream, found));
+        if (!upstream) return paged(nothing(), request.page, async () => undefined as never);
+        const labels = await history.labels(session, upstream);
+        await history.head(session, server.branch);
+        return paged(pulls.releases(session, server, request.state), request.page, (found) => pulls.release(session, server, labels, found));
       });
     },
-
     proposeRelease: acting(unbuilt.proposeRelease),
     approveRelease: acting(unbuilt.approveRelease),
     mergeRelease: acting(unbuilt.mergeRelease),
@@ -289,8 +290,7 @@ export function createOperations(configuration: Configuration): Driver {
 
     getOrigin(request) {
       return reading(request, 'read where a migration came from', async (session, server) => {
-        const line = await history.root(session);
-        const origin = await changes.origin(session, line, server, await history.position(session, line, server), request.namespace, request.level);
+        const origin = await changes.origin(session, server, request.namespace, request.level);
         return origin ? answer(origin) : refuse(RefusalReason.NOT_FOUND, `No change on ${server.branch} adds the migration ${request.level} in the namespace ${request.namespace}`);
       });
     },

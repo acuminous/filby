@@ -58,7 +58,7 @@ describe('A server that receives releases', () => {
       present.map(({ author }) => author.name),
       ['Ada Example', 'Ben Example', 'Ada Example'],
     );
-    assert.equal(accepted(await world.driver.listChanges({ session, server: 'staging', listing: ChangeListing.PRESENT, page })).total, 3);
+    assert.equal(accepted(await world.driver.listChanges({ session, server: 'staging', listing: ChangeListing.PRESENT, page })).items.length, 3);
   });
 
   it('names who proposed, approved and merged the release that carried each change, and when it was merged', async () => {
@@ -200,13 +200,14 @@ describe('A server that receives releases', () => {
     assert.deepEqual(ids(await releases('staging', ReleaseState.WITHDRAWN)), [String(withdrawn)]);
     assert.deepEqual(ids(await releases('staging', ReleaseState.APPROVED)), [String(approved)]);
     assert.deepEqual(ids(await releases('staging', ReleaseState.PROPOSED)), []);
-    assert.deepEqual(accepted(await world.driver.listReleases({ session, server: 'staging', page: { number: 2, size: 2 } })), { items: [(await releases())[2]], total: 3 });
+    assert.deepEqual(accepted(await world.driver.listReleases({ session, server: 'staging', page: { number: 2, size: 2 } })), { items: [(await releases())[2]], more: false });
+    assert.equal(accepted(await world.driver.listReleases({ session, server: 'staging', page: { number: 1, size: 2 } })).more, true);
   });
 
   it('has no drafts, and the first server has no releases', async () => {
     github.open({ base: 'staging', user: 'ben', title: 'Release to staging', head: five });
-    assert.deepEqual(accepted(await world.driver.listDrafts({ session, server: 'staging', page })), { items: [], total: 0 });
-    assert.deepEqual(accepted(await world.driver.listReleases({ session, server: 'development', page })), { items: [], total: 0 });
+    assert.deepEqual(accepted(await world.driver.listDrafts({ session, server: 'staging', page })), { items: [], more: false });
+    assert.deepEqual(accepted(await world.driver.listReleases({ session, server: 'development', page })), { items: [], more: false });
     refused(await world.driver.getDraft({ session, server: 'staging', draft: '2' }), RefusalReason.NOT_FOUND);
   });
 });

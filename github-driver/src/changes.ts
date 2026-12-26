@@ -2,9 +2,9 @@ import type { Approval, Change, ChangeRelease, Migration, Origin, User } from '@
 import { ChangeType } from '@filby/driver-interface';
 import type { GitHub } from './github.js';
 import { AT_ONCE, mapLimited, unexpected } from './github.js';
-import type { ApiCommit, ApiFile, History } from './history.js';
+import type { ApiCommit, ApiFile, Carried, History, Labels } from './history.js';
 import { fromTrailer, isLink, parseMessage, pullNumber } from './message.js';
-import type { Account, Commit, Configuration, Line, Segment, Server, Session } from './types.js';
+import type { Account, Commit, Configuration, Server, Session } from './types.js';
 
 export type ApiPull = {
   number: number;
@@ -139,18 +139,21 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     });
   }
 
-  async function change(session: Session, line: Line, carried: Segment[], index: number): Promise<Change> {
-    const sha = line.shas[index] as string;
-    const { authoredAt, ...described } = await core(session, sha);
-    const merge = history.carrier(carried, index);
-    const commit = (await history.load(session, sha)) as Commit;
+  async function change(session: Session, { commit, merge }: Carried): Promise<Change> {
+    const { authoredAt, ...described } = await core(session, commit.sha);
     return compact({ ...described, since: merge ? merge.committedAt : commit.committedAt, release: merge && (await released(session, merge)) });
   }
 
-  async function listed(session: Session, line: Line, server: Server | undefined, from: number, to: number): Promise<Change[]> {
-    const carried = server ? await history.segments(session, line, server) : [];
-    const indexes = Array.from({ length: Math.max(to - from, 0) }, (_, offset) => from + offset);
-    return mapLimited(indexes, AT_ONCE, (index) => change(session, line, carried, index));
+  async function listed(session: Session, found: AsyncGenerator<Carried>): Promise<Change[]> {
+    const all: Carried[] = [];
+    for await (const each of found) all.push(each);
+    return mapLimited(all, AT_ONCE, (each) => change(session, each));
+  }
+
+  async function isChange(session: Session, commit: Commit, newest: Commit): Promise<boolean> {
+    if (session.known.has(commit.sha)) return Date.parse(commit.committedAt) <= Date.parse(newest.committedAt);
+    if (!(await history.within(session, commit.sha, newest))) return false;
+    return !(await pullsWith(session, commit.sha)).some((pull) => pull.base.ref === history.first.branch && pull.merge_commit_sha !== commit.sha);
   }
 
   async function version(session: Session, sha: string): Promise<string | undefined> {
@@ -168,22 +171,29 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     });
   }
 
-  async function adding(session: Session, line: Line, top: string, path: string): Promise<{ sha?: string; commit?: Commit }> {
+  async function adding(session: Session, top: string, path: string): Promise<Commit | undefined> {
     return github.once(session, `added ${top} ${path}`, async () => {
       const reply = await github.all<ApiCommit>(session, `${repo}/commits?sha=${top}&path=${encodeURIComponent(path)}&per_page=100`, false);
       const oldest = reply.status === 200 ? reply.body.at(-1) : undefined;
-      if (!oldest) return {};
-      if (line.index.has(oldest.sha)) return { sha: oldest.sha };
-      const merged = (await pullsWith(session, oldest.sha)).map((pull) => pull.merge_commit_sha).find((each) => each !== null && line.index.has(each));
-      if (typeof merged === 'string') return { sha: merged };
-      return { commit: await history.load(session, oldest.sha) };
+      if (!oldest) return undefined;
+      const merged = (await pullsWith(session, oldest.sha)).find((pull) => pull.base.ref === history.first.branch && pull.merge_commit_sha !== null)?.merge_commit_sha;
+      return history.load(session, merged ?? oldest.sha);
     });
   }
 
-  async function origin(session: Session, line: Line, server: Server, position: number, namespace: string, level: number): Promise<Origin | undefined> {
+  async function carrier(session: Session, labels: Labels | undefined, added: Commit): Promise<Commit | undefined> {
+    if (!labels) return undefined;
+    return github.once(session, `carrier ${labels.server.id} ${labels.base.sha} ${added.sha}`, async () => {
+      for await (const { commit, merge } of history.carried(session, labels, added)) return commit.sha === added.sha ? merge : undefined;
+      return undefined;
+    });
+  }
+
+  async function origin(session: Session, server: Server, namespace: string, level: number): Promise<Origin | undefined> {
     const folder = folders.find((each) => each.namespace === namespace);
-    const top = line.shas[position];
-    if (!folder || top === undefined) return undefined;
+    const from = await history.start(session, server);
+    if (!folder || !from) return undefined;
+    const top = from.sha;
     const entries = await github.once(session, `folder ${top} ${folder.path}`, async () => {
       const reply = await github.get<{ name: string; path: string; type: string }[]>(session, `${repo}/contents/${encodeURI(folder.path)}?ref=${top}`, false);
       if (reply.status === 404) return [];
@@ -192,18 +202,13 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     });
     const file = entries.find(({ name, type }) => type === 'file' && levelOf(name) === level);
     if (!file) return undefined;
-    const added = await adding(session, line, top, file.path);
-    const index = added.sha === undefined ? undefined : line.index.get(added.sha);
-    if (added.sha === undefined || index === undefined) {
-      if (!added.commit) return undefined;
-      const migration = { namespace, level, name: file.name, link: `https://github.com/${repository}/blob/${added.commit.sha}/${encodeURI(file.path)}` };
-      return { migration, author: await committer(session, added.commit), authoredAt: added.commit.authoredAt, link: added.commit.link };
-    }
+    const added = await adding(session, top, file.path);
+    if (!added) return undefined;
     const { migrations, author, authoredAt, approver, approvedAt, link } = await core(session, added.sha);
     const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `https://github.com/${repository}/blob/${added.sha}/${encodeURI(file.path)}` };
-    const merge = history.carrier(await history.segments(session, line, server), index);
+    const merge = await carrier(session, server.upstream === undefined ? undefined : { server, base: from }, added);
     return compact({ migration, author, authoredAt, approver, approvedAt, release: merge && (await released(session, merge)), link });
   }
 
-  return { person, approvals, classify, listed, version, origin };
+  return { person, approvals, classify, change, listed, isChange, version, origin };
 }

@@ -6,7 +6,8 @@ Not yet released. The first version of the GitHub driver, which signs users in a
 
 - `createFilbyDriver`, the factory that Filby UI calls to load the driver from a configuration file. Its options are the repository, the client id of the team's GitHub App, the migrations folders with their namespaces and the package file. Each server's `source` gives its branch.
 - Signing in with a code through GitHub's device flow, which needs the app's client id and no secret. The driver keeps each user's token in memory, renews it before it expires and never refreshes one session twice at once.
-- The changes on the first server's branch, read by walking the first parent of each commit, with the title, comment, migrations, change types and link of each.
+- The changes on the first server's branch, read by following the first parent of each commit, with the title, comment, migrations, change types and link of each.
+- Lists read a page at a time. The driver reads no further back along a branch, or through the pull requests, than the page asked for, at one request to GitHub for every 100 commits or pull requests.
 - The author and the approver of a change, from the `Authored-by`, `Approved-by` and `Draft` trailers of its commit message, then from the pull request that the commit merged, then from the commit.
 - The changes a later server has and the ones available to it, with who proposed, approved and merged the release that carried each.
 - The open pull requests against the first server's branch as drafts, with a hint about whether the signed-in user may approve each.
