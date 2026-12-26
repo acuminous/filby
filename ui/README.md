@@ -151,7 +151,7 @@ How a user signs in depends on the driver.
 | Device | Enters the code that the banner shows at the link beside it, on any device. The UI checks as often as the driver asks, and signs the user in once the code is accepted. |
 | Redirect | Follows the system's own sign-in page, which returns to the page the user left. |
 
-When a sign-in is refused, the banner shows the reason that the system gave. Once a user is signed in, the foot of the menu shows their name with Sign out beside it.
+When a sign-in is refused, the banner shows the reason that the system gave. Once a user is signed in, the foot of the menu shows their name with Sign out beneath it.
 
 The UI's server keeps each driver's session in a cookie that scripts in the page cannot read, limited to the UI's base path. The cookie lasts until the user signs out or closes the browser. Serve the UI over https anywhere other than a developer's own machine. Behind a proxy that ends the https connection, have the proxy send `X-Forwarded-Proto: https`, so that the cookie is marked as secure.
 
