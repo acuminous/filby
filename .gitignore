@@ -10,3 +10,5 @@ driver-interface/build
 driver-interface/src/version.ts
 in-memory-driver/dist
 in-memory-driver/build
+github-driver/dist
+github-driver/build

@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import type { DriverServer } from '@filby/driver-interface';
+import { SignInMethod } from '@filby/driver-interface';
+import { createFilbyDriver } from '../src/index.js';
+import { accepted } from './support.js';
+
+const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+const [file, folders, ...rest] = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
+
+function serversOf(configured: { name: string; source: { driver: string; branch: string }; release?: { from: string } }[]): DriverServer[] {
+  return configured.map(({ name, source: { driver, ...source }, release }) => ({ id: name.toLowerCase(), name, source, ...(release && { upstream: release.from.toLowerCase() }) }));
+}
+
+describe('The examples in the README', () => {
+  it('are a configuration file for Filby UI and the options for several migrations folders', () => {
+    assert.deepEqual(rest, []);
+    assert.deepEqual(Object.keys(file), ['servers', 'drivers']);
+    assert.deepEqual(Object.keys(file.drivers), ['@filby/github-driver']);
+    assert.deepEqual(Object.keys(folders), ['repository', 'clientId', 'migrations', 'packageFile']);
+    for (const server of file.servers) assert.equal(server.source.driver, '@filby/github-driver');
+  });
+
+  it('create a driver for the pipeline the README describes', async () => {
+    const servers = serversOf(file.servers);
+    for (const options of [file.drivers['@filby/github-driver'], folders]) {
+      const driver = createFilbyDriver({ options, servers });
+      assert.deepEqual(await driver.capabilities(), { name: 'GitHub', signIn: SignInMethod.DEVICE, mergesOnApproval: false });
+      assert.deepEqual(
+        await Promise.all(servers.map(async ({ id }) => accepted(await driver.branch({ server: id })).name)),
+        ['main', 'staging', 'production'],
+      );
+      assert.deepEqual(await driver.access({ server: 'development' }), []);
+    }
+  });
+
+  it('use a placeholder for the client id', () => {
+    assert.deepEqual([...new Set(readme.match(/Iv23\w+/g))], ['Iv23xxxxxxxxxxxxxxxx']);
+  });
+
+  it('name every option the driver reads, and the trailers', () => {
+    for (const option of ['repository', 'clientId', 'migrations', 'packageFile']) assert.match(readme, new RegExp(`\\| ${option} \\|`));
+    for (const trailer of ['Authored-by', 'Approved-by', 'Draft']) assert.match(readme, new RegExp(`^${trailer}: `, 'm'));
+  });
+});
