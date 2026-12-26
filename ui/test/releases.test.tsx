@@ -325,6 +325,13 @@ describe('Releases', () => {
       expect((await row('Update dependencies')).querySelector('.files')).toBeNull();
     });
 
+    it('puts the line of branches between the server bar and the table of changes', async () => {
+      await open();
+      await table();
+      expect(branches().previousElementSibling).toBe(serverBar());
+      expect(branches().nextElementSibling?.querySelector('table.releases')).toBeTruthy();
+    });
+
     it('names the author, with the approver beneath when there is one', async () => {
       await open();
       expect((await rows()).map((each) => authorOf(each))).toEqual(['Cy Thomas / Approved on Development / by Ben Hughes', 'Cy Thomas / Approved on Development / by Ada Okafor', 'Cy Thomas / Approved on Development / by Ada Okafor', 'Ben Hughes']);
@@ -1138,12 +1145,12 @@ describe('Releases', () => {
       ['an answer that is not a list', { body: { instances: [] } }],
       ['an instance whose version is not text', { body: [{ id: 'one', version: 150 }] }],
       ['an instance that is not an object', { body: [null] }],
-    ] as [string, Target['instances']][])('has no version tag, and an error under the line of branches that names the server, after %s', async (_, instances) => {
+    ] as [string, Target['instances']][])('has no version tag, and an error under the title that names the server, after %s', async (_, instances) => {
       await open({ versions: ['1.5.0'], instances });
       await bar(BAR);
       expect(text(versionError())).toBe(ERROR);
       const header = document.querySelector('header.page-header') as HTMLElement;
-      expect([...header.children].map((child) => child.contains(branches()) || child.className)).toEqual([true, 'aside refresh', 'version-error-row']);
+      expect([...header.children].map((child) => child.className)).toEqual(['', 'aside refresh', 'version-error-row']);
       expect(header.lastElementChild?.firstElementChild).toBe(versionError());
       expect(versionError()?.getAttribute('role')).toBe('alert');
       expect(versionError()?.querySelector(':scope > .lucide-triangle-alert:first-child')?.getAttribute('aria-hidden')).toBe('true');

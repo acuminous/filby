@@ -208,11 +208,6 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       <header class="page-header">
         <div>
           <h1>Releases</h1>
-          <p class="branches">
-            <BranchLine branches={branches} />
-            {listed && <Levels levels={summary.branch} />}
-            {listed && summary.version !== undefined && <PackageVersion version={summary.version} />}
-          </p>
         </div>
         <div class="aside refresh">
           {(busy || seconds !== undefined) && <span>{busy ? 'Refreshing' : `${silent ? 'Retrying' : 'Refreshes'} in ${seconds}s`}</span>}
@@ -232,6 +227,11 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           </span>
         ) : listed && <Pending summary={summary} />}
       </section>
+      <p class="branches">
+        <BranchLine branches={branches} />
+        {listed && <Levels levels={summary.branch} />}
+        {listed && summary.version !== undefined && <PackageVersion version={summary.version} />}
+      </p>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
       {branch.status === 'error' && <ErrorMessage error={branch.error} />}

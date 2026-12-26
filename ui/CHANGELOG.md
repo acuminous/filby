@@ -4,6 +4,7 @@
 
 Filby UI can load drivers, which connect it to the system that holds a team's changes, and users can sign in to that system. A server with a driver has a Releases page, which lists the changes on the server's branch and says which of them the server has applied. With no driver configured, the UI behaves as it did in 1.0.0, apart from the two changes to every page that end this list.
 
+- On the Releases page, the line of branches with its level and package version tags sits directly above the table of changes, beneath the server bar. It used to be under the title.
 - Beneath a change's author, two lines name the server the change was approved on as a draft, who approved it and when, such as Approved on Development, by Rose Tyler 9 days ago.
 - The Author, Status and action columns of the Releases table have fixed widths and the Change column takes the rest, so the table does not resize as its text changes. A name too long for its column ends in an ellipsis. The action column is narrow while no row has an action.
 - While a server is not responding, its icon and its Releases entry in the menu carry an amber warning triangle, and a red circled exclamation mark once it has not responded for `releases.retryTimeout`. They used to keep the blue or amber marker from the last reading. On the Releases page, the server bar is tinted amber while the server is not responding or its version cannot be read, and Not responding is amber with a warning triangle before it.
