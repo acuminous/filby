@@ -166,11 +166,13 @@
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
+              "MERGE_DRAFT",
               "WITHDRAW_DRAFT"
             ],
             "production": [
               "PROPOSE_RELEASE",
               "APPROVE_RELEASE",
+              "MERGE_RELEASE",
               "WITHDRAW_RELEASE"
             ]
           },
@@ -179,11 +181,13 @@
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
+              "MERGE_DRAFT",
               "WITHDRAW_DRAFT"
             ],
             "production": [
               "PROPOSE_RELEASE",
               "APPROVE_RELEASE",
+              "MERGE_RELEASE",
               "WITHDRAW_RELEASE"
             ]
           },
@@ -192,11 +196,13 @@
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
+              "MERGE_DRAFT",
               "WITHDRAW_DRAFT"
             ],
             "production": [
               "PROPOSE_RELEASE",
               "APPROVE_RELEASE",
+              "MERGE_RELEASE",
               "WITHDRAW_RELEASE"
             ]
           }

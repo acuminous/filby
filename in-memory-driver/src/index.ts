@@ -8,7 +8,7 @@ export type { Actor, Controller, Fault, Operation, ServerState, State } from './
 export { FaultKind } from './controlled.js';
 export { createFilbyDriver } from './factory.js';
 export type { Arriving } from './store.js';
-export type { AccessConfiguration, Configuration, FactoryOptions, Options, Seed, SeedChange, SeedDraft, SeedMigration, SeedRelease, SeedReleasedBy, ServerAccess, ServerConfiguration, UserConfiguration } from './types.js';
+export type { AccessConfiguration, Configuration, FactoryOptions, Options, Seed, SeedApproval, SeedChange, SeedDraft, SeedMigration, SeedRelease, SeedReleasedBy, ServerAccess, ServerConfiguration, UserConfiguration } from './types.js';
 
 export function createDriver(configuration: Configuration, seed?: Seed, options?: Options): Driver {
   return createMemory(configuration, seed, options).driver;

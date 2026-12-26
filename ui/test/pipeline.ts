@@ -11,8 +11,8 @@ import { renderAt } from './render';
 
 const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
 const DRIVER = '@filby/in-memory-driver';
-const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
-const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 const NAMES = { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' };
 
 export const NOW = '2026-12-11T10:00:00.000Z';
@@ -21,8 +21,8 @@ export const APPLIED = '2026-12-10T08:00:00.000Z';
 export type UserName = keyof typeof NAMES;
 export type SeedMigration = { namespace: string; level: number; name: string; link?: string };
 export type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
-export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
-export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string };
+export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; link?: string; preparedAt: string; proposer?: string; proposedAt?: string; approver?: string; approvedAt?: string };
+export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string; approvals?: { approver: string; approvedAt: string }[] };
 export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; statusDown?: number; reads: string[]; versions?: (string | null)[]; instances?: number | 'no connection' };
 export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; instances?: Partial<Record<'development' | 'staging', Target['instances']>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; access?: Partial<Record<UserName, Record<string, string[]>>> };
 

@@ -58,7 +58,7 @@ Everything listens on the local machine only. The sandbox stops with an error wh
 
 The control page shows what the driver and each stub hold, and changes them. The Releases page of Filby UI shows the result at its next refresh, which is once a minute, and at once when you press Refresh. Filby UI reads the state of the hooks when a page is loaded, so reload it to see a hook change.
 
-The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both replace the driver, which ends every session. Reload Filby UI afterwards and sign in again, because its Releases page keeps the changes it has already read and a refresh alone would leave the old ones listed. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
+The bar at the top loads a scenario by name, and resets the current one to the state it started in. Both replace the driver, which ends every session. Reload Filby UI afterwards and sign in again, because its Releases page keeps the changes it has already read and a refresh alone would leave the old ones listed. The users and their passwords are listed in the bar. "Act as" chooses the user who proposes, approves, merges and withdraws when you press one of those buttons on the page. The line under the bar reports the outcome of the last thing you did, including a refusal from the driver.
 
 The Driver stub panel is the driver.
 
@@ -75,9 +75,9 @@ Each server has a panel. The lines at its top give the level its branch has reac
 | Applied up to | Applies the migrations on the server's branch up to the one chosen, and removes any above it. Choosing the first migration of a change that adds two leaves the change partly applied |
 | Versions | Sets the version that each instance reports, separated by commas. Write `none` for an instance that reports no version, and leave the box empty for a server with no instances |
 | Hook state | Makes a hook deliver, fail, or give up. Reload Filby UI to see it |
-| Propose, Approve, Withdraw | Acts on a draft, on the changes available from the upstream server, or on the release awaiting approval, as the user chosen in "Act as" |
+| Propose, Approve, Merge, Withdraw | Acts on a draft, on the changes available from the upstream server, or on the release awaiting approval or merge, as the user chosen in "Act as" |
 
-A change reaches a later server only in a release. To put a new change on Staging, make it arrive on Development, propose a release up to it on the Staging panel, choose another user and approve the release.
+A change reaches a later server only in a release. To put a new change on Staging, make it arrive on Development and propose a release up to it on the Staging panel. Choose another user and approve the release, then merge it as any user. The user who proposed a release cannot approve it, as on GitHub.
 
 ## Scenarios
 
@@ -90,6 +90,7 @@ A scenario is a starting state. Each is a JSON file in [`scenarios`](https://git
 | `partially-deployed` | Staging has applied one of the two migrations in its newest change. Two newer changes on Development wait behind it |
 | `not-responding` | Staging accepts no connection, as while it is being deployed. A release is waiting for it |
 | `awaiting-approval` | Development has a draft, and a draft that Donna has proposed. Rose has proposed a release to Staging, which blocks a newer change |
+| `awaiting-merge` | Development has a draft that Donna proposed and Sarah approved. Rose proposed a release to Staging and Donna approved it. Neither is merged, and the release blocks a newer change |
 | `migration-warning` | Two changes are available to Staging with migrations that Development has not applied |
 | `code-awaiting-deployment` | A change of code alone has reached Staging, which is still running the version before it. Set the versions of Staging to `1.5.0` to deploy it |
 | `code-warning` | Three changes are available to Staging, and Development has deployed none of them. One has migrations, one has code and one has both, so each carries a different warning |
@@ -212,7 +213,7 @@ The control page works through a JSON API on the same port, so a script can do e
 
 An arrival also takes a `comment`, a `link`, `code`, a `packageVersion` and `migrations`. `code` is true when the arrival alters anything other than migrations. Without a `packageVersion` it takes the highest of the drafts and changes on the server, raised by one patch version when the arrival has code. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
 
-An action is `proposeDraft`, `approveDraft` or `withdrawDraft` with a `draft`, `proposeRelease` with `upTo`, which is the identifier of an available change, or `approveRelease` or `withdrawRelease` with a `release`. The answer is 200 when the driver refuses, with the refusal in `result`, because a refusal is a state the page can show.
+An action is `proposeDraft`, `approveDraft`, `mergeDraft` or `withdrawDraft` with a `draft`, `proposeRelease` with `upTo`, which is the identifier of an available change, or `approveRelease`, `mergeRelease` or `withdrawRelease` with a `release`. The answer is 200 when the driver refuses, with the refusal in `result`, because a refusal is a state the page can show.
 
 A fault has a `kind` of `FAIL`, `SLOW` or `NONE`. `SLOW` takes `milliseconds`, and `FAIL` can take a `message`. `NONE` removes the fault from the operation, or from every operation when none is named.
 

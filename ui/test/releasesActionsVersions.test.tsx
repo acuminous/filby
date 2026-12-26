@@ -17,6 +17,7 @@ const MIXED = change(19, '2026-12-10T09:00:00.000Z', { changeTypes: ['MIGRATIONS
 
 const OFFER: Setup = { changes: [DEPLOYED, MIGRATED, CODED, MIXED], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, user: 'ada' };
 const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-19', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
+const APPROVAL = { ...PROPOSAL, approvals: [{ approver: 'cy', approvedAt: '2026-12-11T09:50:00.000Z' }] };
 const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, user: 'ada', options: { pageSize: 5 } };
 
 type Versioned = { getPackageVersion?: (request: { change: string }) => Promise<unknown> };
@@ -315,11 +316,11 @@ describe('Package versions in the dialogues of the Releases page', () => {
     });
   });
 
-  describe('after a release is approved', () => {
+  describe('after a release is merged', () => {
     it('reads Awaiting deployment for a change that includes code until the server runs its package version', async () => {
-      const { staging } = await open({ ...OFFER, releases: [PROPOSAL] });
+      const { staging } = await open({ ...OFFER, releases: [APPROVAL] });
       await versioned('Change 19', 'Change 18');
-      press(await ask('Change 19', 'Approve'), 'Approve');
+      press(await ask('Change 19', 'Merge'), 'Merge');
       await closed();
       const standing = async () => (await statuses()).slice(0, 3).map(([title, status]) => [title, status]);
       await waitFor(async () => expect(await standing()).toEqual([['Change 19', 'Awaiting deployment'], ['Change 18', 'Awaiting deployment'], ['Change 17', 'Awaiting deployment']]));
@@ -338,14 +339,14 @@ describe('Package versions in the dialogues of the Releases page', () => {
     it('reads Awaiting deployment at once for a change from a later page, whose package version only the dialogue had read', async () => {
       const { alter, gate } = gated();
       const coded = many(12).map((each) => ({ ...each, migrations: [], changeTypes: ['CODE' as const] }));
-      await open({ ...LONG, changes: [DEPLOYED, ...coded], releases: [{ ...PROPOSAL, upTo: 'change-26' }], alter });
+      await open({ ...LONG, changes: [DEPLOYED, ...coded], releases: [{ ...APPROVAL, upTo: 'change-26' }], alter });
       await versioned('Change 31');
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await versioned('Change 26', 'Change 22');
-      const dialogue = await ask('Change 26', 'Approve');
+      const dialogue = await ask('Change 26', 'Merge');
       await waitFor(() => expect(listedTags(dialogue).every((each) => each.length === 2)).toBe(true));
       gate.closed = true;
-      press(dialogue, 'Approve');
+      press(dialogue, 'Merge');
       await closed();
       await waitFor(async () => expect((await statuses()).map(([, status]) => status)).toContain('Awaiting deployment'));
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));

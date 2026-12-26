@@ -11,8 +11,8 @@ const DIST = path.resolve('test/fixtures/dist');
 const ORIGIN = 'http://ui.test';
 const DRIVER = '@filby/in-memory-driver';
 const ROUTES = ['drafts', 'available', 'proposal', 'waiting'];
-const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
-const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
+const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
+const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 
 const development = { name: 'Development', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
 const staging = { name: 'Staging', filby: instance(), source: { driver: DRIVER }, release: { from: 'Development' } };
@@ -23,7 +23,7 @@ function change(number: number, since: Record<string, string>) {
   return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changeTypes: ['MIGRATIONS'], packageVersion: '0.0.0', since };
 }
 
-function draft(number: number, proposal: { proposer?: string; proposedAt?: string } = {}) {
+function draft(number: number, proposal: { proposer?: string; proposedAt?: string; approver?: string; approvedAt?: string } = {}) {
   return { id: `draft-${number}`, server: 'development', title: `Draft ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], packageVersion: '0.0.0', preparedAt: new Date(Date.UTC(2026, 11, number)).toISOString(), ...proposal };
 }
 
@@ -111,7 +111,26 @@ describe('the routes for what is on its way to a server', () => {
   describe('/servers/<id>/proposal', () => {
     it('gives the proposed release of the server, with who proposed it, when, and the id of each change it carries', async () => {
       const made = ui({ changes: merged(4), releases: [{ id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }] });
-      expect(await read(made, '/servers/staging/proposal')).toEqual({ ok: true, value: { proposal: { id: 'release-1', proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-11T09:40:00.000Z', changes: ['change-3', 'change-2', 'change-1'] } } });
+      expect(await read(made, '/servers/staging/proposal')).toEqual({ ok: true, value: { proposal: { id: 'release-1', state: 'PROPOSED', proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-11T09:40:00.000Z', approvals: [], changes: ['change-3', 'change-2', 'change-1'] } } });
+    });
+
+    it('gives a release that is approved and not merged, with each approval in the order it was given', async () => {
+      const approvals = [
+        { approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' },
+        { approver: 'cy', approvedAt: '2026-12-11T09:50:00.000Z' },
+      ];
+      const made = ui({ changes: merged(4), releases: [{ id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals }] });
+      expect((await read(made, '/servers/staging/proposal')).value.proposal).toEqual({
+        id: 'release-1',
+        state: 'APPROVED',
+        proposer: { id: 'ben', name: 'Ben Hughes' },
+        proposedAt: '2026-12-11T09:40:00.000Z',
+        approvals: [
+          { approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-12-11T09:45:00.000Z' },
+          { approver: { id: 'cy', name: 'Cy Thomas' }, approvedAt: '2026-12-11T09:50:00.000Z' },
+        ],
+        changes: ['change-3', 'change-2', 'change-1'],
+      });
     });
 
     it('gives no proposal for a server that has none', async () => {
@@ -122,9 +141,17 @@ describe('the routes for what is on its way to a server', () => {
   describe('/servers/<id>/waiting', () => {
     it('says what is waiting for the signed-in user, which differs between two users', async () => {
       const made = ui({ changes: merged(2), drafts: [draft(1, { proposer: 'ada', proposedAt: '2026-12-03T09:00:00.000Z' })] });
-      expect(await read(made, '/servers/development/waiting', 'ada')).toEqual({ ok: true, value: { toPropose: false, toApprove: false } });
-      expect(await read(made, '/servers/development/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: false, toApprove: true } });
-      expect(await read(made, '/servers/staging/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: true, toApprove: false } });
+      expect(await read(made, '/servers/development/waiting', 'ada')).toEqual({ ok: true, value: { toPropose: false, toApprove: false, toMerge: false } });
+      expect(await read(made, '/servers/development/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: false, toApprove: true, toMerge: false } });
+      expect(await read(made, '/servers/staging/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: true, toApprove: false, toMerge: false } });
+    });
+
+    it('says that an approved release waits to be merged, and that an approved draft does', async () => {
+      const approvals = [{ approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' }];
+      const approved = draft(1, { proposer: 'ada', proposedAt: '2026-12-03T09:00:00.000Z', approver: 'ben', approvedAt: '2026-12-03T10:00:00.000Z' });
+      const made = ui({ changes: merged(4), drafts: [approved], releases: [{ id: 'release-1', server: 'staging', upTo: 'change-3', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals }] });
+      expect(await read(made, '/servers/staging/waiting', 'ben')).toEqual({ ok: true, value: { toPropose: false, toApprove: false, toMerge: true } });
+      expect(await read(made, '/servers/development/waiting', 'ada')).toEqual({ ok: true, value: { toPropose: false, toApprove: false, toMerge: true } });
     });
 
     it('is refused for a visitor who is not signed in', async () => {

@@ -48,7 +48,7 @@ export function getWaiting(server: string) {
   return getJson<Answer<Waiting>>(serverUrl(server, '/waiting'));
 }
 
-export async function act(server: string, verb: 'propose' | 'approve' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
+export async function act(server: string, verb: 'propose' | 'approve' | 'merge' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
   const control = new AbortController();
   const sent = post(serverUrl(server, `/${verb}-${'draft' in target ? 'draft' : 'release'}`), target, control.signal).then((response) => response.json().catch(() => undefined));
   sent.catch(() => {});

@@ -6,8 +6,8 @@ import type { Configuration, Options, Seed } from '../src/index.js';
 
 export const quiet: Options = { warn() {} };
 
-export const everyDraftAccess: Access[] = [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT];
-export const everyReleaseAccess: Access[] = [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE];
+export const everyDraftAccess: Access[] = [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+export const everyReleaseAccess: Access[] = [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
 
 export const roles: Roles = { users: { one: 'ada', two: 'ben' }, servers: { first: 'Staging', second: 'Production' } };
 

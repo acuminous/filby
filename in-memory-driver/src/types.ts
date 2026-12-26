@@ -68,6 +68,13 @@ export type SeedDraft = {
   preparedAt: string;
   proposer?: string;
   proposedAt?: string;
+  approver?: string;
+  approvedAt?: string;
+};
+
+export type SeedApproval = {
+  approver: string;
+  approvedAt: string;
 };
 
 export type SeedRelease = {
@@ -76,6 +83,7 @@ export type SeedRelease = {
   upTo: string;
   proposer: string;
   proposedAt: string;
+  approvals?: SeedApproval[];
   link?: string;
 };
 

@@ -2,7 +2,7 @@ import type { Access } from '@filby/driver-interface';
 
 import type { Arriving, Row } from '../../releases';
 
-export type Verb = 'propose' | 'approve' | 'withdraw';
+export type Verb = 'propose' | 'approve' | 'merge' | 'withdraw';
 
 export type Target = { draft: string } | { upTo: string } | { release: string };
 
@@ -16,18 +16,20 @@ export function actionsOf(rows: Row[], { drafts, proposal }: Arriving, access: A
   const offer = (row: Row, verb: Verb, target: Target, member: Access, hinted = true) => {
     if (hinted && access.includes(member)) found.set(row.key, [...(found.get(row.key) ?? []), { verb, target, carries: carriedBy(rows, target).map(({ key }) => key) }]);
   };
-  const newest = rows.find((row) => row.key.startsWith(AVAILABLE) && row.status === 'PROPOSED');
+  const newest = rows.find((row) => row.key.startsWith(AVAILABLE) && isOpen(row));
   for (const row of rows) {
     if (row.key.startsWith(DRAFT)) {
       const target = { draft: row.change.id };
+      const hints = drafts.find(({ id }) => id === row.change.id)?.hints;
       if (row.status === 'DRAFT') offer(row, 'propose', target, 'PROPOSE_DRAFT');
-      if (row.status !== 'PROPOSED') continue;
-      offer(row, 'approve', target, 'APPROVE_DRAFT', drafts.find(({ id }) => id === row.change.id)?.hints?.mayApprove !== false);
-      offer(row, 'withdraw', target, 'WITHDRAW_DRAFT');
+      if (row.status === 'PROPOSED') offer(row, 'approve', target, 'APPROVE_DRAFT', hints?.mayApprove !== false);
+      if (row.status === 'APPROVED') offer(row, 'merge', target, 'MERGE_DRAFT', hints?.mayMerge !== false);
+      if (isOpen(row)) offer(row, 'withdraw', target, 'WITHDRAW_DRAFT');
     } else if (row.key.startsWith(AVAILABLE) && row.status === 'AVAILABLE') {
       offer(row, 'propose', { upTo: row.change.id }, 'PROPOSE_RELEASE');
     } else if (row === newest && proposal) {
       offer(row, 'approve', { release: proposal.id }, 'APPROVE_RELEASE', proposal.hints?.mayApprove !== false);
+      if (row.status === 'APPROVED') offer(row, 'merge', { release: proposal.id }, 'MERGE_RELEASE', proposal.hints?.mayMerge !== false);
       offer(row, 'withdraw', { release: proposal.id }, 'WITHDRAW_RELEASE');
     }
   }
@@ -37,7 +39,11 @@ export function actionsOf(rows: Row[], { drafts, proposal }: Arriving, access: A
 export function carriedBy(rows: Row[], target: Target): Row[] {
   if ('draft' in target) return rows.filter(({ key }) => key === `${DRAFT}${target.draft}`);
   const available = rows.filter(({ key }) => key.startsWith(AVAILABLE));
-  if ('release' in target) return available.filter(({ status }) => status === 'PROPOSED');
+  if ('release' in target) return available.filter(isOpen);
   const chosen = available.findIndex(({ change }) => change.id === target.upTo);
   return chosen < 0 ? [] : available.slice(chosen).filter(({ status }) => status === 'AVAILABLE');
+}
+
+function isOpen({ status }: Row) {
+  return status === 'PROPOSED' || status === 'APPROVED';
 }

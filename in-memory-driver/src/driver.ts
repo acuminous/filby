@@ -14,9 +14,11 @@ const purposes: Record<Access, string> = {
   [Access.READ_DRAFTS]: 'read the drafts for',
   [Access.PROPOSE_DRAFT]: 'propose a draft for',
   [Access.APPROVE_DRAFT]: 'approve a draft for',
+  [Access.MERGE_DRAFT]: 'merge a draft for',
   [Access.WITHDRAW_DRAFT]: 'withdraw a draft for',
   [Access.PROPOSE_RELEASE]: 'propose a release to',
   [Access.APPROVE_RELEASE]: 'approve a release to',
+  [Access.MERGE_RELEASE]: 'merge a release to',
   [Access.WITHDRAW_RELEASE]: 'withdraw a release to',
 };
 
@@ -49,13 +51,14 @@ export function toChange({ change, since, release }: Present): Change {
 }
 
 export function describeDraft(draft: StoredDraft): Draft {
-  const { id, title, comment, migrations, changeTypes, link, author, preparedAt, proposer, proposedAt } = draft;
-  return compact({ id, title, comment, migrations, changeTypes, link, state: proposer ? DraftState.PROPOSED : DraftState.DRAFT, author, preparedAt, proposer, proposedAt });
+  const { id, title, comment, migrations, changeTypes, link, author, preparedAt, proposer, proposedAt, approver, approvedAt } = draft;
+  const state = approver ? DraftState.APPROVED : proposer ? DraftState.PROPOSED : DraftState.DRAFT;
+  return compact({ id, title, comment, migrations, changeTypes, link, state, author, preparedAt, proposer, proposedAt, approver, approvedAt });
 }
 
 export function describeRelease(release: StoredRelease): Release {
-  const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
-  return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt });
+  const { id, server, state, carried, link, proposer, proposedAt, approvals, merger, mergedAt } = release;
+  return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approvals, merger, mergedAt });
 }
 
 export function createOperations(configuration: Configuration, store: Store): Driver {
@@ -92,18 +95,24 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     return { ok: true, value: user };
   }
 
-  function hints(user: User | undefined, server: string, member: Access, proposed: boolean, author: User): { hints?: Hints } {
+  function hints(user: User | undefined, server: string, approving: { member: Access; open: boolean }, merging: { member: Access; open: boolean }): { hints?: Hints } {
     if (!user) return {};
-    return { hints: { mayApprove: proposed && author.id !== user.id && accessOf(user, server).includes(member) } };
+    const access = accessOf(user, server);
+    return { hints: { mayApprove: approving.open && access.includes(approving.member), mayMerge: merging.open && access.includes(merging.member) } };
   }
 
   function toDraft(draft: StoredDraft, user: User | undefined): Draft {
     const described = describeDraft(draft);
-    return { ...described, ...hints(user, draft.server, Access.APPROVE_DRAFT, described.state === DraftState.PROPOSED, draft.author) };
+    return { ...described, ...hints(user, draft.server, { member: Access.APPROVE_DRAFT, open: described.state === DraftState.PROPOSED && draft.author.id !== user?.id }, { member: Access.MERGE_DRAFT, open: described.state === DraftState.APPROVED }) };
   }
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
-    return { ...describeRelease(release), ...hints(user, release.server, Access.APPROVE_RELEASE, release.state === ReleaseState.PROPOSED, release.proposer) };
+    const approvable = isOpen(release) && release.proposer.id !== user?.id && !release.approvals.some(({ approver }) => approver.id === user?.id);
+    return { ...describeRelease(release), ...hints(user, release.server, { member: Access.APPROVE_RELEASE, open: approvable }, { member: Access.MERGE_RELEASE, open: release.state === ReleaseState.APPROVED }) };
+  }
+
+  function isOpen(release: StoredRelease) {
+    return release.state === ReleaseState.PROPOSED || release.state === ReleaseState.APPROVED;
   }
 
   function findDraft(server: string, id: string): Result<StoredDraft> {
@@ -114,7 +123,6 @@ export function createOperations(configuration: Configuration, store: Store): Dr
   function findRelease(server: string, id: string): Result<StoredRelease> {
     const release = store.releases.find((each) => each.server === server && each.id === id);
     if (!release) return refuse(RefusalReason.NOT_FOUND, `There is no release ${id} to ${server}`);
-    if (release.state !== ReleaseState.PROPOSED) return refuse(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
     return { ok: true, value: release };
   }
 
@@ -122,7 +130,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     interfaceVersion,
 
     async capabilities() {
-      return { name, signIn: SignInMethod.PASSWORD };
+      return { name, signIn: SignInMethod.PASSWORD, mergesOnApproval: false };
     },
 
     async signIn(request) {
@@ -165,13 +173,15 @@ export function createOperations(configuration: Configuration, store: Store): Dr
         const drafts = store.drafts.filter((draft) => draft.server === server);
         return answer({
           toPropose: access.includes(Access.PROPOSE_DRAFT) && drafts.some((draft) => !draft.proposer),
-          toApprove: access.includes(Access.APPROVE_DRAFT) && drafts.some((draft) => draft.proposer && draft.author.id !== user.id),
+          toApprove: access.includes(Access.APPROVE_DRAFT) && drafts.some((draft) => draft.proposer && !draft.approver && draft.author.id !== user.id),
+          toMerge: access.includes(Access.MERGE_DRAFT) && drafts.some((draft) => draft.approver),
         });
       }
-      const proposed = store.proposed(server);
+      const open = store.open(server);
       return answer({
-        toPropose: access.includes(Access.PROPOSE_RELEASE) && !proposed && store.available(server).length > 0,
-        toApprove: access.includes(Access.APPROVE_RELEASE) && proposed !== undefined && proposed.proposer.id !== user.id,
+        toPropose: access.includes(Access.PROPOSE_RELEASE) && !open && store.available(server).length > 0,
+        toApprove: access.includes(Access.APPROVE_RELEASE) && open?.state === ReleaseState.PROPOSED && open.proposer.id !== user.id,
+        toMerge: access.includes(Access.MERGE_RELEASE) && open?.state === ReleaseState.APPROVED,
       });
     },
 
@@ -209,11 +219,23 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!acting.ok) return acting;
       const found = findDraft(server, id);
       if (!found.ok) return found;
+      const draft = found.value;
+      if (!draft.proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
+      if (draft.approver) return refuse(RefusalReason.WRONG_STATE, 'The draft has already been approved');
+      if (draft.author.id === acting.value.id) return refuse(RefusalReason.NOT_PERMITTED, 'The author of a draft cannot approve it');
+      draft.approver = acting.value;
+      draft.approvedAt = store.now();
+      return answer(toDraft(draft, acting.value));
+    },
+
+    async mergeDraft({ session, server, draft: id }) {
+      const acting = actor(session, server, Access.MERGE_DRAFT);
+      if (!acting.ok) return acting;
+      const found = findDraft(server, id);
+      if (!found.ok) return found;
       const { preparedAt, proposer, proposedAt, server: _, ...draft } = found.value;
-      if (!proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
-      if (draft.author.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The author of a draft cannot approve it');
-      const approvedAt = store.now();
-      const present: Present = { change: { ...draft, approver: acting.value, authoredAt: preparedAt, approvedAt }, since: approvedAt };
+      if (!draft.approver) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been approved');
+      const present: Present = { change: { ...draft, authoredAt: preparedAt }, since: store.now() };
       store.drafts = store.drafts.filter((each) => each !== found.value);
       store.present(server).push(present);
       return answer(toChange(present));
@@ -228,6 +250,8 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!draft.proposer) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
       delete draft.proposer;
       delete draft.proposedAt;
+      delete draft.approver;
+      delete draft.approvedAt;
       return answer(toDraft(draft, acting.value));
     },
 
@@ -259,11 +283,12 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     async proposeRelease({ session, server, upTo }) {
       const acting = actor(session, server, Access.PROPOSE_RELEASE);
       if (!acting.ok) return acting;
-      if (store.proposed(server)) return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server} is awaiting approval`);
+      const open = store.open(server);
+      if (open) return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server} is awaiting ${open.state === ReleaseState.APPROVED ? 'merge' : 'approval'}`);
       const waiting = store.available(server);
       const chosen = waiting.findIndex((each) => each.change.id === upTo);
       if (chosen < 0) return refuse(RefusalReason.NOT_FOUND, `There is no change ${upTo} available to ${server}`);
-      const release: StoredRelease = { id: store.nextId('release'), server, state: ReleaseState.PROPOSED, carried: waiting.slice(0, chosen + 1), proposer: acting.value, proposedAt: store.now() };
+      const release: StoredRelease = { id: store.nextId('release'), server, state: ReleaseState.PROPOSED, carried: waiting.slice(0, chosen + 1), proposer: acting.value, proposedAt: store.now(), approvals: [] };
       store.releases.push(release);
       return answer(toRelease(release, acting.value));
     },
@@ -274,13 +299,28 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       const found = findRelease(server, id);
       if (!found.ok) return found;
       const release = found.value;
-      if (release.proposer.id === acting.value.id) return refuse(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
-      const approvedAt = store.now();
-      const held = new Set(store.present(server).map((each) => each.change.id));
-      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: approvedAt, release: { proposer: release.proposer, proposedAt: release.proposedAt, approver: acting.value, approvedAt, merger: acting.value } })));
+      if (!isOpen(release)) return refuse(RefusalReason.WRONG_STATE, 'The release is not awaiting approval or merge');
+      if (release.proposer.id === acting.value.id) return refuse(RefusalReason.NOT_PERMITTED, 'The user who proposed a release cannot approve it');
+      if (release.approvals.some(({ approver }) => approver.id === acting.value.id)) return refuse(RefusalReason.WRONG_STATE, `${acting.value.name} has already approved the release`);
+      release.approvals.push({ approver: acting.value, approvedAt: store.now() });
       release.state = ReleaseState.APPROVED;
-      release.approver = acting.value;
-      release.approvedAt = approvedAt;
+      return answer(toRelease(release, acting.value));
+    },
+
+    async mergeRelease({ session, server, release: id }) {
+      const acting = actor(session, server, Access.MERGE_RELEASE);
+      if (!acting.ok) return acting;
+      const found = findRelease(server, id);
+      if (!found.ok) return found;
+      const release = found.value;
+      if (release.state !== ReleaseState.APPROVED) return refuse(RefusalReason.WRONG_STATE, 'The release has not been approved');
+      const mergedAt = store.now();
+      const { proposer, proposedAt, approvals } = release;
+      const held = new Set(store.present(server).map((each) => each.change.id));
+      store.present(server).push(...release.carried.filter((each) => !held.has(each.change.id)).map(({ change }) => ({ change, since: mergedAt, release: { proposer, proposedAt, approvals, merger: acting.value } })));
+      release.state = ReleaseState.MERGED;
+      release.merger = acting.value;
+      release.mergedAt = mergedAt;
       return answer(toRelease(release, acting.value));
     },
 
@@ -289,6 +329,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!acting.ok) return acting;
       const found = findRelease(server, id);
       if (!found.ok) return found;
+      if (!isOpen(found.value)) return refuse(RefusalReason.WRONG_STATE, 'The release is not awaiting approval or merge');
       found.value.state = ReleaseState.WITHDRAWN;
       return answer(toRelease(found.value, acting.value));
     },

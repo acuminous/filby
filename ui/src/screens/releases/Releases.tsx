@@ -476,7 +476,7 @@ function Carried({ row, from, noted }: { row: Row; from: string | undefined; not
   );
 }
 
-function When({ row: { change, status, proposer, migrations, merged }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
+function When({ row: { change, status, proposer, approvals, migrations, merged }, at, now, user }: { row: Row; at: string; now: number; user: string | undefined }) {
   const arriving = status !== undefined && isArriving(status);
   const applied = status === 'DEPLOYED' && migrations.length > 0;
   const release = arriving || !merged ? undefined : change.release;
@@ -484,15 +484,23 @@ function When({ row: { change, status, proposer, migrations, merged }, at, now, 
     return (
       <>
         <Step lead={`Proposed by ${release.proposer.name}`} at={release.proposedAt} now={now} />
-        <Step lead={`Approved by ${release.approver.name}`} at={release.approvedAt} now={now} />
+        {release.approvals.map(({ approver, approvedAt }) => (
+          <Step key={approver.id} lead={`Approved by ${approver.name}`} at={approvedAt} now={now} />
+        ))}
         <Step lead={`Merged by ${release.merger.name}`} at={merged} now={now} />
         {applied && <Step lead="Deployed" at={at} now={now} />}
       </>
     );
   }
-  if (arriving && status !== 'DRAFT' && status !== 'PROPOSED') return null;
-  const lead = arriving ? leadOf(status, proposer && proposer.id === user ? 'you' : proposer?.name) : status === 'DEPLOYED' && !applied ? 'Merged' : undefined;
-  return <Step lead={lead} at={at} now={now} />;
+  if (arriving && status !== 'DRAFT' && status !== 'PROPOSED' && status !== 'APPROVED') return null;
+  const named = (who: { id: string; name: string } | undefined) => (who && who.id === user ? 'you' : who?.name);
+  const lead = arriving ? leadOf(status, named(proposer)) : status === 'DEPLOYED' && !applied ? 'Merged' : undefined;
+  return (
+    <>
+      <Step lead={lead} at={at} now={now} />
+      {arriving && approvals?.map(({ approver, approvedAt }) => <Step key={approver.id} lead={`Approved by ${named(approver)}`} at={approvedAt} now={now} />)}
+    </>
+  );
 }
 
 function Step({ lead, at, now }: { lead: string | undefined; at: string; now: number }) {

@@ -184,7 +184,7 @@ function modeText({ kind, status }) {
 
 function server({ id, name, branch, upstream, url, releasesPage, levels: found, changes, available, drafts, releases, stub }) {
   const pending = changes.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
-  const proposal = releases.find((release) => release.state === 'PROPOSED');
+  const proposal = releases.find((release) => release.state === 'PROPOSED' || release.state === 'APPROVED');
   const act = (action, subject, done) => post('/api/driver/actions', { user: actor(), action, server: id, ...subject }, () => `${users()[actor()]} ${done}`);
   return h(
     'section',
@@ -205,9 +205,15 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
       h(
         'div',
         { class: 'block' },
-        h('h3', {}, 'Release awaiting approval'),
-        h('p', { class: 'empty' }, h('code', {}, proposal.id), ` proposed by ${proposal.proposer.name} on ${when(proposal.proposedAt)}, carrying ${proposal.changes.map(({ title }) => title).join(', ')}`),
-        h('div', { class: 'row' }, h('button', { type: 'button', onClick: () => act('approveRelease', { release: proposal.id }, `approved the release to ${name}`) }, 'Approve release'), h('button', { type: 'button', onClick: () => act('withdrawRelease', { release: proposal.id }, `withdrew the release to ${name}`) }, 'Withdraw release')),
+        h('h3', {}, proposal.state === 'APPROVED' ? 'Release awaiting merge' : 'Release awaiting approval'),
+        h('p', { class: 'empty' }, h('code', {}, proposal.id), ` proposed by ${proposal.proposer.name} on ${when(proposal.proposedAt)}${proposal.approvals.map(({ approver, approvedAt }) => `, approved by ${approver.name} on ${when(approvedAt)}`).join('')}, carrying ${proposal.changes.map(({ title }) => title).join(', ')}`),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', onClick: () => act('approveRelease', { release: proposal.id }, `approved the release to ${name}`) }, 'Approve release'),
+          proposal.state === 'APPROVED' && h('button', { type: 'button', onClick: () => act('mergeRelease', { release: proposal.id }, `merged the release to ${name}`) }, 'Merge release'),
+          h('button', { type: 'button', onClick: () => act('withdrawRelease', { release: proposal.id }, `withdrew the release to ${name}`) }, 'Withdraw release'),
+        ),
       ),
     upstream === undefined &&
       listing(
@@ -218,10 +224,15 @@ function server({ id, name, branch, upstream, url, releasesPage, levels: found, 
         (draft) => [
           described(draft),
           draft.author.name,
-          draft.state === 'PROPOSED' ? `Proposed by ${draft.proposer.name}` : 'Draft',
-          draft.state === 'PROPOSED'
-            ? h('div', { class: 'row' }, h('button', { type: 'button', onClick: () => act('approveDraft', { draft: draft.id }, `approved ${draft.title}`) }, `Approve ${draft.title}`), h('button', { type: 'button', onClick: () => act('withdrawDraft', { draft: draft.id }, `withdrew ${draft.title}`) }, `Withdraw ${draft.title}`))
-            : h('button', { type: 'button', onClick: () => act('proposeDraft', { draft: draft.id }, `proposed ${draft.title}`) }, `Propose ${draft.title}`),
+          draft.state === 'APPROVED' ? `Approved by ${draft.approver.name}` : draft.state === 'PROPOSED' ? `Proposed by ${draft.proposer.name}` : 'Draft',
+          draft.state === 'DRAFT'
+            ? h('button', { type: 'button', onClick: () => act('proposeDraft', { draft: draft.id }, `proposed ${draft.title}`) }, `Propose ${draft.title}`)
+            : h(
+                'div',
+                { class: 'row' },
+                draft.state === 'PROPOSED' ? h('button', { type: 'button', onClick: () => act('approveDraft', { draft: draft.id }, `approved ${draft.title}`) }, `Approve ${draft.title}`) : h('button', { type: 'button', onClick: () => act('mergeDraft', { draft: draft.id }, `merged ${draft.title}`) }, `Merge ${draft.title}`),
+                h('button', { type: 'button', onClick: () => act('withdrawDraft', { draft: draft.id }, `withdrew ${draft.title}`) }, `Withdraw ${draft.title}`),
+              ),
         ],
       ),
     upstream !== undefined &&

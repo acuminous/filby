@@ -12,9 +12,11 @@ const readOnly = { Staging: [Access.READ_CHANGES, Access.READ_DRAFTS], Productio
 const actions: { member: Access; act(driver: Driver, session: string | undefined): Promise<Result<unknown>> }[] = [
   { member: Access.PROPOSE_DRAFT, act: (driver, session) => driver.proposeDraft({ session, server: 'Staging', draft: 'opening-dates' }) },
   { member: Access.APPROVE_DRAFT, act: (driver, session) => driver.approveDraft({ session, server: 'Staging', draft: 'summer-offers' }) },
+  { member: Access.MERGE_DRAFT, act: (driver, session) => driver.mergeDraft({ session, server: 'Staging', draft: 'summer-offers' }) },
   { member: Access.WITHDRAW_DRAFT, act: (driver, session) => driver.withdrawDraft({ session, server: 'Staging', draft: 'summer-offers' }) },
   { member: Access.PROPOSE_RELEASE, act: (driver, session) => driver.proposeRelease({ session, server: 'Production', upTo: 'catalogue' }) },
   { member: Access.APPROVE_RELEASE, act: (driver, session) => driver.approveRelease({ session, server: 'Production', release: 'release-to-production' }) },
+  { member: Access.MERGE_RELEASE, act: (driver, session) => driver.mergeRelease({ session, server: 'Production', release: 'release-to-production' }) },
   { member: Access.WITHDRAW_RELEASE, act: (driver, session) => driver.withdrawRelease({ session, server: 'Production', release: 'release-to-production' }) },
 ];
 
@@ -113,8 +115,8 @@ describe('A signed-in user', () => {
 
   it('with every action is not refused as not permitted for any of them', async () => {
     for (const { act } of actions) {
-      const driver = driverFor({ users: { ben: all } });
-      const result = await act(driver, await signIn(driver, 'ben'));
+      const driver = driverFor({ users: { cy: all } });
+      const result = await act(driver, await signIn(driver, 'cy'));
       if (!result.ok) assert.notEqual(result.refusal.reason, RefusalReason.NOT_PERMITTED);
     }
   });
@@ -199,15 +201,15 @@ describe('What waits for a user', () => {
     const ada = await signIn(driver, 'ada');
     const ben = await signIn(driver, 'ben');
     const cy = await signIn(driver, 'cy');
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Staging' })), { toPropose: true, toApprove: true });
-    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Staging' })), { toPropose: true, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Staging' })), { toPropose: false, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: false, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Production' })), { toPropose: false, toApprove: true });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Staging' })), { toPropose: true, toApprove: true, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Staging' })), { toPropose: true, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Staging' })), { toPropose: false, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ben, server: 'Production' })), { toPropose: false, toApprove: true, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
     accepted(await driver.withdrawRelease({ session: ada, server: 'Production', release: 'release-to-production' }));
-    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: true, toApprove: false });
-    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: ada, server: 'Production' })), { toPropose: true, toApprove: false, toMerge: false });
+    assert.deepEqual(accepted(await driver.waiting({ session: cy, server: 'Production' })), { toPropose: false, toApprove: false, toMerge: false });
   });
 });
 
@@ -228,8 +230,10 @@ describe('The hint about approving', () => {
       );
       return [...drafts, ...releases].map((item) => item.hints);
     };
-    assert.deepEqual(await hints('ada'), [{ mayApprove: true }, { mayApprove: false }, { mayApprove: false }]);
-    assert.deepEqual(await hints('ben'), [{ mayApprove: false }, { mayApprove: false }, { mayApprove: true }]);
-    assert.deepEqual(await hints('cy'), [{ mayApprove: false }, { mayApprove: false }, { mayApprove: false }]);
+    const no = { mayApprove: false, mayMerge: false };
+    const yes = { mayApprove: true, mayMerge: false };
+    assert.deepEqual(await hints('ada'), [yes, no, no]);
+    assert.deepEqual(await hints('ben'), [no, no, yes]);
+    assert.deepEqual(await hints('cy'), [no, no, no]);
   });
 });

@@ -87,18 +87,22 @@ describe('Acting as a named user', () => {
     assert.equal(accepted(await controller.as('ada').proposeDraft('Staging', id)).state, DraftState.PROPOSED);
     assert.equal(accepted(await controller.as('ada').withdrawDraft('Staging', id)).state, DraftState.DRAFT);
     assert.equal(accepted(await controller.as('ben').proposeDraft('Staging', id)).proposer?.id, 'ben');
-    refused(await controller.as('ada').approveDraft('Staging', id), RefusalReason.AUTHOR_CANNOT_APPROVE);
+    refused(await controller.as('ada').approveDraft('Staging', id), RefusalReason.NOT_PERMITTED);
     assert.equal(accepted(await controller.as('ben').approveDraft('Staging', id)).approver?.id, 'ben');
+    assert.notEqual(controller.state().servers[0]?.changes[0]?.id, id);
+    assert.equal(accepted(await controller.as('ada').mergeDraft('Staging', id)).approver?.id, 'ben');
     assert.equal(controller.state().servers[0]?.changes[0]?.id, id);
   });
 
-  it('proposes, withdraws and approves a release', async () => {
+  it('proposes, withdraws, approves and merges a release', async () => {
     const { controller } = controlled({ ...seeded(), releases: [] });
     const withdrawn = accepted(await controller.as('ada').proposeRelease('Production', 'parks'));
     assert.equal(accepted(await controller.as('ada').withdrawRelease('Production', withdrawn.id)).state, ReleaseState.WITHDRAWN);
     const proposed = accepted(await controller.as('ada').proposeRelease('Production', 'catalogue'));
-    refused(await controller.as('ada').approveRelease('Production', proposed.id), RefusalReason.AUTHOR_CANNOT_APPROVE);
+    refused(await controller.as('ada').approveRelease('Production', proposed.id), RefusalReason.NOT_PERMITTED);
     assert.equal(accepted(await controller.as('ben').approveRelease('Production', proposed.id)).state, ReleaseState.APPROVED);
+    assert.deepEqual(ids(controller.state().servers[1]?.available ?? []), ['catalogue', 'parks']);
+    assert.equal(accepted(await controller.as('ada').mergeRelease('Production', proposed.id)).state, ReleaseState.MERGED);
     const production = controller.state().servers[1];
     assert.deepEqual(ids(production?.changes ?? []), ['catalogue', 'parks', 'webhook-handler', 'vat-rates']);
     assert.deepEqual(production?.available, []);
@@ -153,7 +157,7 @@ describe('An operation that the controller makes fail', () => {
       Object.keys(driver).filter((key) => key !== 'interfaceVersion'),
     );
     for (const operation of controller.operations) controller.fail(operation);
-    assert.equal(Object.keys(controller.state().faults).length, 20);
+    assert.equal(Object.keys(controller.state().faults).length, 22);
     assert.throws(() => controller.fail('interfaceVersion' as Operation), /interfaceVersion is not an operation of a driver/);
     assert.throws(() => controller.slow('listEverything' as Operation, 10), /listEverything is not an operation of a driver/);
   });

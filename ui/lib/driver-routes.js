@@ -3,12 +3,14 @@ import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
 const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|waiting)$/;
-const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|withdraw-draft|propose-release|approve-release|withdraw-release)$/;
-const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
+const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|merge-draft|withdraw-draft|propose-release|approve-release|merge-release|withdraw-release)$/;
+const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'merge-draft': ['mergeDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'merge-release': ['mergeRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
 const PACKAGE_VERSION_READERS = 4;
+const OPEN = ['PROPOSED', 'APPROVED'];
+const HINTS = ['mayApprove', 'mayMerge'];
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
@@ -151,17 +153,20 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function proposal(request, driver) {
-    const result = await driver.listReleases({ ...request, state: 'PROPOSED', page: { number: 1, size: 1 } });
-    if (!result.ok) return json(200, refused(result));
-    const [release] = result.value.items;
+    const results = await Promise.all(OPEN.map((state) => driver.listReleases({ ...request, state, page: { number: 1, size: 1 } })));
+    const unread = results.find((result) => !result.ok);
+    if (unread) return json(200, refused(unread));
+    const [release] = results.flatMap((result) => result.value.items);
     if (!release) return json(200, { ok: true, value: {} });
-    const { id, proposer, proposedAt, hints } = release;
-    return json(200, { ok: true, value: { proposal: { id, proposer, proposedAt, changes: release.changes.map((change) => change.id), ...(typeof hints?.mayApprove === 'boolean' && { hints: { mayApprove: hints.mayApprove } }) } } });
+    const { id, state, proposer, proposedAt } = release;
+    const approvals = (release.approvals ?? []).map(({ approver, approvedAt }) => ({ approver, approvedAt }));
+    const hints = HINTS.filter((hint) => typeof release.hints?.[hint] === 'boolean').map((hint) => [hint, release.hints[hint]]);
+    return json(200, { ok: true, value: { proposal: { id, state, proposer, proposedAt, approvals, changes: release.changes.map((change) => change.id), ...(hints.length > 0 && { hints: Object.fromEntries(hints) }) } } });
   }
 
   async function waiting(request, driver) {
     const result = await driver.waiting(request);
-    return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove } } : refused(result));
+    return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove, toMerge: result.value.toMerge } } : refused(result));
   }
 
   function step(request, entry, result) {

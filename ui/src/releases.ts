@@ -1,4 +1,4 @@
-import type { Change, Draft, Hints, Migration, User, Waiting } from '@filby/driver-interface';
+import type { Approval, Change, Draft, Hints, Migration, User, Waiting } from '@filby/driver-interface';
 
 import { compareVersions, isSemantic } from './versions';
 
@@ -8,9 +8,9 @@ export type Level = { namespace?: string; text: string };
 
 export type ChangeStatus = 'AWAITING' | 'DEPLOYED' | 'MERGED' | 'PARTIAL';
 
-export type ArrivingStatus = 'DRAFT' | 'AVAILABLE' | 'PROPOSED' | 'BLOCKED_BY_PROPOSAL' | 'BLOCKED_BY_DEPLOYMENT' | 'BLOCKED_BY_PARTIAL';
+export type ArrivingStatus = 'DRAFT' | 'AVAILABLE' | 'PROPOSED' | 'APPROVED' | 'BLOCKED_BY_PROPOSAL' | 'BLOCKED_BY_DEPLOYMENT' | 'BLOCKED_BY_PARTIAL';
 
-export type Proposal = { id: string; proposer: User; proposedAt: string; changes: string[]; hints?: Hints };
+export type Proposal = { id: string; state: 'PROPOSED' | 'APPROVED'; proposer: User; proposedAt: string; approvals: Approval[]; changes: string[]; hints?: Hints };
 
 export type Arriving = { drafts: Draft[]; available: Change[]; proposal?: Proposal };
 
@@ -28,7 +28,7 @@ export type Packages = { versions: ReadonlyMap<string, string | null>; running: 
 
 export type RowNotice = 'UNDEPLOYED' | 'UNCERTAIN' | 'VERSION';
 
-export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; notices: RowNotice[] };
+export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; approvals?: Approval[]; notices: RowNotice[] };
 
 export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; settled: boolean; more: boolean };
 
@@ -40,6 +40,7 @@ export const STATUS_LABELS: Record<ChangeStatus | ArrivingStatus, string> = {
   DRAFT: 'Draft',
   AVAILABLE: 'Available',
   PROPOSED: 'Awaiting approval',
+  APPROVED: 'Awaiting merge',
   BLOCKED_BY_PROPOSAL: 'Blocked by proposal',
   BLOCKED_BY_DEPLOYMENT: 'Blocked by deployment',
   BLOCKED_BY_PARTIAL: 'Blocked by partially deployed release',
@@ -77,8 +78,11 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
   const carried = new Set(proposal?.changes);
   const blocked = blockOf(summary, proposal);
   const drafted = fresh.filter(isDraft).map((draft): Row => {
-    const proposed = draft.state === 'PROPOSED' && draft.proposedAt !== undefined;
-    return { key: `draft/${draft.id}`, ...describe(draft), status: proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), notices: [] };
+    const { approver, approvedAt, ...subject } = draft;
+    const proposed = draft.state !== 'DRAFT' && draft.proposedAt !== undefined;
+    const approved = proposed && draft.state === 'APPROVED';
+    const approvals = approved && approver && approvedAt ? [{ approver, approvedAt }] : [];
+    return { key: `draft/${draft.id}`, ...describe(subject), status: approved ? 'APPROVED' : proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), ...(approved && { approvals }), notices: [] };
   });
   const offers = fresh.filter((each): each is Change => !isDraft(each));
   const newest = summary.rows[0]?.change;
@@ -90,7 +94,7 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
     const version = versionOf(change, packages);
     const uncertain = code === 'UNKNOWN' && reached(packages?.running, version) === true && version === versionOf(chain[index + 1], packages);
     const described = { ...describe(change), ...versioned(change, packages, undeployed(behind, code === 'AWAITING', uncertain)) };
-    if (proposal && carried.has(change.id)) return { key: `available/${change.id}`, ...described, status: 'PROPOSED', at: proposal.proposedAt, proposer: proposal.proposer };
+    if (proposal && carried.has(change.id)) return { key: `available/${change.id}`, ...described, status: proposal.state === 'APPROVED' ? 'APPROVED' : 'PROPOSED', at: proposal.proposedAt, proposer: proposal.proposer, approvals: proposal.approvals };
     return { key: `available/${change.id}`, ...described, status: blocked, at: change.since };
   });
   return [...drafted, ...offered];
@@ -109,7 +113,7 @@ export function standingOf({ rows, server, settled }: Summary): Standing | undef
 export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean, unanswered?: Unanswered): Marker | undefined {
   if (unanswered) return unanswered;
   if (standing?.partial) return 'amber';
-  if (waiting?.toApprove) return 'blue';
+  if (waiting?.toApprove || waiting?.toMerge) return 'blue';
   return waiting?.toPropose && !(upstream && standing?.awaiting) ? 'blue' : undefined;
 }
 
@@ -139,7 +143,11 @@ function tailOf(changes: Change[], reported: Applied[] | undefined, compared: (b
 }
 
 function sameRelease(one: Change['release'], other: Change['release']) {
-  return Boolean(one && other) && one?.proposer.id === other?.proposer.id && one?.approver.id === other?.approver.id && one?.approvedAt === other?.approvedAt;
+  return Boolean(one && other) && one?.proposer.id === other?.proposer.id && one?.proposedAt === other?.proposedAt && one?.merger.id === other?.merger.id && approvalsOf(one) === approvalsOf(other);
+}
+
+function approvalsOf(release: Change['release']) {
+  return (release?.approvals ?? []).map(({ approver, approvedAt }) => `${approver.id} ${approvedAt}`).join('/');
 }
 
 function own(reported: Applied[]) {

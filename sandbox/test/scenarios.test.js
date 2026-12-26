@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
-const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
+const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'awaiting-merge', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'rose', name: 'Rose Tyler', password: 'rose' }];
 const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'rose', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
 
@@ -92,8 +92,9 @@ describe('The scenarios of the sandbox', () => {
     assert.deepEqual(pending(staging), ['summer-offers', 'pitch-prices']);
     const [newer, older] = staging.changes.map(({ release, since }) => ({ ...release, since }));
     assert.deepEqual(newer, older);
-    assert.ok(newer.proposedAt < newer.approvedAt && newer.approvedAt < newer.since);
-    assert.deepEqual([newer.proposer.id, newer.approver.id, newer.merger.id], ['rose', 'donna', 'sarah']);
+    const [approval] = newer.approvals;
+    assert.ok(newer.proposedAt < approval.approvedAt && approval.approvedAt < newer.since);
+    assert.deepEqual([newer.proposer.id, newer.approvals.map(({ approver }) => approver.id), newer.merger.id], ['rose', ['donna'], 'sarah']);
     assert.deepEqual(pending(development), ['late-availability']);
     assert.deepEqual(ids(staging.available), ['late-availability']);
   });
@@ -123,6 +124,17 @@ describe('The scenarios of the sandbox', () => {
     ]);
     assert.deepEqual(staging.releases.map(({ id, state, proposer, changes }) => ({ id, state, proposer: proposer.id, changes: ids(changes) })), [{ id: 'summer-to-staging', state: 'PROPOSED', proposer: 'rose', changes: ['summer-offers', 'pitch-prices'] }]);
     assert.deepEqual(ids(staging.available), ['late-availability', 'summer-offers', 'pitch-prices']);
+  });
+
+  it('have a draft and a release that are approved and await merge', async () => {
+    const { development, staging } = await loaded('awaiting-merge');
+    assert.deepEqual(development.drafts.map(({ id, state, proposer, approver }) => ({ id, state, proposer: proposer?.id, approver: approver?.id })), [
+      { id: 'vat-2027', state: 'APPROVED', proposer: 'donna', approver: 'sarah' },
+      { id: 'glamping-pods', state: 'DRAFT', proposer: undefined, approver: undefined },
+    ]);
+    assert.deepEqual(staging.releases.map(({ id, state, proposer, approvals, changes }) => ({ id, state, proposer: proposer.id, approvers: approvals.map(({ approver }) => approver.id), changes: ids(changes) })), [{ id: 'summer-to-staging', state: 'APPROVED', proposer: 'rose', approvers: ['donna'], changes: ['summer-offers', 'pitch-prices'] }]);
+    assert.deepEqual(ids(staging.available), ['late-availability', 'summer-offers', 'pitch-prices']);
+    assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
   });
 
   it('have available changes whose migrations the upstream has not applied', async () => {
@@ -258,7 +270,7 @@ describe('A scenario', () => {
     ]);
     assert.deepEqual(scenario.access, {
       nobody: { 'test-eu': ['READ_CHANGES'], live: ['READ_CHANGES'] },
-      users: { rose: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } },
+      users: { rose: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'] } },
     });
     assert.deepEqual({ name: scenario.name, description: scenario.description, ui: scenario.ui }, { name: 'base', description: 'The base', ui: {} });
   });

@@ -37,8 +37,8 @@ describe('The driver', () => {
   });
 
   it('signs in with a password and is named In-Memory Stub unless the configuration names it', async () => {
-    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD });
-    assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await createDriver(everything, {}, quiet).capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
+    assert.deepEqual(await createDriver({ ...everything, name: 'Holiday Park' }, {}, quiet).capabilities(), { name: 'Holiday Park', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
   });
 
   it('names the branch of a server after the server unless the configuration names it', async () => {

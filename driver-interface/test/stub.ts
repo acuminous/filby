@@ -1,5 +1,5 @@
 import { Access, ChangeListing, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/index.js';
-import type { Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, User } from '../src/index.js';
+import type { Approval, Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, User } from '../src/index.js';
 
 export type Fault =
   | 'incompatibleInterfaceVersion'
@@ -24,7 +24,6 @@ export type Fault =
   | 'listsOldestFirst'
   | 'hidesDraftsOfOtherAuthors'
   | 'authorApprovesDraft'
-  | 'proposerCannotApproveDraft'
   | 'withdrawingClosesDraft'
   | 'releaseCarriesOnlyChosen'
   | 'manyProposedReleases'
@@ -38,7 +37,22 @@ export type Fault =
   | 'originForgetsRelease'
   | 'originNamesProposerAsAuthor'
   | 'hintsEveryoneMayApprove'
+  | 'approvalNotMerged'
+  | 'approvingMergesDraft'
+  | 'approvingMergesRelease'
+  | 'mergesUnapprovedDraft'
+  | 'mergesUnapprovedRelease'
+  | 'mergingKeepsDraft'
+  | 'mergingLeavesChangesAvailable'
+  | 'forgetsWhoMerged'
+  | 'approvedReleaseAllowsAnotherProposal'
+  | 'approvedDraftCannotBeWithdrawn'
+  | 'approvedReleaseCannotBeWithdrawn'
+  | 'withdrawingKeepsDraftApproval'
+  | 'hintsEveryoneMayMerge'
   | 'nothingEverWaits'
+  | 'nothingWaitsToBeMerged'
+  | 'somethingAlwaysWaitsToBeMerged'
   | 'onePackageVersionForEveryChange'
   | 'packageVersionForAnyChange'
   | 'packageVersionForAnyServer';
@@ -49,6 +63,7 @@ export type StubOptions = {
   hints?: boolean;
   drafts?: boolean;
   releases?: boolean;
+  mergesOnApproval?: boolean;
   fault?: Fault;
 };
 
@@ -76,7 +91,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -89,9 +104,11 @@ export function createStub(options: StubOptions = {}): Fixture {
   const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
   const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
   const permitted: Record<string, Access[]> = {
-    [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
-    [servers.second]: releasesSupported ? [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE] : [Access.READ_CHANGES],
+    [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, ...(mergesOnApproval ? [] : [Access.MERGE_DRAFT]), Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
+    [servers.second]: releasesSupported ? [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, ...(mergesOnApproval ? [] : [Access.MERGE_RELEASE]), Access.WITHDRAW_RELEASE] : [Access.READ_CHANGES],
   };
+  const open: string[] = [ReleaseState.PROPOSED, ReleaseState.APPROVED];
+  const approval = (approver: User, approvedAt: string): Approval => ({ approver, approvedAt });
   const version: string = fault === 'incompatibleInterfaceVersion' ? '99.0.0' : fault === 'invalidInterfaceVersion' ? 'latest' : interfaceVersion;
   const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
 
@@ -127,7 +144,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     const held = new Set((present[servers.second] as StoredChange[]).map((change) => change.id));
     const offered = (present[servers.first] as StoredChange[]).filter((change) => !held.has(change.id));
     if (fault !== 'offeredChangeNamesRelease') return offered;
-    return offered.map((change) => ({ ...change, release: { proposer: change.author, proposedAt: change.since, approver: change.author, approvedAt: change.since, merger: change.author } }));
+    return offered.map((change) => ({ ...change, release: { proposer: change.author, proposedAt: change.since, approvals: [approval(change.author, change.since)], merger: change.author } }));
   }
 
   function publicChange({ packageVersion, ...change }: StoredChange): Change {
@@ -137,7 +154,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   function hinted<Item extends StoredDraft | StoredRelease>(item: Item, author: User, session: string | undefined): Item & { hints?: Hints } {
     const current = user(session);
     if (!hints || !current) return item;
-    return { ...item, hints: { mayApprove: item.state === DraftState.PROPOSED && (fault === 'hintsEveryoneMayApprove' || current.id !== author.id) } };
+    return { ...item, hints: { mayApprove: fault === 'hintsEveryoneMayApprove' || (item.state === DraftState.PROPOSED && current.id !== author.id), mayMerge: fault === 'hintsEveryoneMayMerge' || (!mergesOnApproval && item.state === DraftState.APPROVED) } };
   }
 
   const draftFor = (draft: StoredDraft, session: string | undefined): Draft => hinted(draft, draft.author, session);
@@ -161,6 +178,28 @@ export function createStub(options: StubOptions = {}): Fixture {
     return release;
   }
 
+  function mergedDraft(draft: StoredDraft): Change {
+    const { state, proposer, proposedAt, preparedAt, approver, approvedAt, ...rest } = draft;
+    const since = now();
+    const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
+    const released = approver && approvedAt && fault === 'draftChangeNamesRelease' ? { release: { proposer: approver, proposedAt: approvedAt, approvals: [approval(approver, approvedAt)], merger: approver } } : {};
+    const change: StoredChange = { ...rest, id: next('change'), author, ...(approver && approvedAt ? { approver, approvedAt } : {}), since, ...released };
+    if (fault !== 'mergingKeepsDraft') drafts = drafts.filter((each) => each.id !== draft.id);
+    (present[servers.first] as StoredChange[]).push(change);
+    return publicChange(change);
+  }
+
+  function carry(release: StoredRelease, merger: User, since: string) {
+    const { proposer, proposedAt, approvals } = release;
+    (present[release.server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since, ...(fault === 'forgetsWhoReleased' ? {} : { release: { proposer, proposedAt, approvals, merger } }) })));
+  }
+
+  function mergedRelease(release: StoredRelease, merger: User): StoredRelease {
+    const mergedAt = now();
+    if (fault !== 'approvingLeavesChangesAvailable' && fault !== 'mergingLeavesChangesAvailable') carry(release, merger, mergedAt);
+    return replaceRelease({ ...release, state: ReleaseState.MERGED, ...(fault === 'forgetsWhoMerged' ? {} : { merger, mergedAt }) });
+  }
+
   function signedIn(person: User): SignInStep {
     const session = next('session');
     sessions.set(session, publicUser(person));
@@ -171,7 +210,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     interfaceVersion: version,
 
     async capabilities(): Promise<Capabilities> {
-      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn };
+      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn, mergesOnApproval };
     },
 
     async signIn(request) {
@@ -218,16 +257,18 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     async waiting({ session, server }) {
       const current = user(session);
-      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false }) : refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to see what is waiting for you');
-      if (fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false });
+      if (!current) return fault === 'waitingAnswersNobody' ? answer({ toPropose: false, toApprove: false, toMerge: false }) : refusal(RefusalReason.NOT_SIGNED_IN, 'Sign in to see what is waiting for you');
+      if (fault === 'nothingEverWaits') return answer({ toPropose: false, toApprove: false, toMerge: false });
+      const merging = (approved: boolean) => fault === 'somethingAlwaysWaitsToBeMerged' || (fault !== 'nothingWaitsToBeMerged' && !mergesOnApproval && approved);
       if (server === servers.first) {
         return answer({
           toPropose: drafts.some((draft) => draft.state === DraftState.DRAFT),
           toApprove: drafts.some((draft) => draft.state === DraftState.PROPOSED && draft.author.id !== current.id),
+          toMerge: merging(drafts.some((draft) => draft.state === DraftState.APPROVED)),
         });
       }
-      const proposed = releases.find((release) => release.server === server && release.state === ReleaseState.PROPOSED);
-      return answer({ toPropose: !proposed && available(server).length > 0, toApprove: proposed !== undefined && proposed.proposer.id !== current.id });
+      const waiting = releases.find((release) => release.server === server && open.includes(release.state));
+      return answer({ toPropose: !waiting && available(server).length > 0, toApprove: waiting?.state === ReleaseState.PROPOSED && waiting.proposer.id !== current.id, toMerge: merging(waiting?.state === ReleaseState.APPROVED) });
     },
 
     async listDrafts({ session, server, page: request }) {
@@ -260,16 +301,21 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
-      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
-      const judged = fault === 'proposerCannotApproveDraft' ? draft.proposer : draft.author;
-      if (fault !== 'authorApprovesDraft' && judged?.id === acting.value.id) return refusal(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The author of a draft cannot approve it');
-      const approvedAt = now();
-      const { state, proposer, proposedAt, preparedAt, ...rest } = draft;
-      const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
-      const change: StoredChange = { ...rest, id: next('change'), author, approver: acting.value, approvedAt, since: approvedAt, ...(fault === 'draftChangeNamesRelease' ? { release: { proposer: acting.value, proposedAt: approvedAt, approver: acting.value, approvedAt, merger: acting.value } } : {}) };
-      drafts = drafts.filter((each) => each.id !== id);
-      (present[servers.first] as StoredChange[]).push(change);
-      return answer(publicChange(change));
+      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
+      if (fault !== 'authorApprovesDraft' && draft.author.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The author of a draft cannot approve it');
+      const approved: StoredDraft = { ...draft, state: DraftState.APPROVED, approver: acting.value, approvedAt: now() };
+      if (fault === 'approvalNotMerged') return answer(draftFor(replaceDraft(approved), session));
+      if (mergesOnApproval || fault === 'approvingMergesDraft') return answer(mergedDraft(approved));
+      return answer(draftFor(replaceDraft(approved), session));
+    },
+
+    async mergeDraft({ session, server, draft: id }) {
+      const acting = actor(session, draftsSupported && !mergesOnApproval);
+      if (!acting.ok) return acting;
+      const draft = findDraft(server, id);
+      if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
+      if (draft.state !== DraftState.APPROVED && fault !== 'mergesUnapprovedDraft') return refusal(RefusalReason.WRONG_STATE, 'The draft has not been approved');
+      return answer(mergedDraft(draft));
     },
 
     async withdrawDraft({ session, server, draft: id }) {
@@ -277,9 +323,9 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
-      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
-      const { proposer, proposedAt, ...rest } = draft;
-      const withdrawn: StoredDraft = { ...rest, state: DraftState.DRAFT };
+      if (draft.state === DraftState.DRAFT || (draft.state === DraftState.APPROVED && fault === 'approvedDraftCannotBeWithdrawn')) return refusal(RefusalReason.WRONG_STATE, 'The draft has not been proposed');
+      const { proposer, proposedAt, approver, approvedAt, ...rest } = draft;
+      const withdrawn: StoredDraft = { ...rest, ...(fault === 'withdrawingKeepsDraftApproval' && approver ? { approver, approvedAt } : {}), state: DraftState.DRAFT };
       if (fault === 'withdrawingClosesDraft') drafts = drafts.filter((each) => each.id !== id);
       else replaceDraft(withdrawn);
       return answer(draftFor(withdrawn, session));
@@ -313,13 +359,14 @@ export function createStub(options: StubOptions = {}): Fixture {
       const acting = actor(session, releasesSupported);
       if (!acting.ok) return acting;
       if (server !== servers.second) return refusal(RefusalReason.NOT_FOUND, 'This server receives no releases');
-      if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && release.state === ReleaseState.PROPOSED)) return refusal(RefusalReason.PROPOSAL_OPEN, 'Another release to this server is awaiting approval');
+      const blocking: string[] = fault === 'approvedReleaseAllowsAnotherProposal' ? [ReleaseState.PROPOSED] : open;
+      if (fault !== 'manyProposedReleases' && releases.some((release) => release.server === server && blocking.includes(release.state))) return refusal(RefusalReason.PROPOSAL_OPEN, 'Another release to this server is open');
       const waiting = available(server);
       const chosen = waiting.findIndex((change) => change.id === upTo);
       if (chosen < 0) return refusal(RefusalReason.NOT_FOUND, 'That change is not available to this server');
       const carried = fault === 'releaseCarriesOnlyChosen' ? waiting.slice(chosen, chosen + 1) : waiting.slice(0, chosen + 1);
       const id = next('release');
-      const release: StoredRelease = { id, server, state: ReleaseState.PROPOSED, changes: [...carried].reverse().map(publicChange), link: `https://changes.example.com/releases/${id}`, proposer: acting.value, proposedAt: now() };
+      const release: StoredRelease = { id, server, state: ReleaseState.PROPOSED, changes: [...carried].reverse().map(publicChange), link: `https://changes.example.com/releases/${id}`, proposer: acting.value, proposedAt: now(), approvals: [] };
       releases.push(release);
       return answer(releaseFor(release, session));
     },
@@ -330,10 +377,21 @@ export function createStub(options: StubOptions = {}): Fixture {
       const release = findRelease(server, id);
       if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
       if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
-      if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal(RefusalReason.AUTHOR_CANNOT_APPROVE, 'The user who proposed a release cannot approve it');
-      const approvedAt = now();
-      if (fault !== 'approvingLeavesChangesAvailable') (present[server] as StoredChange[]).push(...[...release.changes].reverse().map((change) => ({ ...change, since: approvedAt, ...(fault === 'forgetsWhoReleased' ? {} : { release: { proposer: release.proposer, proposedAt: release.proposedAt, approver: fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value, approvedAt, merger: fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value } }) })));
-      return answer(releaseFor(replaceRelease({ ...release, state: ReleaseState.APPROVED, approver: acting.value, approvedAt }), session));
+      if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The user who proposed a release cannot approve it');
+      const approved: StoredRelease = { ...release, state: ReleaseState.APPROVED, approvals: [approval(fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value, now())] };
+      if (fault === 'approvalNotMerged') return answer(releaseFor(replaceRelease(approved), session));
+      if (mergesOnApproval) return answer(releaseFor(mergedRelease(approved, fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value), session));
+      if (fault === 'approvingMergesRelease') carry(approved, acting.value, now());
+      return answer(releaseFor(replaceRelease(approved), session));
+    },
+
+    async mergeRelease({ session, server, release: id }) {
+      const acting = actor(session, releasesSupported && !mergesOnApproval);
+      if (!acting.ok) return acting;
+      const release = findRelease(server, id);
+      if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
+      if (release.state !== ReleaseState.APPROVED && !(fault === 'mergesUnapprovedRelease' && release.state === ReleaseState.PROPOSED)) return refusal(RefusalReason.WRONG_STATE, 'The release has not been approved');
+      return answer(releaseFor(mergedRelease(release, acting.value), session));
     },
 
     async withdrawRelease({ session, server, release: id }) {
@@ -341,7 +399,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
       if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
-      if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
+      if (!open.includes(release.state) || (release.state === ReleaseState.APPROVED && fault === 'approvedReleaseCannotBeWithdrawn')) return refusal(RefusalReason.WRONG_STATE, 'The release is not open');
       const withdrawn: StoredRelease = { ...release, state: ReleaseState.WITHDRAWN };
       if (fault !== 'withdrawingLeavesReleaseProposed') replaceRelease(withdrawn);
       return answer(releaseFor(withdrawn, session));

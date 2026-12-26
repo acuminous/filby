@@ -111,6 +111,30 @@ describe('Markers in the menu', () => {
       expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
     });
 
+    it('is shown for an approved release to a user who may merge it, including the user who proposed it', async () => {
+      const approved = { ...PROPOSAL, approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:50:00.000Z' }] };
+      await open({ ...OFFER, releases: [approved], user: 'ben' });
+      await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
+      expect(await entry('Staging', 'Releases')).toEqual(BLUE);
+      expect(icon('Development')).toEqual(NONE);
+    });
+
+    it('is absent for an approved release when the user may not merge it', async () => {
+      const approved = { ...PROPOSAL, approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:50:00.000Z' }] };
+      const access = { ben: { development: ['READ_CHANGES', 'READ_DRAFTS'], staging: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } };
+      const { sent } = await open({ ...OFFER, releases: [approved], user: 'ben', access });
+      await asked(sent, 'staging', 'admin/migrations');
+      await asked(sent, 'staging', 'waiting');
+      expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
+    });
+
+    it('is shown for an approved draft to a user who may merge it', async () => {
+      const approved = { ...PROPOSED_DRAFT, approver: 'ada', approvedAt: '2026-12-11T09:58:00.000Z' };
+      await open({ changes: [DEPLOYED], drafts: [approved], applied: { development: applied(15), staging: applied(15) }, url: '/development/projections', user: 'cy' });
+      await waitFor(() => expect(icon('Development')).toEqual(BLUE));
+      expect(await entry('Development', 'Releases')).toEqual(BLUE);
+    });
+
     it('is absent while a release is awaiting deployment, and appears once the server has applied it', async () => {
       const { sent, staging } = await open({ changes: [DEPLOYED, AWAITING, OFFERED], applied: SETTLED, url: '/staging/projections', user: 'ada' });
       await asked(sent, 'staging', 'admin/migrations');

@@ -37,12 +37,12 @@ describe('The examples in the README', () => {
 
   it('create a driver that behaves as the README says', async () => {
     const driver = createFilbyDriver({ options: { ...options, seed: { ...seed, ...releases } }, servers });
-    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD });
+    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
     assert.deepEqual(await driver.access({ server: 'staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
     const present = accepted(await driver.listChanges({ server: 'production', listing: ChangeListing.PRESENT, page })).items;
     assert.deepEqual(ids(present), ['vat-rates']);
-    assert.deepEqual(present[0]?.release, { proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-11-04T09:00:00Z', approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-11-04T09:00:00Z', merger: { id: 'ada', name: 'Ada Okafor' } });
+    assert.deepEqual(present[0]?.release, { proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-11-04T09:00:00Z', approvals: [{ approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-11-04T09:00:00Z' }], merger: { id: 'ada', name: 'Ada Okafor' } });
 
     const cy = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'cy', password: 'cy' }));
     const ben = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'ben', password: 'ben' }));
