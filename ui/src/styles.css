@@ -1892,17 +1892,12 @@ table.documents .nest .panel {
 }
 
 .server-bar.troubled {
-  border-color: color-mix(in oklab, var(--color-overdue) 40%, transparent);
-  background: color-mix(in oklab, var(--color-overdue) 8%, var(--color-base-100));
-}
-
-.server-bar.troubled > svg {
-  color: var(--color-overdue);
+  border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+  background: color-mix(in oklab, var(--color-warning) 8%, var(--color-base-100));
 }
 
 .server-bar .pending.silent {
-  color: inherit;
-  font-weight: 600;
+  color: var(--color-warning);
 }
 
 .server-bar > svg {

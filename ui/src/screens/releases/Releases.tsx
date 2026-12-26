@@ -1,7 +1,7 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { ArrowUp, Check, LogIn, RefreshCw, Server as ServerIcon, ServerCrash } from 'lucide-preact';
+import { ArrowUp, Check, LogIn, RefreshCw, Server as ServerIcon, TriangleAlert } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
@@ -220,11 +220,16 @@ function Page({ server, from, timings, driver, system, user }: { server: Server;
         <VersionError servers={unread} />
       </header>
       <section class={troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
-        {troubled ? <ServerCrash size={14} aria-hidden="true" /> : <ServerIcon size={14} aria-hidden="true" />}
+        <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{server.name}</span>
         {summary.server && <Levels levels={summary.server} />}
         {version?.range && <PackageVersion version={version.range} />}
-        {silent ? <span class="pending silent">Not responding</span> : listed && <Pending summary={summary} />}
+        {silent ? (
+          <span class="pending silent">
+            <TriangleAlert size={14} aria-hidden="true" />
+            Not responding
+          </span>
+        ) : listed && <Pending summary={summary} />}
       </section>
       {branch.status === 'signed-out' && <SignedOut driver={driver} system={system} />}
       {branch.status === 'refused' && <Refused refusal={branch.refusal} />}
