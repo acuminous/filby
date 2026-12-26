@@ -126,7 +126,7 @@ describe('loading drivers', () => {
       const made = await ui();
       expect(await (await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/capabilities'))).json()).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
       expect(await (await made.fetch(new Request('http://ui.test/servers/example/access'))).json()).toEqual(['READ_CHANGES']);
-      for (const userName of ['ada', 'ben', 'cy']) {
+      for (const userName of ['weena', 'hillyer', 'watchett']) {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
         expect(await response.json()).toMatchObject({ ok: true, value: { status: 'SIGNED_IN', user: { id: userName } } });
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
@@ -144,7 +144,7 @@ describe('loading drivers', () => {
         expect(link).toBe(`https://github.com/acuminous/filby/blob/main/examples/migrations/${name}`);
       }
       expect(fs.existsSync(path.resolve('../examples/migrations/.marvrc'))).toBe(false);
-      expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['log-failed-webhooks', 'cy'], ['health-check-timeout', undefined]]);
+      expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['log-failed-webhooks', 'watchett'], ['health-check-timeout', undefined]]);
     });
 
     it('has every migration of the example on the branch of Example, which is main, and none in a draft', async () => {
@@ -195,7 +195,7 @@ describe('loading drivers', () => {
 
     it('lets each user of the example propose, approve and withdraw a release to Production, and shows them its drafts on Example', async () => {
       const made = await ui();
-      const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ben', password: 'ben' }) }));
+      const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'hillyer', password: 'hillyer' }) }));
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
       expect(await read('production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE']);
@@ -214,16 +214,16 @@ describe('loading drivers', () => {
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
         return async (route: string, body?: unknown) => (await made.fetch(new Request(`http://ui.test/servers/production/${route}`, { ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }), headers: { Cookie, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } }))).json();
       };
-      const [ada, ben] = [await as('ada'), await as('ben')];
-      expect(await ada('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
-      const { proposal } = (await ada('proposal')).value;
+      const [weena, hillyer] = [await as('weena'), await as('hillyer')];
+      expect(await weena('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
+      const { proposal } = (await weena('proposal')).value;
       expect([proposal.changes, proposal.hints]).toEqual([['webhook-timeout', 'openapi-examples'], { mayApprove: false }]);
-      expect((await ada('approve-release', { release: proposal.id })).refusal.reason).toBe('AUTHOR_CANNOT_APPROVE');
-      expect((await ben('proposal')).value.proposal.hints).toEqual({ mayApprove: true });
-      expect(await ben('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
-      expect((await ben('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approver: { name: string } } }) => [title, release.proposer.name, release.approver.name])).toEqual([
-        ['Shorten the webhook timeout', 'Ada Okafor', 'Ben Hughes'],
-        ['Add examples to the OpenAPI document', 'Ada Okafor', 'Ben Hughes'],
+      expect((await weena('approve-release', { release: proposal.id })).refusal.reason).toBe('AUTHOR_CANNOT_APPROVE');
+      expect((await hillyer('proposal')).value.proposal.hints).toEqual({ mayApprove: true });
+      expect(await hillyer('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
+      expect((await hillyer('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approver: { name: string } } }) => [title, release.proposer.name, release.approver.name])).toEqual([
+        ['Shorten the webhook timeout', 'Weena', 'Hillyer'],
+        ['Add examples to the OpenAPI document', 'Weena', 'Hillyer'],
       ]);
     });
   });

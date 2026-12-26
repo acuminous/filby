@@ -136,19 +136,19 @@
     "@filby/in-memory-driver": {
       "users": [
         {
-          "userName": "ada",
-          "name": "Ada Okafor",
-          "password": "ada"
+          "userName": "weena",
+          "name": "Weena",
+          "password": "weena"
         },
         {
-          "userName": "ben",
-          "name": "Ben Hughes",
-          "password": "ben"
+          "userName": "hillyer",
+          "name": "Hillyer",
+          "password": "hillyer"
         },
         {
-          "userName": "cy",
-          "name": "Cy Thomas",
-          "password": "cy"
+          "userName": "watchett",
+          "name": "Mrs Watchett",
+          "password": "watchett"
         }
       ],
       "access": {
@@ -161,7 +161,7 @@
           ]
         },
         "users": {
-          "ada": {
+          "weena": {
             "example": [
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
@@ -174,7 +174,7 @@
               "WITHDRAW_RELEASE"
             ]
           },
-          "ben": {
+          "hillyer": {
             "example": [
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
@@ -187,7 +187,7 @@
               "WITHDRAW_RELEASE"
             ]
           },
-          "cy": {
+          "watchett": {
             "example": [
               "READ_DRAFTS",
               "PROPOSE_DRAFT",
@@ -208,8 +208,8 @@
             "id": "define-schema",
             "title": "Define the schema",
             "comment": "Entities, enums, projections and hooks for parks, the catalogue and VAT",
-            "author": "ada",
-            "approver": "ben",
+            "author": "weena",
+            "approver": "hillyer",
             "migrations": [
               {
                 "namespace": "default",
@@ -226,8 +226,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ada",
-                "approver": "ben"
+                "proposer": "weena",
+                "approver": "hillyer"
               }
             }
           },
@@ -235,8 +235,8 @@
             "id": "initial-vat-rates",
             "title": "Initial VAT rates",
             "comment": "The rates from 2010, and the rise to 20% in 2011",
-            "author": "ben",
-            "approver": "ada",
+            "author": "hillyer",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -253,8 +253,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ben",
-                "approver": "cy"
+                "proposer": "hillyer",
+                "approver": "watchett"
               }
             }
           },
@@ -262,8 +262,8 @@
             "id": "parks",
             "title": "Parks",
             "comment": "The parks open in October 2024",
-            "author": "cy",
-            "approver": "ada",
+            "author": "watchett",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -280,8 +280,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "cy",
-                "approver": "ada"
+                "proposer": "watchett",
+                "approver": "weena"
               }
             }
           },
@@ -289,8 +289,8 @@
             "id": "catalogue-2025",
             "title": "2025 catalogue and price list",
             "comment": "",
-            "author": "ben",
-            "approver": "cy",
+            "author": "hillyer",
+            "approver": "watchett",
             "migrations": [
               {
                 "namespace": "default",
@@ -307,8 +307,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ada",
-                "approver": "ben"
+                "proposer": "weena",
+                "approver": "hillyer"
               }
             }
           },
@@ -316,8 +316,8 @@
             "id": "season-2025",
             "title": "2025 season",
             "comment": "",
-            "author": "cy",
-            "approver": "ben",
+            "author": "watchett",
+            "approver": "hillyer",
             "migrations": [
               {
                 "namespace": "default",
@@ -334,8 +334,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ben",
-                "approver": "cy"
+                "proposer": "hillyer",
+                "approver": "watchett"
               }
             }
           },
@@ -343,8 +343,8 @@
             "id": "summer-offers",
             "title": "Summer offers",
             "comment": "Offers from 1 June 2025",
-            "author": "ada",
-            "approver": "cy",
+            "author": "weena",
+            "approver": "watchett",
             "migrations": [
               {
                 "namespace": "default",
@@ -361,8 +361,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "cy",
-                "approver": "ada"
+                "proposer": "watchett",
+                "approver": "weena"
               }
             }
           },
@@ -370,8 +370,8 @@
             "id": "catalogue-2026",
             "title": "2026 catalogue and price list",
             "comment": "",
-            "author": "ben",
-            "approver": "ada",
+            "author": "hillyer",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -388,8 +388,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ada",
-                "approver": "ben"
+                "proposer": "weena",
+                "approver": "hillyer"
               }
             }
           },
@@ -397,8 +397,8 @@
             "id": "season-2026",
             "title": "2026 season and Richmond becomes Skegness",
             "comment": "",
-            "author": "cy",
-            "approver": "ada",
+            "author": "watchett",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -415,8 +415,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ben",
-                "approver": "cy"
+                "proposer": "hillyer",
+                "approver": "watchett"
               }
             }
           },
@@ -424,8 +424,8 @@
             "id": "family-attraction-rate",
             "title": "Add family attraction rate",
             "comment": "A temporary reduced rate of VAT from 25 June 2026",
-            "author": "ben",
-            "approver": "cy",
+            "author": "hillyer",
+            "approver": "watchett",
             "migrations": [
               {
                 "namespace": "default",
@@ -442,8 +442,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "cy",
-                "approver": "ada"
+                "proposer": "watchett",
+                "approver": "weena"
               }
             }
           },
@@ -451,8 +451,8 @@
             "id": "greenacres-sold",
             "title": "Greenacres sold",
             "comment": "Greenacres leaves the estate on 1 July 2026",
-            "author": "ada",
-            "approver": "ben",
+            "author": "weena",
+            "approver": "hillyer",
             "migrations": [
               {
                 "namespace": "default",
@@ -469,8 +469,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ada",
-                "approver": "ben"
+                "proposer": "weena",
+                "approver": "hillyer"
               }
             }
           },
@@ -478,8 +478,8 @@
             "id": "family-attraction-rate-ends",
             "title": "Temporary attraction rate ends",
             "comment": "",
-            "author": "ben",
-            "approver": "ada",
+            "author": "hillyer",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -496,8 +496,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ben",
-                "approver": "cy"
+                "proposer": "hillyer",
+                "approver": "watchett"
               }
             }
           },
@@ -505,8 +505,8 @@
             "id": "retry-webhooks",
             "title": "Retry failed webhooks for longer",
             "comment": "",
-            "author": "cy",
-            "approver": "ben",
+            "author": "watchett",
+            "approver": "hillyer",
             "migrations": [],
             "changeTypes": ["CODE"],
             "packageVersion": "0.9.0",
@@ -516,8 +516,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "cy",
-                "approver": "ada"
+                "proposer": "watchett",
+                "approver": "weena"
               }
             }
           },
@@ -525,8 +525,8 @@
             "id": "catalogue-2027",
             "title": "2027 catalogue and price list",
             "comment": "",
-            "author": "ada",
-            "approver": "cy",
+            "author": "weena",
+            "approver": "watchett",
             "migrations": [
               {
                 "namespace": "default",
@@ -543,8 +543,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ada",
-                "approver": "ben"
+                "proposer": "weena",
+                "approver": "hillyer"
               }
             }
           },
@@ -552,8 +552,8 @@
             "id": "park-opening-dates",
             "title": "Park opening dates",
             "comment": "The date each park opened, from 1 February 2027",
-            "author": "cy",
-            "approver": "ada",
+            "author": "watchett",
+            "approver": "weena",
             "migrations": [
               {
                 "namespace": "default",
@@ -570,8 +570,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "ben",
-                "approver": "cy"
+                "proposer": "hillyer",
+                "approver": "watchett"
               }
             }
           },
@@ -579,8 +579,8 @@
             "id": "seasons-by-year",
             "title": "Seasons by year",
             "comment": "A season for each year, from 1 March 2027",
-            "author": "ada",
-            "approver": "ben",
+            "author": "weena",
+            "approver": "hillyer",
             "migrations": [
               {
                 "namespace": "default",
@@ -597,8 +597,8 @@
             },
             "releasedBy": {
               "production": {
-                "proposer": "cy",
-                "approver": "ada"
+                "proposer": "watchett",
+                "approver": "weena"
               }
             }
           },
@@ -606,8 +606,8 @@
             "id": "openapi-examples",
             "title": "Add examples to the OpenAPI document",
             "comment": "An example response for each projection",
-            "author": "ben",
-            "approver": "ada",
+            "author": "hillyer",
+            "approver": "weena",
             "migrations": [],
             "changeTypes": ["CODE"],
             "packageVersion": "1.0.0",
@@ -619,8 +619,8 @@
             "id": "webhook-timeout",
             "title": "Shorten the webhook timeout",
             "comment": "",
-            "author": "cy",
-            "approver": "ben",
+            "author": "watchett",
+            "approver": "hillyer",
             "migrations": [],
             "changeTypes": ["CODE"],
             "packageVersion": "1.0.0",
@@ -635,12 +635,12 @@
             "server": "example",
             "title": "Log the response of a failed webhook",
             "comment": "The status and the first line of the body, for each attempt",
-            "author": "cy",
+            "author": "watchett",
             "migrations": [],
             "changeTypes": ["CODE"],
             "packageVersion": "1.0.1",
             "preparedAt": "2026-12-18T11:20:00Z",
-            "proposer": "cy",
+            "proposer": "watchett",
             "proposedAt": "2026-12-21T09:00:00Z"
           },
           {
@@ -648,7 +648,7 @@
             "server": "example",
             "title": "Time out the health check",
             "comment": "",
-            "author": "ada",
+            "author": "weena",
             "migrations": [],
             "changeTypes": ["CODE"],
             "packageVersion": "1.0.1",

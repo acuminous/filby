@@ -8,8 +8,8 @@ import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
 const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
-const USERS = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
-const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
+const USERS = [{ userName: 'weena', name: 'Weena', password: 'weena' }];
+const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'weena', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
 
 describe('The scenarios of the sandbox', () => {
   let sandbox;
@@ -48,7 +48,7 @@ describe('The scenarios of the sandbox', () => {
         { title: 'Staging', branch: 'staging', upstream: 'development' },
         { title: 'Production', branch: 'production', upstream: 'staging' },
       ]);
-      assert.deepEqual(state.users.map(({ userName }) => userName), ['ada', 'ben', 'cy']);
+      assert.deepEqual(state.users.map(({ userName }) => userName), ['weena', 'hillyer', 'watchett']);
       for (const { stub } of state.servers) assert.equal(stub.hooks.length, 2);
     });
 
@@ -115,10 +115,10 @@ describe('The scenarios of the sandbox', () => {
   it('have drafts and a proposal awaiting approval', async () => {
     const { development, staging } = await loaded('awaiting-approval');
     assert.deepEqual(development.drafts.map(({ id, state, proposer }) => ({ id, state, proposer: proposer?.id })), [
-      { id: 'vat-2027', state: 'PROPOSED', proposer: 'ben' },
+      { id: 'vat-2027', state: 'PROPOSED', proposer: 'hillyer' },
       { id: 'glamping-pods', state: 'DRAFT', proposer: undefined },
     ]);
-    assert.deepEqual(staging.releases.map(({ id, state, proposer, changes }) => ({ id, state, proposer: proposer.id, changes: ids(changes) })), [{ id: 'summer-to-staging', state: 'PROPOSED', proposer: 'ada', changes: ['summer-offers', 'pitch-prices'] }]);
+    assert.deepEqual(staging.releases.map(({ id, state, proposer, changes }) => ({ id, state, proposer: proposer.id, changes: ids(changes) })), [{ id: 'summer-to-staging', state: 'PROPOSED', proposer: 'weena', changes: ['summer-offers', 'pitch-prices'] }]);
     assert.deepEqual(ids(staging.available), ['late-availability', 'summer-offers', 'pitch-prices']);
   });
 
@@ -255,7 +255,7 @@ describe('A scenario', () => {
     ]);
     assert.deepEqual(scenario.access, {
       nobody: { 'test-eu': ['READ_CHANGES'], live: ['READ_CHANGES'] },
-      users: { ada: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } },
+      users: { weena: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } },
     });
     assert.deepEqual({ name: scenario.name, description: scenario.description, ui: scenario.ui }, { name: 'base', description: 'The base', ui: {} });
   });

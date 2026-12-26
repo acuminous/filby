@@ -6,65 +6,65 @@
     {"name": "Production", "branch": "production", "from": "Staging"}
   ],
   "users": [
-    {"userName": "ada", "name": "Ada Okafor", "password": "ada"},
-    {"userName": "ben", "name": "Ben Hughes", "password": "ben"},
-    {"userName": "cy", "name": "Cy Thomas", "password": "cy"}
+    {"userName": "weena", "name": "Weena", "password": "weena"},
+    {"userName": "hillyer", "name": "Hillyer", "password": "hillyer"},
+    {"userName": "watchett", "name": "Mrs Watchett", "password": "watchett"}
   ],
   "changes": [
     {
       "id": "define-schema",
       "title": "Define the schema",
       "comment": "Entities, enums, projections and hooks for parks, the catalogue and VAT",
-      "author": "ada",
-      "approver": "ben",
+      "author": "weena",
+      "approver": "hillyer",
       "migrations": [{"namespace": "default", "level": 1, "name": "0001.define-schema.yaml"}],
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.0.0",
       "since": {"development": "-60d", "staging": "-59d", "production": "-58d"},
-      "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
+      "releasedBy": {"staging": {"proposer": "weena", "approver": "hillyer"}, "production": {"proposer": "hillyer", "approver": "weena"}}
     },
     {
       "id": "initial-vat-rates",
       "title": "Initial VAT rates",
       "comment": "The rates from 2010, and the rise to 20% in 2011",
-      "author": "ben",
-      "approver": "ada",
+      "author": "hillyer",
+      "approver": "weena",
       "migrations": [{"namespace": "default", "level": 2, "name": "0002.initial-vat-rates.yaml"}],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.1.0",
       "since": {"development": "-50d", "staging": "-49d", "production": "-48d"},
-      "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
+      "releasedBy": {"staging": {"proposer": "hillyer", "approver": "watchett"}, "production": {"proposer": "watchett", "approver": "hillyer"}}
     },
     {
       "id": "parks",
       "title": "Parks",
       "comment": "The parks that are open in 2026",
-      "author": "cy",
-      "approver": "ada",
+      "author": "watchett",
+      "approver": "weena",
       "migrations": [{"namespace": "default", "level": 3, "name": "0003.parks.yaml"}],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.2.0",
       "since": {"development": "-40d", "staging": "-39d", "production": "-38d"},
-      "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}
+      "releasedBy": {"staging": {"proposer": "watchett", "approver": "weena"}, "production": {"proposer": "weena", "approver": "watchett"}}
     },
     {
       "id": "park-webhooks",
       "title": "Send park changes to the booking system",
       "comment": "Adds the webhook handler",
-      "author": "ben",
-      "approver": "cy",
+      "author": "hillyer",
+      "approver": "watchett",
       "migrations": [],
       "changeTypes": ["CODE"],
       "packageVersion": "1.3.0",
       "since": {"development": "-30d", "staging": "-29d", "production": "-28d"},
-      "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
+      "releasedBy": {"staging": {"proposer": "weena", "approver": "hillyer"}, "production": {"proposer": "hillyer", "approver": "weena"}}
     },
     {
       "id": "catalogue-2026",
       "title": "Catalogue 2026",
       "comment": "Grades, models and attributes for the 2026 season",
-      "author": "ada",
-      "approver": "cy",
+      "author": "weena",
+      "approver": "watchett",
       "migrations": [
         {"namespace": "default", "level": 4, "name": "0004.catalogue-grades-2026.yaml"},
         {"namespace": "default", "level": 5, "name": "0005.catalogue-models-2026.yaml"}
@@ -72,19 +72,19 @@
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.4.0",
       "since": {"development": "-20d", "staging": "-19d", "production": "-18d"},
-      "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
+      "releasedBy": {"staging": {"proposer": "hillyer", "approver": "watchett"}, "production": {"proposer": "watchett", "approver": "hillyer"}}
     },
     {
       "id": "season-dates",
       "title": "Season dates",
       "comment": "Opening and closing dates for the 2026 season",
-      "author": "ben",
-      "approver": "ada",
+      "author": "hillyer",
+      "approver": "weena",
       "migrations": [{"namespace": "default", "level": 6, "name": "0006.season-dates.yaml"}],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {"development": "-10d", "staging": "-9d", "production": "-8d"},
-      "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}
+      "releasedBy": {"staging": {"proposer": "watchett", "approver": "weena"}, "production": {"proposer": "weena", "approver": "watchett"}}
     }
   ],
   "state": {
