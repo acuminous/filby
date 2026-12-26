@@ -54,16 +54,17 @@ type Code = 'NONE' | 'UNKNOWN' | 'AWAITING' | 'DEPLOYED';
 
 export function summarise(changes: Change[], reported: Applied[] | undefined, ended = true, packages?: Packages): Summary {
   const applied = reported && own(reported);
-  const tail = tailOf(changes, reported, packages);
+  const included = changes.map((_, index) => includes(changes, index, ended, packages));
+  const tail = tailOf(changes, reported, included);
   const added = changes.flatMap(({ migrations }) => migrations);
   const named = new Set([...added, ...(applied ?? [])].map(({ namespace }) => namespace)).size > 1;
   const times = new Map((applied ?? []).map((each) => [key(each), each.applied]));
-  const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change) => toRow(change, times, named, packages));
+  const rows = (tail ? changes.slice(0, tail.last + 1) : changes).map((change, index) => toRow(change, times, named, packages, codeOf(change, included[index])));
   const pending = applied && rows.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').length;
   const version = versionOf(changes[0], packages);
   const settled = ended || tail !== undefined;
   const running = packages?.running;
-  const unread = running !== undefined && isSemantic(running) && rows.some(({ change }) => codeOf(change, packages) === 'UNKNOWN');
+  const unread = running !== undefined && isSemantic(running) && rows.some(({ change }, index) => codeOf(change, included[index]) === 'UNKNOWN');
   return { rows, branch: highest(added, named), ...(version !== undefined && { version }), server: applied && highest(applied, named), pending, exact: settled && !unread, settled, more: !ended && !tail?.closed };
 }
 
@@ -81,7 +82,7 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
   });
   const offered = fresh.filter((each): each is Change => !isDraft(each)).map((change): Row => {
     const behind = there !== undefined && change.migrations.some((migration) => !there.has(key(migration)));
-    const described = { ...describe(change), ...versioned(change, packages, undeployed(behind, codeOf(change, packages) === 'AWAITING')) };
+    const described = { ...describe(change), ...versioned(change, packages, undeployed(behind, codeOf(change, reached(packages?.running, versionOf(change, packages))) === 'AWAITING')) };
     if (proposal && carried.has(change.id)) return { key: `available/${change.id}`, ...described, status: 'PROPOSED', at: proposal.proposedAt, proposer: proposal.proposer };
     return { key: `available/${change.id}`, ...described, status: blocked, at: change.since };
   });
@@ -116,11 +117,10 @@ function blockOf(summary: Summary, proposal: Proposal | undefined): ArrivingStat
   return standing.awaiting ? 'BLOCKED_BY_DEPLOYMENT' : 'AVAILABLE';
 }
 
-function tailOf(changes: Change[], reported: Applied[] | undefined, packages: Packages | undefined) {
+function tailOf(changes: Change[], reported: Applied[] | undefined, compared: (boolean | undefined)[]) {
   if (!reported) return undefined;
   const applied = new Set(own(reported).map(key));
   const migrated = changes.findIndex(({ migrations }) => migrations.length > 0 && migrations.every((migration) => applied.has(key(migration))));
-  const compared = changes.map((change) => reached(packages?.running, versionOf(change, packages)));
   const run = compared.some((each) => each !== undefined) ? compared.indexOf(true) : 0;
   if (migrated < 0 || run < 0) return undefined;
   const first = Math.max(migrated, run);
@@ -138,9 +138,9 @@ function own(reported: Applied[]) {
   return reported.filter(({ namespace }) => namespace !== OWN_NAMESPACE);
 }
 
-function toRow(change: Change, times: Map<string, string>, named: boolean, packages: Packages | undefined): Row {
+function toRow(change: Change, times: Map<string, string>, named: boolean, packages: Packages | undefined, code: Code): Row {
   const migrations = change.migrations.map((migration) => ({ ...migration, applied: times.has(key(migration)) }));
-  const status = statusOf(migrations, codeOf(change, packages));
+  const status = statusOf(migrations, code);
   const at = status === 'DEPLOYED' && migrations.length > 0 ? latest(migrations.map((migration) => times.get(key(migration)) as string)) : change.since;
   return { key: `present/${change.id}`, change, type: typeOf(change), levels: added(change.migrations, named), ...versioned(change, packages, []), migrations, status, at };
 }
@@ -151,11 +151,19 @@ function statusOf(migrations: ChangeMigration[], code: Code): ChangeStatus {
   return migrations.some(({ applied }) => applied) ? 'PARTIAL' : 'AWAITING';
 }
 
-function codeOf(change: Subject, packages: Packages | undefined): Code {
+function codeOf(change: Subject, running: boolean | undefined): Code {
   if (!change.changesOtherThanMigrations) return 'NONE';
-  const running = reached(packages?.running, versionOf(change, packages));
   if (running === undefined) return 'UNKNOWN';
   return running ? 'DEPLOYED' : 'AWAITING';
+}
+
+function includes(changes: Change[], index: number, ended: boolean, packages: Packages | undefined) {
+  const version = versionOf(changes[index], packages);
+  const running = packages?.running;
+  if (!reached(running, version) || compareVersions(version as string, running as string) < 0) return reached(running, version);
+  if (index + 1 === changes.length) return ended || undefined;
+  const before = versionOf(changes[index + 1], packages);
+  return before !== undefined && compareVersions(before, version as string) !== 0 ? true : undefined;
 }
 
 function reached(running: string | undefined, version: string | undefined) {

@@ -352,7 +352,7 @@ describe('summarise with package versions', () => {
 
   describe('the rows and the count of pending changes', () => {
     const at = '2026-12-11T09:00:00.000Z';
-    const versions = { 'change-19': '1.6.0', fix: '1.5.2', 'change-18': '1.5.1', tidy: '1.5.0', 'change-17': '1.5.0' };
+    const versions = { 'change-19': '1.6.0', fix: '1.5.2', 'change-18': '1.5.1', tidy: '1.5.0', 'change-17': '1.4.9' };
     const held = [change([migration(19)]), code('fix'), change([migration(18)]), code('tidy'), change([migration(17)])];
 
     function summary(running: string | undefined, reported: Applied[], changes = held, ended = false) {
@@ -481,6 +481,66 @@ describe('summarise with package versions', () => {
         pending: 2,
         exact: true,
         more: false,
+      });
+    });
+
+    describe('with a change that has code and the package version of the change before it', () => {
+      const shared = [code('second'), code('first'), change([migration(17)])];
+      const given = { second: '1.5.0', first: '1.5.0', 'change-17': '1.4.9' };
+      const read = (running: string, versions: Record<string, string | null> = given, changes = shared, ended = false) => {
+        const { rows, pending, exact, more: further } = summarise(changes, [applied(17)], ended, packages(running, versions));
+        return { shown: rows.map(({ change: { id }, status }) => [id, status]), pending, exact, more: further };
+      };
+
+      it('cannot tell whether a server on that version runs the later change', () => {
+        expect(read('1.5.0')).toEqual({
+          shown: [
+            ['second', 'MERGED'],
+            ['first', 'DEPLOYED'],
+            ['change-17', 'DEPLOYED'],
+          ],
+          pending: 0,
+          exact: false,
+          more: false,
+        });
+      });
+
+      it('can tell when the server runs a higher or a lower version', () => {
+        expect(read('1.5.1')).toMatchObject({
+          shown: [
+            ['second', 'DEPLOYED'],
+            ['first', 'DEPLOYED'],
+            ['change-17', 'DEPLOYED'],
+          ],
+          pending: 0,
+          exact: true,
+        });
+        expect(read('1.4.9', given, shared, true)).toMatchObject({
+          shown: [
+            ['second', 'AWAITING'],
+            ['first', 'AWAITING'],
+            ['change-17', 'DEPLOYED'],
+          ],
+          pending: 2,
+          exact: true,
+        });
+      });
+
+      it('cannot tell while the version of the change before has not been read', () => {
+        expect(read('1.5.0', { second: '1.5.0', first: '1.5.0' }).shown[1]).toEqual(['first', 'MERGED']);
+        expect(read('1.5.0', { ...given, 'change-17': null }).shown[1]).toEqual(['first', 'MERGED']);
+      });
+
+      it('reads on for the change before the last one read, and takes the oldest change of the branch by its version', () => {
+        expect(read('1.5.0', given, shared.slice(0, 2))).toMatchObject({
+          shown: [
+            ['second', 'MERGED'],
+            ['first', 'MERGED'],
+          ],
+          exact: false,
+          more: true,
+        });
+        expect(read('1.5.0', given, shared.slice(1, 2), true)).toMatchObject({ shown: [['first', 'DEPLOYED']], pending: 0, exact: true });
       });
     });
 
