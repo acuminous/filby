@@ -19,6 +19,10 @@ const proposeRelease: Need = { server: 'second', access: Access.PROPOSE_RELEASE 
 const approveRelease: Need = { server: 'second', access: Access.APPROVE_RELEASE };
 const withdrawRelease: Need = { server: 'second', access: Access.WITHDRAW_RELEASE };
 
+function readsPackageVersions(capabilities: Capabilities) {
+  return capabilities.packageVersions === true;
+}
+
 function always() {
   return true;
 }
@@ -483,6 +487,62 @@ export const cases: Case[] = [
       const draft = only(await drafts());
       assert.equal(draft.id, id);
       describes(draft, expected);
+    },
+  },
+  {
+    name: 'The driver says that it reads package versions exactly when it has the operation',
+    applies: always,
+    needs: [],
+    async run(fixture) {
+      const { packageVersions } = await fixture.driver.capabilities();
+      assert.ok(packageVersions === undefined || typeof packageVersions === 'boolean', 'Expected packageVersions to be true, false or absent');
+      assert.equal(packageVersions === true, typeof fixture.driver.getPackageVersion === 'function');
+    },
+  },
+  {
+    name: 'A change has the package version it arrived with, on the server that has it and on the server it is available to',
+    applies: readsPackageVersions,
+    needs: [],
+    async run(fixture) {
+      const { driver, first, second, one, two } = await start(fixture);
+      const read = driver.getPackageVersion?.bind(driver);
+      assert.ok(read, 'A driver that says it reads package versions must have getPackageVersion');
+      const older = await fixture.changeArrives(arrival('one', '001-older', { packageVersion: '1.4.2' }));
+      const newer = await fixture.changeArrives(arrival('two', '002-newer', { packageVersion: '1.5.0-rc.1', changesOtherThanMigrations: true }));
+      for (const server of [first, second]) {
+        for (const session of [one, two]) {
+          assert.deepEqual(accepted(await read({ session, server, change: older })), { version: '1.4.2' });
+          assert.deepEqual(accepted(await read({ session, server, change: newer })), { version: '1.5.0-rc.1' });
+        }
+      }
+    },
+  },
+  {
+    name: 'A change that a server neither has nor is offered has no package version',
+    applies: readsPackageVersions,
+    needs: [],
+    async run(fixture) {
+      const { driver, first, second, one } = await start(fixture);
+      const read = driver.getPackageVersion?.bind(driver);
+      assert.ok(read, 'A driver that says it reads package versions must have getPackageVersion');
+      const change = await fixture.changeArrives(arrival('one', '001-change', { packageVersion: '1.4.2' }));
+      for (const server of [first, second]) refused(await read({ session: one, server, change: 'a change the driver was never given' }), RefusalReason.NOT_FOUND);
+      refused(await read({ session: one, server: 'a server the driver was never given', change }), RefusalReason.NOT_FOUND);
+    },
+  },
+  {
+    name: 'Without a signed-in user, the driver reads a package version where its access says it reads changes and refuses otherwise',
+    applies: readsPackageVersions,
+    needs: [],
+    async run(fixture) {
+      const { driver, first, second } = await start(fixture);
+      const read = driver.getPackageVersion?.bind(driver);
+      assert.ok(read, 'A driver that says it reads package versions must have getPackageVersion');
+      const change = await fixture.changeArrives(arrival('one', '001-change', { packageVersion: '1.4.2' }));
+      for (const server of [first, second]) {
+        if ((await driver.access({ server })).includes(Access.READ_CHANGES)) assert.deepEqual(accepted(await read({ server, change })), { version: '1.4.2' });
+        else refused(await read({ server, change }), RefusalReason.NOT_SIGNED_IN);
+      }
     },
   },
   {

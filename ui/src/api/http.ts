@@ -30,8 +30,8 @@ export async function post(url: string, body: unknown = {}, signal?: AbortSignal
   throw new ApiError(response.status, await errorMessage(response));
 }
 
-export async function getJson<T>(url: string): Promise<T> {
-  const response = await get(url);
+export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await get(url, signal);
   return response.json();
 }
 

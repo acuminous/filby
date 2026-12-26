@@ -43,12 +43,22 @@ function newestFirst<Item>(items: Item[]): Item[] {
   return [...items].reverse();
 }
 
-function toChange({ change, since, release }: Present): Change {
+export function toChange({ change, since, release }: Present): Change {
   const { id, title, comment, migrations, changesOtherThanMigrations, link, author, approver } = change;
   return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, author, approver, since, release });
 }
 
-export function createOperations(configuration: Configuration, store: Store): Driver {
+export function describeDraft(draft: StoredDraft): Draft {
+  const { id, title, comment, migrations, changesOtherThanMigrations, link, author, preparedAt, proposer, proposedAt } = draft;
+  return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, state: proposer ? DraftState.PROPOSED : DraftState.DRAFT, author, preparedAt, proposer, proposedAt });
+}
+
+export function describeRelease(release: StoredRelease): Release {
+  const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
+  return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt });
+}
+
+export function createOperations(configuration: Configuration, store: Store, versioned: boolean): Driver {
   const name = configuration.name ?? 'In-Memory Repository';
   const nobody = granted(configuration.access?.nobody);
   const users = new Map(Object.entries(configuration.access?.users ?? {}).map(([userName, access]) => [userName, granted(access)]));
@@ -88,14 +98,12 @@ export function createOperations(configuration: Configuration, store: Store): Dr
   }
 
   function toDraft(draft: StoredDraft, user: User | undefined): Draft {
-    const { id, title, comment, migrations, changesOtherThanMigrations, link, author, preparedAt, proposer, proposedAt } = draft;
-    const state = proposer ? DraftState.PROPOSED : DraftState.DRAFT;
-    return compact({ id, title, comment, migrations, changesOtherThanMigrations, link, state, author, preparedAt, proposer, proposedAt, ...hints(user, draft.server, Access.APPROVE_DRAFT, state === DraftState.PROPOSED, author) });
+    const described = describeDraft(draft);
+    return { ...described, ...hints(user, draft.server, Access.APPROVE_DRAFT, described.state === DraftState.PROPOSED, draft.author) };
   }
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
-    const { id, server, state, carried, link, proposer, proposedAt, approver, approvedAt } = release;
-    return compact({ id, server, state, changes: newestFirst(carried).map(toChange), link, proposer, proposedAt, approver, approvedAt, ...hints(user, server, Access.APPROVE_RELEASE, state === ReleaseState.PROPOSED, proposer) });
+    return { ...describeRelease(release), ...hints(user, release.server, Access.APPROVE_RELEASE, release.state === ReleaseState.PROPOSED, release.proposer) };
   }
 
   function findDraft(server: string, id: string): Result<StoredDraft> {
@@ -114,7 +122,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     interfaceVersion,
 
     async capabilities() {
-      return { name, signIn: SignInMethod.PASSWORD };
+      return { name, signIn: SignInMethod.PASSWORD, ...(versioned && { packageVersions: true }) };
     },
 
     async signIn(request) {
@@ -229,6 +237,16 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       const listed = listing === ChangeListing.AVAILABLE ? store.available(server) : store.present(server);
       return paged(newestFirst(listed).map(toChange), page);
     },
+
+    ...(versioned && {
+      async getPackageVersion({ session, server, change: id }: { session?: string; server: string; change: string }) {
+        const reading = reader(session, server, Access.READ_CHANGES);
+        if (!reading.ok) return reading;
+        const found = [...store.present(server), ...store.available(server)].find((each) => each.change.id === id);
+        if (!found) return refuse(RefusalReason.NOT_FOUND, `There is no change ${id} on ${server} or available to it`);
+        return answer({ version: found.change.packageVersion as string });
+      },
+    }),
 
     async listReleases({ session, server, state, page }) {
       const reading = reader(session, server, Access.READ_CHANGES);

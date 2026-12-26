@@ -80,6 +80,8 @@ npm run lint
 
 To try the suite locally, run `npm run example:holiday-park` from the repository root. In another terminal, run `npm run example:ui` and open [Filby UI](http://localhost:4000). Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
 
+To work on the Releases page of Filby UI, run `npm run sandbox` and open the [control page](http://localhost:4101). The [sandbox](sandbox) runs Filby UI against stubs, and the control page puts them in states that real servers rarely reach, such as a server that has stopped answering. It needs no database.
+
 ## Licence
 
 [ISC](LICENSE.txt)

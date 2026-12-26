@@ -187,7 +187,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
 
   describe('proposing a release', () => {
     it('asks first, in a dialogue that names the server and the branches and gives the level and the version of the server', async () => {
-      const { posted } = await open({ ...OFFER, user: 'ada', versions: ['1.5.0'] });
+      const { posted } = await open({ ...OFFER, user: 'ada', versions: { staging: ['1.5.0'] } });
       const dialogue = await ask('Change 18', 'Propose');
       expect(dialogue.open).toBe(true);
       expect(text(within(dialogue).getByRole('heading'))).toBe('Propose a release to Staging');
@@ -198,7 +198,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
 
     it('says under the branches that the version of the server could not be retrieved, as the page does', async () => {
       const { staging } = await open({ ...OFFER, user: 'ada', url: '/staging/projections' });
-      staging.unversioned = 500;
+      staging.instances = 500;
       fireEvent.click(await menu().findByRole('link', { name: /^Releases/ }));
       const dialogue = await ask('Change 18', 'Propose');
       expect(texts(dialogue, ':scope > .version-error-row')).toEqual(['Error retrieving Staging server package version']);

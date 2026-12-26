@@ -34,17 +34,22 @@ export function seeded(): Required<Seed> {
   const migration = (level: number, name: string) => ({ namespace: 'default', level, name });
   return {
     changes: [
-      { id: 'vat-rates', title: 'Initial VAT rates', comment: 'The rates from 2020', author: 'ada', approver: 'ben', migrations: [migration(1, '0001.initial-vat-rates.yaml')], changesOtherThanMigrations: false, link: 'https://changes.example.com/1', since: { Staging: '2026-11-01T09:00:00.000Z', Production: '2026-11-03T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ben', approver: 'ada' } } },
-      { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', author: 'ben', migrations: [], changesOtherThanMigrations: true, since: { Staging: '2026-11-10T09:00:00.000Z', Production: '2026-11-12T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ada', approver: 'ben' } } },
-      { id: 'parks', title: 'Parks', comment: 'The parks open in 2026', author: 'ada', approver: 'ben', migrations: [migration(2, '0002.parks.yaml'), { namespace: 'prices', level: 1, name: '0001.prices.yaml', link: 'https://changes.example.com/3/prices' }], changesOtherThanMigrations: false, since: { Staging: '2026-12-01T09:00:00.000Z' } },
-      { id: 'catalogue', title: 'Catalogue 2027', comment: 'Next year', author: 'ben', migrations: [migration(3, '0003.catalogue-2027.yaml')], changesOtherThanMigrations: true, since: { Staging: '2026-12-05T09:00:00.000Z' } },
+      { id: 'vat-rates', title: 'Initial VAT rates', comment: 'The rates from 2020', author: 'ada', approver: 'ben', migrations: [migration(1, '0001.initial-vat-rates.yaml')], changesOtherThanMigrations: false, packageVersion: '1.4.0', link: 'https://changes.example.com/1', since: { Staging: '2026-11-01T09:00:00.000Z', Production: '2026-11-03T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ben', approver: 'ada' } } },
+      { id: 'webhook-handler', title: 'Handle park webhooks', comment: 'Code only', author: 'ben', migrations: [], changesOtherThanMigrations: true, packageVersion: '1.4.1', since: { Staging: '2026-11-10T09:00:00.000Z', Production: '2026-11-12T09:00:00.000Z' }, releasedBy: { Production: { proposer: 'ada', approver: 'ben' } } },
+      { id: 'parks', title: 'Parks', comment: 'The parks open in 2026', author: 'ada', approver: 'ben', migrations: [migration(2, '0002.parks.yaml'), { namespace: 'prices', level: 1, name: '0001.prices.yaml', link: 'https://changes.example.com/3/prices' }], changesOtherThanMigrations: false, packageVersion: '1.4.1', since: { Staging: '2026-12-01T09:00:00.000Z' } },
+      { id: 'catalogue', title: 'Catalogue 2027', comment: 'Next year', author: 'ben', migrations: [migration(3, '0003.catalogue-2027.yaml')], changesOtherThanMigrations: true, packageVersion: '1.5.0', since: { Staging: '2026-12-05T09:00:00.000Z' } },
     ],
     drafts: [
-      { id: 'opening-dates', server: 'Staging', title: 'Park opening dates', comment: 'Dates for 2027', author: 'ada', migrations: [migration(4, '0004.park-opening-dates.yaml')], changesOtherThanMigrations: false, preparedAt: '2026-12-10T09:00:00.000Z' },
-      { id: 'summer-offers', server: 'Staging', title: 'Summer offers', comment: 'Offers for 2027', author: 'ben', migrations: [migration(5, '0005.summer-offers.yaml')], changesOtherThanMigrations: false, link: 'https://changes.example.com/drafts/5', preparedAt: '2026-12-11T09:00:00.000Z', proposer: 'ada', proposedAt: '2026-12-12T09:00:00.000Z' },
+      { id: 'opening-dates', server: 'Staging', title: 'Park opening dates', comment: 'Dates for 2027', author: 'ada', migrations: [migration(4, '0004.park-opening-dates.yaml')], changesOtherThanMigrations: false, packageVersion: '1.5.1', preparedAt: '2026-12-10T09:00:00.000Z' },
+      { id: 'summer-offers', server: 'Staging', title: 'Summer offers', comment: 'Offers for 2027', author: 'ben', migrations: [migration(5, '0005.summer-offers.yaml')], changesOtherThanMigrations: false, packageVersion: '1.6.0', link: 'https://changes.example.com/drafts/5', preparedAt: '2026-12-11T09:00:00.000Z', proposer: 'ada', proposedAt: '2026-12-12T09:00:00.000Z' },
     ],
     releases: [{ id: 'release-to-production', server: 'Production', upTo: 'parks', proposer: 'ada', proposedAt: '2026-12-06T09:00:00.000Z', link: 'https://changes.example.com/releases/1' }],
   };
+}
+
+export function unversioned(): Required<Seed> {
+  const { changes, drafts, releases } = seeded();
+  return { changes: changes.map(({ packageVersion, ...change }) => change), drafts: drafts.map(({ packageVersion, ...draft }) => draft), releases };
 }
 
 export async function signIn(driver: Driver, userName: string): Promise<string> {

@@ -20,6 +20,7 @@ You describe the users in the driver's options, with the drafts and changes that
 - [Resetting](#resetting)
 - [What the driver does not do](#what-the-driver-does-not-do)
 - [Using the driver in tests](#using-the-driver-in-tests)
+- [Controlling the driver](#controlling-the-driver)
 - [License](#license)
 
 ## Prerequisites
@@ -155,6 +156,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "approver": "ben",
       "migrations": [{ "namespace": "default", "level": 1, "name": "0001.initial-vat-rates.yaml" }],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.4.0",
       "since": {
         "staging": "2026-11-02T10:15:00Z",
         "production": "2026-11-04T09:00:00Z"
@@ -171,6 +173,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "approver": "ada",
       "migrations": [{ "namespace": "default", "level": 2, "name": "0002.parks.yaml" }],
       "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
       "since": {
         "staging": "2026-12-01T14:30:00Z"
       }
@@ -185,6 +188,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "author": "ada",
       "migrations": [{ "namespace": "default", "level": 3, "name": "0003.park-opening-dates.yaml" }],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.1",
       "preparedAt": "2026-12-10T11:00:00Z"
     }
   ]
@@ -203,7 +207,10 @@ A change and a draft describe themselves with the same keys.
 | `author` | Yes | The user who authored it |
 | `migrations` | Yes | The migrations it adds, which can be an empty list |
 | `changesOtherThanMigrations` | Yes | Whether it alters anything other than migrations, such as application code |
+| `packageVersion` | See below | The version in the application's `package.json` as the change left it, such as `1.5.0`. For a draft, it is the version its change has once the draft is approved |
 | `link` | No | An absolute URL that the title links to |
+
+Filby UI shows a change's package version beside it, and compares it with the version a server is running to say whether the change's code is deployed. Give a `packageVersion` to every change and draft, or to none. With none, the driver does not read package versions, and Filby UI shows none and judges each change by its migrations alone. A seed that gives one to some and not to others is refused.
 
 A migration has a `namespace`, a `level` and a `name`, and can have a `link`. Filby UI matches a migration to the ones a server has applied by its namespace and level together, so give the values that the server reports. The level is the number at the start of the file name, and the namespace is `default` unless the migrations directory names another. No two changes can add the same migration.
 
@@ -274,15 +281,15 @@ The author of a draft cannot approve it, whoever proposed it. The user who propo
 
 ## Resetting
 
-The driver loads its seed when it is created and never writes anything back. Restarting Filby UI, or creating a driver again, returns to the seed. Every session ends at the same time, so users sign in again.
+The driver loads its seed when it is created and never writes anything back. Restarting Filby UI, or creating a driver again, returns to the seed. Every session ends at the same time, so users sign in again. A [controller](#controlling-the-driver) can do the same without a restart.
 
 ## What the driver does not do
 
 The driver does not deploy anything. Approving a release records that its changes are on the server's branch, which is where the work of any driver ends. No migration is applied to a database as a result, and the driver does not know which migrations a server has applied.
 
-Filby UI learns which migrations a server has applied by asking the server itself. A change that a user approves through this driver is therefore never reported as applied, however long the page is left open. To show a change that a server has applied, seed one whose migrations the server already has, with the same namespaces and levels.
+Filby UI learns which migrations a server has applied, and which version it is running, by asking the server itself. A change that a user approves through this driver is therefore never reported as applied, however long the page is left open. To show a change that a server has applied, seed one whose migrations the server already has, with the same namespaces and levels.
 
-The driver also has no way to prepare a new draft. The drafts are the ones in the seed.
+A user cannot prepare a new draft through the driver. The drafts are the ones in the seed, and any that a [controller](#controlling-the-driver) makes arrive.
 
 ## Using the driver in tests
 
@@ -321,6 +328,53 @@ registerCases(fixture);
 ```
 
 A fixture starts with no seed. Its `draftArrives` and `changeArrives` add a draft or a change for the first server while the driver is in use, and its `reset` empties the driver.
+
+## Controlling the driver
+
+A test or a demonstration sometimes needs the driver to change while Filby UI is using it, as a repository does when someone merges a pull request. `createControlledDriver` takes the same arguments as `createDriver`, and returns the driver with a controller. Give the driver to Filby UI and keep the controller. Filby UI reads whatever the controller has changed on its next request. The controller is for tests and demonstrations, and the [sandbox](https://github.com/acuminous/filby/tree/main/sandbox) is built on it.
+
+Filby UI asks a driver about a server by the server's identifier, so the configuration names each server by its identifier, as the options do. This example makes a change arrive on Staging, then releases it to Production as Ada and Ben.
+
+```js
+import { createControlledDriver } from '@filby/in-memory-driver';
+import { createUi } from '@filby/ui';
+
+const configuration = { users, access, servers: [{ name: 'staging' }, { name: 'production', upstream: 'staging' }] };
+const { driver, controller } = createControlledDriver(configuration, seed);
+const ui = createUi({ servers, drivers: { '@filby/in-memory-driver': driver } });
+
+const id = controller.changeArrives('staging', {
+  author: 'ada',
+  title: 'Pitch prices',
+  comment: 'Prices for touring pitches in 2027',
+  migrations: [{ namespace: 'default', level: 4, name: '0004.pitch-prices.yaml' }],
+  changesOtherThanMigrations: false,
+  packageVersion: '1.5.1',
+});
+
+const proposed = await controller.as('ada').proposeRelease('production', id);
+if (proposed.ok) await controller.as('ben').approveRelease('production', proposed.value.id);
+```
+
+| Member | What it does |
+|--------|--------------|
+| `changeArrives(server, arrival)` | Adds a change to the branch of a server with no upstream, as its newest change, and returns the identifier it was given, such as `change-1`. The change is then available to any server that has this one as its upstream |
+| `draftArrives(server, arrival)` | Adds a draft for a server with no upstream and returns its identifier, such as `draft-1` |
+| `as(userName)` | Returns `proposeDraft`, `approveDraft`, `withdrawDraft`, `proposeRelease`, `approveRelease` and `withdrawRelease`, which act as that user |
+| `fail(operation, message)` | Makes one operation of the driver throw an error each time it is called. The message is optional |
+| `slow(operation, milliseconds)` | Makes one operation wait that long before it answers |
+| `restore(operation)` | Removes the fault from one operation, or from every operation when none is named. A request that is waiting on a slow operation is answered at once |
+| `reset()` | Returns the driver to its seed, ends every session and removes every fault |
+| `state()` | Returns a copy of what the driver holds. Each change and draft has its `packageVersion`, where it has one |
+| `operations` | The names of the operations that can be made to fail or to answer slowly, which are all the operations of the driver interface |
+
+An arrival has the `author`, `title`, `comment`, `migrations`, `changesOtherThanMigrations` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion` when the changes and drafts of the seed have them, and must have none otherwise. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
+
+Each action from `as` takes the server, then the identifier of the draft, of the change to release up to, or of the release. It returns what the driver's operation returns, which can be a refusal. The user is held to the access that the configuration gives, and to the rule that an author cannot approve. Nobody has to be signed in, and the sessions of signed-in users are left alone.
+
+A fault stays until it is restored, and replaces any earlier fault on the same operation. It affects the driver that Filby UI holds, and not the controller, so `as` still works while an operation is failing. Filby UI answers a request with HTTP 502 when the driver throws.
+
+`state()` returns `servers` and `faults`. Each server has its `name`, its `branch`, its `upstream` where it has one, and its `changes`, `available` changes, `drafts` and `releases`, each newest first and in the shape the driver interface gives them. `faults` holds the fault on each operation that has one, by the operation's name.
 
 ## License
 

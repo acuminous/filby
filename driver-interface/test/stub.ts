@@ -38,7 +38,12 @@ export type Fault =
   | 'originForgetsRelease'
   | 'originNamesProposerAsAuthor'
   | 'hintsEveryoneMayApprove'
-  | 'nothingEverWaits';
+  | 'nothingEverWaits'
+  | 'saysItReadsPackageVersions'
+  | 'hidesThatItReadsPackageVersions'
+  | 'onePackageVersionForEveryChange'
+  | 'packageVersionForAnyChange'
+  | 'packageVersionForAnyServer';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -46,10 +51,11 @@ export type StubOptions = {
   hints?: boolean;
   drafts?: boolean;
   releases?: boolean;
+  packageVersions?: boolean;
   fault?: Fault;
 };
 
-type StoredChange = Omit<Change, 'approver'> & { approver?: User; approvedAt?: string };
+type StoredChange = Omit<Change, 'approver'> & { approver?: User; approvedAt?: string; packageVersion?: string };
 type StoredDraft = Omit<Draft, 'hints'>;
 type StoredRelease = Omit<Release, 'hints'>;
 
@@ -73,7 +79,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, packageVersions = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -127,7 +133,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     return offered.map((change) => ({ ...change, release: { proposer: change.author, approver: change.author, approvedAt: change.since } }));
   }
 
-  function publicChange({ approvedAt, ...change }: StoredChange): Change {
+  function publicChange({ approvedAt, packageVersion, ...change }: StoredChange): Change {
     return change;
   }
 
@@ -168,7 +174,8 @@ export function createStub(options: StubOptions = {}): Fixture {
     interfaceVersion: version,
 
     async capabilities(): Promise<Capabilities> {
-      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn };
+      const stated = fault === 'hidesThatItReadsPackageVersions' ? false : packageVersions || fault === 'saysItReadsPackageVersions';
+      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn, ...(stated && { packageVersions: true }) };
     },
 
     async signIn(request) {
@@ -288,6 +295,18 @@ export function createStub(options: StubOptions = {}): Fixture {
       const listed = listing === ChangeListing.AVAILABLE ? available(server) : (present[server] ?? []);
       return answer(page(newestFirst(listed).map(publicChange), request));
     },
+
+    ...(packageVersions && {
+      async getPackageVersion({ session, server, change: id }: { session?: string; server: string; change: string }) {
+        const refused = reader(session, Access.READ_CHANGES);
+        if (refused) return refused;
+        if (!Object.values(servers).includes(server) && fault !== 'packageVersionForAnyServer') return refusal(RefusalReason.NOT_FOUND, 'No such server');
+        const change = (present[servers.first] as StoredChange[]).find((each) => each.id === id);
+        if (fault === 'packageVersionForAnyChange') return answer({ version: change?.packageVersion ?? '0.0.0' });
+        if (change?.packageVersion === undefined) return refusal(RefusalReason.NOT_FOUND, 'No such change');
+        return answer({ version: fault === 'onePackageVersionForEveryChange' ? '0.0.0' : change.packageVersion });
+      },
+    }),
 
     async listReleases({ session, server, state, page: request }) {
       const refused = reader(session, Access.READ_CHANGES);

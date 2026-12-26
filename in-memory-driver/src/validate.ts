@@ -1,4 +1,5 @@
 import { Access } from '@filby/driver-interface';
+import type { Arriving } from './store.js';
 import type { Configuration } from './types.js';
 
 type Loose = Record<string, unknown>;
@@ -81,6 +82,38 @@ function validateServerAccess(value: unknown, path: string, servers: Map<string,
   }
 }
 
+function described(item: Loose, path: string, fail: Fail, user: (value: unknown, path: string) => string) {
+  const at = (key: string) => (path ? `${path}.${key}` : key);
+  text(item.title, at('title'), fail);
+  if (typeof item.comment !== 'string') fail(`${at('comment')} must be a string`);
+  if (typeof item.changesOtherThanMigrations !== 'boolean') fail(`${at('changesOtherThanMigrations')} must be true or false`);
+  if (item.packageVersion !== undefined) text(item.packageVersion, at('packageVersion'), fail);
+  const author = user(item.author, at('author'));
+  link(item.link, at('link'), fail);
+  const migrations = list(item.migrations, at('migrations'), fail).map((each, index) => {
+    const place = `${at('migrations')}[${index}]`;
+    const migration = object(each, place, fail);
+    const namespace = text(migration.namespace, `${place}.namespace`, fail);
+    if (!Number.isInteger(migration.level) || (migration.level as number) < 0) fail(`${place}.level must be a whole number`);
+    text(migration.name, `${place}.name`, fail);
+    link(migration.link, `${place}.link`, fail);
+    return `${namespace} ${String(migration.level)}`;
+  });
+  return { author, migrations };
+}
+
+export function validateArriving(configuration: Configuration, arriving: unknown, versioned: boolean): asserts arriving is Arriving {
+  const fail = failing('The arrival is not valid: ');
+  const users = new Set(configuration.users.map((user) => user.userName));
+  const arrival = object(arriving, 'the arrival', fail);
+  described(arrival, '', fail, (value, path) => {
+    if (typeof value !== 'string' || !users.has(value)) return fail(`${path} is ${String(value)}, who is not a user`);
+    return value;
+  });
+  if (versioned && arrival.packageVersion === undefined) fail('packageVersion is missing, and every change and draft of this driver has a package version');
+  if (!versioned && arrival.packageVersion !== undefined) fail('packageVersion is given, and no change or draft of this driver has a package version');
+}
+
 export function validateConfiguration(configuration: unknown): asserts configuration is Configuration {
   const fail = failing('The configuration of the in-memory driver is not valid: ');
   if (!isObject(configuration)) return fail('the configuration must be an object');
@@ -121,7 +154,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
   }
 }
 
-export function validateSeed(configuration: Configuration, seed: unknown): void {
+export function validateSeed(configuration: Configuration, seed: unknown, versioned?: boolean): boolean {
   const fail: Fail = failing('The seed of the in-memory driver is not valid: ');
   if (!isObject(seed)) fail('the seed must be an object');
 
@@ -150,29 +183,11 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     return id;
   }
 
-  function described(item: Loose, path: string) {
-    text(item.title, `${path}.title`, fail);
-    if (typeof item.comment !== 'string') fail(`${path}.comment must be a string`);
-    if (typeof item.changesOtherThanMigrations !== 'boolean') fail(`${path}.changesOtherThanMigrations must be true or false`);
-    const author = user(item.author, `${path}.author`);
-    link(item.link, `${path}.link`, fail);
-    const migrations = list(item.migrations, `${path}.migrations`, fail).map((each, index) => {
-      const at = `${path}.migrations[${index}]`;
-      const migration = object(each, at, fail);
-      const namespace = text(migration.namespace, `${at}.namespace`, fail);
-      if (!Number.isInteger(migration.level) || (migration.level as number) < 0) fail(`${at}.level must be a whole number`);
-      text(migration.name, `${at}.name`, fail);
-      link(migration.link, `${at}.link`, fail);
-      return `${namespace} ${String(migration.level)}`;
-    });
-    return { author, migrations };
-  }
-
   for (const [index, each] of list(seed.changes ?? [], 'changes', fail).entries()) {
     const path = `changes[${index}]`;
     const change = object(each, path, fail);
     const id = identifier(change, path, ids, 'change or draft');
-    const { author, migrations } = described(change, path);
+    const { author, migrations } = described(change, path, fail, user);
     if (change.approver !== undefined && user(change.approver, `${path}.approver`) === author) fail(`${path}.approver is ${author}, who authored it`);
     for (const migration of migrations) {
       const earlier = added.get(migration);
@@ -209,7 +224,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     const draft = object(each, path, fail);
     identifier(draft, path, ids, 'change or draft');
     if (server(draft.server, `${path}.server`).upstream !== undefined) fail(`${path}.server is ${String(draft.server)}, and drafts belong to a server with no upstream`);
-    described(draft, path);
+    described(draft, path, fail, user);
     date(draft.preparedAt, `${path}.preparedAt`, fail);
     if ((draft.proposer === undefined) !== (draft.proposedAt === undefined)) fail(`${path} must have both proposer and proposedAt, or neither`);
     if (draft.proposer === undefined) continue;
@@ -233,4 +248,10 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     const since = typeof release.upTo === 'string' ? reached.get(release.upTo) : undefined;
     if (!since || own(since, upstream) === undefined || own(since, name) !== undefined) fail(`${path}.upTo is ${String(release.upTo)}, which is not a change that is available to ${name}`);
   }
+
+  const items = [...list(seed.changes ?? [], 'changes', fail).map((each, index) => ({ each, path: `changes[${index}]` })), ...list(seed.drafts ?? [], 'drafts', fail).map((each, index) => ({ each, path: `drafts[${index}]` }))];
+  const reading = versioned ?? items.some(({ each }) => (each as Loose).packageVersion !== undefined);
+  const missing = reading ? items.find(({ each }) => (each as Loose).packageVersion === undefined) : undefined;
+  if (missing) fail(`${missing.path}.packageVersion is missing, and every change and draft has a package version when any has one`);
+  return reading;
 }

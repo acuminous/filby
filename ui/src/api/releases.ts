@@ -28,6 +28,10 @@ export function getNewestChanges(server: string) {
   return getJson<Answer<{ items: Change[] }>>(serverUrl(server, '/changes'));
 }
 
+export function getPackageVersions(server: string, changes: string[], timeout: number) {
+  return getJson<Answer<{ items?: { id: string; version: string | null }[] }>>(serverUrl(server, `/package-versions?${changes.map((id) => `change=${encodeURIComponent(id)}`).join('&')}`), AbortSignal.timeout?.(timeout));
+}
+
 export function getDrafts(server: string, page: number, size: number) {
   return getJson<Answer<{ items: Draft[] }>>(serverUrl(server, `/drafts?page=${page}&size=${size}`));
 }

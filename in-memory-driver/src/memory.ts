@@ -7,12 +7,12 @@ import { validateConfiguration, validateSeed } from './validate.js';
 
 const warning = 'The in-memory driver keeps every draft, change and release in memory and loses them when the process stops. It is for examples and tests.';
 
-export function createMemory(configuration: Configuration, seed: Seed = {}, options: Options = {}): { driver: Driver; store: Store } {
+export function createMemory(configuration: Configuration, seed: Seed = {}, options: Options = {}, versioned?: boolean): { driver: Driver; store: Store; versioned: boolean } {
   const { warn = console.warn, now = () => new Date() } = options;
   validateConfiguration(configuration);
-  validateSeed(configuration, seed);
+  const reading = validateSeed(configuration, seed, versioned);
   const store = createStore(structuredClone(configuration), structuredClone(seed), now);
-  const driver = createOperations(structuredClone(configuration), store);
+  const driver = createOperations(structuredClone(configuration), store, reading);
   warn(warning);
-  return { driver, store };
+  return { driver, store, versioned: reading };
 }

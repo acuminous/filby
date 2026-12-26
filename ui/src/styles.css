@@ -1873,7 +1873,10 @@ table.documents .nest .panel {
 }
 
 .page-header .version-error-row {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
   width: 100%;
   margin-top: -0.5rem;
 }
@@ -1943,8 +1946,12 @@ dialog.confirm a.name svg {
 
 table.index.releases .name + .level,
 table.index.releases .level + .level,
+table.index.releases .name + .version,
+table.index.releases .level + .version,
 dialog.confirm .name + .level,
-dialog.confirm li .level + .level {
+dialog.confirm li .level + .level,
+dialog.confirm .name + .version,
+dialog.confirm .level + .version {
   margin-left: 0.5rem;
   border-color: var(--color-base-300);
   background: transparent;
@@ -1953,7 +1960,9 @@ dialog.confirm li .level + .level {
 }
 
 table.index.releases .level + .level,
-dialog.confirm li .level + .level {
+table.index.releases .level + .version,
+dialog.confirm li .level + .level,
+dialog.confirm .level + .version {
   margin-left: 0.25rem;
 }
 
@@ -2079,6 +2088,10 @@ table.index.releases tr.notices td {
   width: auto;
   padding-top: 0;
   padding-bottom: 0.75rem;
+}
+
+table.index.releases tr.notices .notice + .notice {
+  margin-top: 0.25rem;
 }
 
 table.index.releases tr.chosen td {

@@ -42,7 +42,7 @@ registerCases(fixture(noApproving), 'An in-memory driver whose users cannot appr
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods when both users have every access', async () => {
-    assert.equal(cases.length, 52);
+    assert.equal(cases.length, 56);
     assert.deepEqual(await skippedNames(everything), otherSignInMethods);
     assert.deepEqual(await skippedNames(visitorsRead), otherSignInMethods);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherSignInMethods);

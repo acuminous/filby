@@ -2,12 +2,13 @@ import { FRAMING } from './headers.js';
 import { PAGE_SIZE_MAX } from './releases.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|drafts|available|proposal|waiting)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|waiting)$/;
 const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|withdraw-draft|propose-release|approve-release|withdraw-release)$/;
 const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
+const PACKAGE_VERSION_READERS = 4;
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
@@ -16,7 +17,7 @@ export function isDriverRoute(pathname) {
 
 export function createDriverRoutes(servers, drivers, base, pageSize) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes, drafts, available, proposal, waiting };
+  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, waiting };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
@@ -49,8 +50,8 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function capabilities(_, { driver }) {
-    const { name, signIn: method } = await driver.capabilities();
-    return json(200, { name, signIn: method });
+    const { name, signIn: method, packageVersions: versioned } = await driver.capabilities();
+    return json(200, { name, signIn: method, ...(versioned === true && typeof driver.getPackageVersion === 'function' && { packageVersions: true }) });
   }
 
   async function user(request, entry) {
@@ -108,6 +109,30 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
 
   async function changes(request, driver, _, query) {
     return listed(query, (page) => driver.listChanges({ ...request, listing: 'PRESENT', page }));
+  }
+
+  async function packageVersions(request, driver, _, query) {
+    const asked = [...new Set(query.getAll('change'))];
+    if (asked.length > pageSize || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${pageSize} changes at a time, each named by its id` });
+    if (typeof driver.getPackageVersion !== 'function' || (await driver.capabilities()).packageVersions !== true) return json(200, { ok: true, value: {} });
+    const versions = new Map();
+    const waiting = [...asked];
+    const reader = async () => {
+      for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) versions.set(id, await packageVersion(request, driver, id));
+    };
+    await Promise.all(Array.from({ length: PACKAGE_VERSION_READERS }, reader));
+    return json(200, { ok: true, value: { items: asked.map((id) => ({ id, version: versions.get(id) })) } });
+  }
+
+  async function packageVersion(request, driver, change) {
+    try {
+      const result = await driver.getPackageVersion({ ...request, change });
+      const version = result?.ok ? result.value?.version : undefined;
+      return typeof version === 'string' && version.trim() !== '' ? version : null;
+    } catch (err) {
+      console.error(`The driver could not read the package version of the change ${JSON.stringify(change)}`, err);
+      return null;
+    }
   }
 
   async function available(request, driver, _, query) {

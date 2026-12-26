@@ -1,0 +1,143 @@
+{
+  "description": "Every change has been released to every server, and every server has applied it",
+  "servers": [
+    {"name": "Development", "branch": "main"},
+    {"name": "Staging", "branch": "staging", "from": "Development"},
+    {"name": "Production", "branch": "production", "from": "Staging"}
+  ],
+  "users": [
+    {"userName": "ada", "name": "Ada Okafor", "password": "ada"},
+    {"userName": "ben", "name": "Ben Hughes", "password": "ben"},
+    {"userName": "cy", "name": "Cy Thomas", "password": "cy"}
+  ],
+  "changes": [
+    {
+      "id": "define-schema",
+      "title": "Define the schema",
+      "comment": "Entities, enums, projections and hooks for parks, the catalogue and VAT",
+      "author": "ada",
+      "approver": "ben",
+      "migrations": [{"namespace": "default", "level": 1, "name": "0001.define-schema.yaml"}],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.0.0",
+      "since": {"development": "-60d", "staging": "-59d", "production": "-58d"},
+      "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
+    },
+    {
+      "id": "initial-vat-rates",
+      "title": "Initial VAT rates",
+      "comment": "The rates from 2010, and the rise to 20% in 2011",
+      "author": "ben",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 2, "name": "0002.initial-vat-rates.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.1.0",
+      "since": {"development": "-50d", "staging": "-49d", "production": "-48d"},
+      "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
+    },
+    {
+      "id": "parks",
+      "title": "Parks",
+      "comment": "The parks that are open in 2026",
+      "author": "cy",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 3, "name": "0003.parks.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.2.0",
+      "since": {"development": "-40d", "staging": "-39d", "production": "-38d"},
+      "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}
+    },
+    {
+      "id": "park-webhooks",
+      "title": "Send park changes to the booking system",
+      "comment": "Adds the webhook handler",
+      "author": "ben",
+      "approver": "cy",
+      "migrations": [],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.3.0",
+      "since": {"development": "-30d", "staging": "-29d", "production": "-28d"},
+      "releasedBy": {"staging": {"proposer": "ada", "approver": "ben"}, "production": {"proposer": "ben", "approver": "ada"}}
+    },
+    {
+      "id": "catalogue-2026",
+      "title": "Catalogue 2026",
+      "comment": "Grades, models and attributes for the 2026 season",
+      "author": "ada",
+      "approver": "cy",
+      "migrations": [
+        {"namespace": "default", "level": 4, "name": "0004.catalogue-grades-2026.yaml"},
+        {"namespace": "default", "level": 5, "name": "0005.catalogue-models-2026.yaml"}
+      ],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.4.0",
+      "since": {"development": "-20d", "staging": "-19d", "production": "-18d"},
+      "releasedBy": {"staging": {"proposer": "ben", "approver": "cy"}, "production": {"proposer": "cy", "approver": "ben"}}
+    },
+    {
+      "id": "season-dates",
+      "title": "Season dates",
+      "comment": "Opening and closing dates for the 2026 season",
+      "author": "ben",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 6, "name": "0006.season-dates.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.4.0",
+      "since": {"development": "-10d", "staging": "-9d", "production": "-8d"},
+      "releasedBy": {"staging": {"proposer": "cy", "approver": "ada"}, "production": {"proposer": "ada", "approver": "cy"}}
+    }
+  ],
+  "state": {
+    "development": {
+      "versions": ["1.4.0"],
+      "hooks": [
+        {
+          "name": "booking-system/add-change-set/parks-v1",
+          "description": "Tells the booking system when the parks change",
+          "event": "ADD_CHANGE_SET",
+          "projection": {"name": "Parks", "version": 1}
+        },
+        {
+          "name": "website/commence-change-set/catalogue-v1",
+          "description": "Tells the website when a new catalogue takes effect",
+          "event": "COMMENCE_CHANGE_SET",
+          "projection": {"name": "Catalogue", "version": 1}
+        }
+      ]
+    },
+    "staging": {
+      "versions": ["1.4.0"],
+      "hooks": [
+        {
+          "name": "booking-system/add-change-set/parks-v1",
+          "description": "Tells the booking system when the parks change",
+          "event": "ADD_CHANGE_SET",
+          "projection": {"name": "Parks", "version": 1}
+        },
+        {
+          "name": "website/commence-change-set/catalogue-v1",
+          "description": "Tells the website when a new catalogue takes effect",
+          "event": "COMMENCE_CHANGE_SET",
+          "projection": {"name": "Catalogue", "version": 1}
+        }
+      ]
+    },
+    "production": {
+      "versions": ["1.4.0", "1.4.0"],
+      "hooks": [
+        {
+          "name": "booking-system/add-change-set/parks-v1",
+          "description": "Tells the booking system when the parks change",
+          "event": "ADD_CHANGE_SET",
+          "projection": {"name": "Parks", "version": 1}
+        },
+        {
+          "name": "website/commence-change-set/catalogue-v1",
+          "description": "Tells the website when a new catalogue takes effect",
+          "event": "COMMENCE_CHANGE_SET",
+          "projection": {"name": "Catalogue", "version": 1}
+        }
+      ]
+    }
+  }
+}

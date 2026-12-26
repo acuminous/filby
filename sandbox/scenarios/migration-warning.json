@@ -1,0 +1,40 @@
+{
+  "description": "Two changes are available to Staging with migrations that Development has not applied",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027",
+      "author": "ada",
+      "approver": "ben",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-2d"}
+    },
+    {
+      "id": "summer-offers",
+      "title": "Summer offers",
+      "comment": "Offers for the 2027 school holidays, and the page that shows them",
+      "author": "cy",
+      "approver": "ada",
+      "migrations": [{"namespace": "default", "level": 8, "name": "0008.summer-offers.yaml"}],
+      "changesOtherThanMigrations": true,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-3h"}
+    },
+    {
+      "id": "late-availability",
+      "title": "Late availability",
+      "comment": "Discounts for breaks booked within a week",
+      "author": "ben",
+      "approver": "cy",
+      "migrations": [{"namespace": "default", "level": 9, "name": "0009.late-availability.yaml"}],
+      "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
+      "since": {"development": "-1h"}
+    }
+  ],
+  "state": {"development": {"level": 7, "versions": ["1.5.0"]}}
+}
