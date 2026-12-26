@@ -77,5 +77,5 @@ export type Session = {
   memo: Map<string, Promise<unknown>>;
   commits: Map<string, Commit>;
   known: Set<string>;
-  readable?: { at: number; value: Promise<boolean> };
+  permissions?: { at: number; value: Promise<{ pull: boolean; push: boolean }> };
 };

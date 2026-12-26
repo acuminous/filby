@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { Driver, Page, PageRequest, Refusal, Result, SignInStep, User } from '@filby/driver-interface';
+import type { Driver, Page, PageRequest, Result, SignInStep, User, Waiting } from '@filby/driver-interface';
 import { Access, ChangeListing, interfaceVersion, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
+import { createActions } from './actions.js';
 import { createChanges } from './changes.js';
 import type { TokenAnswer } from './github.js';
 import { AT_ONCE, createGitHub, mapLimited, SignedOut } from './github.js';
 import { createHistory } from './history.js';
 import { createPulls } from './pulls.js';
+import type { Refused } from './results.js';
+import { answer, refuse } from './results.js';
 import type { Account, Configuration, Server, Session, Tokens } from './types.js';
-
-type Refused = { ok: false; refusal: Refusal };
 
 type Attempt = {
   deviceCode: string;
@@ -20,27 +21,11 @@ type Attempt = {
 };
 
 const NAME = 'GitHub';
-const READABLE_FOR = 30_000;
 const DEFAULT_INTERVAL = 5;
 
-const unbuilt = {
-  proposeDraft: 'propose a draft',
-  approveDraft: 'approve a draft',
-  mergeDraft: 'merge a draft',
-  withdrawDraft: 'withdraw a draft',
-  proposeRelease: 'propose a release',
-  approveRelease: 'approve a release',
-  mergeRelease: 'merge a release',
-  withdrawRelease: 'withdraw a release',
-} as const;
-
-function refuse(reason: RefusalReason, message: string, link?: string): Refused {
-  return { ok: false, refusal: { reason, message, ...(link !== undefined && { link }) } };
-}
-
-function answer<Value>(value: Value): { ok: true; value: Value } {
-  return { ok: true, value };
-}
+const reads = [Access.READ_CHANGES, Access.READ_DRAFTS];
+const draftActions = [Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+const releaseActions = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
 
 async function paged<Found, Item>(found: AsyncIterable<Found>, { number, size }: PageRequest, describe: (each: Found) => Promise<Item>): Promise<Result<Page<Item>>> {
   if (!Number.isInteger(number) || number < 1) return refuse(RefusalReason.OTHER, 'A page number must be a whole number above zero');
@@ -68,6 +53,7 @@ export function createOperations(configuration: Configuration): Driver {
   const history = createHistory(configuration, github);
   const changes = createChanges(configuration, github, history);
   const pulls = createPulls(configuration, github, history, changes);
+  const actions = createActions(configuration, github, history, changes, pulls);
   const sessions = new Map<string, Session>();
   const attempts = new Map<string, Attempt>();
   const repositoryLink = `https://github.com/${repository}`;
@@ -90,16 +76,6 @@ export function createOperations(configuration: Configuration): Driver {
     return refuse(RefusalReason.NOT_SIGNED_IN, `Sign in to ${NAME} to ${purpose}`);
   }
 
-  function readable(session: Session): Promise<boolean> {
-    if (session.readable && now() - session.readable.at < READABLE_FOR) return session.readable.value;
-    const value = github.get<{ permissions?: { pull?: boolean } }>(session, `/repos/${repository}`).then((reply) => reply.status === 200 && reply.body.permissions?.pull === true);
-    session.readable = { at: now(), value };
-    value.catch(() => {
-      if (session.readable?.value === value) session.readable = undefined;
-    });
-    return value;
-  }
-
   async function guarded<Value>(purpose: string, act: () => Promise<Result<Value>>): Promise<Result<Value>> {
     try {
       return await act();
@@ -115,21 +91,46 @@ export function createOperations(configuration: Configuration): Driver {
       if (!server) return missing(request.server);
       const session = sessionOf(request.session);
       if (!session) return signedOut(purpose);
-      if (!(await readable(session))) return refuse(RefusalReason.NOT_PERMITTED, `${session.user.name} cannot read ${repository} on ${NAME}, or the GitHub App is not installed on it`, repositoryLink);
+      if (!(await github.permissions(session)).pull) return refuse(RefusalReason.NOT_PERMITTED, `${session.user.name} cannot read ${repository} on ${NAME}, or the GitHub App is not installed on it`, repositoryLink);
       return read(session, server);
     });
   }
 
-  function acting(what: string) {
-    return async ({ session, server }: { session?: string; server: string }): Promise<Refused> => {
-      if (!sessionOf(session)) return signedOut(what);
-      if (!serverOf(server)) return missing(server);
-      return refuse(RefusalReason.OTHER, `This version of the GitHub driver cannot ${what}. Use ${NAME} itself`, repositoryLink);
-    };
+  function acting<Value>(request: { session?: string; server: string }, purpose: string, act: (session: Session, server: Server) => Promise<Result<Value>>): Promise<Result<Value>> {
+    return guarded(purpose, async () => {
+      const session = sessionOf(request.session);
+      if (!session) return signedOut(purpose);
+      const server = serverOf(request.server);
+      if (!server) return missing(request.server);
+      if (!(await github.permissions(session)).push) return refuse(RefusalReason.NOT_PERMITTED, `${session.user.name} does not have write access to ${repository} on ${NAME}`, repositoryLink);
+      return act(session, server);
+    });
   }
 
-  function upstreamOf(server: Server): Server | undefined {
-    return servers.find(({ id }) => id === server.upstream);
+  async function draftsWaiting(session: Session, server: Server): Promise<Waiting> {
+    const waiting = { toPropose: false, toApprove: false, toMerge: false };
+    const reviews = pulls.reviews(session, server.branch);
+    for await (const found of pulls.drafts(session, server)) {
+      if (found.draft) waiting.toPropose = true;
+      else {
+        const { mayApprove, mayMerge } = await pulls.draftHints(session, found, await reviews(found.number));
+        waiting.toApprove ||= mayApprove;
+        waiting.toMerge ||= mayMerge;
+      }
+      if (waiting.toPropose && waiting.toApprove && waiting.toMerge) break;
+    }
+    return waiting;
+  }
+
+  async function releaseWaiting(session: Session, server: Server): Promise<Waiting> {
+    const open = await pulls.openRelease(session, server);
+    if (open) {
+      const held = await pulls.review(session, open.number);
+      const { mayApprove, mayMerge } = await pulls.releaseHints(session, open, held);
+      return { toPropose: false, toApprove: mayApprove && !held.approved, toMerge: mayMerge };
+    }
+    for await (const _ of history.available(session, server)) return { toPropose: true, toApprove: false, toMerge: false };
+    return { toPropose: false, toApprove: false, toMerge: false };
   }
 
   function sweep() {
@@ -222,22 +223,30 @@ export function createOperations(configuration: Configuration): Driver {
       const server = serverOf(serverId);
       if (!session || !server) return [];
       try {
-        if (!(await readable(session))) return [];
+        const { pull, push } = await github.permissions(session);
+        if (!pull) return [];
+        const first = server.upstream === undefined;
+        return [...(first ? reads : [Access.READ_CHANGES]), ...(push ? (first ? draftActions : releaseActions) : [])];
       } catch (error) {
         if (error instanceof SignedOut) return [];
         throw error;
       }
-      return server.upstream === undefined ? [Access.READ_CHANGES, Access.READ_DRAFTS] : [Access.READ_CHANGES];
     },
 
-    async waiting({ session, server }) {
-      if (!sessionOf(session)) return signedOut('see what is waiting for you');
-      if (!serverOf(server)) return missing(server);
-      return answer({ toPropose: false, toApprove: false, toMerge: false });
+    async waiting(request) {
+      const purpose = 'see what is waiting for you';
+      if (!sessionOf(request.session)) return signedOut(purpose);
+      return reading(request, purpose, async (session, server) => {
+        if (!(await github.permissions(session)).push) return answer({ toPropose: false, toApprove: false, toMerge: false });
+        return answer(server.upstream === undefined ? await draftsWaiting(session, server) : await releaseWaiting(session, server));
+      });
     },
 
     listDrafts(request) {
-      return reading(request, 'read the drafts', (session, server) => paged(pulls.drafts(session, server), request.page, (found) => pulls.draft(session, found)));
+      return reading(request, 'read the drafts', async (session, server) => {
+        const reviews = pulls.reviews(session, server.branch);
+        return paged(pulls.drafts(session, server), request.page, (found) => pulls.draft(session, found, reviews));
+      });
     },
     getDraft(request) {
       return reading(request, 'read the draft', async (session, server) => {
@@ -246,28 +255,22 @@ export function createOperations(configuration: Configuration): Driver {
       });
     },
 
-    proposeDraft: acting(unbuilt.proposeDraft),
-    approveDraft: acting(unbuilt.approveDraft),
-    mergeDraft: acting(unbuilt.mergeDraft),
-    withdrawDraft: acting(unbuilt.withdrawDraft),
+    proposeDraft: (request) => acting(request, 'propose a draft', (session, server) => actions.proposeDraft(session, server, request.draft)),
+    approveDraft: (request) => acting(request, 'approve a draft', (session, server) => actions.approveDraft(session, server, request.draft)),
+    mergeDraft: (request) => acting(request, 'merge a draft', (session, server) => actions.mergeDraft(session, server, request.draft)),
+    withdrawDraft: (request) => acting(request, 'withdraw a draft', (session, server) => actions.withdrawDraft(session, server, request.draft)),
 
     listChanges(request) {
       return reading(request, 'read the changes', async (session, server) => {
-        const upstream = upstreamOf(server);
-        const available = request.listing === ChangeListing.AVAILABLE;
-        if (available && !upstream) return paged(nothing(), request.page, async () => undefined as never);
-        const held = await history.start(session, server);
-        const shown = available ? upstream : server;
-        const from = available && upstream ? await history.start(session, upstream) : held;
-        const labels = shown?.upstream !== undefined && from ? { server: shown, base: from } : undefined;
-        return paged(history.carried(session, labels, from, available && held ? [held] : []), request.page, (each) => changes.change(session, each));
+        const listed = request.listing === ChangeListing.AVAILABLE ? history.available(session, server) : history.present(session, server);
+        return paged(listed, request.page, (each) => changes.change(session, each));
       });
     },
     getPackageVersion(request) {
       return reading(request, 'read the package version', async (session, server) => {
         const absent = refuse(RefusalReason.NOT_FOUND, `There is no change ${request.change} on ${server.branch} or available to it`);
         if (!/^[0-9a-f]{40}$/.test(request.change)) return absent;
-        const newest = await history.start(session, upstreamOf(server) ?? server);
+        const newest = await history.start(session, history.upstreamOf(server) ?? server);
         const commit = await history.load(session, request.change);
         if (!newest || !commit || !(await changes.isChange(session, commit, newest))) return absent;
         const version = await changes.version(session, request.change);
@@ -276,17 +279,18 @@ export function createOperations(configuration: Configuration): Driver {
     },
     listReleases(request) {
       return reading(request, 'read the releases', async (session, server) => {
-        const upstream = upstreamOf(server);
+        const upstream = history.upstreamOf(server);
         if (!upstream) return paged(nothing(), request.page, async () => undefined as never);
         const labels = await history.labels(session, upstream);
         await history.head(session, server.branch);
-        return paged(pulls.releases(session, server, request.state), request.page, (found) => pulls.release(session, server, labels, found));
+        const reviews = pulls.reviews(session, server.branch);
+        return paged(pulls.releases(session, server, request.state, reviews), request.page, (found) => pulls.release(session, server, labels, found, reviews));
       });
     },
-    proposeRelease: acting(unbuilt.proposeRelease),
-    approveRelease: acting(unbuilt.approveRelease),
-    mergeRelease: acting(unbuilt.mergeRelease),
-    withdrawRelease: acting(unbuilt.withdrawRelease),
+    proposeRelease: (request) => acting(request, 'propose a release', (session, server) => actions.proposeRelease(session, server, request.upTo)),
+    approveRelease: (request) => acting(request, 'approve a release', (session, server) => actions.approveRelease(session, server, request.release)),
+    mergeRelease: (request) => acting(request, 'merge a release', (session, server) => actions.mergeRelease(session, server, request.release)),
+    withdrawRelease: (request) => acting(request, 'withdraw a release', (session, server) => actions.withdrawRelease(session, server, request.release)),
 
     getOrigin(request) {
       return reading(request, 'read where a migration came from', async (session, server) => {

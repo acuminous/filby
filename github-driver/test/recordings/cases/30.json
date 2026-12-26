@@ -1,0 +1,281 @@
+{
+ "name": "The origin of a migration that arrived names who authored it",
+ "recordedAt": "2026-12-26T18:06:13.148Z",
+ "returned": [
+  "97b6d06f848423c3d9a6f8a7aa3bec77274ae691"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-30-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "committer": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "message": "Title of 001-arrived\n\nComment on 001-arrived"
+       },
+       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations?ref=97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+     "status": 200,
+     "body": [
+      {
+       "name": "001-arrived.yaml",
+       "path": "migrations/001-arrived.yaml",
+       "sha": "245be09a9285ba7ab2cdb6e6e6495611f3fcc0c5",
+       "html_url": "https://github.com/example/recordings/blob/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/migrations/001-arrived.yaml",
+       "type": "file"
+      },
+      {
+       "name": "application.json",
+       "path": "migrations/application.json",
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "html_url": "https://github.com/example/recordings/blob/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/migrations/application.json",
+       "type": "file"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=97b6d06f848423c3d9a6f8a7aa3bec77274ae691&path=migrations%2F001-arrived.yaml&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "committer": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "message": "Title of 001-arrived\n\nComment on 001-arrived"
+       },
+       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+     "status": 200,
+     "body": {
+      "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+      "node_id": "node",
+      "commit": {
+       "author": {
+        "name": "user-2",
+        "email": "1002+user-2@users.noreply.github.com",
+        "date": "2026-12-26T18:06:15Z"
+       },
+       "committer": {
+        "name": "user-2",
+        "email": "1002+user-2@users.noreply.github.com",
+        "date": "2026-12-26T18:06:15Z"
+       },
+       "message": "Title of 001-arrived\n\nComment on 001-arrived"
+      },
+      "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+      "author": {
+       "login": "user-2",
+       "id": 1002,
+       "html_url": "https://github.com/user-2",
+       "type": "User"
+      },
+      "committer": {
+       "login": "user-2",
+       "id": 1002,
+       "html_url": "https://github.com/user-2",
+       "type": "User"
+      },
+      "parents": [],
+      "files": [
+       {
+        "sha": "245be09a9285ba7ab2cdb6e6e6495611f3fcc0c5",
+        "filename": "migrations/001-arrived.yaml",
+        "status": "added"
+       },
+       {
+        "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+        "filename": "migrations/application.json",
+        "status": "added"
+       }
+      ]
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/97b6d06f848423c3d9a6f8a7aa3bec77274ae691/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/users/user-2",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-30-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "committer": {
+         "name": "user-2",
+         "email": "1002+user-2@users.noreply.github.com",
+         "date": "2026-12-26T18:06:15Z"
+        },
+        "message": "Title of 001-arrived\n\nComment on 001-arrived"
+       },
+       "html_url": "https://github.com/example/recordings/commit/97b6d06f848423c3d9a6f8a7aa3bec77274ae691",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

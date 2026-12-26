@@ -1,10 +1,10 @@
 # Filby GitHub driver
 
-Show the Releases pages of Filby UI what is on a GitHub repository. Filby UI gives each server a Releases page, which lists the changes on their way to the server and the ones it already has. The page reads them through a driver. This driver reads them from the branches and pull requests of one repository, as the user who is signed in.
+Run the Releases pages of Filby UI from a GitHub repository. Filby UI gives each server a Releases page, which lists the changes on their way to the server and the ones it already has. The page reads them through a driver, and acts through it. This driver works with the branches and pull requests of one repository, as the user who is signed in.
 
 Each server has a branch. A change is a commit on the branch of the first server, and a pull request into that branch is a draft of one. A change reaches a later server when a pull request merges it into that server's branch, and Filby calls that pull request a release. The driver reports who authored and approved each change, and who proposed, approved and merged each release.
 
-This version reads and does not act. A team proposes, approves, merges and withdraws on GitHub, and the Releases page shows the result the next time it reads.
+A user proposes, approves, merges and withdraws from the Releases page, and the driver does each on GitHub as that user, with their own token. GitHub decides who may approve and merge, through the repository's permissions and the rules of each branch. Work done on GitHub directly appears the next time the page reads.
 
 ## Contents
 
@@ -23,6 +23,9 @@ This version reads and does not act. A team proposes, approves, merges and withd
   - [Releases](#releases)
   - [Package versions](#package-versions)
   - [Where a migration came from](#where-a-migration-came-from)
+- [What the driver does on GitHub](#what-the-driver-does-on-github)
+  - [Who may act](#who-may-act)
+  - [When GitHub refuses](#when-github-refuses)
 - [Requests to GitHub](#requests-to-github)
 - [What the driver does not do](#what-the-driver-does-not-do)
 - [License](#license)
@@ -63,23 +66,25 @@ The driver signs each user in to GitHub through a GitHub App that belongs to the
 9. Create the app, and copy its client id from the page that follows. It starts with `Iv`. The client id identifies the app and is not a secret.
 10. Choose Install App, pick the organisation or account, choose "Only select repositories", and select the repository.
 
-| Repository permission | Access | The driver uses it to read |
-|-----------------------|--------|----------------------------|
-| Contents | Read and write | Branches, commits, the migrations folders and the package file |
-| Pull requests | Read and write | Pull requests, their files, their reviews and when each was marked ready for review |
-| Metadata | Read-only | The repository, and the rules of a branch. GitHub selects it for every app |
+| Repository permission | Access | The driver uses it to |
+|-----------------------|--------|-----------------------|
+| Contents | Read and write | Read branches, commits, the migrations folders and the package file. Merge a pull request. Create the branch of a release, and delete it afterwards |
+| Pull requests | Read and write | Read pull requests, their files, their reviews and when each was marked ready for review. Mark a pull request ready or convert it to a draft, review it, open one for a release and close it |
+| Metadata | Read-only | Read the repository, and the rules of a branch. GitHub selects it for every app |
 
-A user's token can do no more than the app is permitted and no more than the user is permitted, whichever is less. Give each user of Filby UI read access to the repository on GitHub in the usual way.
+A user's token can do no more than the app is permitted and no more than the user is permitted, whichever is less. Give each user of Filby UI access to the repository on GitHub in the usual way. A user with read access sees the Releases pages. A user with write access can also propose, approve, merge and withdraw.
 
 ## Setting up the repository
 
 Give each server a branch of its own. The first server's branch is where changes enter, by a pull request or by a push. Create each later server's branch from the branch of the server before it, so that the two share their history.
 
-To release changes to a later server, open a pull request into its branch. For the second server, open it from a branch created at the newest change to release, with no further commits. For a server after that, open it from the branch of the server before it.
+A release is a pull request into a later server's branch. The driver opens one when a user proposes a release, as [What the driver does on GitHub](#what-the-driver-does-on-github) describes. A pull request opened on GitHub is a release too. Open it from a branch created at the newest change to release, with no further commits. For a server after the second, it can also come from the branch of the server before it.
 
-Merge each release with a merge commit, which needs "Allow merge commits" in the repository's settings. A merge commit joins the history of the two branches, and that is how the driver tells which changes a server has. When a release is squashed or rebased, the server's branch has the content of the changes and none of their commits. The Releases page then shows the server as not having received them, and goes on offering them as available.
+A release must be merged with a merge commit, which needs "Allow merge commits" in the repository's settings. A merge commit joins the history of the two branches, and that is how the driver tells which changes a server has. The driver always merges a release this way. The Squash and Rebase buttons on GitHub's own page do not: they leave the server's branch with the content of the changes and none of their commits. [Releases merged without a merge commit](#releases-merged-without-a-merge-commit) describes what the Releases page shows then, and how to put it right.
 
-Pull requests into the first server's branch can be merged in any way. A squashed pull request and one merged with a merge commit are each one change.
+To keep those buttons off a release, protect each later server's branch with a ruleset whose "Require a pull request before merging" rule allows only the merge method Merge. In the ruleset's JSON that is `"allowed_merge_methods": ["merge"]`. The same rule can require approvals, and can require the most recent push to be approved by someone else.
+
+Pull requests into the first server's branch can be merged in any way. A squashed pull request and one merged with a merge commit are each one change. The driver squashes a draft when a user merges it from Filby UI, so a ruleset on the first server's branch must allow Squash, and the repository's settings must allow squash merging.
 
 ## Configuring Filby UI
 
@@ -194,12 +199,10 @@ A draft is an open pull request into the first server's branch. Its title and de
 | State of the draft | The pull request on GitHub |
 |--------------------|----------------------------|
 | Draft | Is a draft pull request |
-| Proposed | Is ready for review and has no approving review that stands. The proposer is the user who marked it ready, or its author when it was opened ready |
-| Approved | Is ready for review and has an approving review that stands. The approver is the first user to have given one |
+| Proposed | Is ready for review and GitHub does not report it as approved. The proposer is the user who marked it ready, or its author when it was opened ready |
+| Approved | Is ready for review and GitHub reports it as approved. The approver is the first user whose approving review stands |
 
-An approving review stands until the same user requests changes or the review is dismissed.
-
-Each proposed draft carries a hint about whether the signed-in user may approve it. GitHub does not let the author of a pull request approve it, so the hint is no for the author. Where a rule on the branch requires the most recent push to be approved by someone else, the hint is also no for the author of the newest commit. GitHub shows a branch's rules only for a public repository or on a paid plan. Where it does not, the driver assumes there are none. A hint can be wrong, and GitHub decides when the user acts.
+GitHub reports a pull request as approved when it has the approving reviews that the rules of its branch require, and no reviewer is asking for changes. On a branch with no such rule, one approving review from a user with write access is enough. GitHub accepts an approving review that its rules do not count, such as one from the last user to push where the branch requires someone else to approve the most recent push. The draft then stays proposed. An approving review stands until the same user requests changes or the review is dismissed.
 
 ### Releases
 
@@ -207,14 +210,30 @@ A release is a pull request into the branch of a server that has an upstream. A 
 
 | State of the release | The pull request on GitHub |
 |----------------------|----------------------------|
-| Proposed | Is open and has no approving review that stands |
-| Approved | Is open and has at least one. The release lists every approval that stands |
+| Proposed | Is open and GitHub does not report it as approved |
+| Approved | Is open and GitHub reports it as approved, in the same way as for a [draft](#drafts). The release lists every approving review that stands |
 | Merged | Was merged. The merger is the user who merged it |
 | Withdrawn | Was closed without merging |
 
-A release carries the changes that its pull request would bring to the server's branch, up to the commit the pull request was opened from. A merged release lists its changes when it was merged with a merge commit, as [Setting up the repository](#setting-up-the-repository) describes, and none otherwise.
+The name of a release is the number of its pull request, such as `#12`. A release carries the changes that its pull request would bring to the server's branch, up to the commit the pull request was opened from. A merged release lists its changes when it was merged with a merge commit, as [Setting up the repository](#setting-up-the-repository) describes, and none otherwise.
 
 Each change on a later server names who proposed, approved and merged the release that carried it. They come from the pull request that the merge commit belongs to. A branch that was merged with no pull request names the author of the merge commit as both proposer and merger, with no approvals.
+
+#### Releases merged without a merge commit
+
+A release that was squashed or rebased on GitHub is merged, and the server's branch does not contain the commit its pull request was opened from. The driver marks such a release as unlinked. Filby UI then shows "Release #12 was merged without a merge commit" at the top of that server's table, with the number of the pull request, and an amber marker on the server in the menu. The server is shown as not having received the changes of that release, and they are still offered as available.
+
+To put it right from Filby UI, release the same changes again.
+
+1. On the server's Releases page, propose a release up to the newest available change. It can be the same change the squashed release ended at, or a later one that arrived since.
+2. Have another user approve it.
+3. Merge it.
+
+GitHub opens the pull request although the server's branch already has the content of the changes, so the pull request has commits and no file differences for the changes that were squashed. The merge does not conflict, because both branches hold the same content. Its merge commit joins the two branches, so the changes are then on the server and the earlier release is no longer unlinked. Filby UI looks only at the newest merged release, so the message goes when this release is merged.
+
+The driver deletes the branch it created for a release when it merges or withdraws that release. When a release is merged on GitHub its branch stays. The driver uses it again for a later release up to the same change, and deletes it when that release is merged. After a later release up to a different change, delete the earlier branch on GitHub.
+
+The driver works this out from the server's branch each time it reads, so it is right as soon as the branch changes. A release that the driver merged is never unlinked.
 
 ### Package versions
 
@@ -223,6 +242,48 @@ The package version of a change is the `version` in the package file at the comm
 ### Where a migration came from
 
 For a migration that a server has, the driver finds the change that added the file and reports its author and approver, with the release that carried it to the server. It looks for the file in the migrations folder as the server's branch has it, by the migration's level. GitHub lists at most 1,000 files of a folder, so the origin of a migration cannot be found in a folder that holds more.
+
+## What the driver does on GitHub
+
+Each action a user takes on a Releases page is one change to a pull request, made with that user's token. GitHub records it as theirs.
+
+| Action in Filby UI | What the driver does |
+|--------------------|----------------------|
+| Propose a draft | Marks the pull request ready for review |
+| Approve a draft | Submits an approving review of the pull request's newest commit |
+| Merge a draft | Squashes the pull request into the first server's branch. The commit's title is the pull request's title. Its message is the pull request's description, followed by the `Authored-by`, `Approved-by` and `Draft` trailers that [Authors and approvers](#authors-and-approvers) describes, with one `Approved-by` for each approving review that stands |
+| Withdraw a draft | Converts the pull request back to a draft and dismisses its approving reviews. The pull request stays open with its commits, and can be proposed again |
+| Propose a release | Creates a branch at the chosen change, named `filby-release-`, then the server's branch, then the first 12 characters of the commit. Opens a pull request from it into the server's branch, titled "Release to" and the branch |
+| Approve a release | Submits an approving review of the pull request |
+| Merge a release | Merges the pull request with a merge commit, never by squashing or rebasing, then deletes the branch the driver created for it |
+| Withdraw a release | Closes the pull request, and deletes its branch when the driver created it. A branch that someone else opened a release from is left alone |
+
+A release carries the chosen change and every available change before it, because its branch starts at the chosen change's commit. A server has one open release at a time, so proposing another is refused while a pull request into its branch is open and ready for review.
+
+### Who may act
+
+A user who can write to the repository is offered every action, and a user who can only read is offered none. GitHub's rules then decide each approval and each merge. Each draft and each release carries two hints for the signed-in user, which Filby UI uses to decide which buttons to show and what to mark as waiting.
+
+| Hint | Yes when |
+|------|----------|
+| May approve | The pull request is ready for review, the user can write to the repository, did not open it and has not already approved it. A draft must also not be approved yet, and the user must not be the author of its newest commit where a rule on the branch requires the most recent push to be approved by someone else. A release that is already approved can be given a further approval |
+| May merge | GitHub reports the pull request as approved, the user can write to the repository, and the rules of the branch allow the way the driver merges: Squash for a draft, Merge for a release |
+
+GitHub shows a branch's rules only for a public repository or on a paid plan. Where it does not, the driver assumes there are none. A hint can be wrong, and GitHub decides when the user acts. The driver does not ask GitHub in advance whether a pull request can be merged. It attempts the merge and reports the answer.
+
+### When GitHub refuses
+
+When GitHub refuses an action, nothing changes, and Filby UI shows the reason in GitHub's own words with a link to the pull request.
+
+| What happened | What the user is told |
+|---------------|-----------------------|
+| The user tried to approve a pull request they opened | Not permitted. GitHub says "Can not approve your own pull request" |
+| The user cannot write to the repository | Not permitted |
+| The draft or release has not been approved, the release was already merged or withdrawn, or this user has already approved it | Wrong state. The driver refuses these without asking GitHub |
+| The rules of the branch do not allow the merge, for example because a required review is missing or the merge method is not allowed | Wrong state, with the rule that GitHub names |
+| The pull request conflicts with its branch | Wrong state. Resolve the conflict on GitHub, then merge again |
+| The pull request gained a commit while the user was looking at it | Wrong state. The page shows the new commit when it next reads |
+| Merge commits are turned off for the repository | An error that says to allow merge commits, since a release cannot be merged any other way |
 
 ## Requests to GitHub
 
@@ -236,11 +297,16 @@ The driver reads no further back along a branch than the page it is asked for. G
 
 Each change, draft or release on a page then takes a few requests of its own, for its files, its pull request and its reviews. A release lists every change it carries, so a release of many changes takes more.
 
+Whether GitHub reports a pull request as approved comes from its GraphQL API, which has no "not modified" answer. Reading a server's open pull requests this way is one request for up to 100 of them, and counts as one against a separate limit of 5,000 points an hour. Each action a user takes is one or two requests more.
+
 When GitHub limits requests or fails, Filby UI shows the error and tries again as its own README describes.
 
 ## What the driver does not do
 
-- It does not propose, approve, merge or withdraw. Filby UI offers no buttons for them, and marks nothing as waiting for the user. Do them on GitHub.
+- It does not merge as it approves. Approving and merging are separate steps, as they are on GitHub.
+- It does not create a draft. A draft is a pull request that someone opens on GitHub.
+- It does not close or delete a draft. Withdrawing one returns it to a draft pull request.
+- It does not resolve conflicts or update a pull request's branch.
 - It does not show anything to a visitor who has not signed in.
 - It does not sign users in by redirect, so there is no callback URL to register.
 - It does not read more than one repository, or more than one pipeline.

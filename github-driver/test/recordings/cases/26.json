@@ -1,0 +1,1231 @@
+{
+ "name": "Drafts are read a page at a time, by page number, each saying whether there are more",
+ "recordedAt": "2026-12-26T18:04:28.600Z",
+ "returned": [
+  "24",
+  "25",
+  "26"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": []
+  },
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-26-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_26",
+       "html_url": "https://github.com/example/recordings/pull/26",
+       "number": 26,
+       "state": "open",
+       "title": "Title of 003-c",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 003-c",
+       "created_at": "2026-12-26T18:04:57Z",
+       "updated_at": "2026-12-26T18:04:57Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "9da2579bcf792144d5ffbf0aa9f0600fdeae888a",
+       "head": {
+        "ref": "rec-26-draft-3",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "abe0ef37eb854c87bef36539c3eff0178c045040",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_25",
+       "html_url": "https://github.com/example/recordings/pull/25",
+       "number": 25,
+       "state": "open",
+       "title": "Title of 002-b",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 002-b",
+       "created_at": "2026-12-26T18:04:50Z",
+       "updated_at": "2026-12-26T18:04:50Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "8d5df50e223ca202ee3550d785b2d1a15670e2ae",
+       "head": {
+        "ref": "rec-26-draft-2",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "0753aa231d9f2e4a2e9cfd999d35f8f3389665c7",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_24",
+       "html_url": "https://github.com/example/recordings/pull/24",
+       "number": 24,
+       "state": "open",
+       "title": "Title of 001-a",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 001-a",
+       "created_at": "2026-12-26T18:04:43Z",
+       "updated_at": "2026-12-26T18:04:43Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "c81febc045f13570883575ad5da640f542694541",
+       "head": {
+        "ref": "rec-26-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "d6a0956aabcd1556b80a9a8bbbbe54129462d6c6",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/26/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "56e16508267087d8475dafefc8d3666b2722edc7",
+       "filename": "migrations/003-c.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/25/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "f6dfadb9a93045f18b6f5ddc1bd02e5cee9c93d3",
+       "filename": "migrations/002-b.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-26-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_26",
+       "html_url": "https://github.com/example/recordings/pull/26",
+       "number": 26,
+       "state": "open",
+       "title": "Title of 003-c",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 003-c",
+       "created_at": "2026-12-26T18:04:57Z",
+       "updated_at": "2026-12-26T18:04:57Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "9da2579bcf792144d5ffbf0aa9f0600fdeae888a",
+       "head": {
+        "ref": "rec-26-draft-3",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "abe0ef37eb854c87bef36539c3eff0178c045040",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_25",
+       "html_url": "https://github.com/example/recordings/pull/25",
+       "number": 25,
+       "state": "open",
+       "title": "Title of 002-b",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 002-b",
+       "created_at": "2026-12-26T18:04:50Z",
+       "updated_at": "2026-12-26T18:04:50Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "8d5df50e223ca202ee3550d785b2d1a15670e2ae",
+       "head": {
+        "ref": "rec-26-draft-2",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "0753aa231d9f2e4a2e9cfd999d35f8f3389665c7",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_24",
+       "html_url": "https://github.com/example/recordings/pull/24",
+       "number": 24,
+       "state": "open",
+       "title": "Title of 001-a",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 001-a",
+       "created_at": "2026-12-26T18:04:43Z",
+       "updated_at": "2026-12-26T18:04:43Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "c81febc045f13570883575ad5da640f542694541",
+       "head": {
+        "ref": "rec-26-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "d6a0956aabcd1556b80a9a8bbbbe54129462d6c6",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/24/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "3070419190d8547772ef88af55dbf3e35a900432",
+       "filename": "migrations/001-a.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-26-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_26",
+       "html_url": "https://github.com/example/recordings/pull/26",
+       "number": 26,
+       "state": "open",
+       "title": "Title of 003-c",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 003-c",
+       "created_at": "2026-12-26T18:04:57Z",
+       "updated_at": "2026-12-26T18:04:57Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "9da2579bcf792144d5ffbf0aa9f0600fdeae888a",
+       "head": {
+        "ref": "rec-26-draft-3",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "abe0ef37eb854c87bef36539c3eff0178c045040",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_25",
+       "html_url": "https://github.com/example/recordings/pull/25",
+       "number": 25,
+       "state": "open",
+       "title": "Title of 002-b",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 002-b",
+       "created_at": "2026-12-26T18:04:50Z",
+       "updated_at": "2026-12-26T18:04:50Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "8d5df50e223ca202ee3550d785b2d1a15670e2ae",
+       "head": {
+        "ref": "rec-26-draft-2",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "0753aa231d9f2e4a2e9cfd999d35f8f3389665c7",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_24",
+       "html_url": "https://github.com/example/recordings/pull/24",
+       "number": 24,
+       "state": "open",
+       "title": "Title of 001-a",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 001-a",
+       "created_at": "2026-12-26T18:04:43Z",
+       "updated_at": "2026-12-26T18:04:43Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "c81febc045f13570883575ad5da640f542694541",
+       "head": {
+        "ref": "rec-26-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "d6a0956aabcd1556b80a9a8bbbbe54129462d6c6",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-26-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_26",
+       "html_url": "https://github.com/example/recordings/pull/26",
+       "number": 26,
+       "state": "open",
+       "title": "Title of 003-c",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 003-c",
+       "created_at": "2026-12-26T18:04:57Z",
+       "updated_at": "2026-12-26T18:04:57Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "9da2579bcf792144d5ffbf0aa9f0600fdeae888a",
+       "head": {
+        "ref": "rec-26-draft-3",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "abe0ef37eb854c87bef36539c3eff0178c045040",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_25",
+       "html_url": "https://github.com/example/recordings/pull/25",
+       "number": 25,
+       "state": "open",
+       "title": "Title of 002-b",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 002-b",
+       "created_at": "2026-12-26T18:04:50Z",
+       "updated_at": "2026-12-26T18:04:50Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "8d5df50e223ca202ee3550d785b2d1a15670e2ae",
+       "head": {
+        "ref": "rec-26-draft-2",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "0753aa231d9f2e4a2e9cfd999d35f8f3389665c7",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_24",
+       "html_url": "https://github.com/example/recordings/pull/24",
+       "number": 24,
+       "state": "open",
+       "title": "Title of 001-a",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 001-a",
+       "created_at": "2026-12-26T18:04:43Z",
+       "updated_at": "2026-12-26T18:04:43Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "c81febc045f13570883575ad5da640f542694541",
+       "head": {
+        "ref": "rec-26-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "d6a0956aabcd1556b80a9a8bbbbe54129462d6c6",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/25/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "f6dfadb9a93045f18b6f5ddc1bd02e5cee9c93d3",
+       "filename": "migrations/002-b.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/26/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "56e16508267087d8475dafefc8d3666b2722edc7",
+       "filename": "migrations/003-c.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/24/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "3070419190d8547772ef88af55dbf3e35a900432",
+       "filename": "migrations/001-a.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-26-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_26",
+       "html_url": "https://github.com/example/recordings/pull/26",
+       "number": 26,
+       "state": "open",
+       "title": "Title of 003-c",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 003-c",
+       "created_at": "2026-12-26T18:04:57Z",
+       "updated_at": "2026-12-26T18:04:57Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "9da2579bcf792144d5ffbf0aa9f0600fdeae888a",
+       "head": {
+        "ref": "rec-26-draft-3",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "abe0ef37eb854c87bef36539c3eff0178c045040",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_25",
+       "html_url": "https://github.com/example/recordings/pull/25",
+       "number": 25,
+       "state": "open",
+       "title": "Title of 002-b",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 002-b",
+       "created_at": "2026-12-26T18:04:50Z",
+       "updated_at": "2026-12-26T18:04:50Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "8d5df50e223ca202ee3550d785b2d1a15670e2ae",
+       "head": {
+        "ref": "rec-26-draft-2",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "0753aa231d9f2e4a2e9cfd999d35f8f3389665c7",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      },
+      {
+       "id": 0,
+       "node_id": "PR_24",
+       "html_url": "https://github.com/example/recordings/pull/24",
+       "number": 24,
+       "state": "open",
+       "title": "Title of 001-a",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Comment on 001-a",
+       "created_at": "2026-12-26T18:04:43Z",
+       "updated_at": "2026-12-26T18:04:43Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "c81febc045f13570883575ad5da640f542694541",
+       "head": {
+        "ref": "rec-26-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "d6a0956aabcd1556b80a9a8bbbbe54129462d6c6",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-26-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "6e584708597a369268eac2fbed8c2c0386bc75ed",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/25/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "f6dfadb9a93045f18b6f5ddc1bd02e5cee9c93d3",
+       "filename": "migrations/002-b.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/24/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "3070419190d8547772ef88af55dbf3e35a900432",
+       "filename": "migrations/001-a.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/26/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "56e16508267087d8475dafefc8d3666b2722edc7",
+       "filename": "migrations/003-c.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

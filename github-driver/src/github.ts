@@ -5,6 +5,7 @@ const DEVICE_CODE_URL = 'https://github.com/login/device/code';
 const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const REFRESH_MARGIN = 60_000;
 const CACHE_LIMIT = 2000;
+const PERMISSIONS_FOR = 30_000;
 
 export const AT_ONCE = 8;
 
@@ -65,6 +66,22 @@ function headersFor(token: string, etag?: string): Record<string, string> {
   return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'filby-github-driver', ...(etag && { 'If-None-Match': etag }) };
 }
 
+export type GraphAnswer<Data> = {
+  data?: Data | null;
+  errors?: { type?: string; message: string }[];
+};
+
+export type Permissions = {
+  pull: boolean;
+  push: boolean;
+};
+
+type Sent = {
+  method?: string;
+  etag?: string;
+  body?: unknown;
+};
+
 async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
   const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
   const answer = await response.json().catch(() => undefined);
@@ -72,7 +89,7 @@ async function post<Answer>(url: string, fields: Record<string, string>): Promis
   return answer as Answer;
 }
 
-export function createGitHub({ clientId, now }: Pick<Configuration, 'clientId' | 'now'>) {
+export function createGitHub({ clientId, repository, now }: Pick<Configuration, 'clientId' | 'repository' | 'now'>) {
   function toTokens(answer: TokenAnswer): Tokens {
     return {
       accessToken: answer.access_token as string,
@@ -123,31 +140,57 @@ export function createGitHub({ clientId, now }: Pick<Configuration, 'clientId' |
     if (session.cache.size > CACHE_LIMIT) session.cache.delete(session.cache.keys().next().value as string);
   }
 
-  async function send(session: Session, path: string, revalidate: boolean, retry: boolean): Promise<Reply<unknown>> {
+  async function request(session: Session, path: string, { method = 'GET', etag, body }: Sent, retry = true): Promise<Response> {
     const used = await token(session);
-    const cached = revalidate ? session.cache.get(path) : undefined;
-    const response = await fetch(`${API}${path}`, { headers: headersFor(used, cached?.etag) });
-    if (response.status === 304 && cached) return cached.reply;
+    const response = await fetch(`${API}${path}`, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
     if (response.status === 401) {
       if (!retry) return end(session);
       if (session.tokens.accessToken === used && !(await renew(session))) return end(session);
-      return send(session, path, revalidate, false);
+      return request(session, path, { method, etag, body }, false);
     }
     if (limited(response)) {
       const reset = Number(response.headers.get('x-ratelimit-reset'));
       throw new Error(`GitHub is limiting requests${reset ? ` until ${new Date(reset * 1000).toISOString()}` : ''}`);
     }
     if (response.status >= 500) throw new Error(`GitHub answered ${response.status} to a request for ${path}`);
+    return response;
+  }
+
+  async function send(session: Session, path: string, revalidate: boolean): Promise<Reply<unknown>> {
+    const cached = revalidate ? session.cache.get(path) : undefined;
+    const response = await request(session, path, { etag: cached?.etag });
+    if (response.status === 304 && cached) return cached.reply;
     const reply = { status: response.status, body: await response.json().catch(() => undefined), next: nextOf(response.headers.get('link')) };
     const etag = response.headers.get('etag');
     if (revalidate && response.status === 200 && etag) remember(session, path, etag, reply);
     return reply;
   }
 
+  async function write<Body>(session: Session, method: string, path: string, body?: unknown): Promise<Reply<Body>> {
+    const response = await request(session, path, { method, body });
+    return { status: response.status, body: (await response.json().catch(() => undefined)) as Body };
+  }
+
+  async function graphql<Data>(session: Session, query: string, variables: Record<string, unknown>): Promise<GraphAnswer<Data>> {
+    const reply = await write<GraphAnswer<Data>>(session, 'POST', '/graphql', { query, variables });
+    if (reply.status !== 200 || typeof reply.body !== 'object' || reply.body === null) throw unexpected(reply, 'a pull request');
+    return reply.body;
+  }
+
+  function permissions(session: Session): Promise<Permissions> {
+    if (session.permissions && now() - session.permissions.at < PERMISSIONS_FOR) return session.permissions.value;
+    const value = get<{ permissions?: { pull?: boolean; push?: boolean } }>(session, `/repos/${repository}`).then((reply) => ({ pull: reply.status === 200 && reply.body.permissions?.pull === true, push: reply.status === 200 && reply.body.permissions?.push === true }));
+    session.permissions = { at: now(), value };
+    value.catch(() => {
+      if (session.permissions?.value === value) session.permissions = undefined;
+    });
+    return value;
+  }
+
   function get<Body>(session: Session, path: string, revalidate = true): Promise<Reply<Body>> {
     const running = session.inflight.get(path);
     if (running) return running as Promise<Reply<Body>>;
-    const sending = send(session, path, revalidate, true).finally(() => session.inflight.delete(path));
+    const sending = send(session, path, revalidate).finally(() => session.inflight.delete(path));
     session.inflight.set(path, sending);
     return sending as Promise<Reply<Body>>;
   }
@@ -183,6 +226,9 @@ export function createGitHub({ clientId, now }: Pick<Configuration, 'clientId' |
     get,
     all,
     once,
+    write,
+    graphql,
+    permissions,
     toTokens,
     fetchUser,
     startDevice: () => post<DeviceAnswer>(DEVICE_CODE_URL, { client_id: clientId }),

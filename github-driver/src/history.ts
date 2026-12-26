@@ -22,7 +22,7 @@ type ApiComparison = {
 
 type Head = { state: 'found'; sha: string } | { state: 'missing' } | { state: 'empty' };
 
-export type Carried = { commit: Commit; merge?: Commit };
+export type Carried = { commit: Commit; merge?: Commit; into?: string };
 
 export type Labels = { server: Server; base: Commit };
 
@@ -156,7 +156,7 @@ export function createHistory(configuration: Configuration, github: GitHub) {
         if (merged !== undefined) merge = candidate;
         next = parent;
       }
-      yield { commit, ...(merge && { merge }) };
+      yield { commit, ...(merge && { merge, into: server.branch }) };
     }
   }
 
@@ -180,5 +180,22 @@ export function createHistory(configuration: Configuration, github: GitHub) {
     return base && { server, base };
   }
 
-  return { repo, first, load, head, top, start, reached, chosen, within, carried, labels };
+  function upstreamOf(server: Server): Server | undefined {
+    return configuration.servers.find(({ id }) => id === server.upstream);
+  }
+
+  async function* available(session: Session, server: Server): AsyncGenerator<Carried> {
+    const upstream = upstreamOf(server);
+    if (!upstream) return;
+    const held = await start(session, server);
+    const from = await start(session, upstream);
+    yield* carried(session, upstream.upstream !== undefined && from ? { server: upstream, base: from } : undefined, from, held ? [held] : []);
+  }
+
+  async function* present(session: Session, server: Server): AsyncGenerator<Carried> {
+    const held = await start(session, server);
+    yield* carried(session, server.upstream !== undefined && held ? { server, base: held } : undefined, held, []);
+  }
+
+  return { repo, first, load, head, top, start, reached, chosen, within, carried, labels, upstreamOf, available, present };
 }

@@ -50,7 +50,7 @@ describe('The drafts for the first server', () => {
       state: DraftState.DRAFT,
       author: ben,
       preparedAt: '2026-11-01T09:03:00Z',
-      hints: { mayApprove: false },
+      hints: { mayApprove: false, mayMerge: false },
     });
     assert.match(second?.migrations[0]?.link ?? '', new RegExp(`^${repository}/blob/[0-9a-f]{40}/migrations/0002\\.parks\\.yaml$`));
     assert.ok(!second?.migrations[0]?.link?.includes(head as string));
@@ -78,7 +78,7 @@ describe('The drafts for the first server', () => {
     assert.equal(proposed.proposedAt, proposed.preparedAt);
   });
 
-  it('are approved while an approving review stands, and name the first approver', async () => {
+  it('are approved while GitHub says the pull request is approved, and name the first approver whose review stands', async () => {
     const number = github.open({ base: 'development', user: 'ben', title: 'Parks', changes: { 'src/index.js': '//' } });
     github.review(number, 'cy', 'COMMENTED');
     assert.equal((await draft(number)).state, DraftState.PROPOSED);
@@ -90,6 +90,10 @@ describe('The drafts for the first server', () => {
     assert.deepEqual(approved.approver, ada);
     assert.equal(approved.approvedAt, '2026-11-01T09:05:00Z');
     github.review(number, 'ada', 'CHANGES_REQUESTED');
+    const disputed = await draft(number);
+    assert.equal(disputed.state, DraftState.PROPOSED);
+    assert.equal(disputed.approver, undefined);
+    github.review(number, 'ada', 'DISMISSED');
     assert.deepEqual((await draft(number)).approver, { id: '1003', name: 'cy-example', link: 'https://github.com/cy-example' });
     github.review(number, 'cy', 'DISMISSED');
     const again = await draft(number);
@@ -106,14 +110,35 @@ describe('The drafts for the first server', () => {
     assert.equal(found.approver, undefined);
   });
 
-  it('hint that anyone but the author may approve a proposed draft', async () => {
+  it('is not approved by a review that GitHub accepts and does not count', async () => {
+    const number = github.open({ base: 'development', user: 'ben', title: 'Parks', changes: { 'src/index.js': '//' } });
+    github.push(number, { author: 'cy', message: 'A correction', changes: { 'src/index.js': '// corrected' } });
+    github.setRules('development', lastPushRule);
+    github.review(number, 'cy', 'APPROVED');
+    const found = await draft(number);
+    assert.equal(found.state, DraftState.PROPOSED);
+    assert.equal(found.approver, undefined);
+    assert.deepEqual(found.hints, { mayApprove: true, mayMerge: false });
+    github.review(number, 'ada', 'APPROVED');
+    assert.equal((await draft(number)).state, DraftState.APPROVED);
+  });
+
+  it('hint that anyone but the author may approve a proposed draft, and that anyone who can write may merge an approved one', async () => {
     const number = github.open({ base: 'development', user: 'ben', title: 'Parks', draft: true, changes: { 'src/index.js': '//' } });
     const hints = async () => ({ ada: (await draft(number, 'ada')).hints, ben: (await draft(number, 'ben')).hints, listed: (await drafts('ada'))[0]?.hints });
-    assert.deepEqual(await hints(), { ada: { mayApprove: false }, ben: { mayApprove: false }, listed: { mayApprove: false } });
+    const no = { mayApprove: false, mayMerge: false };
+    assert.deepEqual(await hints(), { ada: no, ben: no, listed: no });
     github.ready(number, 'ben');
-    assert.deepEqual(await hints(), { ada: { mayApprove: true }, ben: { mayApprove: false }, listed: { mayApprove: true } });
+    assert.deepEqual(await hints(), { ada: { mayApprove: true, mayMerge: false }, ben: no, listed: { mayApprove: true, mayMerge: false } });
     github.review(number, 'ada', 'APPROVED');
-    assert.deepEqual(await hints(), { ada: { mayApprove: false }, ben: { mayApprove: false }, listed: { mayApprove: false } });
+    const merge = { mayApprove: false, mayMerge: true };
+    assert.deepEqual(await hints(), { ada: merge, ben: merge, listed: merge });
+    github.setRules('development', [{ type: 'pull_request', parameters: { required_approving_review_count: 1, allowed_merge_methods: ['merge', 'rebase'] } }]);
+    assert.deepEqual(await hints(), { ada: no, ben: no, listed: no });
+    github.setRules('development', []);
+    github.setAccess('ben', 'read');
+    world.clock.now += 31_000;
+    assert.deepEqual((await draft(number, 'ben')).hints, no);
   });
 
   it('hint that the last user to push may not approve where the branch requires another user to approve the last push', async () => {

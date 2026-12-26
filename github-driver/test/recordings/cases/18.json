@@ -1,0 +1,869 @@
+{
+ "name": "No release is proposed, approved, merged or withdrawn without a signed-in user",
+ "recordedAt": "2026-12-26T18:00:43.658Z",
+ "returned": [
+  "e27c86ce6e2530b8a5d83aaa36a2abab192c9818"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-18-second&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=all&base=rec-18-second&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-18-second&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/compare/rec-18-first...rec-18-second?per_page=1",
+     "status": 200,
+     "link": "<https://api.github.com/repositories/1000/compare/rec-18-first...rec-18-second?per_page=1&page=1>; rel=\"first\"",
+     "body": {
+      "html_url": "https://github.com/example/recordings/compare/rec-18-first...rec-18-second",
+      "merge_base_commit": {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      },
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 1,
+      "total_commits": 0,
+      "commits": [],
+      "files": []
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-18-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:00:53Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:00:53Z"
+        },
+        "message": "Title of 001-change\n\nComment on 001-change"
+       },
+       "html_url": "https://github.com/example/recordings/commit/e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+         "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b"
+        }
+       ]
+      },
+      {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "write": {
+    "user": "one",
+    "method": "POST",
+    "path": "/repos/example/recordings/git/refs",
+    "sent": {
+     "ref": "refs/heads/filby-release-rec-18-second-e27c86ce6e25",
+     "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818"
+    },
+    "status": 201,
+    "body": {
+     "ref": "refs/heads/filby-release-rec-18-second-e27c86ce6e25",
+     "node_id": "node",
+     "object": {
+      "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+      "type": "commit"
+     }
+    }
+   },
+   "reads": []
+  },
+  {
+   "write": {
+    "user": "one",
+    "method": "POST",
+    "path": "/repos/example/recordings/pulls",
+    "sent": {
+     "title": "Release to rec-18-second",
+     "head": "filby-release-rec-18-second-e27c86ce6e25",
+     "base": "rec-18-second",
+     "body": "Carries every change up to \"Title of 001-change\" (e27c86ce6e2530b8a5d83aaa36a2abab192c9818)."
+    },
+    "status": 201,
+    "body": {
+     "id": 0,
+     "node_id": "PR_17",
+     "html_url": "https://github.com/example/recordings/pull/17",
+     "number": 17,
+     "state": "open",
+     "title": "Release to rec-18-second",
+     "user": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User"
+     },
+     "body": "Carries every change up to \"Title of 001-change\" (e27c86ce6e2530b8a5d83aaa36a2abab192c9818).",
+     "created_at": "2026-12-26T18:01:00Z",
+     "updated_at": "2026-12-26T18:01:00Z",
+     "closed_at": null,
+     "merged_at": null,
+     "merge_commit_sha": null,
+     "draft": false,
+     "head": {
+      "ref": "filby-release-rec-18-second-e27c86ce6e25",
+      "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+      "user": {
+       "login": "example",
+       "id": 2000,
+       "html_url": "https://github.com/example",
+       "type": "Organization"
+      },
+      "repo": {
+       "id": 0,
+       "node_id": "node",
+       "name": "recordings",
+       "full_name": "example/recordings",
+       "html_url": "https://github.com/example/recordings",
+       "created_at": "2026-12-26T12:40:08Z",
+       "updated_at": "2026-12-26T17:00:39Z"
+      }
+     },
+     "base": {
+      "ref": "rec-18-second",
+      "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+      "user": {
+       "login": "example",
+       "id": 2000,
+       "html_url": "https://github.com/example",
+       "type": "Organization"
+      },
+      "repo": {
+       "id": 0,
+       "node_id": "node",
+       "name": "recordings",
+       "full_name": "example/recordings",
+       "html_url": "https://github.com/example/recordings",
+       "created_at": "2026-12-26T12:40:08Z",
+       "updated_at": "2026-12-26T17:00:39Z"
+      }
+     },
+     "merged": false,
+     "merged_by": null,
+     "commits": 1
+    }
+   },
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/17",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "PR_17",
+      "html_url": "https://github.com/example/recordings/pull/17",
+      "number": 17,
+      "state": "open",
+      "title": "Release to rec-18-second",
+      "user": {
+       "login": "user-1",
+       "id": 1001,
+       "html_url": "https://github.com/user-1",
+       "type": "User"
+      },
+      "body": "Carries every change up to \"Title of 001-change\" (e27c86ce6e2530b8a5d83aaa36a2abab192c9818).",
+      "created_at": "2026-12-26T18:01:00Z",
+      "updated_at": "2026-12-26T18:01:00Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": "7a3ca340969f9166623ad8384a706e19a93089aa",
+      "head": {
+       "ref": "filby-release-rec-18-second-e27c86ce6e25",
+       "repo": {
+        "id": 0,
+        "node_id": "node",
+        "name": "recordings",
+        "full_name": "example/recordings",
+        "created_at": "2026-12-26T12:40:08Z",
+        "updated_at": "2026-12-26T17:00:39Z",
+        "html_url": "https://github.com/example/recordings"
+       },
+       "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+       "user": {
+        "login": "example",
+        "id": 2000,
+        "html_url": "https://github.com/example",
+        "type": "Organization"
+       }
+      },
+      "base": {
+       "ref": "rec-18-second",
+       "repo": {
+        "id": 0,
+        "node_id": "node",
+        "name": "recordings",
+        "full_name": "example/recordings",
+        "created_at": "2026-12-26T12:40:08Z",
+        "updated_at": "2026-12-26T17:00:39Z",
+        "html_url": "https://github.com/example/recordings"
+       },
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "user": {
+        "login": "example",
+        "id": 2000,
+        "html_url": "https://github.com/example",
+        "type": "Organization"
+       }
+      },
+      "draft": false,
+      "merged": false,
+      "merged_by": null,
+      "commits": 1
+     }
+    },
+    {
+     "user": "one",
+     "method": "POST",
+     "path": "/graphql",
+     "sent": {
+      "query": "query One($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } }",
+      "variables": {
+       "owner": "example",
+       "name": "recordings",
+       "number": 17
+      }
+     },
+     "status": 200,
+     "body": {
+      "data": {
+       "repository": {
+        "pullRequest": {
+         "number": 17,
+         "reviewDecision": null,
+         "viewerDidAuthor": true,
+         "viewerLatestReview": null
+        }
+       }
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/17/reviews?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/compare/rec-18-first...rec-18-second?per_page=1",
+     "status": 200,
+     "link": "<https://api.github.com/repositories/1000/compare/rec-18-first...rec-18-second?per_page=1&page=1>; rel=\"first\"",
+     "body": {
+      "html_url": "https://github.com/example/recordings/compare/rec-18-first...rec-18-second",
+      "merge_base_commit": {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      },
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 1,
+      "total_commits": 0,
+      "commits": [],
+      "files": []
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+     "status": 200,
+     "body": {
+      "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+      "node_id": "node",
+      "commit": {
+       "author": {
+        "name": "Someone",
+        "email": "someone@example.com",
+        "date": "2026-12-26T18:00:53Z"
+       },
+       "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-26T18:00:53Z"
+       },
+       "message": "Title of 001-change\n\nComment on 001-change"
+      },
+      "html_url": "https://github.com/example/recordings/commit/e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+      "author": {
+       "login": "user-1",
+       "id": 1001,
+       "html_url": "https://github.com/user-1",
+       "type": "User"
+      },
+      "committer": {
+       "login": "web-flow",
+       "id": 2000,
+       "html_url": "https://github.com/web-flow",
+       "type": "User"
+      },
+      "parents": [
+       {
+        "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+        "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b"
+       }
+      ],
+      "files": [
+       {
+        "sha": "469faeb9e5345f8187421b26037125e28acad2af",
+        "filename": "migrations/001-change.yaml",
+        "status": "added"
+       },
+       {
+        "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+        "filename": "migrations/application.json",
+        "status": "added"
+       }
+      ]
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/e27c86ce6e2530b8a5d83aaa36a2abab192c9818/pulls?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_17",
+       "html_url": "https://github.com/example/recordings/pull/17",
+       "number": 17,
+       "state": "open",
+       "title": "Release to rec-18-second",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Carries every change up to \"Title of 001-change\" (e27c86ce6e2530b8a5d83aaa36a2abab192c9818).",
+       "created_at": "2026-12-26T18:01:00Z",
+       "updated_at": "2026-12-26T18:01:00Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "7a3ca340969f9166623ad8384a706e19a93089aa",
+       "draft": false,
+       "head": {
+        "ref": "filby-release-rec-18-second-e27c86ce6e25",
+        "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        },
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "html_url": "https://github.com/example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z"
+        }
+       },
+       "base": {
+        "ref": "rec-18-second",
+        "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        },
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "html_url": "https://github.com/example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-18-second&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=all&base=rec-18-second&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_17",
+       "html_url": "https://github.com/example/recordings/pull/17",
+       "number": 17,
+       "state": "open",
+       "title": "Release to rec-18-second",
+       "user": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "body": "Carries every change up to \"Title of 001-change\" (e27c86ce6e2530b8a5d83aaa36a2abab192c9818).",
+       "created_at": "2026-12-26T18:01:00Z",
+       "updated_at": "2026-12-26T18:01:00Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "7a3ca340969f9166623ad8384a706e19a93089aa",
+       "head": {
+        "ref": "filby-release-rec-18-second-e27c86ce6e25",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "e27c86ce6e2530b8a5d83aaa36a2abab192c9818",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-18-second",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": false
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "POST",
+     "path": "/graphql",
+     "sent": {
+      "query": "query Open($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN, baseRefName: $branch, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number reviewDecision viewerDidAuthor viewerLatestReview { state } } } } }",
+      "variables": {
+       "owner": "example",
+       "name": "recordings",
+       "branch": "rec-18-second"
+      }
+     },
+     "status": 200,
+     "body": {
+      "data": {
+       "repository": {
+        "pullRequests": {
+         "nodes": [
+          {
+           "number": 17,
+           "reviewDecision": null,
+           "viewerDidAuthor": true,
+           "viewerLatestReview": null
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/17/reviews?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/compare/rec-18-first...rec-18-second?per_page=1",
+     "status": 200,
+     "link": "<https://api.github.com/repositories/1000/compare/rec-18-first...rec-18-second?per_page=1&page=1>; rel=\"first\"",
+     "body": {
+      "html_url": "https://github.com/example/recordings/compare/rec-18-first...rec-18-second",
+      "merge_base_commit": {
+       "sha": "cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:00:47Z"
+        },
+        "message": "Start"
+       },
+       "html_url": "https://github.com/example/recordings/commit/cdfaf5cfa56c267d3cf17e378fe45ab51f8cc50b",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      },
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 1,
+      "total_commits": 0,
+      "commits": [],
+      "files": []
+     }
+    }
+   ]
+  }
+ ]
+}

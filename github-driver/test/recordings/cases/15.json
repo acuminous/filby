@@ -1,0 +1,49 @@
+{
+ "name": "Without a signed-in user, the driver reads changes where its access says so and refuses otherwise",
+ "recordedAt": "2026-12-26T17:59:28.783Z",
+ "returned": [
+  "0233381af0ce397ecf5d1b21f928725731f1d574",
+  "92091a7ac62a780f14bc53b33f6b3acbae74d919"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": []
+  },
+  {
+   "reads": []
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "name": "Without a signed-in user, the driver reads a package version where its access says it reads changes and refuses otherwise",
+ "recordedAt": "2026-12-26T18:04:02.547Z",
+ "returned": [
+  "2b822ce601c7fe7597d32995f48889ec6ae4a20f"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": []
+  }
+ ]
+}

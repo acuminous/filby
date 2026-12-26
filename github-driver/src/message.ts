@@ -21,7 +21,7 @@ export function parseMessage(message: string): Message {
       const [, key = '', value = ''] = line.match(trailer) ?? [];
       const name = read[key.toLowerCase()];
       if (name === undefined) return true;
-      found[name] = value.trim();
+      found[name] ??= value.trim();
       return false;
     });
     paragraphs.splice(-1, 1, ...(kept.length > 0 ? [kept.join('\n')] : []));
