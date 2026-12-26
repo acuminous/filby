@@ -81,7 +81,7 @@ A change reaches a later server only in a release. To put a new change on Stagin
 
 ## Scenarios
 
-A scenario is a starting state. Each is a JSON file in [`scenarios`](https://github.com/acuminous/filby/tree/main/sandbox/scenarios), named by its file name. All of them have a pipeline of Development, Staging and Production, and the users Weena, Hillyer and Mrs Watchett, whose passwords are their user names.
+A scenario is a starting state. Each is a JSON file in [`scenarios`](https://github.com/acuminous/filby/tree/main/sandbox/scenarios), named by its file name. All of them have a pipeline of Development, Staging and Production, and the users Rose, Donna and Sarah, whose passwords are their user names.
 
 | Scenario | State |
 |----------|-------|
@@ -89,7 +89,7 @@ A scenario is a starting state. Each is a JSON file in [`scenarios`](https://git
 | `awaiting-deployment` | A release reached Staging two hours ago and Staging has not applied it. Development has one change of its own to apply |
 | `partially-deployed` | Staging has applied one of the two migrations in its newest change. Two newer changes on Development wait behind it |
 | `not-responding` | Staging accepts no connection, as while it is being deployed. A release is waiting for it |
-| `awaiting-approval` | Development has a draft, and a draft that Hillyer has proposed. Weena has proposed a release to Staging, which blocks a newer change |
+| `awaiting-approval` | Development has a draft, and a draft that Donna has proposed. Rose has proposed a release to Staging, which blocks a newer change |
 | `migration-warning` | Two changes are available to Staging with migrations that Development has not applied |
 | `code-awaiting-deployment` | A change of code alone has reached Staging, which is still running the version before it. Set the versions of Staging to `1.5.0` to deploy it |
 | `code-warning` | Three changes are available to Staging, and Development has deployed none of them. One has migrations, one has code and one has both, so each carries a different warning |
@@ -99,7 +99,7 @@ A scenario is a starting state. Each is a JSON file in [`scenarios`](https://git
 | `version-error` | Staging answers for its migrations and fails when asked for its instances, so its version cannot be read |
 | `failing-hook` | A hook on Production has given up on a notification, and one on Staging is failing |
 | `many-pending` | Development has fourteen changes to apply, which is more than Filby UI reads from the driver in one request |
-| `sign-in-required` | Nobody can read the changes without signing in, and Mrs Watchett can read and cannot act |
+| `sign-in-required` | Nobody can read the changes without signing in, and Sarah can read and cannot act |
 
 ### Writing a scenario
 
@@ -114,13 +114,13 @@ Add a file to the `scenarios` directory and it appears on the control page. A sc
       "id": "pitch-prices",
       "title": "Pitch prices",
       "comment": "Prices for touring and camping pitches in 2027",
-      "author": "weena",
-      "approver": "hillyer",
+      "author": "rose",
+      "approver": "donna",
       "migrations": [{ "namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml" }],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
       "since": { "development": "-3d", "staging": "-2h" },
-      "releasedBy": { "staging": { "proposer": "weena", "approver": "hillyer" } }
+      "releasedBy": { "staging": { "proposer": "rose", "approver": "donna" } }
     }
   ],
   "state": {
@@ -201,9 +201,9 @@ The control page works through a JSON API on the same port, so a script can do e
 |---------|------|--------------|
 | `POST /api/scenario` | `{ "name": "partially-deployed" }` | Loads a scenario |
 | `POST /api/reset` | `{}` | Loads the current scenario again |
-| `POST /api/driver/changes` | `{ "server": "development", "author": "weena", "title": "Pitch prices" }` | Makes a change arrive, and answers with its `id` |
+| `POST /api/driver/changes` | `{ "server": "development", "author": "rose", "title": "Pitch prices" }` | Makes a change arrive, and answers with its `id` |
 | `POST /api/driver/drafts` | The same | Makes a draft arrive, and answers with its `id` |
-| `POST /api/driver/actions` | `{ "user": "hillyer", "action": "approveRelease", "server": "staging", "release": "release-1" }` | Acts as a user, and answers with the driver's `result` |
+| `POST /api/driver/actions` | `{ "user": "donna", "action": "approveRelease", "server": "staging", "release": "release-1" }` | Acts as a user, and answers with the driver's `result` |
 | `POST /api/driver/faults` | `{ "operation": "listChanges", "kind": "FAIL" }` | Sets or removes a fault |
 | `POST /api/servers/<id>/applied` | `{ "level": 7 }` | Applies migrations up to a level |
 | `POST /api/servers/<id>/versions` | `{ "versions": ["1.4.0", "1.5.0"] }` | Sets the version of each instance |
@@ -226,7 +226,7 @@ The state names everything a request needs. This is part of it, for one server.
 {
   "scenario": { "name": "partially-deployed", "description": "..." },
   "ui": "http://localhost:4100",
-  "users": [{ "userName": "weena", "name": "Weena", "password": "weena" }],
+  "users": [{ "userName": "rose", "name": "Rose Tyler", "password": "rose" }],
   "faults": {},
   "servers": [
     {

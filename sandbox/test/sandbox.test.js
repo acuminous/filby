@@ -88,9 +88,9 @@ describe('The sandbox', () => {
       assert.match(scenario.description, /^A release reached Staging/);
       assert.ok(scenarios.some(({ name }) => name === 'partially-deployed'));
       assert.deepEqual(users, [
-        { userName: 'weena', name: 'Weena', password: 'weena' },
-        { userName: 'hillyer', name: 'Hillyer', password: 'hillyer' },
-        { userName: 'watchett', name: 'Mrs Watchett', password: 'watchett' },
+        { userName: 'rose', name: 'Rose Tyler', password: 'rose' },
+        { userName: 'donna', name: 'Donna Noble', password: 'donna' },
+        { userName: 'sarah', name: 'Sarah Jane Smith', password: 'sarah' },
       ]);
       assert.ok(operations.includes('listChanges'));
       assert.deepEqual(faults, {});
@@ -117,7 +117,7 @@ describe('The sandbox', () => {
 
   describe('makes a change arrive', () => {
     it('with migrations numbered after the highest on any branch', async () => {
-      const { id, state } = await accepted('/api/driver/changes', { server: 'development', author: 'watchett', title: 'Glamping pods', migrations: 2, code: true });
+      const { id, state } = await accepted('/api/driver/changes', { server: 'development', author: 'sarah', title: 'Glamping pods', migrations: 2, code: true });
       const [change] = of(state, 'development').changes;
       assert.deepEqual(
         { id: change.id, title: change.title, comment: change.comment, author: change.author.name, code: change.changeTypes.includes('CODE'), status: change.status, migrations: change.migrations },
@@ -125,7 +125,7 @@ describe('The sandbox', () => {
           id,
           title: 'Glamping pods',
           comment: '',
-          author: 'Mrs Watchett',
+          author: 'Sarah Jane Smith',
           code: true,
           status: 'AWAITING',
           migrations: [
@@ -139,27 +139,27 @@ describe('The sandbox', () => {
     });
 
     it('with one migration unless it says otherwise, or with the migrations it lists', async () => {
-      const one = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'One' });
+      const one = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'One' });
       assert.deepEqual(of(one.state, 'development').changes[0].migrations.map(({ level, name }) => ({ level, name })), [{ level: 10, name: '0010.one.yaml' }]);
-      const none = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'None', migrations: 0 });
+      const none = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'None', migrations: 0 });
       assert.deepEqual({ migrations: of(none.state, 'development').changes[0].migrations, status: of(none.state, 'development').changes[0].status }, { migrations: [], status: 'MERGED' });
-      const listed = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Listed', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }] });
+      const listed = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Listed', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }] });
       assert.deepEqual(of(listed.state, 'development').levels, { branch: { default: 10, prices: 1 }, server: { default: 8 } });
     });
 
     it('with the package version of the newest change on the branch, the next patch version when it has code, or the one it gives, which Filby UI reads', async () => {
-      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Plain' });
+      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Plain' });
       assert.equal(of(plain.state, 'development').changes[0].packageVersion, '1.5.0');
-      const versioned = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Versioned', packageVersion: '1.6.0' });
+      const versioned = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Versioned', packageVersion: '1.6.0' });
       assert.equal(of(versioned.state, 'development').changes[0].packageVersion, '1.6.0');
       assert.equal(of(versioned.state, 'staging').available[0].packageVersion, '1.6.0');
-      const next = await accepted('/api/driver/drafts', { server: 'development', author: 'weena', title: 'Next' });
+      const next = await accepted('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Next' });
       assert.equal(of(next.state, 'development').drafts[0].packageVersion, '1.6.0');
-      const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'weena', title: 'A draft', packageVersion: '1.7.0' });
+      const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'rose', title: 'A draft', packageVersion: '1.7.0' });
       assert.equal(of(draft.state, 'development').drafts[0].packageVersion, '1.7.0');
-      const code = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Code', code: true });
+      const code = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code', code: true });
       assert.equal(of(code.state, 'development').changes[0].packageVersion, '1.7.1');
-      const only = await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Code only', migrations: 0 });
+      const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code only', migrations: 0 });
       assert.equal(of(only.state, 'development').changes[0].packageVersion, '1.7.2');
       assert.deepEqual((await ui(`/servers/staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
         { id: versioned.id, version: '1.6.0' },
@@ -168,48 +168,48 @@ describe('The sandbox', () => {
     });
 
     it('as a draft', async () => {
-      const { id, state } = await accepted('/api/driver/drafts', { server: 'development', author: 'hillyer', title: 'Glamping pods' });
-      assert.deepEqual(of(state, 'development').drafts.map((draft) => ({ id: draft.id, state: draft.state, author: draft.author.id, levels: draft.migrations.map(({ level }) => level) })), [{ id, state: 'DRAFT', author: 'hillyer', levels: [10] }]);
+      const { id, state } = await accepted('/api/driver/drafts', { server: 'development', author: 'donna', title: 'Glamping pods' });
+      assert.deepEqual(of(state, 'development').drafts.map((draft) => ({ id: draft.id, state: draft.state, author: draft.author.id, levels: draft.migrations.map(({ level }) => level) })), [{ id, state: 'DRAFT', author: 'donna', levels: [10] }]);
     });
 
     it('unless the driver or the sandbox refuses it', async () => {
-      await refused('/api/driver/changes', { server: 'staging', author: 'weena', title: 'Direct' }, 'Nothing arrives on staging, which receives its changes in releases from development');
+      await refused('/api/driver/changes', { server: 'staging', author: 'rose', title: 'Direct' }, 'Nothing arrives on staging, which receives its changes in releases from development');
       await refused('/api/driver/changes', { server: 'development', author: 'dee', title: 'Unknown' }, 'The arrival is not valid: author is dee, who is not a user');
-      await refused('/api/driver/changes', { server: 'development', author: 'weena' }, 'An arrival needs a title');
-      await refused('/api/driver/drafts', { server: 'development', author: 'weena', title: 'Many', migrations: 21 }, 'The migrations of an arrival are a list, or a number of them from 0 to 20');
-      await refused('/api/driver/changes', { server: 'development', author: 'weena', title: 'Blank', packageVersion: ' ' }, 'The arrival is not valid: packageVersion must be a string that is not blank');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose' }, 'An arrival needs a title');
+      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Many', migrations: 21 }, 'The migrations of an arrival are a list, or a number of them from 0 to 20');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Blank', packageVersion: ' ' }, 'The arrival is not valid: packageVersion must be a string that is not blank');
     });
   });
 
   describe('acts as a named user', () => {
     it('to take a draft to a change and release it to the next server', async () => {
-      const { id } = await accepted('/api/driver/drafts', { server: 'development', author: 'hillyer', title: 'Glamping pods' });
-      const proposed = await accepted('/api/driver/actions', { user: 'hillyer', action: 'proposeDraft', server: 'development', draft: id });
+      const { id } = await accepted('/api/driver/drafts', { server: 'development', author: 'donna', title: 'Glamping pods' });
+      const proposed = await accepted('/api/driver/actions', { user: 'donna', action: 'proposeDraft', server: 'development', draft: id });
       assert.equal(proposed.result.value.state, 'PROPOSED');
-      const own = await accepted('/api/driver/actions', { user: 'hillyer', action: 'approveDraft', server: 'development', draft: id });
+      const own = await accepted('/api/driver/actions', { user: 'donna', action: 'approveDraft', server: 'development', draft: id });
       assert.equal(own.result.refusal.reason, 'AUTHOR_CANNOT_APPROVE');
-      await accepted('/api/driver/actions', { user: 'weena', action: 'approveDraft', server: 'development', draft: id });
-      const release = await accepted('/api/driver/actions', { user: 'weena', action: 'proposeRelease', server: 'staging', upTo: id });
+      await accepted('/api/driver/actions', { user: 'rose', action: 'approveDraft', server: 'development', draft: id });
+      const release = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: id });
       assert.deepEqual(of(release.state, 'staging').releases.map(({ state, changes }) => ({ state, changes: ids(changes) })), [{ state: 'PROPOSED', changes: [id, 'late-availability'] }]);
-      const approved = await accepted('/api/driver/actions', { user: 'watchett', action: 'approveRelease', server: 'staging', release: release.result.value.id });
+      const approved = await accepted('/api/driver/actions', { user: 'sarah', action: 'approveRelease', server: 'staging', release: release.result.value.id });
       assert.deepEqual(ids(of(approved.state, 'staging').changes).slice(0, 2), [id, 'late-availability']);
       assert.deepEqual(of(approved.state, 'staging').available, []);
       assert.deepEqual(ids(of(approved.state, 'production').available).slice(0, 2), [id, 'late-availability']);
     });
 
     it('to withdraw a draft and a release', async () => {
-      const { id } = await accepted('/api/driver/drafts', { server: 'development', author: 'hillyer', title: 'Glamping pods' });
-      await accepted('/api/driver/actions', { user: 'hillyer', action: 'proposeDraft', server: 'development', draft: id });
-      assert.equal((await accepted('/api/driver/actions', { user: 'watchett', action: 'withdrawDraft', server: 'development', draft: id })).result.value.state, 'DRAFT');
-      const release = await accepted('/api/driver/actions', { user: 'weena', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
-      assert.equal((await accepted('/api/driver/actions', { user: 'weena', action: 'withdrawRelease', server: 'staging', release: release.result.value.id })).result.value.state, 'WITHDRAWN');
+      const { id } = await accepted('/api/driver/drafts', { server: 'development', author: 'donna', title: 'Glamping pods' });
+      await accepted('/api/driver/actions', { user: 'donna', action: 'proposeDraft', server: 'development', draft: id });
+      assert.equal((await accepted('/api/driver/actions', { user: 'sarah', action: 'withdrawDraft', server: 'development', draft: id })).result.value.state, 'DRAFT');
+      const release = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
+      assert.equal((await accepted('/api/driver/actions', { user: 'rose', action: 'withdrawRelease', server: 'staging', release: release.result.value.id })).result.value.state, 'WITHDRAWN');
     });
 
     it('unless the request is not one it knows', async () => {
-      await refused('/api/driver/actions', { user: 'weena', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, withdrawDraft, proposeRelease, approveRelease, withdrawRelease, not deploy');
-      await refused('/api/driver/actions', { user: 'weena', action: 'proposeRelease', server: 'staging' }, "The action proposeRelease needs 'upTo'");
+      await refused('/api/driver/actions', { user: 'rose', action: 'deploy', server: 'staging' }, 'An action is one of proposeDraft, approveDraft, withdrawDraft, proposeRelease, approveRelease, withdrawRelease, not deploy');
+      await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging' }, "The action proposeRelease needs 'upTo'");
       await refused('/api/driver/actions', { user: 'dee', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' }, 'dee is not a user of the in-memory driver');
-      await refused('/api/driver/actions', { user: 'weena', action: 'proposeRelease', server: 'test', upTo: 'late-availability' }, "There is no server with the id 'test'");
+      await refused('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'test', upTo: 'late-availability' }, "There is no server with the id 'test'");
     });
   });
 
@@ -251,7 +251,7 @@ describe('The sandbox', () => {
 
   describe('applies migrations to a server', () => {
     it('up to a level, which can be part of a change', async () => {
-      await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Catalogue 2027', migrations: 2 });
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Catalogue 2027', migrations: 2 });
       const { state } = await accepted('/api/servers/development/applied', { level: 10 });
       const development = of(state, 'development');
       assert.deepEqual(development.levels.server, { default: 10 });
@@ -286,7 +286,7 @@ describe('The sandbox', () => {
     });
 
     it('in one namespace and not the others', async () => {
-      await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Prices', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }, { namespace: 'prices', level: 2, name: '0002.prices.sql' }] });
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Prices', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }, { namespace: 'prices', level: 2, name: '0002.prices.sql' }] });
       const prices = await accepted('/api/servers/development/applied', { level: 1, namespace: 'prices' });
       assert.deepEqual(of(prices.state, 'development').levels.server, { default: 8, prices: 1 });
       const other = await accepted('/api/servers/development/applied', { level: 9 });
@@ -364,7 +364,7 @@ describe('The sandbox', () => {
     });
 
     it('again when it is reset, which undoes every change', async () => {
-      await accepted('/api/driver/changes', { server: 'development', author: 'weena', title: 'Extra' });
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Extra' });
       await accepted('/api/servers/staging/applied', { level: 'ALL' });
       await accepted('/api/servers/staging/versions', { versions: [] });
       const { state } = await accepted('/api/reset');
@@ -432,7 +432,7 @@ describe('Starting the sandbox', () => {
   it('keeps the scenario it has working when the stubs of another cannot start', async (context) => {
     const directory = await mkdtemp(join(tmpdir(), 'filby-sandbox-'));
     context.after(() => rm(directory, { recursive: true }));
-    const users = [{ userName: 'weena', name: 'Weena', password: 'weena' }];
+    const users = [{ userName: 'rose', name: 'Rose Tyler', password: 'rose' }];
     await writeFile(join(directory, 'one.json'), JSON.stringify({ users, servers: [{ name: 'Test' }], state: { test: { versions: ['1.0.0'] } } }));
     await writeFile(join(directory, 'two.json'), JSON.stringify({ users, servers: [{ name: 'Test' }, { name: 'Live', branch: 'live', from: 'Test' }] }));
     const taken = createServer();

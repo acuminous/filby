@@ -1,19 +1,19 @@
 {
-  "description": "Nobody can read the changes without signing in, and Mrs Watchett can read and cannot act",
+  "description": "Nobody can read the changes without signing in, and Sarah can read and cannot act",
   "extends": "awaiting-approval",
   "access": {
     "users": {
-      "weena": {
+      "rose": {
         "development": ["READ_CHANGES", "READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
         "staging": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"],
         "production": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
       },
-      "hillyer": {
+      "donna": {
         "development": ["READ_CHANGES", "READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "WITHDRAW_DRAFT"],
         "staging": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"],
         "production": ["READ_CHANGES", "PROPOSE_RELEASE", "APPROVE_RELEASE", "WITHDRAW_RELEASE"]
       },
-      "watchett": {"development": ["READ_CHANGES", "READ_DRAFTS"], "staging": ["READ_CHANGES"], "production": ["READ_CHANGES"]}
+      "sarah": {"development": ["READ_CHANGES", "READ_DRAFTS"], "staging": ["READ_CHANGES"], "production": ["READ_CHANGES"]}
     }
   }
 }

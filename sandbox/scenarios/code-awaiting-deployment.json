@@ -6,13 +6,13 @@
       "id": "booking-emails",
       "title": "Booking emails",
       "comment": "Sends the confirmation email as soon as a booking is paid for",
-      "author": "watchett",
-      "approver": "weena",
+      "author": "sarah",
+      "approver": "rose",
       "migrations": [],
       "changeTypes": ["CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-1d", "staging": "-2h"},
-      "releasedBy": {"staging": {"proposer": "weena", "approver": "hillyer"}}
+      "releasedBy": {"staging": {"proposer": "rose", "approver": "donna"}}
     }
   ],
   "state": {

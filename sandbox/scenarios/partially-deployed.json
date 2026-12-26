@@ -6,8 +6,8 @@
       "id": "catalogue-2027",
       "title": "Catalogue 2027",
       "comment": "Grades, models and attributes for the 2027 season",
-      "author": "weena",
-      "approver": "watchett",
+      "author": "rose",
+      "approver": "sarah",
       "migrations": [
         {"namespace": "default", "level": 7, "name": "0007.catalogue-grades-2027.yaml"},
         {"namespace": "default", "level": 8, "name": "0008.catalogue-models-2027.yaml"}
@@ -15,14 +15,14 @@
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {"development": "-4d", "staging": "-1d"},
-      "releasedBy": {"staging": {"proposer": "weena", "approver": "hillyer"}}
+      "releasedBy": {"staging": {"proposer": "rose", "approver": "donna"}}
     },
     {
       "id": "pitch-prices",
       "title": "Pitch prices",
       "comment": "Prices for touring and camping pitches in 2027",
-      "author": "weena",
-      "approver": "hillyer",
+      "author": "rose",
+      "approver": "donna",
       "migrations": [{"namespace": "default", "level": 9, "name": "0009.pitch-prices.yaml"}],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.0",
@@ -32,8 +32,8 @@
       "id": "summer-offers",
       "title": "Summer offers",
       "comment": "Offers for the 2027 school holidays, and the page that shows them",
-      "author": "watchett",
-      "approver": "weena",
+      "author": "sarah",
+      "approver": "rose",
       "migrations": [{"namespace": "default", "level": 10, "name": "0010.summer-offers.yaml"}],
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.6.0",
