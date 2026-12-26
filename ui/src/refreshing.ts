@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 
 const TICK = 1000;
 
-type Load<T> = (previous: T | undefined, asked: boolean) => Promise<T>;
+type Load<T> = (previous: T | undefined, asked: boolean, wanted: () => boolean) => Promise<T>;
 
 export function useRefreshing<T>(load: Load<T>, key: string, delayOf: (data: T) => number | undefined) {
   const read = useSignal<{ key: string; data: T } | undefined>(undefined);
@@ -21,9 +21,10 @@ export function useRefreshing<T>(load: Load<T>, key: string, delayOf: (data: T) 
       if (running) return;
       running = true;
       busy.value = true;
-      load(read.value?.key === key ? read.value.data : undefined, asked)
+      const wanted = () => current && !queued;
+      load(read.value?.key === key ? read.value.data : undefined, asked, wanted)
         .then((data) => {
-          if (!current) return;
+          if (!wanted()) return;
           const delay = delayOf(data);
           now.value = Date.now();
           due.value = delay === undefined ? undefined : now.value + delay;

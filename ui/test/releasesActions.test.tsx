@@ -244,7 +244,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/propose-release', body: { upTo: 'change-18' } });
       await waitFor(async () => expect((await statuses()).slice(0, 3)).toEqual([['Change 19', 'Blocked by proposal', expect.any(String)], ['Change 18', 'Awaiting approval', expect.stringContaining('Proposed by you')], ['Change 17', 'Awaiting approval', expect.stringContaining('Proposed by you')]]));
-      expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]);
+      await waitFor(async () => expect(await buttons()).toEqual([['Change 19'], ['Change 18', 'Withdraw'], ['Change 17'], ['Change 15']]));
       await waitFor(() => expect(icon('Staging')).toBeUndefined());
     });
 
@@ -336,7 +336,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/staging/withdraw-release', body: { release: 'release-1' } });
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status]) => [title, status])).toEqual([['Change 19', 'Available'], ['Change 18', 'Available'], ['Change 17', 'Available']]));
-      expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
+      await waitFor(async () => expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]));
     });
   });
 
@@ -351,7 +351,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/propose-draft', body: { draft: 'draft-2' } });
       await waitFor(async () => expect((await statuses())[0]).toEqual(['Draft 2', 'Awaiting approval', expect.stringContaining('Proposed by you')]));
-      expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']);
+      await waitFor(async () => expect((await buttons())[0]).toEqual(['Draft 2', 'Withdraw']));
     });
 
     it('is approved by a user who did not author it, and is then a change on the branch that is awaiting deployment', async () => {
@@ -374,7 +374,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/withdraw-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses())[1]).toEqual(['Draft 1', 'Draft', expect.stringContaining('Prepared')]));
-      expect((await buttons())[1]).toEqual(['Draft 1', 'Propose']);
+      await waitFor(async () => expect((await buttons())[1]).toEqual(['Draft 1', 'Propose']));
     });
 
     it('cannot be approved by its author: the refusal of the driver is shown when the hint was wrong', async () => {
@@ -592,9 +592,23 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const failure = await within(dialogue).findByRole('alert');
       expect([failure.className, text(failure)]).toEqual(['notice error', 'No answer within 30 seconds']);
       const [cancel, propose] = within(dialogue).getAllByRole('button') as HTMLButtonElement[];
-      expect([cancel?.disabled, propose?.disabled]).toEqual([false, false]);
+      expect([cancel?.disabled, propose?.disabled]).toEqual([false, true]);
       confirm(dialogue, 'Cancel');
       await closed();
+    });
+
+    it('reads the page and the markers of the other servers again when a dialogue that showed an error is closed', async () => {
+      const { sent } = await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      const real = setTimeout;
+      vi.stubGlobal('setTimeout', (run: () => void, delay?: number) => real(run, delay === 30000 ? 10 : delay));
+      answering('/propose-release', () => new Promise(() => {}));
+      confirm(dialogue, 'Propose');
+      await within(dialogue).findByRole('alert');
+      const before = sent.length;
+      confirm(dialogue, 'Cancel');
+      await closed();
+      await until(() => ['/servers/development/waiting', '/servers/staging/waiting', '/servers/staging/proposal'].every((path) => sent.slice(before).some((each) => each.path === path)));
     });
 
     it('shows an error in the dialogue, and is not left busy, when the answer is not one it understands', async () => {
@@ -605,6 +619,153 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       const failure = await within(dialogue).findByRole('alert');
       expect([failure.className, text(failure)]).toEqual(['notice error', 'The answer could not be read']);
       expect((within(dialogue).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
+
+  describe('a page that changes under a button, or while a reading is on its way', () => {
+    type Listing = { listChanges: (request: { listing: string; page: { number: number; size: number } }) => Promise<{ ok: boolean; value: { items: { title: string }[]; total: number } }> };
+    const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, user: 'ada', options: { pageSize: 5 } };
+    const tinted = async () => [...(await table()).querySelectorAll('tbody tr.chosen')].map((each) => (each.classList.contains('notices') ? 'notice' : text(each.querySelector('.name'))));
+    const available = (sent: { path: string }[]) => sent.map(({ path }) => path).filter((path) => path.includes('/available'));
+
+    it('leaves no row tinted once an action confirmed from the keyboard has removed its button', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      const opener = await button('Change 18', 'Propose');
+      opener.focus();
+      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+      const dialogue = await ask('Change 18', 'Propose');
+      within(dialogue).getByRole('button', { name: 'Cancel' }).focus();
+      confirm(dialogue, 'Propose');
+      await closed();
+      await waitFor(async () => expect((await statuses())[1]?.[1]).toBe('Awaiting approval'));
+      expect(await tinted()).toEqual([]);
+    });
+
+    it('leaves no row tinted when a refresh removes the button under the pointer', async () => {
+      const { driver, acting } = await open({ ...OFFER, user: 'ada' });
+      fireEvent.mouseEnter(await button('Change 18', 'Propose'));
+      expect(await tinted()).toEqual(['Change 18', 'notice', 'Change 17']);
+      await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-19' });
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(async () => expect((await statuses())[1]?.[1]).toBe('Awaiting approval'));
+      expect((await buttons())[1]).toEqual(['Change 18']);
+      expect(await tinted()).toEqual([]);
+    });
+
+    it('does not show a reading that was on its way when the action was confirmed, and offers no button until the next one arrives', async () => {
+      let stage = 0;
+      let first: () => void = () => {};
+      let second: () => void = () => {};
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (request.listing === 'AVAILABLE' && stage === 1) {
+            stage = 2;
+            await new Promise<void>((resolve) => (first = resolve));
+          } else if (request.listing === 'PRESENT' && stage === 3) {
+            stage = 4;
+            await new Promise<void>((resolve) => (second = resolve));
+          }
+          return listChanges(request);
+        };
+      };
+      await open({ ...OFFER, releases: [PROPOSAL], user: 'ada', alter: alter as never });
+      const dialogue = await ask('Change 18', 'Approve');
+      stage = 1;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await until(() => stage === 2);
+      confirm(dialogue, 'Approve');
+      await closed();
+      stage = 3;
+      first();
+      await until(() => stage === 4);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
+      expect((await buttons()).flat()).not.toContain('Approve');
+      expect((await buttons()).flat()).not.toContain('Withdraw');
+      second();
+      await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Blocked by deployment', 'Awaiting deployment', 'Awaiting deployment']));
+    });
+
+    it('does not put a later page that was asked for before a refresh over what the refresh read', async () => {
+      let armed = true;
+      let release: () => void = () => {};
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => {
+          if (request.listing === 'AVAILABLE' && request.page.number === 2 && armed) {
+            armed = false;
+            const answer = await listChanges(request);
+            await new Promise<void>((resolve) => (release = resolve));
+            return answer;
+          }
+          return listChanges(request);
+        };
+      };
+      const { driver, acting } = await open({ ...LONG, alter: alter as never });
+      await table();
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await until(() => !armed);
+      await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-31' });
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting approval'));
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect((await statuses()).map(([, status]) => status)).toEqual(Array(5).fill('Awaiting approval'));
+    });
+
+    it('lists every change it will carry when a full page of new changes arrives between two of its readings', async () => {
+      let shifted = false;
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => (request.listing === 'AVAILABLE' && shifted && request.page.number > 1 ? listChanges({ ...request, page: { ...request.page, number: request.page.number - 1 } }) : listChanges(request));
+      };
+      const { sent } = await open({ ...LONG, alter: alter as never });
+      await table();
+      shifted = true;
+      const before = sent.length;
+      const dialogue = await ask('Change 30', 'Propose');
+      expect(listed(dialogue).map(([title]) => title)).toEqual([30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((number) => `Change ${number}`));
+      expect(available(sent.slice(before))).toHaveLength(4);
+    });
+
+    it('gives up after 100 pages, with an error and no list, when the listing never ends', async () => {
+      let endless = false;
+      const alter = (driver: Listing) => {
+        const listChanges = driver.listChanges.bind(driver);
+        driver.listChanges = async (request) => listChanges(request.listing === 'AVAILABLE' && endless ? { ...request, page: { ...request.page, number: 1 } } : request);
+      };
+      const { sent } = await open({ ...LONG, alter: alter as never });
+      await table();
+      endless = true;
+      const before = sent.length;
+      fireEvent.click(await button('Change 30', 'Propose'));
+      const dialogue = await screen.findByRole('dialog');
+      expect(text(await within(dialogue).findByRole('alert', {}, { timeout: 5000 }))).toBe('The changes could not all be read');
+      expect(dialogue.querySelector('ol')).toBeNull();
+      expect((within(dialogue).getByRole('button', { name: 'Propose' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(available(sent.slice(before))).toHaveLength(100);
+    });
+
+    it('keeps the buttons it had when the driver fails to say what the user may do', async () => {
+      let failing = false;
+      const alter = (driver: { access: (request: never) => Promise<unknown> }) => {
+        const access = driver.access.bind(driver);
+        driver.access = async (request) => {
+          if (failing) throw new Error('The repository is down');
+          return access(request);
+        };
+      };
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { sent } = await open({ ...OFFER, user: 'ada', alter: alter as never });
+      const before = await buttons();
+      expect(before.flat()).toContain('Propose');
+      failing = true;
+      const asked = sent.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await until(() => sent.slice(asked).some(({ path }) => path === '/servers/staging/access'));
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(false));
+      expect(await buttons()).toEqual(before);
     });
   });
 });

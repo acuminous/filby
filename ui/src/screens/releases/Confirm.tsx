@@ -12,9 +12,9 @@ export const VERBS = {
   withdraw: { label: 'Withdraw', Icon: Undo2 },
 };
 
-type Props = { verb: Verb; server: string; line: ComponentChildren; notes: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
+type Props = { verb: Verb; server: string; line: ComponentChildren; notes: ComponentChildren; opener: HTMLElement; ready: boolean; busy: boolean; spent: boolean; error: string | undefined; onConfirm: () => void; onCancel: () => void; children: ComponentChildren };
 
-export function Confirm({ verb, server, line, notes, opener, ready, busy, error, onConfirm, onCancel, children }: Props) {
+export function Confirm({ verb, server, line, notes, opener, ready, busy, spent, error, onConfirm, onCancel, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const left = useRef(false);
   useEffect(() => {
@@ -47,7 +47,7 @@ export function Confirm({ verb, server, line, notes, opener, ready, busy, error,
         <button type="button" class="btn btn-sm btn-ghost" autofocus disabled={busy} onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" class="btn btn-sm btn-primary" disabled={busy || !ready} onClick={onConfirm}>
+        <button type="button" class="btn btn-sm btn-primary" disabled={busy || spent || !ready} onClick={onConfirm}>
           <Icon size={14} aria-hidden="true" />
           {label}
         </button>

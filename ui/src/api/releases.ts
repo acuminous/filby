@@ -56,7 +56,7 @@ export async function act(server: string, verb: 'propose' | 'approve' | 'withdra
   const unanswered = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       control.abort();
-      reject(new ApiError(0, `No answer within ${ACTION_TIMEOUT / 1000} seconds`));
+      reject(new UnansweredError(0, `No answer within ${ACTION_TIMEOUT / 1000} seconds`));
     }, ACTION_TIMEOUT);
   });
   try {
@@ -69,6 +69,8 @@ export async function act(server: string, verb: 'propose' | 'approve' | 'withdra
 }
 
 export class MalformedError extends ApiError {}
+
+export class UnansweredError extends ApiError {}
 
 export async function getApplied(server: string, timeout: number): Promise<Applied[]> {
   const applied: Applied[] = [];

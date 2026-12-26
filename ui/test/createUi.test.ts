@@ -280,6 +280,7 @@ describe('createUi', () => {
       const response = await get(unreachable, '/servers/production/api/projections');
       expect(response.status).toBe(502);
       expect(response.headers.get('Cache-Control')).toBe('no-cache');
+      expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
       const body = await response.text();
       expect(JSON.parse(body)).toEqual({ error: "Server 'Production' could not be reached" });
       expect(body).not.toContain(String(port));
