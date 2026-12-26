@@ -3,7 +3,7 @@ import { DraftState, ReleaseState } from '@filby/driver-interface';
 import type { ApiPull, Changes } from './changes.js';
 import { compact } from './changes.js';
 import type { GitHub } from './github.js';
-import { unexpected } from './github.js';
+import { AT_ONCE, mapLimited, unexpected } from './github.js';
 import type { ApiFile, History } from './history.js';
 import { refPath } from './history.js';
 import type { Account, Configuration, Line, Server, Session } from './types.js';
@@ -147,7 +147,7 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     if (state === undefined) return found;
     if (state === ReleaseState.MERGED) return found.filter(({ merged_at }) => merged_at !== null);
     if (state === ReleaseState.WITHDRAWN) return found.filter(({ merged_at }) => merged_at === null);
-    const approved = await Promise.all(found.map(async ({ number }) => (await changes.approvals(session, number)).length > 0));
+    const approved = await mapLimited(found, AT_ONCE, async ({ number }) => (await changes.approvals(session, number)).length > 0);
     return found.filter((_, index) => approved[index] === (state === ReleaseState.APPROVED));
   }
 
