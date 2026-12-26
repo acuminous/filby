@@ -1,0 +1,320 @@
+{
+ "name": "A draft is read by its identifier",
+ "recordedAt": "2026-12-26T18:05:14.543Z",
+ "returned": [
+  "27"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/27",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "PR_27",
+      "html_url": "https://github.com/example/recordings/pull/27",
+      "number": 27,
+      "state": "open",
+      "title": "Title of 001-draft",
+      "user": {
+       "login": "user-2",
+       "id": 1002,
+       "html_url": "https://github.com/user-2",
+       "type": "User"
+      },
+      "body": "Comment on 001-draft",
+      "created_at": "2026-12-26T18:05:29Z",
+      "updated_at": "2026-12-26T18:05:29Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": "744db5d4af9026c1c607b712c70e0c937728f7d6",
+      "head": {
+       "ref": "rec-27-draft-1",
+       "repo": {
+        "id": 0,
+        "node_id": "node",
+        "name": "recordings",
+        "full_name": "example/recordings",
+        "created_at": "2026-12-26T12:40:08Z",
+        "updated_at": "2026-12-26T17:00:39Z",
+        "html_url": "https://github.com/example/recordings"
+       },
+       "sha": "924b0f041a0dd90fce25a22575a7c04d5ca1170d",
+       "user": {
+        "login": "example",
+        "id": 2000,
+        "html_url": "https://github.com/example",
+        "type": "Organization"
+       }
+      },
+      "base": {
+       "ref": "rec-27-first",
+       "repo": {
+        "id": 0,
+        "node_id": "node",
+        "name": "recordings",
+        "full_name": "example/recordings",
+        "created_at": "2026-12-26T12:40:08Z",
+        "updated_at": "2026-12-26T17:00:39Z",
+        "html_url": "https://github.com/example/recordings"
+       },
+       "sha": "27eb2f8cf439fdf422d0025250745bfb576a186f",
+       "user": {
+        "login": "example",
+        "id": 2000,
+        "html_url": "https://github.com/example",
+        "type": "Organization"
+       }
+      },
+      "draft": true,
+      "merged": false,
+      "merged_by": null,
+      "commits": 1
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/27/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "0ec054614cfdd314cda7b3869dc9e445c7007be7",
+       "filename": "migrations/001-draft.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/users/user-2",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls?state=open&base=rec-27-first&sort=created&direction=desc&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "id": 0,
+       "node_id": "PR_27",
+       "html_url": "https://github.com/example/recordings/pull/27",
+       "number": 27,
+       "state": "open",
+       "title": "Title of 001-draft",
+       "user": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "body": "Comment on 001-draft",
+       "created_at": "2026-12-26T18:05:29Z",
+       "updated_at": "2026-12-26T18:05:29Z",
+       "closed_at": null,
+       "merged_at": null,
+       "merge_commit_sha": "744db5d4af9026c1c607b712c70e0c937728f7d6",
+       "head": {
+        "ref": "rec-27-draft-1",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "924b0f041a0dd90fce25a22575a7c04d5ca1170d",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "base": {
+        "ref": "rec-27-first",
+        "repo": {
+         "id": 0,
+         "node_id": "node",
+         "name": "recordings",
+         "full_name": "example/recordings",
+         "created_at": "2026-12-26T12:40:08Z",
+         "updated_at": "2026-12-26T17:00:39Z",
+         "html_url": "https://github.com/example/recordings"
+        },
+        "sha": "27eb2f8cf439fdf422d0025250745bfb576a186f",
+        "user": {
+         "login": "example",
+         "id": 2000,
+         "html_url": "https://github.com/example",
+         "type": "Organization"
+        }
+       },
+       "draft": true
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/pulls/27/files?per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "0ec054614cfdd314cda7b3869dc9e445c7007be7",
+       "filename": "migrations/001-draft.yaml",
+       "status": "added"
+      },
+      {
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "filename": "migrations/application.json",
+       "status": "added"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

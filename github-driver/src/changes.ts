@@ -8,6 +8,7 @@ import type { Account, Commit, Configuration, Server, Session } from './types.js
 
 export type ApiPull = {
   number: number;
+  node_id: string;
   html_url: string;
   state: string;
   title: string;
@@ -18,12 +19,13 @@ export type ApiPull = {
   merged_at: string | null;
   merge_commit_sha: string | null;
   user: Account | null;
-  head: { sha: string; repo: { full_name: string } | null };
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
   base: { ref: string; sha: string };
   merged_by?: Account | null;
 };
 
 type ApiReview = {
+  id: number;
   user: Account | null;
   state: string;
   submitted_at?: string;
@@ -33,6 +35,9 @@ type Core = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeType
 
 const migrationFile = /^(\d+)[^/]*\.(ya?ml|json|sql)$/;
 const decisive = ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'];
+const SETTLED_AFTER = 600_000;
+
+export type Standing = { id: number; user: Account; submitted_at: string };
 
 export type Changes = ReturnType<typeof createChanges>;
 
@@ -79,16 +84,19 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : [])] };
   }
 
-  async function approvals(session: Session, number: number, revalidate = true): Promise<Approval[]> {
+  async function standing(session: Session, number: number, revalidate = true): Promise<Standing[]> {
     const reply = await github.all<ApiReview>(session, `${repo}/pulls/${number}/reviews?per_page=100`, revalidate);
     if (reply.status !== 200) return [];
-    const latest = new Map<number, ApiReview & { user: Account; submitted_at: string }>();
+    const latest = new Map<number, Standing & { state: string }>();
     for (const review of reply.body) {
-      const { user, submitted_at } = review;
-      if (user && submitted_at !== undefined && decisive.includes(review.state)) latest.set(user.id, { ...review, user, submitted_at });
+      const { id, user, submitted_at, state } = review;
+      if (user && submitted_at !== undefined && decisive.includes(state)) latest.set(user.id, { id, user, submitted_at, state });
     }
-    const standing = [...latest.values()].filter(({ state }) => state === 'APPROVED').sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
-    return Promise.all(standing.map(async ({ user, submitted_at }) => ({ approver: await person(session, user), approvedAt: submitted_at })));
+    return [...latest.values()].filter(({ state }) => state === 'APPROVED').sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  }
+
+  async function approvals(session: Session, number: number, revalidate = true): Promise<Approval[]> {
+    return Promise.all((await standing(session, number, revalidate)).map(async ({ user, submitted_at }) => ({ approver: await person(session, user), approvedAt: submitted_at })));
   }
 
   async function pullsWith(session: Session, sha: string): Promise<ApiPull[]> {
@@ -130,18 +138,28 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     });
   }
 
-  function released(session: Session, merge: Commit): Promise<ChangeRelease> {
-    return github.once(session, `released ${merge.sha}`, async () => {
-      const merger = await committer(session, merge);
-      const pull = await mergedPull(session, merge.sha);
-      if (!pull) return { proposer: merger, proposedAt: merge.authoredAt, approvals: [], merger };
-      return { proposer: pull.user ? await person(session, pull.user) : merger, proposedAt: pull.created_at, approvals: await approvals(session, pull.number, false), merger };
-    });
+  async function releasePull(session: Session, sha: string, branch: string | undefined): Promise<ApiPull | undefined> {
+    const direct = await mergedPull(session, sha);
+    if (direct || branch === undefined) return direct;
+    const reply = await github.get<ApiPull[]>(session, `${repo}/pulls?state=closed&base=${encodeURIComponent(branch)}&sort=updated&direction=desc&per_page=100`);
+    return reply.status === 200 ? reply.body.find((pull) => pull.merged_at !== null && pull.merge_commit_sha === sha) : undefined;
   }
 
-  async function change(session: Session, { commit, merge }: Carried): Promise<Change> {
+  async function released(session: Session, merge: Commit, branch?: string): Promise<ChangeRelease> {
+    const key = `released ${merge.sha}`;
+    const { release, settled } = await github.once(session, key, async () => {
+      const merger = await committer(session, merge);
+      const pull = await releasePull(session, merge.sha, branch);
+      if (!pull) return { release: { proposer: merger, proposedAt: merge.authoredAt, approvals: [], merger }, settled: configuration.now() - Date.parse(merge.committedAt) > SETTLED_AFTER };
+      return { release: { proposer: pull.user ? await person(session, pull.user) : merger, proposedAt: pull.created_at, approvals: await approvals(session, pull.number, false), merger }, settled: true };
+    });
+    if (!settled) session.memo.delete(key);
+    return release;
+  }
+
+  async function change(session: Session, { commit, merge, into }: Carried): Promise<Change> {
     const { authoredAt, ...described } = await core(session, commit.sha);
-    return compact({ ...described, since: merge ? merge.committedAt : commit.committedAt, release: merge && (await released(session, merge)) });
+    return compact({ ...described, since: merge ? merge.committedAt : commit.committedAt, release: merge && (await released(session, merge, into)) });
   }
 
   async function listed(session: Session, found: AsyncGenerator<Carried>): Promise<Change[]> {
@@ -207,8 +225,8 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     const { migrations, author, authoredAt, approver, approvedAt, link } = await core(session, added.sha);
     const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `https://github.com/${repository}/blob/${added.sha}/${encodeURI(file.path)}` };
     const merge = await carrier(session, server.upstream === undefined ? undefined : { server, base: from }, added);
-    return compact({ migration, author, authoredAt, approver, approvedAt, release: merge && (await released(session, merge)), link });
+    return compact({ migration, author, authoredAt, approver, approvedAt, release: merge && (await released(session, merge, server.branch)), link });
   }
 
-  return { person, approvals, classify, change, listed, isChange, version, origin };
+  return { person, standing, approvals, classify, change, listed, isChange, version, origin };
 }

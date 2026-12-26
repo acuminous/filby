@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import type { Result } from '@filby/driver-interface';
 import { ChangeListing, RefusalReason } from '@filby/driver-interface';
 import { accepted, createWorld, page, refused } from './support.js';
 
@@ -53,7 +52,9 @@ describe('The requests the driver makes to GitHub', () => {
     github.forget();
     const second = await everything();
     assert.deepEqual(second, first);
-    const made = github.requests();
+    const asked = github.requests().filter(({ method }) => method !== 'GET');
+    assert.deepEqual([...new Set(asked.map(({ path, body }) => `${path} ${String(body?.query).split('(')[0]}`))], ['/graphql query Open', '/graphql query One']);
+    const made = github.requests().filter(({ method }) => method === 'GET');
     assert.deepEqual(made.filter(({ status }) => status !== 304).map(({ path, conditional }) => ({ path, conditional })), []);
     assert.deepEqual([...new Set(made.map(({ status }) => status))], [304]);
     assert.ok(made.every(({ conditional }) => conditional));
@@ -143,44 +144,5 @@ describe('The requests the driver makes to GitHub', () => {
     await assert.rejects(world.driver.access({ session, server: 'development' }), /GitHub answered 502/);
     github.fail(undefined);
     assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 3);
-  });
-});
-
-describe('What the driver does not do yet', () => {
-  beforeEach(async () => {
-    github.reset();
-    world.restart();
-    session = await world.signIn('ada');
-    change(1);
-  });
-
-  it('is refused for a signed-in user, with a link to the repository', async () => {
-    const { driver } = world;
-    const draft = { session, server: 'development', draft: '1' };
-    const release = { session, server: 'staging', release: '1' };
-    const attempts: Promise<Result<unknown>>[] = [driver.proposeDraft(draft), driver.approveDraft(draft), driver.mergeDraft(draft), driver.withdrawDraft(draft), driver.proposeRelease({ session, server: 'staging', upTo: 'a change' }), driver.approveRelease(release), driver.mergeRelease(release), driver.withdrawRelease(release)];
-    for (const attempt of attempts) {
-      const refusal = refused(await attempt, RefusalReason.OTHER);
-      assert.match(refusal.message, /^This version of the GitHub driver cannot (propose|approve|merge|withdraw) a (draft|release)\. Use GitHub itself$/);
-      assert.equal(refusal.link, 'https://github.com/example/reference-data');
-    }
-  });
-
-  it('is refused as not signed in without a session, and as not found for a server the driver was not given', async () => {
-    refused(await world.driver.proposeDraft({ server: 'development', draft: '1' }), RefusalReason.NOT_SIGNED_IN);
-    refused(await world.driver.mergeRelease({ server: 'staging', release: '1' }), RefusalReason.NOT_SIGNED_IN);
-    refused(await world.driver.approveRelease({ session, server: 'elsewhere', release: '1' }), RefusalReason.NOT_FOUND);
-  });
-
-  it('is never in the access of a user, and nothing waits for them', async () => {
-    github.open({ base: 'development', user: 'ben', title: 'Parks', changes: { 'src/index.js': '//' } });
-    assert.deepEqual(await world.driver.access({ session, server: 'development' }), ['READ_CHANGES', 'READ_DRAFTS']);
-    assert.deepEqual(await world.driver.access({ session, server: 'staging' }), ['READ_CHANGES']);
-    assert.deepEqual(await world.driver.access({ session, server: 'elsewhere' }), []);
-    assert.deepEqual(await world.driver.access({ server: 'development' }), []);
-    assert.deepEqual(accepted(await world.driver.waiting({ session, server: 'development' })), { toPropose: false, toApprove: false, toMerge: false });
-    assert.deepEqual(accepted(await world.driver.waiting({ session, server: 'staging' })), { toPropose: false, toApprove: false, toMerge: false });
-    refused(await world.driver.waiting({ session, server: 'elsewhere' }), RefusalReason.NOT_FOUND);
-    refused(await world.driver.waiting({ server: 'staging' }), RefusalReason.NOT_SIGNED_IN);
   });
 });

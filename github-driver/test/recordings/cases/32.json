@@ -1,0 +1,629 @@
+{
+ "name": "Migrations that share a level in different namespaces are kept apart",
+ "recordedAt": "2026-12-26T18:07:05.962Z",
+ "returned": [
+  "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+  "4b4d87f4775876824708d3609a36ab62a7dcaf1b"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-32-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "message": "Title of 001-prices\n\nComment on 001-prices"
+       },
+       "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+         "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+        }
+       ]
+      },
+      {
+       "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "message": "Title of 001-parks\n\nComment on 001-parks"
+       },
+       "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+     "status": 200,
+     "body": {
+      "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+      "node_id": "node",
+      "commit": {
+       "author": {
+        "name": "Someone",
+        "email": "someone@example.com",
+        "date": "2026-12-26T18:07:13Z"
+       },
+       "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-26T18:07:13Z"
+       },
+       "message": "Title of 001-prices\n\nComment on 001-prices"
+      },
+      "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+      "author": {
+       "login": "user-2",
+       "id": 1002,
+       "html_url": "https://github.com/user-2",
+       "type": "User"
+      },
+      "committer": {
+       "login": "web-flow",
+       "id": 2000,
+       "html_url": "https://github.com/web-flow",
+       "type": "User"
+      },
+      "parents": [
+       {
+        "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+        "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+       }
+      ],
+      "files": [
+       {
+        "sha": "e0cca8497bcdec79b261a055550d61ee964fb208",
+        "filename": "prices/migrations/001-prices.yaml",
+        "status": "added"
+       }
+      ]
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+     "status": 200,
+     "body": {
+      "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+      "node_id": "node",
+      "commit": {
+       "author": {
+        "name": "user-1",
+        "email": "1001+user-1@users.noreply.github.com",
+        "date": "2026-12-26T18:07:09Z"
+       },
+       "committer": {
+        "name": "user-1",
+        "email": "1001+user-1@users.noreply.github.com",
+        "date": "2026-12-26T18:07:09Z"
+       },
+       "message": "Title of 001-parks\n\nComment on 001-parks"
+      },
+      "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+      "author": {
+       "login": "user-1",
+       "id": 1001,
+       "html_url": "https://github.com/user-1",
+       "type": "User"
+      },
+      "committer": {
+       "login": "user-1",
+       "id": 1001,
+       "html_url": "https://github.com/user-1",
+       "type": "User"
+      },
+      "parents": [],
+      "files": [
+       {
+        "sha": "ce71848bc6cede14f10b57f615a9ae3381820d75",
+        "filename": "migrations/001-parks.yaml",
+        "status": "added"
+       },
+       {
+        "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+        "filename": "migrations/application.json",
+        "status": "added"
+       }
+      ]
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/5b7cca7da2d617eb9d1677f58a40489b76a69314/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/4b4d87f4775876824708d3609a36ab62a7dcaf1b/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/users/user-2",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-32-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "message": "Title of 001-prices\n\nComment on 001-prices"
+       },
+       "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+         "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+        }
+       ]
+      },
+      {
+       "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "message": "Title of 001-parks\n\nComment on 001-parks"
+       },
+       "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations?ref=4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+     "status": 200,
+     "body": [
+      {
+       "name": "001-parks.yaml",
+       "path": "migrations/001-parks.yaml",
+       "sha": "ce71848bc6cede14f10b57f615a9ae3381820d75",
+       "html_url": "https://github.com/example/recordings/blob/4b4d87f4775876824708d3609a36ab62a7dcaf1b/migrations/001-parks.yaml",
+       "type": "file"
+      },
+      {
+       "name": "application.json",
+       "path": "migrations/application.json",
+       "sha": "66b33cfc39192431f588e9f744b573ae0c70be07",
+       "html_url": "https://github.com/example/recordings/blob/4b4d87f4775876824708d3609a36ab62a7dcaf1b/migrations/application.json",
+       "type": "file"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=4b4d87f4775876824708d3609a36ab62a7dcaf1b&path=migrations%2F001-parks.yaml&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "message": "Title of 001-parks\n\nComment on 001-parks"
+       },
+       "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/5b7cca7da2d617eb9d1677f58a40489b76a69314/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-32-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "message": "Title of 001-prices\n\nComment on 001-prices"
+       },
+       "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+         "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+        }
+       ]
+      },
+      {
+       "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "message": "Title of 001-parks\n\nComment on 001-parks"
+       },
+       "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/prices/migrations?ref=4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+     "status": 200,
+     "body": [
+      {
+       "name": "001-prices.yaml",
+       "path": "prices/migrations/001-prices.yaml",
+       "sha": "e0cca8497bcdec79b261a055550d61ee964fb208",
+       "html_url": "https://github.com/example/recordings/blob/4b4d87f4775876824708d3609a36ab62a7dcaf1b/prices/migrations/001-prices.yaml",
+       "type": "file"
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=4b4d87f4775876824708d3609a36ab62a7dcaf1b&path=prices%2Fmigrations%2F001-prices.yaml&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "message": "Title of 001-prices\n\nComment on 001-prices"
+       },
+       "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+         "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/4b4d87f4775876824708d3609a36ab62a7dcaf1b/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-32-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:07:13Z"
+        },
+        "message": "Title of 001-prices\n\nComment on 001-prices"
+       },
+       "html_url": "https://github.com/example/recordings/commit/4b4d87f4775876824708d3609a36ab62a7dcaf1b",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+         "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314"
+        }
+       ]
+      },
+      {
+       "sha": "5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:07:09Z"
+        },
+        "message": "Title of 001-parks\n\nComment on 001-parks"
+       },
+       "html_url": "https://github.com/example/recordings/commit/5b7cca7da2d617eb9d1677f58a40489b76a69314",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

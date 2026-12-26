@@ -50,9 +50,9 @@ export function createWorld(options: Partial<FactoryOptions> = {}, given: Driver
   return world;
 }
 
-const folders: Record<string, string> = { default: 'migrations', prices: 'prices/migrations' };
+export const folders: Record<string, string> = { default: 'migrations', prices: 'prices/migrations' };
 
-function changesOf({ title, migrations, changeTypes, packageVersion }: Arrival): Record<string, string> {
+export function changesOf({ title, migrations, changeTypes, packageVersion }: Arrival): Record<string, string> {
   const files = migrations.map(({ namespace, name }) => [`${folders[namespace]}/${name}`, `- ${title}`]);
   const code = changeTypes.includes(ChangeType.CODE) ? [['src/index.js', `// ${title}`]] : [];
   return Object.fromEntries([...files, ...code, ['migrations/application.json', JSON.stringify({ version: packageVersion })]]);
@@ -76,6 +76,10 @@ export function createFixture(): Fixture {
     },
     async changeArrives(arrival: Arrival) {
       return world.github.commit('development', { author: users[arrival.author], message: `${arrival.title}\n\n${arrival.comment}`, changes: changesOf(arrival) });
+    },
+    async releaseMergesUnlinked(release: string) {
+      const { title, number } = world.github.pull(Number(release));
+      world.github.accept(number, { by: users.one, method: 'squash', message: `${title} (#${number})` });
     },
   };
 }

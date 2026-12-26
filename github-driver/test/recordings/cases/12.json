@@ -1,0 +1,13 @@
+{
+ "name": "A server the driver was not given has no branch",
+ "recordedAt": "2026-12-26T17:59:24.388Z",
+ "returned": [],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": []
+  }
+ ]
+}

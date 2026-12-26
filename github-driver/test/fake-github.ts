@@ -13,6 +13,7 @@ export type FakeRequest = {
   status: number;
   conditional: boolean;
   token?: string;
+  body?: Record<string, unknown>;
 };
 
 type Tree = Map<string, string>;
@@ -67,6 +68,8 @@ type FakePull = {
   merged_at: string | null;
   merge_commit_sha: string | null;
   merged_by: FakeUser | null;
+  pusher: FakeUser;
+  conflicted: boolean;
   reviews: FakeReview[];
   events: FakeEvent[];
 };
@@ -86,6 +89,14 @@ type Grant = {
 };
 
 type Answer = [number, unknown, Record<string, string>?];
+
+type RuleParameters = {
+  required_approving_review_count?: number;
+  require_last_push_approval?: boolean;
+  allowed_merge_methods?: string[];
+};
+
+type Sent = Record<string, unknown>;
 
 type Changes = Record<string, string | null>;
 
@@ -131,6 +142,8 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   let ticks = 0;
   let sequence = 0;
   let limited = false;
+  let mergeCommits = true;
+  let hidingMerges = false;
   let failing: number | undefined;
   let answering = 0;
   let busiest = 0;
@@ -378,7 +391,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
       if (!commit) return [422, { message: `No commit found for SHA: ${sha}`, status: '422' }];
       if (pullsOfCommit === undefined) return [200, commitJson(commit, true)];
       return paginate(
-        pulls.filter((pull) => pull.merge_commit_sha === sha || pull.headSha === sha).map((pull) => pullJson(pull)),
+        pulls.filter((pull) => (pull.merge_commit_sha === sha && !(hidingMerges && commit.parents.length > 1)) || pull.headSha === sha).map((pull) => pullJson(pull)),
         url,
       );
     }
@@ -502,6 +515,8 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     rules.clear();
     access.clear();
     limited = false;
+    mergeCommits = true;
+    hidingMerges = false;
     failing = undefined;
     ticks = 0;
   }
@@ -514,11 +529,11 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   }
 
   function merge(branch: string, from: string, request: CommitRequest): string {
-    const parent = branches.get(branch);
+    const parent = branches.get(branch) ?? record([], { author: '', message: `Start ${branch}` }, new Map());
     const second = resolve(from);
     if (second === undefined) throw new Error(`The fake GitHub has nothing named ${from} to merge`);
-    const tree = apply(new Map([...(commits.get(parent ?? '')?.tree ?? new Map()), ...(commits.get(second) as FakeCommit).tree]), request.changes);
-    const sha = record(parent === undefined ? [second] : [parent, second], request, tree);
+    const tree = apply(new Map([...(commits.get(parent)?.tree ?? new Map()), ...(commits.get(second) as FakeCommit).tree]), request.changes);
+    const sha = record([parent, second], request, tree);
     branches.set(branch, sha);
     return sha;
   }
@@ -529,13 +544,14 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     const number = pulls.length + 1;
     const headSha = head === undefined ? record(baseSha === undefined ? [] : [baseSha], { author: user, message: title }, apply(baseTree, changes)) : (resolve(head) as string);
     const at = tick();
-    pulls.push({ number, title, body, draft, state: 'open', user: userOf(user), base, baseSha: baseSha ?? '0'.repeat(40), baseTree, headRef: head !== undefined && branches.has(head) ? head : `change-${number}`, headSha, created_at: at, updated_at: at, closed_at: null, merged_at: null, merge_commit_sha: null, merged_by: null, reviews: [], events: [] });
+    pulls.push({ number, title, body, draft, state: 'open', user: userOf(user), base, baseSha: baseSha ?? '0'.repeat(40), baseTree, headRef: head !== undefined && branches.has(head) ? head : `change-${number}`, headSha, created_at: at, updated_at: at, closed_at: null, merged_at: null, merge_commit_sha: null, merged_by: null, pusher: userOf(user), conflicted: false, reviews: [], events: [] });
     return number;
   }
 
   function push(number: number, request: CommitRequest): string {
     const pull = pullOf(number);
     pull.headSha = record([pull.headSha], request, apply((commits.get(pull.headSha) as FakeCommit).tree, request.changes));
+    if (request.author !== '') pull.pusher = userOf(request.author);
     pull.updated_at = tick();
     return pull.headSha;
   }
@@ -551,6 +567,153 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     pull.draft = false;
     pull.updated_at = tick();
     pull.events.push({ id: next(), actor: userOf(user), event: 'ready_for_review', created_at: pull.updated_at });
+  }
+
+  function unready(number: number, user: string) {
+    const pull = pullOf(number);
+    pull.draft = true;
+    pull.updated_at = tick();
+    pull.events.push({ id: next(), actor: userOf(user), event: 'convert_to_draft', created_at: pull.updated_at });
+  }
+
+  function ruleFor(branch: string): RuleParameters | undefined {
+    const held = rules.get(branch);
+    const rule = Array.isArray(held) ? (held as { type?: string; parameters?: RuleParameters }[]).find(({ type }) => type === 'pull_request') : undefined;
+    return rule?.parameters;
+  }
+
+  function standing(pull: FakePull): FakeReview[] {
+    const latest = new Map<number, FakeReview>();
+    for (const each of pull.reviews) if (['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(each.state)) latest.set(each.user.id, each);
+    return [...latest.values()];
+  }
+
+  function decision(pull: FakePull): string | null {
+    const rule = ruleFor(pull.base);
+    const held = standing(pull);
+    if (held.some(({ state }) => state === 'CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
+    const counted = held.filter(({ state, user }) => state === 'APPROVED' && !(rule?.require_last_push_approval && user.id === pull.pusher.id));
+    const required = rule?.required_approving_review_count ?? 0;
+    if (counted.length >= Math.max(required, 1)) return 'APPROVED';
+    return required > 0 ? 'REVIEW_REQUIRED' : null;
+  }
+
+  function reviewedJson(pull: FakePull, viewer: FakeUser) {
+    const own = pull.reviews.filter(({ user }) => user.id === viewer.id).at(-1);
+    return { number: pull.number, reviewDecision: decision(pull), viewerDidAuthor: pull.user.id === viewer.id, viewerLatestReview: own ? { state: own.state } : null };
+  }
+
+  function graphql(user: FakeUser, key: string, { query = '', variables = {} }: { query?: string; variables?: Sent }): Answer {
+    const [, operation] = query.match(/^(?:query|mutation) (\w+)/) ?? [];
+    const level = access.get(key) ?? 'write';
+    if (level === 'none') return [200, { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: `Could not resolve to a Repository with the name '${repository}'.` }] }];
+    if (operation === 'Open') return [200, { data: { repository: { pullRequests: { nodes: pulls.filter((pull) => pull.state === 'open' && pull.base === variables.branch).sort((a, b) => b.number - a.number).slice(0, 100).map((pull) => reviewedJson(pull, user)) } } } }];
+    if (operation === 'One') {
+      const pull = pulls.find((each) => each.number === variables.number);
+      return [200, { data: { repository: { pullRequest: pull ? reviewedJson(pull, user) : null } } }];
+    }
+    const pull = pulls.find((each) => `PR_${each.number}` === variables.id);
+    const field = operation === 'Ready' ? 'markPullRequestReadyForReview' : 'convertPullRequestToDraft';
+    if (!pull || (operation !== 'Ready' && operation !== 'Unready')) throw new Error(`The fake GitHub cannot answer the GraphQL operation ${operation}`);
+    if (level !== 'write') return [200, { data: { [field]: null }, errors: [{ type: 'FORBIDDEN', path: [field], message: `${user.login} does not have the correct permissions to execute \`${field[0]?.toUpperCase()}${field.slice(1)}\`` }] }];
+    if (operation === 'Ready' && pull.draft) ready(pull.number, key);
+    if (operation === 'Unready' && !pull.draft) unready(pull.number, key);
+    return [200, { data: { [field]: { pullRequest: { isDraft: pull.draft } } } }];
+  }
+
+  function violation(pull: FakePull, method: string): string | undefined {
+    const rule = ruleFor(pull.base);
+    if (!rule) return undefined;
+    if (rule.allowed_merge_methods && !rule.allowed_merge_methods.includes(method)) return `Repository rule violations found\n\nThis branch does not allow the ${method} merge method.`;
+    if (decision(pull) === 'APPROVED') return undefined;
+    const stale = standing(pull).find(({ state, user }) => state === 'APPROVED' && user.id === pull.pusher.id);
+    if (rule.require_last_push_approval && stale) return `Repository rule violations found\n\nWaiting on 1 reapproval from someone other than the last pusher.\n\nReview from ${stale.user.login} is stale because it was submitted before the most recent code changes.\n\n`;
+    return 'Repository rule violations found\n\nAt least 1 approving review is required by reviewers with write access.\n\n';
+  }
+
+  function mergePull(pull: FakePull, key: string, sent: Sent): Answer {
+    const method = typeof sent.merge_method === 'string' ? sent.merge_method : 'merge';
+    if (pull.merged_at !== null) return [200, { sha: pull.merge_commit_sha, merged: true, message: 'Pull Request successfully merged' }];
+    if (pull.state !== 'open' || pull.draft) return [405, { message: 'Pull Request is not mergeable', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
+    if (sent.sha !== undefined && sent.sha !== pull.headSha) return [409, { message: 'Head branch was modified. Review and try the merge again.', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '409' }];
+    if (method === 'merge' && !mergeCommits) return [405, { message: 'Merge commits are not allowed on this repository.', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
+    const broken = violation(pull, method);
+    if (broken !== undefined) return [405, { message: broken, documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
+    if (pull.conflicted) return [405, { message: 'Pull Request has merge conflicts', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
+    const message = [sent.commit_title, sent.commit_message].filter((part) => typeof part === 'string' && part !== '').join('\n\n');
+    return [200, { sha: accept(pull.number, { by: key, method: method === 'merge' ? 'merge' : 'squash', message }), merged: true, message: 'Pull Request successfully merged' }];
+  }
+
+  function openPull(key: string, sent: Sent): Answer {
+    const { title, head, base, body, draft } = sent as { title: string; head: string; base: string; body?: string; draft?: boolean };
+    const failed = (message: string): Answer => [422, { message: 'Validation Failed', errors: [{ resource: 'PullRequest', code: 'custom', message }], documentation_url: 'https://docs.github.com/rest/pulls/pulls#create-a-pull-request', status: '422' }];
+    const headSha = branches.get(head);
+    if (headSha === undefined) return [422, { message: 'Validation Failed', errors: [{ resource: 'PullRequest', field: 'head', code: 'invalid' }], status: '422' }];
+    if (pulls.some((pull) => pull.state === 'open' && pull.headRef === head && pull.base === base)) return failed(`A pull request already exists for ${owner}:${head}.`);
+    const baseSha = branches.get(base);
+    if (baseSha !== undefined && ancestors(baseSha).has(headSha)) return failed(`No commits between ${base} and ${head}`);
+    const number = open({ base, user: key, title, body: body ?? null, draft: draft === true, head });
+    return [201, pullJson(pullOf(number), true)];
+  }
+
+  function writeRoute(user: FakeUser, key: string, method: string, route: string, sent: Sent): Answer {
+    const level = access.get(key) ?? 'write';
+    if (level === 'none') return notFound;
+    const forbidden: Answer = [403, { message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest', status: '403' }];
+    const [, number, part, review] = route.match(/^\/pulls\/(\d+)(?:\/(merge|reviews)(?:\/(\d+)\/dismissals)?)?$/) ?? [];
+    const pull = number === undefined ? undefined : pulls.find((each) => each.number === Number(number));
+    if (number !== undefined && !pull) return notFound;
+    if (pull && method === 'POST' && part === 'reviews') {
+      if (pull.user.id === user.id) return [422, { message: 'Unprocessable Entity', errors: ['Review Can not approve your own pull request'], documentation_url: 'https://docs.github.com/rest/pulls/reviews#create-a-review-for-a-pull-request', status: '422' }];
+      pull.updated_at = tick();
+      const created = { id: next(), user, state: 'APPROVED', submitted_at: pull.updated_at, commit_id: pull.headSha };
+      pull.reviews.push(created);
+      return [200, reviewJson(pull, created)];
+    }
+    if (level !== 'write') return forbidden;
+    if (pull && method === 'PUT' && part === 'reviews' && review !== undefined) {
+      const found = pull.reviews.find(({ id }) => id === Number(review));
+      if (!found) return notFound;
+      found.state = 'DISMISSED';
+      pull.updated_at = tick();
+      return [200, reviewJson(pull, found)];
+    }
+    if (pull && method === 'PUT' && part === 'merge') return mergePull(pull, key, sent);
+    if (pull && method === 'PATCH' && part === undefined) {
+      if (sent.state === 'closed' && pull.state === 'open') close(pull.number);
+      return [200, pullJson(pull, true)];
+    }
+    if (method === 'POST' && route === '/pulls') return openPull(key, sent);
+    if (method === 'POST' && route === '/git/refs') {
+      const name = String(sent.ref).replace(/^refs\/heads\//, '');
+      if (branches.has(name)) return [422, { message: 'Reference already exists', documentation_url: 'https://docs.github.com/rest/git/refs#create-a-reference', status: '422' }];
+      if (!commits.has(String(sent.sha))) return [422, { message: 'Object does not exist', documentation_url: 'https://docs.github.com/rest/git/refs#create-a-reference', status: '422' }];
+      branches.set(name, String(sent.sha));
+      return [201, { ref: sent.ref, node_id: `REF_${name}`, url: `${API}/repos/${repository}/git/${sent.ref}`, object: { sha: sent.sha, type: 'commit', url: `${API}/repos/${repository}/git/commits/${sent.sha}` } }];
+    }
+    const [, removed] = route.match(/^\/git\/refs\/heads\/(.+)$/) ?? [];
+    if (method === 'DELETE' && removed !== undefined) {
+      if (!branches.delete(decodeURIComponent(removed))) return [422, { message: 'Reference does not exist', documentation_url: 'https://docs.github.com/rest/git/refs#delete-a-reference', status: '422' }];
+      return [204, ''];
+    }
+    throw new Error(`The fake GitHub has no route for ${method} ${route}, asked by ${user.login}`);
+  }
+
+  function write(method: string, uri: string, headers: Record<string, string | undefined>, sent: Sent): Answer {
+    const token = headers.authorization?.replace(/^Bearer /, '');
+    const log = (answer: Answer): Answer => {
+      requests.push({ method, path: uri, status: answer[0], conditional: false, ...(token !== undefined && { token }), body: sent });
+      return answer;
+    };
+    if (failing !== undefined) return log([failing, { message: 'Server Error' }]);
+    const held = grants.find(({ access: issued }) => issued === token);
+    if (!held) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
+    if (limited) return log([403, { message: 'You have exceeded a secondary rate limit.', documentation_url: 'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api' }, { 'retry-after': '60' }]);
+    const user = userOf(held.user);
+    if (uri === '/graphql') return log(graphql(user, held.user, sent));
+    const prefix = `/repos/${repository}`;
+    if (!uri.startsWith(`${prefix}/`)) return log(notFound);
+    return log(writeRoute(user, held.user, method, uri.slice(prefix.length), sent));
   }
 
   function close(number: number) {
@@ -582,6 +745,15 @@ export function createFakeGitHub(repository = 'example/reference-data') {
       answering -= 1;
       return api(uri, headers) as [number, nock.Body, Record<string, string>?];
     });
+  for (const method of ['post', 'put', 'patch', 'delete'] as const) {
+    nock(API)
+      .persist()
+      [method](/.*/)
+      .reply(function (uri, body) {
+        const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
+        return write(method.toUpperCase(), uri, headers, (typeof body === 'object' && body !== null ? body : {}) as Sent) as [number, nock.Body, Record<string, string>?];
+      });
+  }
   nock(SITE)
     .persist()
     .post(/^\/login\//)
@@ -631,6 +803,17 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     limit(on: boolean) {
       limited = on;
     },
+    conflict(number: number) {
+      pullOf(number).conflicted = true;
+    },
+    allowMergeCommits(on: boolean) {
+      mergeCommits = on;
+    },
+    hideMerges(on: boolean) {
+      hidingMerges = on;
+    },
+    pull: (number: number) => pullOf(number),
+    written: () => requests.filter(({ method, path }) => method !== 'GET' && !path.startsWith('/login/')),
     fail(status: number | undefined) {
       failing = status;
     },

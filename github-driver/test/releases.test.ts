@@ -136,19 +136,20 @@ describe('A server that receives releases', () => {
         server: 'staging',
         state: ReleaseState.MERGED,
         changes: [three, two],
+        name: `#${first.number}`,
         link: `${repository}/pull/${first.number}`,
         proposer: ada,
         proposedAt: '2026-11-01T09:05:00Z',
         approvals: [{ approver: ben, approvedAt: '2026-11-01T09:06:00Z' }],
         merger: ada,
         mergedAt: '2026-11-01T09:08:00Z',
-        hints: { mayApprove: false },
+        hints: { mayApprove: false, mayMerge: false },
       },
     );
     for (const each of merged?.changes ?? []) assert.equal(each.release, undefined);
   });
 
-  it('lists an open release as proposed, then as approved with every approval that stands', async () => {
+  it('lists an open release as proposed, then as approved while GitHub says it is, with every approval that stands', async () => {
     const number = github.open({ base: 'staging', user: 'ben', title: 'Release to staging', head: five });
     const [proposed] = await releases();
     assert.equal(proposed?.id, String(number));
@@ -160,10 +161,16 @@ describe('A server that receives releases', () => {
     assert.deepEqual(proposed?.proposer, ben);
     github.review(number, 'ada', 'APPROVED');
     github.review(number, 'cy', 'APPROVED');
-    github.review(number, 'cy', 'CHANGES_REQUESTED');
     const [approved] = await releases();
     assert.equal(approved?.state, ReleaseState.APPROVED);
-    assert.deepEqual(approved?.approvals, [{ approver: ada, approvedAt: '2026-11-01T09:11:00Z' }]);
+    assert.deepEqual(approved?.approvals, [
+      { approver: ada, approvedAt: '2026-11-01T09:11:00Z' },
+      { approver: { id: '1003', name: 'cy-example', link: 'https://github.com/cy-example' }, approvedAt: '2026-11-01T09:12:00Z' },
+    ]);
+    github.review(number, 'cy', 'CHANGES_REQUESTED');
+    const [disputed] = await releases();
+    assert.equal(disputed?.state, ReleaseState.PROPOSED);
+    assert.deepEqual(disputed?.approvals, [{ approver: ada, approvedAt: '2026-11-01T09:11:00Z' }]);
     assert.deepEqual(ids(await changes('staging', ChangeListing.AVAILABLE)), [five, four]);
     assert.deepEqual(ids(await changes('staging', ChangeListing.PRESENT)), [three, two, one]);
   });
@@ -172,10 +179,13 @@ describe('A server that receives releases', () => {
     const number = github.open({ base: 'staging', user: 'ben', title: 'Release to staging', head: five });
     const benSession = await world.signIn('ben');
     const hint = async (as: string) => (await releases('staging', undefined, as))[0]?.hints;
-    assert.deepEqual(await hint(session), { mayApprove: true });
-    assert.deepEqual(await hint(benSession), { mayApprove: false });
+    assert.deepEqual(await hint(session), { mayApprove: true, mayMerge: false });
+    assert.deepEqual(await hint(benSession), { mayApprove: false, mayMerge: false });
     github.review(number, 'ada', 'APPROVED');
-    assert.deepEqual(await hint(session), { mayApprove: false });
+    assert.deepEqual(await hint(session), { mayApprove: false, mayMerge: true });
+    assert.deepEqual(await hint(benSession), { mayApprove: false, mayMerge: true });
+    github.setRules('staging', [{ type: 'pull_request', parameters: { required_approving_review_count: 1, allowed_merge_methods: ['squash'] } }]);
+    assert.deepEqual(await hint(benSession), { mayApprove: false, mayMerge: false });
   });
 
   it('lists a release that was closed without merging as withdrawn, with the changes it would have carried', async () => {

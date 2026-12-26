@@ -1,0 +1,900 @@
+{
+ "name": "A change has the package version it arrived with, on the server that has it and on the server it is available to",
+ "recordedAt": "2026-12-26T18:03:32.728Z",
+ "returned": [
+  "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+  "1b699ae8128da51080a1ff9a2167b138bcaaecc1"
+ ],
+ "steps": [
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-1",
+      "id": 1001,
+      "html_url": "https://github.com/user-1",
+      "type": "User",
+      "name": null
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/user",
+     "status": 200,
+     "body": {
+      "login": "user-2",
+      "id": 1002,
+      "html_url": "https://github.com/user-2",
+      "type": "User",
+      "name": null
+     }
+    }
+   ]
+  },
+  {
+   "reads": []
+  },
+  {
+   "reads": [
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625?per_page=1",
+     "status": 200,
+     "link": "<https://api.github.com/repositories/1000/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625?per_page=1&page=1>; rel=\"first\"",
+     "body": {
+      "html_url": "https://github.com/example/recordings/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+      "merge_base_commit": {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      },
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 1,
+      "total_commits": 0,
+      "commits": [],
+      "files": []
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations/application.json?ref=bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+     "status": 200,
+     "body": {
+      "name": "application.json",
+      "path": "migrations/application.json",
+      "sha": "f564e3350ed0591d90dc28b3aa981be0a990faf3",
+      "html_url": "https://github.com/example/recordings/blob/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/migrations/application.json",
+      "type": "file",
+      "content": "eyJ2ZXJzaW9uIjoiMS40LjIifQ==\n",
+      "encoding": "base64"
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/1b699ae8128da51080a1ff9a2167b138bcaaecc1/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations/application.json?ref=1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+     "status": 200,
+     "body": {
+      "name": "application.json",
+      "path": "migrations/application.json",
+      "sha": "a96eb2a861dedcb6c7a65362e645936e6bebc9ed",
+      "html_url": "https://github.com/example/recordings/blob/1b699ae8128da51080a1ff9a2167b138bcaaecc1/migrations/application.json",
+      "type": "file",
+      "content": "eyJ2ZXJzaW9uIjoiMS41LjAtcmMuMSJ9\n",
+      "encoding": "base64"
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings",
+     "status": 200,
+     "body": {
+      "id": 0,
+      "node_id": "node",
+      "name": "recordings",
+      "full_name": "example/recordings",
+      "html_url": "https://github.com/example/recordings",
+      "created_at": "2026-12-26T12:40:08Z",
+      "updated_at": "2026-12-26T17:00:39Z",
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625?per_page=1",
+     "status": 200,
+     "link": "<https://api.github.com/repositories/1000/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625?per_page=1&page=1>; rel=\"first\"",
+     "body": {
+      "html_url": "https://github.com/example/recordings/compare/1b699ae8128da51080a1ff9a2167b138bcaaecc1...bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+      "merge_base_commit": {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      },
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 1,
+      "total_commits": 0,
+      "commits": [],
+      "files": []
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations/application.json?ref=bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+     "status": 200,
+     "body": {
+      "name": "application.json",
+      "path": "migrations/application.json",
+      "sha": "f564e3350ed0591d90dc28b3aa981be0a990faf3",
+      "html_url": "https://github.com/example/recordings/blob/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/migrations/application.json",
+      "type": "file",
+      "content": "eyJ2ZXJzaW9uIjoiMS40LjIifQ==\n",
+      "encoding": "base64"
+     }
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/1b699ae8128da51080a1ff9a2167b138bcaaecc1/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/contents/migrations/application.json?ref=1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+     "status": 200,
+     "body": {
+      "name": "application.json",
+      "path": "migrations/application.json",
+      "sha": "a96eb2a861dedcb6c7a65362e645936e6bebc9ed",
+      "html_url": "https://github.com/example/recordings/blob/1b699ae8128da51080a1ff9a2167b138bcaaecc1/migrations/application.json",
+      "type": "file",
+      "content": "eyJ2ZXJzaW9uIjoiMS41LjAtcmMuMSJ9\n",
+      "encoding": "base64"
+     }
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "one",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/1b699ae8128da51080a1ff9a2167b138bcaaecc1/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits?sha=rec-22-first&per_page=100",
+     "status": 200,
+     "body": [
+      {
+       "sha": "1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "Someone",
+         "email": "someone@example.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "committer": {
+         "name": "GitHub",
+         "email": "noreply@github.com",
+         "date": "2026-12-26T18:03:39Z"
+        },
+        "message": "Title of 002-newer\n\nComment on 002-newer"
+       },
+       "html_url": "https://github.com/example/recordings/commit/1b699ae8128da51080a1ff9a2167b138bcaaecc1",
+       "author": {
+        "login": "user-2",
+        "id": 1002,
+        "html_url": "https://github.com/user-2",
+        "type": "User"
+       },
+       "committer": {
+        "login": "web-flow",
+        "id": 2000,
+        "html_url": "https://github.com/web-flow",
+        "type": "User"
+       },
+       "parents": [
+        {
+         "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+         "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625"
+        }
+       ]
+      },
+      {
+       "sha": "bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "node_id": "node",
+       "commit": {
+        "author": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "committer": {
+         "name": "user-1",
+         "email": "1001+user-1@users.noreply.github.com",
+         "date": "2026-12-26T18:03:35Z"
+        },
+        "message": "Title of 001-older\n\nComment on 001-older"
+       },
+       "html_url": "https://github.com/example/recordings/commit/bf0667b8b5fe2ac858bd817b29aec42c3dd9e625",
+       "author": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "committer": {
+        "login": "user-1",
+        "id": 1001,
+        "html_url": "https://github.com/user-1",
+        "type": "User"
+       },
+       "parents": []
+      }
+     ]
+    },
+    {
+     "user": "two",
+     "method": "GET",
+     "path": "/repos/example/recordings/commits/1b699ae8128da51080a1ff9a2167b138bcaaecc1/pulls?per_page=100",
+     "status": 200,
+     "body": []
+    }
+   ]
+  }
+ ]
+}
