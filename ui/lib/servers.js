@@ -12,7 +12,7 @@ export function createServers(servers) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
     if (earlier) throw new Error(`Servers '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
   }
-  const used = servers.filter(({ url }) => url !== undefined).map(({ name }) => authorizationVariable(name));
+  const used = servers.filter(({ url }) => url !== undefined).map((server) => authorizationVariable(fullName(server)));
   for (const variable of Object.keys(process.env).filter((key) => AUTHORIZATION.test(key) && !used.includes(key))) {
     console.warn(`The environment variable ${variable} matches no server with a url`);
   }
@@ -24,11 +24,16 @@ export function rewritePrefix(value, origin, from, to) {
 }
 
 function createServer(server) {
-  const { name, url, filby, tour, source, release } = server;
+  const { name: service, environment, url, filby, tour, source, upstream } = server;
+  const name = fullName(server);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
-  const { send, urls } = filby === undefined ? remote(server) : local(filby);
-  return { id: toId(name), name, apiUrl: urls?.api, tour, source, release, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+  const { send, urls } = filby === undefined ? remote({ ...server, name }) : local(filby);
+  return { id: toId(name), name, service, environment, apiUrl: urls?.api, tour, source, upstream, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+}
+
+export function fullName({ name, environment }) {
+  return environment === undefined ? name : `${name} (${environment})`;
 }
 
 export function authorizationVariable(name) {

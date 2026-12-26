@@ -16,8 +16,8 @@ const PARTIAL = released(16, '2026-12-05T11:20:00.000Z', '2026-12-11T08:10:00.00
 const OFFERED = change(17, '2026-12-08T16:40:00.000Z');
 const FAILING = hookStatus(hook(), [delivery({ pending: [pending({ attempts: 3, lastAttempted: '2026-12-11T09:59:00.000Z' })] })]);
 
-const OFFER: Setup = { changes: [DEPLOYED, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15) }, url: '/staging/projections' };
-const PART: Setup = { changes: [DEPLOYED, PARTIAL, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15, 16) }, url: '/staging/projections' };
+const OFFER: Setup = { changes: [DEPLOYED, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15) }, url: '/parks-staging/projections' };
+const PART: Setup = { changes: [DEPLOYED, PARTIAL, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15, 16) }, url: '/parks-staging/projections' };
 
 function icon(server: string) {
   const button = menu().getByRole('button', { name: new RegExp(`^${server}`) });
@@ -64,13 +64,13 @@ describe('Reading for the markers in the menu', () => {
       const { sent, staging } = await open({ ...PART, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(AMBER));
       staging.down = 503;
-      await minute(sent, 'staging', 'admin/migrations');
+      await minute(sent, 'parks-staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(SILENT));
-      await minute(sent, 'staging', 'admin/migrations');
+      await minute(sent, 'parks-staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(FAILED));
       staging.down = undefined;
       staging.applied = applied(15, 16, 20);
-      await minute(sent, 'staging', 'admin/migrations');
+      await minute(sent, 'parks-staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
     });
 
@@ -78,10 +78,10 @@ describe('Reading for the markers in the menu', () => {
       const { sent, staging } = await open({ ...OFFER, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       staging.down = 503;
-      await minute(sent, 'staging', 'admin/migrations');
+      await minute(sent, 'parks-staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(SILENT));
       staging.down = undefined;
-      await minute(sent, 'staging', 'admin/migrations');
+      await minute(sent, 'parks-staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
     });
 
@@ -97,11 +97,11 @@ describe('Reading for the markers in the menu', () => {
       const { sent, driver, acting } = await open({ ...OFFER, user: 'ada', alter });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       broken.on = true;
-      await minute(sent, 'staging', 'waiting');
+      await minute(sent, 'parks-staging', 'waiting');
       expect(icon('Staging')).toEqual(BLUE);
       broken.on = false;
-      await driver.proposeRelease({ session: await acting('ada'), server: 'staging', upTo: 'change-17' });
-      await minute(sent, 'staging', 'waiting');
+      await driver.proposeRelease({ session: await acting('ada'), server: 'parks-staging', upTo: 'change-17' });
+      await minute(sent, 'parks-staging', 'waiting');
       await waitFor(() => expect(icon('Staging')).toEqual(NONE));
     });
   });
@@ -110,14 +110,14 @@ describe('Reading for the markers in the menu', () => {
     it('reads when the tab is shown, though refreshing is turned off', async () => {
       Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
       const { sent } = await open({ ...OFFER, user: 'ada', options: { refreshInterval: '0s' } });
-      await asked(sent, 'staging', 'admin/status');
-      expect([count(sent, 'staging', 'waiting'), count(sent, 'staging', 'changes')]).toEqual([0, 0]);
+      await asked(sent, 'parks-staging', 'admin/status');
+      expect([count(sent, 'parks-staging', 'waiting'), count(sent, 'parks-staging', 'changes')]).toEqual([0, 0]);
       setVisibility('visible');
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       setVisibility('hidden');
       setVisibility('visible');
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect([count(sent, 'staging', 'waiting'), count(sent, 'staging', 'changes')]).toEqual([1, 1]);
+      expect([count(sent, 'parks-staging', 'waiting'), count(sent, 'parks-staging', 'changes')]).toEqual([1, 1]);
     });
 
     it('reads when the tab is shown again, if a reading fell due while it was hidden', async () => {
@@ -125,49 +125,49 @@ describe('Reading for the markers in the menu', () => {
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       setVisibility('hidden');
       await vi.advanceTimersByTimeAsync(60000);
-      expect(count(sent, 'staging', 'waiting')).toBe(1);
+      expect(count(sent, 'parks-staging', 'waiting')).toBe(1);
       const { length } = sent;
       setVisibility('visible');
-      await asked(sent, 'staging', 'waiting', length);
-      expect(count(sent, 'staging', 'waiting')).toBe(2);
+      await asked(sent, 'parks-staging', 'waiting', length);
+      expect(count(sent, 'parks-staging', 'waiting')).toBe(2);
     });
   });
 
   describe('hook status', () => {
     it('is read again every 60 seconds, and the last one read is kept while a read fails', async () => {
       const { sent, staging } = await open(OFFER);
-      await asked(sent, 'staging', 'admin/status');
+      await asked(sent, 'parks-staging', 'admin/status');
       expect(icon('Staging')).toEqual(NONE);
       staging.hooks = [FAILING];
       await vi.advanceTimersByTimeAsync(59000);
-      expect(count(sent, 'staging', 'admin/status')).toBe(1);
-      await minute(sent, 'staging', 'admin/status');
+      expect(count(sent, 'parks-staging', 'admin/status')).toBe(1);
+      await minute(sent, 'parks-staging', 'admin/status');
       await waitFor(() => expect(icon('Staging')).toEqual(RED));
       staging.statusDown = 503;
-      await minute(sent, 'staging', 'admin/status');
+      await minute(sent, 'parks-staging', 'admin/status');
       expect(icon('Staging')).toEqual(RED);
       staging.statusDown = undefined;
       staging.hooks = [];
-      await minute(sent, 'staging', 'admin/status');
+      await minute(sent, 'parks-staging', 'admin/status');
       await waitFor(() => expect(icon('Staging')).toEqual(NONE));
     });
 
     it('is not read while the browser tab is hidden, and is read when the tab is shown again', async () => {
       const { sent, staging } = await open(OFFER);
-      await asked(sent, 'staging', 'admin/status');
+      await asked(sent, 'parks-staging', 'admin/status');
       setVisibility('hidden');
       staging.hooks = [FAILING];
       await vi.advanceTimersByTimeAsync(120000);
-      expect(count(sent, 'staging', 'admin/status')).toBe(1);
+      expect(count(sent, 'parks-staging', 'admin/status')).toBe(1);
       setVisibility('visible');
       await waitFor(() => expect(icon('Staging')).toEqual(RED));
     });
 
     it('is not read again by itself when the releases option turns refreshing off', async () => {
       const { sent } = await open({ ...OFFER, options: { refreshInterval: '0s' } });
-      await asked(sent, 'staging', 'admin/status');
+      await asked(sent, 'parks-staging', 'admin/status');
       await vi.advanceTimersByTimeAsync(180000);
-      expect(count(sent, 'staging', 'admin/status')).toBe(1);
+      expect(count(sent, 'parks-staging', 'admin/status')).toBe(1);
     });
   });
 });

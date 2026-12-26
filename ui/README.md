@@ -17,6 +17,7 @@ Copy the API request to run it yourself. You can copy or download the results as
 - [Prerequisites](#prerequisites)
 - [Launching](#launching)
 - [Configuration](#configuration)
+  - [Environments](#environments)
   - [Credentials for a server](#credentials-for-a-server)
 - [Drivers](#drivers)
   - [Installing a driver](#installing-a-driver)
@@ -49,7 +50,7 @@ The UI needs a running Filby service to display data. The supplied configuration
 npm run example:holiday-park
 ```
 
-Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Stub and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release, another can approve it and either can merge it. The menu lists two servers, Park DB (staging) and Park DB (production), so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
+Once the service is running, open the UI at [localhost:4000](http://localhost:4000). To sign in, choose Sign in to In-Memory Stub and enter the user name `rose` and the password `rose`. The users `donna` and `sarah` sign in the same way, so that one user can propose a release, another can approve it and either can merge it. The menu lists Park DB with two servers beneath it, Staging and Production, so that the Releases pages have drafts on the first and changes available to the second. Both are the one holiday park service, so they report the same migrations.
 
 ## Configuration
 
@@ -81,7 +82,8 @@ Each server entry takes a `name` and a `url`. In code, an entry can take `filby`
 
 | Property | Default | Purpose |
 | --- | --- | --- |
-| name | Required | Display name and source of the server id in UI links. It needs a character from a to z or 0 to 9. |
+| name | Required | Display name and, with the environment, the source of the server id in UI links. It needs a character from a to z or 0 to 9. |
+| environment | | The environment of this server, such as `Production`. See [Environments](#environments). |
 | url | Required | Address of a remote Filby application, starting with http:// or https://. |
 | filby | | Initialised Filby instance for in-process access. For `createUi` only, in place of `url`. |
 | apiPath | /api | For a URL entry, where the application mounts fetchProjections. |
@@ -89,7 +91,7 @@ Each server entry takes a `name` and a `url`. In code, an entry can take `filby`
 | headers | | For a URL entry, headers sent with every upstream request. Give an `Authorization` header through the [environment](#credentials-for-a-server), not here. |
 | tour | | A guided tour of the server, as `{ "steps": [...] }`, which the UI offers the first time the server is opened. Each step takes a `path`, which is the page it is shown on and starts with /, a `title` and a `text`. It can take a `target`, the CSS selector of the element it points at. |
 | source | | Where the server's changes are kept, and the driver that reads them. See [Drivers](#drivers). |
-| release | | The server that this one receives releases from, as `{ "from": "<name>" }`. See [Drivers](#drivers). |
+| upstream | | The environment that this server receives releases from, which is another server of the same name. See [Drivers](#drivers). |
 
 Filby UI checks the file against a JSON schema as it starts. When the file does not match, the launcher stops and prints a line for each fault. Each line gives the path of the option, such as `/servers/0/url` for the `url` of the first server, and what is allowed there. An option that the schema does not list is a fault, so a misspelt name is reported and not ignored.
 
@@ -112,6 +114,24 @@ npx @filby/ui --config filby-ui.json --env .env
 
 The file has one `NAME=value` on each line, and the launcher resolves its path from the working directory. The launcher loads it before it reads `PORT` and before it imports a driver. A variable that is already set in the environment keeps its value.
 
+### Environments
+
+When one service runs in several places, give each of its servers the same `name` and its own `environment`.
+
+```json
+{
+  "servers": [
+    { "name": "Park DB", "environment": "Staging", "url": "https://staging.example.com" },
+    { "name": "Park DB", "environment": "Production", "url": "https://prod.example.com" },
+    { "name": "Pricing", "url": "https://pricing.example.com" }
+  ]
+}
+```
+
+The menu shows the name once as a heading, with a row for each environment beneath it, and the breadcrumb on each page starts with the name and then the environment. A server with no environment is a row of its own. The Releases page calls a server by its environment alone, as in Propose a release to Production, because every server on it shares the name.
+
+The id of a server with an environment comes from both, so the two servers of Park DB are `park-db-staging` and `park-db-production`. Messages that Filby UI prints as it starts call them Park DB (Staging) and Park DB (Production).
+
 ### Credentials for a server
 
 A Filby application behind a login needs an `Authorization` header with each request. Filby UI takes it from an environment variable named after the server, so that each server can have its own. The name is `FILBY_UI_<ID>_AUTHORIZATION`, where the id is the one in the server's links, in upper case and with each hyphen as an underscore.
@@ -119,6 +139,7 @@ A Filby application behind a login needs an `Authorization` header with each req
 | Server name | Id | Variable |
 | --- | --- | --- |
 | Staging | staging | FILBY\_UI\_STAGING\_AUTHORIZATION |
+| Park DB, with the environment Production | park-db-production | FILBY\_UI\_PARK\_DB\_PRODUCTION\_AUTHORIZATION |
 | Pre-prod (EU) | pre-prod-eu | FILBY\_UI\_PRE\_PROD\_EU\_AUTHORIZATION |
 
 The value is the whole header, such as `Bearer abc123`. Filby UI sends it as `Authorization` with every request to that server, in place of an `Authorization` in the server's `headers`. A server with no variable is sent what its `headers` give. This applies to a server with a `url`, whether the UI is started by the launcher or [embedded](#embedding).
@@ -127,27 +148,29 @@ The value is the whole header, such as `Bearer abc123`. Filby UI sends it as `Au
 FILBY_UI_STAGING_AUTHORIZATION="Bearer abc123"
 ```
 
-Renaming a server changes its id, and so the name of its variable. As it starts, Filby UI prints a warning for each `FILBY_UI_..._AUTHORIZATION` variable that matches no server with a `url`.
+Renaming a server or its environment changes its id, and so the name of its variable. As it starts, Filby UI prints a warning for each `FILBY_UI_..._AUTHORIZATION` variable that matches no server with a `url`.
 
 ## Drivers
 
 A team's changes are kept in a system outside Filby, such as a source control service. A driver connects Filby UI to that system, so that users can sign in to it from the UI as themselves. A driver is a package of its own, and the UI works without one.
 
-Give a server a `source` to say where its changes are kept. The `source` names the driver's package as `driver`, and holds whatever that driver needs to find this server's changes, such as a repository and a branch. A server that receives its changes from another server also has a `release`, which names that server. The server it names is called its upstream. In this example, changes enter at Staging and are released from there to Production.
+Give a server a `source` to say where its changes are kept. The `source` names the driver's package as `driver`, and holds whatever that driver needs to find this server's changes, such as a repository and a branch. A server that receives its changes from another server also has an `upstream`, which gives the environment of that server. The two share a name, so both need an `environment`. In this example, changes enter at the Staging server of Park DB and are released from there to its Production server.
 
 ```json
 {
   "servers": [
     {
-      "name": "Staging",
+      "name": "Park DB",
+      "environment": "Staging",
       "url": "https://staging.example.com",
       "source": { "driver": "@example/repository-driver", "repository": "example/reference-data", "branch": "main" }
     },
     {
-      "name": "Production",
+      "name": "Park DB",
+      "environment": "Production",
       "url": "https://prod.example.com",
       "source": { "driver": "@example/repository-driver", "repository": "example/reference-data", "branch": "production" },
-      "release": { "from": "Staging" }
+      "upstream": "Staging"
     }
   ],
   "drivers": {
@@ -156,11 +179,11 @@ Give a server a `source` to say where its changes are kept. The `source` names t
 }
 ```
 
-A server with a `source` and no `release` is the first server of a pipeline. A server and its upstream use the same driver, and the upstream has a `source` of its own. Servers still appear in the menu in the order the file lists them, which need not be the order of a pipeline.
+A server with a `source` and no `upstream` is the first server of a pipeline. A server and its upstream use the same driver, and the upstream has a `source` of its own. Servers still appear in the menu in the order the file lists them, which need not be the order of a pipeline.
 
 Options that belong to a driver as a whole go under `drivers`, keyed by the name that `source.driver` gives. The driver's own documentation lists its options, the keys it reads from a `source` and the [environment variables](#configuration) it reads its secrets from. Filby UI passes both to the driver and keeps them from the browser. The [in-memory driver](https://github.com/acuminous/filby/tree/main/in-memory-driver#readme) keeps users and changes in memory for examples and tests, and the holiday park example uses it.
 
-As it starts, Filby UI also checks that the servers and the drivers fit together, which the schema cannot say. It stops with a message that names the server or the driver at fault, such as a server whose `release` names a server that the file does not list.
+As it starts, Filby UI also checks that the servers and the drivers fit together, which the schema cannot say. It stops with a message that names the server or the driver at fault, such as a server whose `upstream` is an environment that no server of its name has.
 
 ### Installing a driver
 
@@ -229,7 +252,7 @@ A change that a release carried to the server has a line for each step of that r
 
 Each time in the table reads as how long ago it was, such as 3 hours ago. Pointing at the cell shows the date and time in its place for as long as the pointer stays, and the cell keeps its size. Clicking the cell changes every time on the page to the date and time, and clicking again changes them back. The Scheduled and Last attempt columns of the hook tables work the same way. Set the [`timeFormat`](#configuration) option to `precise` to start with the date and time, in which case pointing shows how long ago it was. Effective dates are always shown as a date and time.
 
-An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "Not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning about migrations while the upstream server does not answer.
+An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is the Development environment, it reads "Not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning about migrations while the upstream server does not answer.
 
 A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. A change that includes code needs a higher version than the change before it, because the version is all the page has to tell one build of the application from another. A change that holds migrations only can keep the version. The driver reads it for each change on the branch and each available change, where the driver can. The page shows it in a tag after the migration levels of a change that includes code. A change that holds migrations only has no tag, and nor has a draft. The page lists the changes first and adds each version as the driver gives it, so a change can be without its tag for a moment. It asks for one change in each request, with 4 requests at a time, so a slow answer for one change does not hold up the others. The page asks for a change's version once and keeps it, so a refresh asks only for the changes it has not read.
 

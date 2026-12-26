@@ -16,7 +16,7 @@ const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application
 const COOKIE = 'filby-ui-session-example-repository';
 
 const staging = { name: 'Staging', filby: instance(), source: { driver: '@example/repository', repository: 'example/reference-data', branch: 'main' } };
-const production = { name: 'Production (EU)', filby: instance(), source: { driver: '@example/repository', repository: 'example/reference-data', branch: 'production' }, release: { from: 'Staging' } };
+const production = { name: 'Production (EU)', filby: instance(), source: { driver: '@example/repository', repository: 'example/reference-data', branch: 'production' } };
 const local = { name: 'Local', filby: instance() };
 
 function ui(method: Method = 'PASSWORD', basePath = '') {
@@ -59,7 +59,7 @@ describe('drivers', () => {
         {
           options: { token: 'hunter2' },
           servers: [
-            { id: 'production-eu', name: 'Production (EU)', source: { repository: 'example/reference-data', branch: 'production' }, upstream: 'staging' },
+            { id: 'production-eu', name: 'Production (EU)', source: { repository: 'example/reference-data', branch: 'production' } },
             { id: 'staging', name: 'Staging', source: { repository: 'example/reference-data', branch: 'main' } },
           ],
         },
@@ -78,7 +78,7 @@ describe('drivers', () => {
       const body = await (await send(made, '/config.json')).text();
       expect(JSON.parse(body)).toEqual({
         servers: [
-          { id: 'production-eu', name: 'Production (EU)', driver: 'example-repository', upstream: 'staging' },
+          { id: 'production-eu', name: 'Production (EU)', driver: 'example-repository' },
           { id: 'staging', name: 'Staging', driver: 'example-repository' },
           { id: 'local', name: 'Local' },
         ],
@@ -87,7 +87,50 @@ describe('drivers', () => {
       for (const kept of ['token', 'hunter2', 'reference-data', 'branch', 'main', '@example']) expect(body, kept).not.toContain(kept);
     });
 
-    it('rejects a source or a release it cannot use', () => {
+    it('names a server from its name and environment, and finds its upstream among the servers of its own name', async () => {
+      const source = { driver: '@example/repository' };
+      const seen: unknown[] = [];
+      const factory = ({ servers }: { servers: unknown[] }) => {
+        seen.push(...servers);
+        return stubDriver(interfaceVersion);
+      };
+      const servers = [
+        { name: 'Park DB', environment: 'production', filby: instance(), source, upstream: 'staging' },
+        { name: 'Park DB', environment: 'staging', filby: instance(), source },
+        { name: 'Prices', environment: 'staging', filby: instance(), source },
+      ];
+      const made = createUi({ dist: DIST, servers, drivers: { '@example/repository': factory } } as never);
+      expect((await (await send(made, '/config.json')).json()).servers).toEqual([
+        { id: 'park-db-production', name: 'Park DB (production)', service: 'Park DB', environment: 'production', driver: 'example-repository', upstream: 'park-db-staging' },
+        { id: 'park-db-staging', name: 'Park DB (staging)', service: 'Park DB', environment: 'staging', driver: 'example-repository' },
+        { id: 'prices-staging', name: 'Prices (staging)', service: 'Prices', environment: 'staging', driver: 'example-repository' },
+      ]);
+      expect(seen).toEqual([
+        { id: 'park-db-production', name: 'Park DB (production)', source: {}, upstream: 'park-db-staging' },
+        { id: 'park-db-staging', name: 'Park DB (staging)', source: {} },
+        { id: 'prices-staging', name: 'Prices (staging)', source: {} },
+      ]);
+    });
+
+    it('rejects an environment or an upstream it cannot use', () => {
+      const source = { driver: '@example/repository' };
+      const parks = (environment: string, rest: object = {}) => ({ name: 'Park DB', environment, filby: instance(), source, ...rest });
+      const invalid = (servers: unknown[], supplied: object = { '@example/repository': stubDriver(interfaceVersion) }) => () => createUi({ dist: DIST, servers, drivers: supplied } as never);
+      expect(invalid([parks('')])).toThrow('Invalid config: /servers/0/environment must match pattern "[A-Za-z0-9]"');
+      expect(invalid([parks('staging'), parks('Staging')])).toThrow("Servers 'Park DB (staging)' and 'Park DB (Staging)' have the same id 'park-db-staging'");
+      expect(invalid([parks('staging'), parks('production', { upstream: { environment: 'staging' } })])).toThrow('Invalid config: /servers/1/upstream must be string');
+      expect(invalid([parks('staging'), parks('production', { upstream: '' })])).toThrow('Invalid config: /servers/1/upstream must match pattern "[A-Za-z0-9]"');
+      expect(invalid([parks('staging'), { name: 'Park DB', filby: instance(), source, upstream: 'staging' }])).toThrow('Invalid config: /servers/1 must have properties source, environment when property upstream is present');
+      expect(invalid([parks('staging'), { name: 'Park DB', environment: 'production', filby: instance(), upstream: 'staging' }])).toThrow('Invalid config: /servers/1 must have properties source, environment when property upstream is present');
+      expect(invalid([parks('staging'), parks('production', { upstream: 'test' })])).toThrow("Server 'Park DB (production)' receives releases from 'Park DB (test)', which is not a server");
+      expect(invalid([{ name: 'Prices', environment: 'staging', filby: instance(), source }, parks('production', { upstream: 'staging' })])).toThrow("Server 'Park DB (production)' receives releases from 'Park DB (staging)', which is not a server");
+      expect(invalid([parks('staging', { upstream: 'staging' })])).toThrow("Server 'Park DB (staging)' receives releases from itself");
+      expect(invalid([{ name: 'Park DB', environment: 'staging', filby: instance() }, parks('production', { upstream: 'staging' })])).toThrow("Server 'Park DB (production)' receives releases from 'Park DB (staging)', which has no source");
+      expect(invalid([parks('staging', { source: { driver: 'other-driver' } }), parks('production', { upstream: 'staging' })], { '@example/repository': stubDriver(interfaceVersion), 'other-driver': stubDriver(interfaceVersion) })).toThrow("Server 'Park DB (production)' receives releases from 'Park DB (staging)', which is on the driver 'other-driver' and not '@example/repository'");
+      expect(invalid([parks('production', { upstream: 'staging' }), parks('staging', { upstream: 'production' })])).toThrow("Server 'Park DB (production)' receives releases from itself, through 'Park DB (staging)'");
+    });
+
+    it('rejects a source it cannot use', () => {
       const driver = stubDriver(interfaceVersion);
       const drivers = { '@example/repository': driver };
       const invalid = (servers: unknown[], supplied: unknown = drivers) => () => createUi({ servers, drivers: supplied } as never);
@@ -95,16 +138,6 @@ describe('drivers', () => {
       expect(invalid([{ ...staging, source: 'main' }])).toThrow('Invalid config: /servers/0/source must be object');
       expect(invalid([{ ...staging, source: { branch: 'main' } }])).toThrow("Invalid config: /servers/0/source must have required property 'driver'");
       expect(invalid([{ ...staging, source: { driver: '' } }])).toThrow('Invalid config: /servers/0/source/driver must match pattern "[A-Za-z0-9]"');
-      expect(invalid([staging, { ...production, release: 'Staging' }])).toThrow('Invalid config: /servers/1/release must be object');
-      expect(invalid([staging, { ...production, release: {} }])).toThrow("Invalid config: /servers/1/release must have required property 'from'");
-      expect(invalid([staging, { ...production, release: { from: '' } }])).toThrow('Invalid config: /servers/1/release/from must NOT have fewer than 1 characters');
-      expect(invalid([staging, { ...production, release: { from: 'Staging', to: 'Live' } }])).toThrow("Invalid config: /servers/1/release must NOT have additional property 'to'");
-      expect(invalid([staging, { ...local, release: { from: 'Staging' } }])).toThrow('Invalid config: /servers/1 must have property source when property release is present');
-      expect(invalid([staging, { ...production, release: { from: 'staging' } }])).toThrow("Server 'Production (EU)' receives releases from 'staging', which is not a server");
-      expect(invalid([{ ...staging, release: { from: 'Staging' } }])).toThrow("Server 'Staging' receives releases from itself");
-      expect(invalid([local, { ...production, release: { from: 'Local' } }])).toThrow("Server 'Production (EU)' receives releases from 'Local', which has no source");
-      expect(invalid([other, { ...production, release: { from: 'Preview' } }], { ...drivers, 'other-driver': driver })).toThrow("Server 'Production (EU)' receives releases from 'Preview', which is on the driver 'other-driver' and not '@example/repository'");
-      expect(invalid([production, { ...staging, release: { from: 'Production (EU)' } }])).toThrow("Server 'Production (EU)' receives releases from itself, through 'Staging'");
       expect(invalid([staging, other])).toThrow("Server 'Preview' names the driver 'other-driver', which was not supplied in the drivers option");
       expect(() => createUi({ servers: [staging] })).toThrow("Server 'Staging' names the driver '@example/repository', which was not supplied in the drivers option");
       expect(invalid([staging], { ...drivers, 'other-driver': driver })).toThrow("The drivers option holds 'other-driver', which no server names in its source");

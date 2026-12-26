@@ -42,8 +42,8 @@ Filby UI loads a driver that a server's `source` names in its configuration file
 ```json
 {
   "servers": [
-    { "name": "Staging", "url": "http://localhost:3000", "source": { "driver": "@filby/in-memory-driver" } },
-    { "name": "Production", "url": "http://localhost:3001", "source": { "driver": "@filby/in-memory-driver" }, "release": { "from": "Staging" } }
+    { "name": "Park DB", "environment": "Staging", "url": "http://localhost:3000", "source": { "driver": "@filby/in-memory-driver" } },
+    { "name": "Park DB", "environment": "Production", "url": "http://localhost:3001", "source": { "driver": "@filby/in-memory-driver" }, "upstream": "Staging" }
   ],
   "drivers": {
     "@filby/in-memory-driver": {
@@ -55,20 +55,20 @@ Filby UI loads a driver that a server's `source` names in its configuration file
       ],
       "access": {
         "nobody": {
-          "staging": ["READ_CHANGES"],
-          "production": ["READ_CHANGES"]
+          "park-db-staging": ["READ_CHANGES"],
+          "park-db-production": ["READ_CHANGES"]
         },
         "users": {
           "ada": {
-            "staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
-            "production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
+            "park-db-staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
+            "park-db-production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
           },
           "ben": {
-            "staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
-            "production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
+            "park-db-staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
+            "park-db-production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
           },
           "cy": {
-            "staging": ["READ_DRAFTS"]
+            "park-db-staging": ["READ_DRAFTS"]
           }
         }
       }
@@ -116,9 +116,9 @@ A user signs in with a user name and a password. The driver compares the passwor
 
 ### Servers
 
-The driver's servers are the servers in Filby UI's configuration whose `source` names the driver. A server with no `release` is the first server of a pipeline, where drafts are proposed, approved and merged. A server with a `release` receives releases from the server that the `release` names. The servers can form more than one pipeline.
+The driver's servers are the servers in Filby UI's configuration whose `source` names the driver. A server with no `upstream` is the first server of a pipeline, where drafts are proposed, approved and merged. A server with an `upstream` receives releases from the server of its own name in that environment. The servers can form more than one pipeline.
 
-The options and the seed refer to a server by its identifier, which is the one in the server's addresses in Filby UI. Filby UI makes it from the server's name in lower case, with a hyphen for each run of characters other than letters and digits. Staging is `staging`, and Staging (EU) is `staging-eu`.
+The options and the seed refer to a server by its identifier, which is the one in the server's addresses in Filby UI. Filby UI makes it from the server's name and environment in lower case, with a hyphen for each run of characters other than letters and digits. Park DB with the environment Staging is `park-db-staging`, and a server named Pricing (EU) with no environment is `pricing-eu`.
 
 Filby UI shows the name of each server's branch on its Releases page. Give a server's `source` a `branch` to name it, as in `{ "driver": "@filby/in-memory-driver", "branch": "main" }`. Without one, the branch has the server's identifier as its name.
 
@@ -160,11 +160,11 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
       "since": {
-        "staging": "2026-11-02T10:15:00Z",
-        "production": "2026-11-04T09:00:00Z"
+        "park-db-staging": "2026-11-02T10:15:00Z",
+        "park-db-production": "2026-11-04T09:00:00Z"
       },
       "releasedBy": {
-        "production": { "proposer": "ben", "approver": "ada" }
+        "park-db-production": { "proposer": "ben", "approver": "ada" }
       }
     },
     {
@@ -177,14 +177,14 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
       "since": {
-        "staging": "2026-12-01T14:30:00Z"
+        "park-db-staging": "2026-12-01T14:30:00Z"
       }
     }
   ],
   "drafts": [
     {
       "id": "park-opening-dates",
-      "server": "staging",
+      "server": "park-db-staging",
       "title": "Park opening dates",
       "comment": "Opening and closing dates for the 2027 season",
       "author": "ada",
@@ -266,7 +266,7 @@ Adding this to the seed above proposes Parks to Production, for Ben to approve. 
 ```json
 {
   "releases": [
-    { "id": "parks-to-production", "server": "production", "upTo": "parks", "proposer": "ada", "proposedAt": "2026-12-02T09:00:00Z" }
+    { "id": "parks-to-production", "server": "park-db-production", "upTo": "parks", "proposer": "ada", "proposedAt": "2026-12-02T09:00:00Z" }
   ]
 }
 ```

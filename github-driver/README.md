@@ -93,9 +93,9 @@ Filby UI loads the driver that a server's `source` names in its configuration fi
 ```json
 {
   "servers": [
-    { "name": "Development", "url": "https://development.example.com", "source": { "driver": "@filby/github-driver", "branch": "main" } },
-    { "name": "Staging", "url": "https://staging.example.com", "source": { "driver": "@filby/github-driver", "branch": "staging" }, "release": { "from": "Development" } },
-    { "name": "Production", "url": "https://www.example.com", "source": { "driver": "@filby/github-driver", "branch": "production" }, "release": { "from": "Staging" } }
+    { "name": "Park DB", "environment": "Development", "url": "https://development.example.com", "source": { "driver": "@filby/github-driver", "branch": "main" } },
+    { "name": "Park DB", "environment": "Staging", "url": "https://staging.example.com", "source": { "driver": "@filby/github-driver", "branch": "staging" }, "upstream": "Development" },
+    { "name": "Park DB", "environment": "Production", "url": "https://www.example.com", "source": { "driver": "@filby/github-driver", "branch": "production" }, "upstream": "Staging" }
   ],
   "drivers": {
     "@filby/github-driver": {
@@ -137,7 +137,7 @@ Filby records each migration under a namespace, which is `default` unless the fo
 
 ### Servers
 
-Each server's `source` gives its `branch`, and nothing else beside the name of the driver. The servers that name the driver form one pipeline on the one repository, so exactly one of them has no `release`. That server is the first, and its branch is where changes enter.
+Each server's `source` gives its `branch`, and nothing else beside the name of the driver. The servers that name the driver form one pipeline on the one repository, so exactly one of them has no `upstream`. That server is the first, and its branch is where changes enter.
 
 ## Signing in
 

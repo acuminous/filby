@@ -33,13 +33,13 @@ function applied(level: number, at = APPLIED, namespace = 'default'): Applied {
 }
 
 function released(merged: string, at: string) {
-  return { since: { development: merged, staging: at }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } };
+  return { since: { 'parks-development': merged, 'parks-staging': at }, releasedBy: { 'parks-staging': { proposer: 'ben', approver: 'ada' } } };
 }
 
 const DEPENDENCIES: SeedChange = { id: 'dependencies', title: 'Update dependencies', comment: 'Routine upgrade of the HTTP client', author: 'cy', approver: 'ada', migrations: [], changeTypes: ['CODE'], link: 'https://repository.example.com/changes/5', ...released('2026-12-03T10:05:00.000Z', '2026-12-04T10:05:00.000Z') };
 const WINTER: SeedChange = { id: 'winter', title: 'Winter offers', comment: '', author: 'ben', migrations: [migration(15, 'winter-offers')], changeTypes: ['MIGRATIONS'], link: 'https://repository.example.com/changes/6', ...released('2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z') };
 const PARKS: SeedChange = { id: 'parks', title: 'New parks and their prices', comment: 'Adds Kiln Park and Rockley Park with their 2027 prices', author: 'cy', approver: 'ada', migrations: [migration(16, 'new-parks'), migration(17, 'new-park-prices')], changeTypes: ['MIGRATIONS', 'CODE'], link: 'https://repository.example.com/changes/7', ...released('2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z') };
-const SEASON: SeedChange = { id: 'season', title: 'Summer season dates', comment: '', author: 'cy', approver: 'ben', migrations: [migration(18, 'summer-season-dates')], changeTypes: ['MIGRATIONS'], since: { development: '2026-12-09T14:05:00.000Z' } };
+const SEASON: SeedChange = { id: 'season', title: 'Summer season dates', comment: '', author: 'cy', approver: 'ben', migrations: [migration(18, 'summer-season-dates')], changeTypes: ['MIGRATIONS'], since: { 'parks-development': '2026-12-09T14:05:00.000Z' } };
 const CHANGES = [WINTER, DEPENDENCIES, PARKS, SEASON];
 
 function filby(target: Target) {
@@ -68,20 +68,20 @@ function filby(target: Target) {
   };
 }
 
-async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances }: Setup = {}) {
-  const development: Target = url.startsWith('/development') ? { applied: reported, reads: [], versions, instances } : { applied: reported, reads: [] };
+async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { 'parks-development': READ, 'parks-staging': READ }, cy = { 'parks-development': READ, 'parks-staging': READ }, url = '/parks-staging/releases', user, hidden = [], releases, between, versions, instances }: Setup = {}) {
+  const development: Target = url.startsWith('/parks-development') ? { applied: reported, reads: [], versions, instances } : { applied: reported, reads: [] };
   const staging: Target = { applied: reported, reads: [], versions, instances };
   const options = {
     users: ['ada', 'ben', 'cy'].map((userName) => ({ userName, name: { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' }[userName], password: userName })),
-    access: { nobody, users: { ada: { development: READ, staging: READ }, cy } },
+    access: { nobody, users: { ada: { 'parks-development': READ, 'parks-staging': READ }, cy } },
     seed: { changes: changes.map((each) => ({ packageVersion: '0.0.0', ...each })) },
   };
   const servers = [
-    { name: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
-    { name: 'Staging', filby: filby(staging), source: { driver: DRIVER }, release: { from: 'Development' } },
+    { name: 'Parks', environment: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
+    { name: 'Parks', environment: 'Staging', filby: filby(staging), source: { driver: DRIVER }, upstream: 'Development' },
     { name: 'Local', filby: filby({ applied: [], reads: [] }) },
   ];
-  const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'development', name: 'Development', source: { branch: 'main' } }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] });
+  const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'parks-development', name: 'Development', source: { branch: 'main' } }, { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' }] });
   const unseen = new Set(hidden);
   const driver: Memory = { arrive: (title) => void unseen.delete(title) };
   const listChanges = made.listChanges.bind(made);
@@ -150,7 +150,7 @@ function countdown() {
 }
 
 function driverReads(sent: { path: string }[]) {
-  return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/staging/changes?')).length;
+  return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/parks-staging/changes?')).length;
 }
 
 function setVisibility(state: 'visible' | 'hidden') {
@@ -159,7 +159,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 }
 
 function many(count: number): SeedChange[] {
-  return Array.from({ length: count }, (_, index) => ({ id: `change-${index + 1}`, title: `Change ${index + 1}`, comment: '', author: 'ada', migrations: [migration(index + 1, 'change')], changeTypes: ['MIGRATIONS'], since: { development: new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString() } }));
+  return Array.from({ length: count }, (_, index) => ({ id: `change-${index + 1}`, title: `Change ${index + 1}`, comment: '', author: 'ada', migrations: [migration(index + 1, 'change')], changeTypes: ['MIGRATIONS'], since: { 'parks-development': new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString() } }));
 }
 
 function authorOf(row: Element) {
@@ -182,10 +182,10 @@ describe('Releases', () => {
 
   describe('the menu', () => {
     it('has a Releases entry below Hooks for a server whose configuration has a source', async () => {
-      await open({ url: '/staging/projections' });
+      await open({ url: '/parks-staging/projections' });
       const list = await menu().findByRole('list', { name: 'Staging' });
       await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Projections', 'Entities', 'Enums', 'Hooks', 'Releases']));
-      expect(within(list).getByRole('link', { name: 'Releases' }).getAttribute('href')).toBe('/staging/releases');
+      expect(within(list).getByRole('link', { name: 'Releases' }).getAttribute('href')).toBe('/parks-staging/releases');
     });
 
     it('has no Releases entry for a server with no source', async () => {
@@ -195,16 +195,16 @@ describe('Releases', () => {
     });
 
     it('opens the Releases page of the server, and marks the entry as the page on screen', async () => {
-      await open({ url: '/staging/projections' });
+      await open({ url: '/parks-staging/projections' });
       fireEvent.click(await menu().findByRole('link', { name: 'Releases' }));
-      await waitFor(() => expect(location.pathname).toBe('/staging/releases'));
+      await waitFor(() => expect(location.pathname).toBe('/parks-staging/releases'));
       expect(await screen.findByRole('heading', { level: 1, name: 'Releases' })).toBeTruthy();
       expect(menu().getByRole('link', { name: 'Releases' }).getAttribute('aria-current')).toBe('page');
       expect(menu().getByRole('link', { name: /Projections/ }).getAttribute('aria-current')).toBeNull();
     });
 
     it('gives each server a server icon, and none a database icon', async () => {
-      await open({ url: '/staging/projections' });
+      await open({ url: '/parks-staging/projections' });
       const buttons = await waitFor(() => {
         const found = menu().getAllByRole('button', { name: /Development|Staging|Local/ });
         expect(found).toHaveLength(3);
@@ -219,20 +219,20 @@ describe('Releases', () => {
     it('names the server in the breadcrumb above the title', async () => {
       await open();
       await table();
-      expect(text(screen.getByRole('navigation', { name: 'Breadcrumb' }))).toBe('Staging');
+      expect(text(screen.getByRole('navigation', { name: 'Breadcrumb' }))).toBe('ParksStaging');
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Releases');
     });
 
     it('shows the branch of the upstream and the branch of the server, then the highest migration level on that branch', async () => {
       await open();
       await table();
-      expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging', 'Migration level 17']);
+      expect(texts(branches(), ':scope > span')).toEqual(['main', 'parks-staging', 'Migration level 17']);
       expect(within(branches()).getByRole('img', { name: 'to' })).toBeTruthy();
       expect(branches().querySelector('.level .lucide-database')).toBeTruthy();
     });
 
     it('shows one branch for a server with no upstream', async () => {
-      await open({ url: '/development/releases' });
+      await open({ url: '/parks-development/releases' });
       await table();
       expect(texts(branches(), ':scope > span')).toEqual(['main', 'Migration level 18']);
       expect(within(branches()).queryByRole('img', { name: 'to' })).toBeNull();
@@ -240,7 +240,7 @@ describe('Releases', () => {
 
     it('shows the server, the highest migration level applied to it, and how many changes are pending on every page together', async () => {
       const changes = [...many(8)];
-      await open({ changes, applied: [applied(2), applied(1)], url: '/development/releases' });
+      await open({ changes, applied: [applied(2), applied(1)], url: '/parks-development/releases' });
       await table();
       expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Migration level 2', '6 changes pending']);
       expect(serverBar().querySelector(':scope > .lucide-server')).toBeTruthy();
@@ -353,7 +353,7 @@ describe('Releases', () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click');
       fireEvent.click((await row('Winter offers')).querySelector('td.author') as HTMLElement);
       expect(click).not.toHaveBeenCalled();
-      expect(location.pathname).toBe('/staging/releases');
+      expect(location.pathname).toBe('/parks-staging/releases');
     });
 
     it('says No changes for a branch that has none', async () => {
@@ -366,23 +366,23 @@ describe('Releases', () => {
 
   describe('statuses', () => {
     it('is Awaiting deployment since the merge while the server has applied none of the migrations of a change', async () => {
-      await open({ url: '/development/releases' });
+      await open({ url: '/parks-development/releases' });
       expect((await statuses())[0]).toEqual(['Summer season dates', 'Awaiting deployment', `2 days ago · ${formatDateTime('2026-12-09T14:05:00.000Z')}`]);
     });
 
     it('is Deployed since the server applied the migrations of a change', async () => {
-      await open({ url: '/development/releases', applied: [applied(18, '2026-12-11T08:00:00.000Z'), applied(15)] });
+      await open({ url: '/parks-development/releases', applied: [applied(18, '2026-12-11T08:00:00.000Z'), applied(15)] });
       expect((await statuses())[0]).toEqual(['Summer season dates', 'Deployed', `2 hours ago · ${formatDateTime('2026-12-11T08:00:00.000Z')}`]);
     });
 
     it('is Merged since the merge for a change that adds no migrations, and never Deployed', async () => {
-      await open({ url: '/development/releases', applied: [applied(15)] });
+      await open({ url: '/parks-development/releases', applied: [applied(15)] });
       expect((await statuses())[2]).toEqual(['Update dependencies', 'Merged', `8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
       expect((await statuses()).map(([, status]) => status)).toEqual(['Awaiting deployment', 'Awaiting deployment', 'Merged', 'Deployed']);
     });
 
     it('is Partially deployed, with a mark after it and on each migration that was not applied, and never says that a migration failed', async () => {
-      await open({ url: '/development/releases', applied: [applied(16), applied(15)] });
+      await open({ url: '/parks-development/releases', applied: [applied(16), applied(15)] });
       const parks = await row('New parks and their prices');
       expect(text(parks.querySelector('td.standing > div:first-child'))).toBe('Partially deployed');
       expect(parks.querySelector('td.standing > div:first-child .unapplied')).toBeTruthy();
@@ -403,7 +403,7 @@ describe('Releases', () => {
 
     it('shows a release that was proposed, approved and merged at different times, and merged by someone other than its approver', async () => {
       const by = { proposer: 'ben', proposedAt: '2026-12-11T09:50:00.000Z', approver: 'ada', approvedAt: '2026-12-11T09:52:00.000Z', merger: 'cy' };
-      await open({ changes: [WINTER, DEPENDENCIES, { ...PARKS, releasedBy: { staging: by } }, SEASON] });
+      await open({ changes: [WINTER, DEPENDENCIES, { ...PARKS, releasedBy: { 'parks-staging': by } }, SEASON] });
       expect((await statuses())[1]).toEqual([
         'New parks and their prices',
         'Awaiting deployment',
@@ -437,7 +437,7 @@ describe('Releases', () => {
 
   describe('paging', () => {
     it('shows five rows to a page by default, with the paging control of the documents tables', async () => {
-      await open({ changes: many(12), url: '/development/releases' });
+      await open({ changes: many(12), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 12', 'Change 11', 'Change 10', 'Change 9', 'Change 8']);
       const pager = document.querySelector('.pager') as HTMLElement;
       expect(text(pager.querySelector('span'))).toBe('1–5');
@@ -448,7 +448,7 @@ describe('Releases', () => {
     });
 
     it('takes another page size', async () => {
-      await open({ changes: many(12), url: '/development/releases' });
+      await open({ changes: many(12), url: '/parks-development/releases' });
       await table();
       fireEvent.change(within(document.querySelector('.pager') as HTMLElement).getByLabelText('Page size'), { target: { value: '10' } });
       await waitFor(async () => expect(await rows()).toHaveLength(10));
@@ -456,7 +456,7 @@ describe('Releases', () => {
     });
 
     it('keeps the paging control, with both steps disabled, when the chosen page size holds every change, so that it can be changed back', async () => {
-      await open({ changes: many(12), url: '/development/releases' });
+      await open({ changes: many(12), url: '/parks-development/releases' });
       await table();
       const size = () => within(document.querySelector('.pager') as HTMLElement).getByLabelText('Page size') as HTMLInputElement;
       fireEvent.change(size(), { target: { value: '12' } });
@@ -505,7 +505,7 @@ describe('Releases', () => {
     });
 
     it('keeps the table and its page on screen while it refreshes', async () => {
-      await open({ changes: many(12), url: '/development/releases?fby_page=2' });
+      await open({ changes: many(12), url: '/parks-development/releases?fby_page=2' });
       expect(await titles()).toEqual(['Change 7', 'Change 6', 'Change 5', 'Change 4', 'Change 3']);
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       expect(document.querySelector('table.releases')).toBeTruthy();
@@ -571,7 +571,7 @@ describe('Releases', () => {
       const { sent } = await open();
       await table();
       fireEvent.click(menu().getByRole('link', { name: /Hooks/ }));
-      await waitFor(() => expect(location.pathname).toBe('/staging/hooks'));
+      await waitFor(() => expect(location.pathname).toBe('/parks-staging/hooks'));
       await vi.advanceTimersByTimeAsync(120000);
       expect(driverReads(sent)).toBe(1);
     });
@@ -595,7 +595,7 @@ describe('Releases', () => {
     }
 
     function reads(sent: { path: string }[]) {
-      return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/development/changes?') || sentPath.startsWith('/servers/staging/changes?')).map(({ path: sentPath }) => sentPath.split('?')[1]);
+      return sent.filter(({ path: sentPath }) => sentPath.startsWith('/servers/parks-development/changes?') || sentPath.startsWith('/servers/parks-staging/changes?')).map(({ path: sentPath }) => sentPath.split('?')[1]);
     }
 
     function levels(from: number, to: number) {
@@ -609,7 +609,7 @@ describe('Releases', () => {
     function carried(changes: SeedChange[], releases: Record<number, string>) {
       return changes.map((each, index) => {
         const at = releases[index + 1];
-        return at ? { ...each, since: { ...each.since, staging: at }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } } : each;
+        return at ? { ...each, since: { ...each.since, 'parks-staging': at }, releasedBy: { 'parks-staging': { proposer: 'ben', approver: 'ada' } } } : each;
       });
     }
 
@@ -631,7 +631,7 @@ describe('Releases', () => {
     }
 
     it('asks the driver for 10 changes at a time unless the releases option says otherwise', async () => {
-      const { sent } = await open({ changes: many(65), applied: levels(53, 1), url: '/development/releases?fby_page=2' });
+      const { sent } = await open({ changes: many(65), applied: levels(53, 1), url: '/parks-development/releases?fby_page=2' });
       await table();
       expect([pager(), pending()]).toEqual(['6–10', '10+ changes pending']);
       expect(serverBar().querySelector('.pending > .lucide-arrow-up:first-child')).toBeTruthy();
@@ -644,7 +644,7 @@ describe('Releases', () => {
     });
 
     it('asks the driver for as many changes at a time as the releases option says', async () => {
-      const { sent } = await open({ changes: many(65), applied: levels(58, 1), releases: { pageSize: 5 }, url: '/development/releases' });
+      const { sent } = await open({ changes: many(65), applied: levels(58, 1), releases: { pageSize: 5 }, url: '/parks-development/releases' });
       await table();
       expect([pager(), pending()]).toEqual(['1–5', '5+ changes pending']);
       await turnTo('6–8 of 8');
@@ -653,7 +653,7 @@ describe('Releases', () => {
     });
 
     it('shows the newest deployed change alone, and asks the driver once, for a first server that is up to date', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(65, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: many(65), applied: levels(65, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65']);
       expect(texts(branches(), '.level')).toEqual(['Migration level 65']);
       expect(pending()).toBe('Up to date');
@@ -663,7 +663,7 @@ describe('Releases', () => {
     });
 
     it('shows the three pending changes above the newest deployed change, and asks the driver once', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(62, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: many(65), applied: levels(62, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62']);
       expect(pending()).toBe('3 changes pending');
       expect(texts(serverBar(), '.level')).toEqual(['Migration level 62']);
@@ -671,7 +671,7 @@ describe('Releases', () => {
     });
 
     it('asks the driver once on first load however many changes are pending, counts them as a minimum, and shows no total', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/parks-development/releases' });
       await table();
       expect(pending()).toBe('20+ changes pending');
       expect(pager()).toBe('1–5');
@@ -680,7 +680,7 @@ describe('Releases', () => {
     });
 
     it('asks for the next 20 only when Next is pressed on the last page it holds, and stops at the newest deployed change', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/parks-development/releases' });
       await table();
       await turnTo('6–10');
       await turnTo('11–15');
@@ -697,7 +697,7 @@ describe('Releases', () => {
     });
 
     it('stops at the end of the branch, and then counts exactly', async () => {
-      const { sent } = await open20({ changes: many(25), applied: [], url: '/development/releases?fby_page=4' });
+      const { sent } = await open20({ changes: many(25), applied: [], url: '/parks-development/releases?fby_page=4' });
       await table();
       expect([pager(), pending()]).toEqual(['16–20', '20+ changes pending']);
       await turnTo('21–25 of 25');
@@ -707,7 +707,7 @@ describe('Releases', () => {
     });
 
     it('keeps the rows that the reader has paged in when it refreshes, and asks only for the newest', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/development/releases?fby_page=4' });
+      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), url: '/parks-development/releases?fby_page=4' });
       await table();
       await turnTo('21–25 of 26');
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -736,7 +736,7 @@ describe('Releases', () => {
     it('offers more for a release whose changes run over two pages of the driver, and ends with the whole release', async () => {
       const at = (number: number) => (number > 14 && number < 26 ? '2026-12-05T09:00:00.000Z' : new Date(Date.UTC(2026, 11, number > 14 ? 6 : 1) + number * 3600000).toISOString());
       const changes = carried(many(40), Object.fromEntries(Array.from({ length: 40 }, (_, index) => [index + 1, at(index + 1)])));
-      const { sent } = await open20({ changes, applied: levels(25, 1), url: '/staging/releases?fby_page=4' });
+      const { sent } = await open20({ changes, applied: levels(25, 1), url: '/parks-staging/releases?fby_page=4' });
       await table();
       expect([pager(), pending()]).toEqual(['16–20', '15 changes pending']);
       await turnTo('21–25 of 26');
@@ -761,7 +761,7 @@ describe('Releases', () => {
     });
 
     it('takes the level of the branch from the pending change beneath newest changes that add no migrations', async () => {
-      const { sent } = await open20({ changes: codeOnly(many(65), [65, 64, 62]), applied: levels(61, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: codeOnly(many(65), [65, 64, 62]), applied: levels(61, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62', 'Change 61']);
       expect(texts(branches(), '.level')).toEqual(['Migration level 63']);
       expect(pending()).toBe('1 change pending');
@@ -771,7 +771,7 @@ describe('Releases', () => {
     it('finds and counts a partially deployed change', async () => {
       const changes = many(65);
       (changes[63] as SeedChange).migrations.push(migration(165, 'second'));
-      const { sent } = await open20({ changes, applied: levels(64, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes, applied: levels(64, 1), url: '/parks-development/releases' });
       expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
         ['Change 65', 'Awaiting deployment'],
         ['Change 64', 'Partially deployed'],
@@ -784,7 +784,7 @@ describe('Releases', () => {
     it('shows a change in a namespace that is not applied above a deployed change in one that is', async () => {
       const changes = many(65);
       (changes[64] as SeedChange).migrations = [migration(9, 'prices', 'prices')];
-      const { sent } = await open20({ changes, applied: [...levels(64, 1), applied(8, APPLIED, 'prices')], url: '/development/releases' });
+      const { sent } = await open20({ changes, applied: [...levels(64, 1), applied(8, APPLIED, 'prices')], url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64']);
       expect(texts(branches(), '.level')).toEqual(['Migration level default 64', 'Migration level prices 9']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Migration level default 64', 'Migration level prices 8', '1 change pending']);
@@ -794,7 +794,7 @@ describe('Releases', () => {
     it('shows on the branch only the namespaces of the changes it has read', async () => {
       const changes = many(65);
       (changes[4] as SeedChange).migrations = [migration(8, 'prices', 'prices')];
-      const { sent } = await open20({ changes, applied: [...levels(65, 1), applied(8, APPLIED, 'prices')], url: '/development/releases' });
+      const { sent } = await open20({ changes, applied: [...levels(65, 1), applied(8, APPLIED, 'prices')], url: '/parks-development/releases' });
       await table();
       expect(texts(branches(), '.level')).toEqual(['Migration level default 65']);
       expect(texts(serverBar(), '.level')).toEqual(['Migration level default 65', 'Migration level prices 8']);
@@ -803,7 +803,7 @@ describe('Releases', () => {
 
     it('stops at a deployed change whatever levels are missing', async () => {
       const changes = many(65).map((each, index) => ({ ...each, migrations: [migration((index + 1) * 3, 'change')] }));
-      const { sent } = await open20({ changes, applied: Array.from({ length: 63 }, (_, index) => applied((63 - index) * 3)), url: '/development/releases' });
+      const { sent } = await open20({ changes, applied: Array.from({ length: 63 }, (_, index) => applied((63 - index) * 3)), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63']);
       expect(texts(branches(), '.level')).toEqual(['Migration level 195']);
       expect(pending()).toBe('2 changes pending');
@@ -811,7 +811,7 @@ describe('Releases', () => {
     });
 
     it('shows the whole of a short branch that adds no migrations, with one request', async () => {
-      const { sent } = await open20({ changes: codeOnly(many(4), [4, 3, 2, 1]), applied: [], url: '/development/releases' });
+      const { sent } = await open20({ changes: codeOnly(many(4), [4, 3, 2, 1]), applied: [], url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 4', 'Change 3', 'Change 2', 'Change 1']);
       expect(branches().querySelector('.level')).toBeNull();
       expect(pending()).toBe('Up to date');
@@ -822,7 +822,7 @@ describe('Releases', () => {
 
     it('says Up to date once a deployed change is held, before the whole of its release is', async () => {
       const changes = carried(many(40), Object.fromEntries(Array.from({ length: 40 }, (_, index) => [index + 1, '2026-12-05T09:00:00.000Z'])));
-      const { sent } = await open20({ changes, applied: levels(40, 1), url: '/staging/releases' });
+      const { sent } = await open20({ changes, applied: levels(40, 1), url: '/parks-staging/releases' });
       await table();
       expect([pager(), pending()]).toEqual(['1–5', 'Up to date']);
       expect(next().disabled).toBe(false);
@@ -830,7 +830,7 @@ describe('Releases', () => {
     });
 
     it('shows no count, and does not say Up to date, for a long branch whose newest 20 changes add no migrations', async () => {
-      const { sent } = await open20({ changes: codeOnly(many(65), Array.from({ length: 65 }, (_, index) => index + 1)), applied: levels(65, 1), url: '/development/releases' });
+      const { sent } = await open20({ changes: codeOnly(many(65), Array.from({ length: 65 }, (_, index) => index + 1)), applied: levels(65, 1), url: '/parks-development/releases' });
       await table();
       expect(branches().querySelector('.level')).toBeNull();
       expect(serverBar().querySelector('.pending')).toBeNull();
@@ -840,7 +840,7 @@ describe('Releases', () => {
     });
 
     it('asks the driver once on a refresh, and puts a change that has arrived above those it holds', async () => {
-      const { sent, driver } = await open20({ changes: many(66), hidden: ['Change 66'], applied: levels(62, 1), url: '/development/releases' });
+      const { sent, driver } = await open20({ changes: many(66), hidden: ['Change 66'], applied: levels(62, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65', 'Change 64', 'Change 63', 'Change 62']);
       driver.arrive('Change 66');
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -851,7 +851,7 @@ describe('Releases', () => {
     });
 
     it('moves rows from Awaiting deployment to Deployed on a refresh after the server applied migrations, with one request to the driver', async () => {
-      const { sent, development } = await open20({ changes: many(65), applied: levels(62, 1), url: '/development/releases' });
+      const { sent, development } = await open20({ changes: many(65), applied: levels(62, 1), url: '/parks-development/releases' });
       expect((await statuses()).map(([, status]) => status)).toEqual(['Awaiting deployment', 'Awaiting deployment', 'Awaiting deployment', 'Deployed']);
       development.applied = levels(64, 1);
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -861,7 +861,7 @@ describe('Releases', () => {
     });
 
     it('reads no further down on a refresh when the server has applied less than it had, and offers more', async () => {
-      const { sent, development } = await open20({ changes: many(65), applied: levels(65, 1), url: '/development/releases' });
+      const { sent, development } = await open20({ changes: many(65), applied: levels(65, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65']);
       development.applied = levels(30, 1);
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -872,7 +872,7 @@ describe('Releases', () => {
 
     it('reads on from the top on a refresh until it meets a change it holds, when more than a page of changes has arrived', async () => {
       const late = Array.from({ length: 25 }, (_, index) => `Change ${66 + index}`);
-      const { sent, driver } = await open20({ changes: many(90), hidden: late, applied: levels(65, 1), url: '/development/releases' });
+      const { sent, driver } = await open20({ changes: many(90), hidden: late, applied: levels(65, 1), url: '/parks-development/releases' });
       expect(await titles()).toEqual(['Change 65']);
       for (const title of late) driver.arrive(title);
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -885,7 +885,7 @@ describe('Releases', () => {
       const arriving = (number: number, memory: { arrive(title: string): void }) => {
         if (number === 1) for (const title of ['Change 66', 'Change 67']) memory.arrive(title);
       };
-      const { sent } = await open20({ changes: many(67), hidden: ['Change 66', 'Change 67'], applied: levels(40, 1), url: '/development/releases?fby_page_size=50', between: arriving });
+      const { sent } = await open20({ changes: many(67), hidden: ['Change 66', 'Change 67'], applied: levels(40, 1), url: '/parks-development/releases?fby_page_size=50', between: arriving });
       expect(await titles()).toEqual(Array.from({ length: 20 }, (_, index) => `Change ${65 - index}`));
       fireEvent.click(next());
       await waitFor(async () => expect(await titles()).toEqual(Array.from({ length: 26 }, (_, index) => `Change ${65 - index}`)));
@@ -897,7 +897,7 @@ describe('Releases', () => {
     });
 
     it('reads everything again for another user, and holds nothing from the one before', async () => {
-      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), nobody: {}, user: 'ada', url: '/development/releases?fby_page=4' });
+      const { sent } = await open20({ changes: many(65), applied: levels(40, 1), nobody: {}, user: 'ada', url: '/parks-development/releases?fby_page=4' });
       await table();
       await turnTo('21–25 of 26');
       expect(reads(sent)).toEqual([FIRST, SECOND]);
@@ -929,7 +929,7 @@ describe('Releases', () => {
       expect(document.querySelector('table.releases')).toBeNull();
       expect(driverReads(sent)).toBe(0);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15']);
-      expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging']);
+      expect(texts(branches(), ':scope > span')).toEqual(['main', 'parks-staging']);
     });
 
     it('starts the sign-in of the banner from the button, and shows the rows once the user has signed in', async () => {
@@ -954,20 +954,20 @@ describe('Releases', () => {
 
   describe('a branch that cannot be read', () => {
     it('shows what the driver said in place of the table, and still shows the server', async () => {
-      await open({ nobody: {}, cy: { development: READ }, user: 'cy' });
-      expect(text(await screen.findByRole('alert'))).toBe('Cy Thomas is not permitted to read the changes on staging');
+      await open({ nobody: {}, cy: { 'parks-development': READ }, user: 'cy' });
+      expect(text(await screen.findByRole('alert'))).toBe('Cy Thomas is not permitted to read the changes on parks-staging');
       expect(document.querySelector('table.releases')).toBeNull();
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15']);
     });
 
     it('shows an error in place of the table when the driver fails as the page opens', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      const driver = createFilbyDriver({ options: { users: [], access: { nobody: { staging: ['READ_CHANGES'] } } }, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
+      const driver = createFilbyDriver({ options: { users: [], access: { nobody: { 'parks-staging': ['READ_CHANGES'] } } }, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }] });
       driver.listChanges = async () => {
         throw new Error('The repository is down');
       };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Staging', filby: filby({ applied: [applied(15)], reads: [] }), source: { driver: DRIVER } }], drivers: { [DRIVER]: driver } }));
-      renderAt('/staging/releases');
+      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Staging', filby: filby({ applied: [applied(15)], reads: [] }), source: { driver: DRIVER } }], drivers: { [DRIVER]: driver } }));
+      renderAt('/parks-staging/releases');
       expect(text(await screen.findByRole('alert'))).toBe(`Error 502 The driver '${DRIVER}' failed`);
       expect(document.querySelector('table.releases')).toBeNull();
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15']);
@@ -997,7 +997,7 @@ describe('Releases', () => {
       const { sent, staging } = await open();
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
-      expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging', 'Migration level 17', 'Package version 0.0.0']);
+      expect(texts(branches(), ':scope > span')).toEqual(['main', 'parks-staging', 'Migration level 17', 'Package version 0.0.0']);
       expect(countdown()).toBe('Refreshing in 10s');
       expect([driverReads(sent), staging.reads.length]).toEqual([1, 2]);
       await vi.advanceTimersByTimeAsync(9000);
@@ -1034,7 +1034,7 @@ describe('Releases', () => {
       await waitFor(() => expect(staging.reads.length).toBe(7));
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']);
       await vi.advanceTimersByTimeAsync(10000);
-      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/staging/admin/migrations');
+      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/parks-staging/admin/migrations');
       expect(serverBar().className).toBe('server-bar failed');
       expect(document.querySelector('table.releases')).not.toBeNull();
       expect(countdown()).toBeUndefined();
@@ -1071,23 +1071,23 @@ describe('Releases', () => {
       await waitFor(() => expect(staging.reads.length).toBe(4));
       expect(screen.queryByRole('alert')).toBeNull();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/staging/admin/migrations');
+      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/parks-staging/admin/migrations');
     });
 
     it('lists the changes with no status and no count when the server has not answered since the page opened, then gives up', async () => {
-      const servers = [{ name: 'Staging', url: 'http://localhost:1', source: { driver: DRIVER } }];
-      const options = { users: [{ userName: 'ben', name: 'Ben Hughes', password: 'ben' }], access: { nobody: { staging: READ } }, seed: { changes: [{ ...WINTER, packageVersion: '0.0.0', since: { staging: '2026-11-25T10:30:00.000Z' }, releasedBy: undefined }] } };
+      const servers = [{ name: 'Parks', environment: 'Staging', url: 'http://localhost:1', source: { driver: DRIVER } }];
+      const options = { users: [{ userName: 'ben', name: 'Ben Hughes', password: 'ben' }], access: { nobody: { 'parks-staging': READ } }, seed: { changes: [{ ...WINTER, packageVersion: '0.0.0', since: { 'parks-staging': '2026-11-25T10:30:00.000Z' }, releasedBy: undefined }] } };
       browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: { factory: createFilbyDriver, options } } }));
       const toUi = globalThis.fetch;
       vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => (String(input).startsWith('http://localhost:1') ? Promise.reject(new TypeError('fetch failed')) : toUi(input, init)));
-      renderAt('/staging/releases');
+      renderAt('/parks-staging/releases');
       expect(await titles()).toEqual(['Winter offers']);
       expect((await rows()).map((each) => text(each.querySelector('td.standing')))).toEqual(['']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']);
-      expect(texts(branches(), ':scope > span')).toEqual(['staging', 'Migration level 15']);
+      expect(texts(branches(), ':scope > span')).toEqual(['parks-staging', 'Migration level 15']);
       expect(countdown()).toBe('Refreshing in 10s');
       await vi.advanceTimersByTimeAsync(60000);
-      expect(text(await screen.findByRole('alert'))).toBe("Error 502 Server 'Staging' could not be reached");
+      expect(text(await screen.findByRole('alert'))).toBe("Error 502 Server 'Parks (Staging)' could not be reached");
       expect(serverBar().className).toBe('server-bar failed');
       expect(document.querySelector('table.releases')).not.toBeNull();
     });
@@ -1174,7 +1174,7 @@ describe('Releases', () => {
     });
 
     it('names the server of the page in the error', async () => {
-      await open({ instances: 500, url: '/development/releases' });
+      await open({ instances: 500, url: '/parks-development/releases' });
       await table();
       await waitFor(() => expect(text(versionError())).toBe('Error retrieving Development server package version'));
     });
@@ -1267,7 +1267,7 @@ describe('Releases', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', 'Not responding']);
       await vi.advanceTimersByTimeAsync(60000);
-      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/staging/admin/instances');
+      expect(text(await screen.findByRole('alert'))).toBe('Error 502 No answer for /servers/parks-staging/admin/instances');
       expect(serverBar().className).toBe('server-bar failed');
       expect(document.querySelector('table.releases')).not.toBeNull();
     });
@@ -1302,10 +1302,10 @@ describe('Releases', () => {
       await bar(BAR);
       staging.down = 500;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await bar(['Staging', 'Migration level 15', 'Error 500 No answer for /servers/staging/admin/migrations']);
+      await bar(['Staging', 'Migration level 15', 'Error 500 No answer for /servers/parks-staging/admin/migrations']);
       await vi.advanceTimersByTimeAsync(60000);
       await waitFor(() => expect(versionError()).toBeNull());
-      expect(screen.getAllByRole('alert').map(text)).toEqual(['Error 500 No answer for /servers/staging/admin/migrations']);
+      expect(screen.getAllByRole('alert').map(text)).toEqual(['Error 500 No answer for /servers/parks-staging/admin/migrations']);
     });
   });
 
@@ -1315,7 +1315,7 @@ describe('Releases', () => {
       await table();
       staging.down = status;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', `Error ${status} No answer for /servers/staging/admin/migrations`]));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', `Error ${status} No answer for /servers/parks-staging/admin/migrations`]));
       expect(serverBar().className).toBe('server-bar troubled');
       expect(await titles()).toHaveLength(4);
       expect(screen.queryByRole('alert')).toBeNull();
@@ -1323,9 +1323,9 @@ describe('Releases', () => {
       await vi.advanceTimersByTimeAsync(10000);
       await waitFor(() => expect(staging.reads.length).toBe(3));
       await vi.advanceTimersByTimeAsync(50000);
-      expect(text(await screen.findByRole('alert'))).toBe(`Error ${status} No answer for /servers/staging/admin/migrations`);
+      expect(text(await screen.findByRole('alert'))).toBe(`Error ${status} No answer for /servers/parks-staging/admin/migrations`);
       expect(serverBar().className).toBe('server-bar failed');
-      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', `Error ${status} No answer for /servers/staging/admin/migrations`]);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', `Error ${status} No answer for /servers/parks-staging/admin/migrations`]);
       expect(await titles()).toHaveLength(4);
       expect(countdown()).toBeUndefined();
       const reads = staging.reads.length;
@@ -1344,7 +1344,7 @@ describe('Releases', () => {
       staging.down = 404;
       const reads = staging.reads.length;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(text(screen.getByRole('alert'))).toBe('Error 404 No answer for /servers/staging/admin/migrations'));
+      await waitFor(() => expect(text(screen.getByRole('alert'))).toBe('Error 404 No answer for /servers/parks-staging/admin/migrations'));
       expect(staging.reads.length).toBe(reads + 1);
       expect(serverBar().className).toBe('server-bar failed');
       expect(await titles()).toHaveLength(4);
@@ -1385,9 +1385,9 @@ describe('Releases', () => {
       staging.down = 404;
       fireEvent.click(await menu().findByRole('button', { name: 'Staging' }));
       fireEvent.click(await within(await menu().findByRole('list', { name: 'Staging' })).findByRole('link', { name: 'Releases' }));
-      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Error 404 No answer for /servers/staging/admin/migrations']));
+      await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Error 404 No answer for /servers/parks-staging/admin/migrations']));
       await vi.advanceTimersByTimeAsync(60000);
-      expect(text(await screen.findByRole('alert'))).toBe('Error 404 No answer for /servers/staging/admin/migrations');
+      expect(text(await screen.findByRole('alert'))).toBe('Error 404 No answer for /servers/parks-staging/admin/migrations');
       staging.down = undefined;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       expect(await titles()).toHaveLength(4);

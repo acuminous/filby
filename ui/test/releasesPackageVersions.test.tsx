@@ -151,7 +151,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('is not on a draft', async () => {
-      await open({ ...RUNNING, drafts: [draft(1, '2026-12-08T13:10:00.000Z', { packageVersion: '1.7.0' } as never)], url: '/development/releases', user: 'ada' });
+      await open({ ...RUNNING, drafts: [draft(1, '2026-12-08T13:10:00.000Z', { packageVersion: '1.7.0' } as never)], url: '/parks-development/releases', user: 'ada' });
       expect(tags(await row('Draft 1'))).toEqual(['Draft 1']);
       expect(tags(await row('Change 16'))).toEqual(['Change 16', 'Migration level 16', 'Package version 1.5.0']);
       expect(notices()).toEqual([]);
@@ -160,7 +160,7 @@ describe('Package versions on the Releases page', () => {
     it('is read once for each change, with a request for each, and not again on a refresh', async () => {
       const { sent } = await open(OFFERED);
       await table();
-      const read = () => requests(sent, 'staging').filter((path) => path.startsWith('package-versions'));
+      const read = () => requests(sent, 'parks-staging').filter((path) => path.startsWith('package-versions'));
       expect(read().sort()).toEqual(['package-versions?change=change-15', 'package-versions?change=change-16', 'package-versions?change=change-17', 'package-versions?change=change-18', 'package-versions?change=change-19', 'package-versions?change=change-20']);
       await refresh();
       expect(read()).toHaveLength(6);
@@ -168,14 +168,14 @@ describe('Package versions on the Releases page', () => {
 
     it('is read for the older changes that the reader pages to', async () => {
       const older = Array.from({ length: 12 }, (_, index) => change(index + 1, new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString(), { packageVersion: `1.0.${index}`, changeTypes: ['MIGRATIONS' as const, 'CODE' as const] }));
-      const { sent } = await open({ changes: older, applied: { development: [] }, versions: { development: ['1.0.0'] }, url: '/development/releases' });
+      const { sent } = await open({ changes: older, applied: { development: [] }, versions: { development: ['1.0.0'] }, url: '/parks-development/releases' });
       await table();
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(async () => expect(await titles()).toContain('Change 7'));
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(async () => expect(await titles()).toEqual(['Change 2', 'Change 1']));
       expect(tags(await row('Change 1'))).toEqual(['Change 1', 'Migration level 1', 'Package version 1.0.0']);
-      expect(requests(sent, 'development').filter((path) => path.startsWith('package-versions')).map((path) => path.split('change=').length - 1)).toEqual(Array.from({ length: 12 }, () => 1));
+      expect(requests(sent, 'parks-development').filter((path) => path.startsWith('package-versions')).map((path) => path.split('change=').length - 1)).toEqual(Array.from({ length: 12 }, () => 1));
     });
   });
 
@@ -183,21 +183,21 @@ describe('Package versions on the Releases page', () => {
     it('shows the package version of the newest change on the branch of the server, after the migration level of the branch', async () => {
       await open(OFFERED);
       await table();
-      expect(branches()).toEqual(['main', 'staging', 'Migration level 16', 'Package version 1.5.1']);
+      expect(branches()).toEqual(['main', 'parks-staging', 'Migration level 16', 'Package version 1.5.1']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.1', 'Up to date']);
     });
 
     it('shows the version of the branch beside a server that runs an older one', async () => {
       await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.4.2', '1.5.0'] } });
       await table();
-      expect(branches()).toEqual(['main', 'staging', 'Migration level 16', 'Package version 1.5.1']);
+      expect(branches()).toEqual(['main', 'parks-staging', 'Migration level 16', 'Package version 1.5.1']);
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.4.2 – 1.5.0', '2 changes pending']);
     });
 
     it('shows no package version when the version of the newest change could not be read', async () => {
       await open({ ...RUNNING, alter: failing('change-17') as never });
       await table();
-      expect(branches()).toEqual(['main', 'staging', 'Migration level 16']);
+      expect(branches()).toEqual(['main', 'parks-staging', 'Migration level 16']);
     });
   });
 
@@ -213,7 +213,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('says when a deployed code only change was merged, on a server that no release carried it to', async () => {
-      await open({ ...RUNNING, url: '/development/releases' });
+      await open({ ...RUNNING, url: '/parks-development/releases' });
       expect((await statuses())[0]).toEqual(['Fix the handler', 'Deployed', `Merged 8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
       expect((await statuses())[1]).toEqual(['Change 16', 'Deployed', `1 day ago · ${formatDateTime('2026-12-10T08:00:00.000Z')}`]);
     });
@@ -418,7 +418,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('is not shown for the upstream server on the page of a server that has none', async () => {
-      const { development } = await open({ ...RUNNING, url: '/development/releases' });
+      const { development } = await open({ ...RUNNING, url: '/parks-development/releases' });
       await table();
       development.instances = 500;
       await refresh();
@@ -503,7 +503,7 @@ describe('Package versions on the Releases page', () => {
       await refresh();
       expect(notices()).toEqual([]);
       expect(tags(await row('Change 16'))).toEqual(['Change 16', 'Migration level 16', 'Package version 1.5.0']);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toEqual(['package-versions?change=change-17', 'package-versions?change=change-16', 'package-versions?change=change-15', 'package-versions?change=change-16']);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('package-versions'))).toEqual(['package-versions?change=change-17', 'package-versions?change=change-16', 'package-versions?change=change-15', 'package-versions?change=change-16']);
     });
   });
 
@@ -520,7 +520,7 @@ describe('Package versions on the Releases page', () => {
       ]);
       expect(tags(await found('Change 16'))).toEqual(['Change 16', 'Migration level 16']);
       expect(notices()).toEqual([['Change 20', MIGRATIONS_WARNING, 'notice warning']]);
-      expect(branches()).toEqual(['main', 'staging', 'Migration level 16']);
+      expect(branches()).toEqual(['main', 'parks-staging', 'Migration level 16']);
       release();
       await waitFor(async () => expect(tags(await found('Change 16'))).toEqual(['Change 16', 'Migration level 16', 'Package version 1.5.0']));
       expect((await statuses()).map(([title, status]) => [title, status]).slice(3)).toEqual([
@@ -541,7 +541,7 @@ describe('Package versions on the Releases page', () => {
       await waitFor(() => expect(button.disabled).toBe(false));
       release();
       await waitFor(async () => expect(tags(await found('Change 16'))).toContain('Package version 1.5.0'));
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
     });
 
     it('keeps the versions that arrive while a refresh is reading the branch', async () => {
@@ -556,7 +556,7 @@ describe('Package versions on the Releases page', () => {
         (alter as unknown as (driver: unknown) => void)(driver);
         const list = driver.listChanges.bind(driver);
         driver.listChanges = async (request) => {
-          if (armed && request.listing === 'PRESENT' && request.server === 'staging' && ++lists) await gate;
+          if (armed && request.listing === 'PRESENT' && request.server === 'parks-staging' && ++lists) await gate;
           return list(request);
         };
       };
@@ -575,7 +575,7 @@ describe('Package versions on the Releases page', () => {
       await versionsRead();
       expect(tags(await found('Fix the handler'))).toEqual(['Fix the handler', 'Package version 1.5.1']);
       expect((await listed())[0]?.slice(0, 2)).toEqual(['Fix the handler', 'Awaiting deployment']);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
     });
 
     it('shows no count, and never Up to date, while a change that includes code has no version yet, and the count once it has', async () => {
@@ -589,7 +589,7 @@ describe('Package versions on the Releases page', () => {
 
     it('shows a count that is a minimum while a change that includes code has no version yet', async () => {
       const { alter, open: release } = gated();
-      const pending = change(18, '2026-12-08T16:40:00.000Z', { packageVersion: '1.5.2', since: { development: '2026-12-08T16:40:00.000Z', staging: '2026-12-09T16:40:00.000Z' }, releasedBy: { staging: { proposer: 'ben', approver: 'ada' } } });
+      const pending = change(18, '2026-12-08T16:40:00.000Z', { packageVersion: '1.5.2', since: { 'parks-development': '2026-12-08T16:40:00.000Z', 'parks-staging': '2026-12-09T16:40:00.000Z' }, releasedBy: { 'parks-staging': { proposer: 'ben', approver: 'ada' } } });
       await open({ ...RUNNING, changes: [...PRESENT, pending], alter });
       await shown();
       expect(text(serverBar().querySelector('.pending'))).toBe('1+ changes pending');
@@ -599,14 +599,14 @@ describe('Package versions on the Releases page', () => {
   });
 
   describe('the markers in the menu', () => {
-    const waiting: Setup = { ...OFFERED, applied: { development: applied(15, 16, 18, 20), staging: applied(15, 16) }, url: '/development/projections', user: 'ada' };
+    const waiting: Setup = { ...OFFERED, applied: { development: applied(15, 16, 18, 20), staging: applied(15, 16) }, url: '/parks-development/projections', user: 'ada' };
 
     function icon(server: string) {
       return menu().getByRole('button', { name: new RegExp(`^${server}`) }).querySelector('.icon .marker')?.className;
     }
 
     async function settled(sent: { path: string }[]) {
-      const found = () => requests(sent, 'staging').some((path) => path.startsWith('package-versions'));
+      const found = () => requests(sent, 'parks-staging').some((path) => path.startsWith('package-versions'));
       for (let tries = 0; tries < 200 && !found(); tries++) await new Promise((resolve) => setTimeout(resolve, 5));
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -636,9 +636,9 @@ describe('Package versions on the Releases page', () => {
       await settled(sent);
       expect(icon('Staging')).toBeUndefined();
       staging.instances = 500;
-      const read = requests(sent, 'staging').filter((path) => path.startsWith('changes')).length;
+      const read = requests(sent, 'parks-staging').filter((path) => path.startsWith('changes')).length;
       vi.advanceTimersByTime(1000);
-      await waitFor(() => expect(requests(sent, 'staging').filter((path) => path.startsWith('changes')).length).toBeGreaterThan(read));
+      await waitFor(() => expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes')).length).toBeGreaterThan(read));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(icon('Staging')).toBeUndefined();
     });
@@ -648,8 +648,8 @@ describe('Package versions on the Releases page', () => {
       await settled(sent);
       vi.advanceTimersByTime(1000);
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('changes')).length).toBeGreaterThan(1);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes')).length).toBeGreaterThan(1);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(3);
     });
   });
 });

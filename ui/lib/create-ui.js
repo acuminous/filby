@@ -50,8 +50,8 @@ export function isDataRoute(pathname) {
   return pathname === CONFIG_PATH || SERVER_PATH.test(pathname) || isDriverRoute(pathname);
 }
 
-function describe({ id, name, apiUrl, tour }, placed) {
-  return { id, name, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
+function describe({ id, name, service, environment, apiUrl, tour }, placed) {
+  return { id, name, ...(environment !== undefined && { service, environment }), apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
 }
 
 function within(pathname, base) {

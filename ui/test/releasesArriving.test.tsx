@@ -50,7 +50,7 @@ describe('What is on its way to a server, on the Releases page', () => {
   });
 
   describe('drafts, on the first server of a pipeline', () => {
-    const setup = { changes: [DEPLOYED, AWAITING], drafts: [PROPOSED, PREPARED], applied: { development: applied(15, 16) }, url: '/development/releases' };
+    const setup = { changes: [DEPLOYED, AWAITING], drafts: [PROPOSED, PREPARED], applied: { development: applied(15, 16) }, url: '/parks-development/releases' };
 
     it('lists every draft before the changes on the branch, newest first, with its status and the line beneath', async () => {
       await open({ ...setup, user: 'ada' });
@@ -82,7 +82,7 @@ describe('What is on its way to a server, on the Releases page', () => {
           return answer;
         };
       };
-      await open({ ...setup, nobody: { development: ['READ_CHANGES', 'READ_DRAFTS'], staging: ['READ_CHANGES'] }, alter: alter as never });
+      await open({ ...setup, nobody: { 'parks-development': ['READ_CHANGES', 'READ_DRAFTS'], 'parks-staging': ['READ_CHANGES'] }, alter: alter as never });
       expect((await statuses())[1]).toEqual(['Draft 1', 'Awaiting approval', `Proposed 5 minutes ago · ${formatDateTime('2026-12-11T09:55:00.000Z')}`]);
     });
 
@@ -111,7 +111,7 @@ describe('What is on its way to a server, on the Releases page', () => {
     });
 
     it('counts the drafts towards the page size', async () => {
-      await open({ changes: many(6), drafts: [PROPOSED, PREPARED], applied: { development: applied(1, 2) }, url: '/development/releases', user: 'ada' });
+      await open({ changes: many(6), drafts: [PROPOSED, PREPARED], applied: { development: applied(1, 2) }, url: '/parks-development/releases', user: 'ada' });
       expect(await titles()).toEqual(['Draft 2', 'Draft 1', 'Change 6', 'Change 5', 'Change 4']);
       expect(pager()).toBe('1–5 of 7');
       fireEvent.click(next());
@@ -125,17 +125,17 @@ describe('What is on its way to a server, on the Releases page', () => {
     });
 
     it('says No changes when the branch has neither', async () => {
-      await open({ url: '/development/releases', user: 'ada' });
+      await open({ url: '/parks-development/releases', user: 'ada' });
       expect(await screen.findByText('No changes')).toBeTruthy();
     });
 
     it('lists the drafts of a branch that has no changes', async () => {
-      await open({ drafts: [PREPARED], url: '/development/releases', user: 'ada' });
+      await open({ drafts: [PREPARED], url: '/parks-development/releases', user: 'ada' });
       expect(await titles()).toEqual(['Draft 2']);
     });
 
     it('keeps the status of a draft while the server has never answered, because the driver gives it', async () => {
-      const { development } = await open({ ...setup, user: 'ada', url: '/staging/projections' });
+      const { development } = await open({ ...setup, user: 'ada', url: '/parks-staging/projections' });
       development.down = 502;
       await openReleases('Development');
       await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Development', 'Not responding']));
@@ -150,7 +150,7 @@ describe('What is on its way to a server, on the Releases page', () => {
     it('asks the driver for the drafts and never for available changes', async () => {
       const { sent } = await open({ ...setup, user: 'ada' });
       await table();
-      expect(requests(sent, 'development').filter((path) => /^(drafts|available|proposal)/.test(path))).toEqual(['drafts?page=1&size=10']);
+      expect(requests(sent, 'parks-development').filter((path) => /^(drafts|available|proposal)/.test(path))).toEqual(['drafts?page=1&size=10']);
     });
   });
 
@@ -172,11 +172,11 @@ describe('What is on its way to a server, on the Releases page', () => {
       await open(setup);
       await table();
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Up to date']);
-      expect(texts(document.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'staging', 'Migration level 15']);
+      expect(texts(document.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'parks-staging', 'Migration level 15']);
     });
 
     it('shows nothing of them on the page of the upstream', async () => {
-      await open({ ...setup, url: '/development/releases' });
+      await open({ ...setup, url: '/parks-development/releases' });
       expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
         ['Change 19', 'Merged'],
         ['Change 18', 'Deployed'],
@@ -204,7 +204,7 @@ describe('What is on its way to a server, on the Releases page', () => {
     });
 
     it('shows the changes of the proposed release as Awaiting approval with who proposed it, and blocks the newer ones', async () => {
-      await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], user: 'ada' });
+      await open({ ...setup, releases: [{ id: 'release-1', server: 'parks-staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], user: 'ada' });
       expect((await statuses()).slice(0, 3)).toEqual([
         ['Change 19', 'Blocked by proposal'],
         ['Change 18', 'Awaiting approval', `Proposed by Ben Hughes 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`],
@@ -217,7 +217,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         { approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' },
         { approver: 'cy', approvedAt: '2026-12-11T09:50:00.000Z' },
       ];
-      await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals }], user: 'cy' });
+      await open({ ...setup, releases: [{ id: 'release-1', server: 'parks-staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals }], user: 'cy' });
       const beneath = [`Proposed by Ben Hughes 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`, `Approved by Ada Okafor 15 minutes ago · ${formatDateTime('2026-12-11T09:45:00.000Z')}`, `Approved by you 10 minutes ago · ${formatDateTime('2026-12-11T09:50:00.000Z')}`];
       expect((await statuses()).slice(0, 3)).toEqual([
         ['Change 19', 'Blocked by proposal'],
@@ -227,7 +227,7 @@ describe('What is on its way to a server, on the Releases page', () => {
     });
 
     it('says Proposed by you to the user who proposed the release, and names the proposer to another user', async () => {
-      const releases = [{ id: 'release-1', server: 'staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }];
+      const releases = [{ id: 'release-1', server: 'parks-staging', upTo: 'change-18', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }];
       await open({ ...setup, releases, user: 'ben' });
       expect((await statuses())[1]?.[2]).toBe(`Proposed by you 20 minutes ago · ${formatDateTime('2026-12-11T09:40:00.000Z')}`);
     });
@@ -263,7 +263,7 @@ describe('What is on its way to a server, on the Releases page', () => {
       });
 
       it('is under a change that is blocked and under one that is awaiting approval', async () => {
-        await open({ changes: [DEPLOYED, OFFERED, NEWEST], applied: { development: applied(15), staging: applied(15) }, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }] });
+        await open({ changes: [DEPLOYED, OFFERED, NEWEST], applied: { development: applied(15), staging: applied(15) }, releases: [{ id: 'release-1', server: 'parks-staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }] });
         expect((await statuses()).slice(0, 2).map(([title, status]) => [title, status])).toEqual([
           ['Change 18', 'Blocked by proposal'],
           ['Change 17', 'Awaiting approval'],
@@ -272,14 +272,14 @@ describe('What is on its way to a server, on the Releases page', () => {
       });
 
       it('does not count as a row of the page', async () => {
-        await open({ changes: [...many(4), ...many(3, 20)], applied: { development: applied(1, 2, 3, 4), staging: [] }, url: '/staging/releases?fby_page_size=2' });
+        await open({ changes: [...many(4), ...many(3, 20)], applied: { development: applied(1, 2, 3, 4), staging: [] }, url: '/parks-staging/releases?fby_page_size=2' });
         expect(await titles()).toEqual(['Change 22', 'Change 21']);
         expect(notices()).toHaveLength(2);
         expect(pager()).toBe('1–2 of 7');
       });
 
       it('is absent while the upstream server does not answer, and the page still lists the changes', async () => {
-        const { development } = await open({ ...setup, applied: { development: applied(15), staging: applied(15) }, url: '/development/projections' });
+        const { development } = await open({ ...setup, applied: { development: applied(15), staging: applied(15) }, url: '/parks-development/projections' });
         development.down = 502;
         await openReleases('Staging');
         expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
@@ -302,18 +302,18 @@ describe('What is on its way to a server, on the Releases page', () => {
       it('asks the driver once for the available changes, once for the proposed release and once for the changes on the branch', async () => {
         const { sent } = await open(setup);
         await table();
-        expect(requests(sent, 'staging').filter((path) => /^(drafts|available|proposal|changes)/.test(path)).sort()).toEqual(['available?page=1&size=10', 'changes?page=1&size=10', 'proposal']);
+        expect(requests(sent, 'parks-staging').filter((path) => /^(drafts|available|proposal|changes)/.test(path)).sort()).toEqual(['available?page=1&size=10', 'changes?page=1&size=10', 'proposal']);
       });
 
       it('reads further available changes when Next is pressed on the last page it holds, and lists the changes on the branch after the last of them', async () => {
-        const { sent } = await open({ changes: [...many(3).map((each) => released(Number(each.id.split('-')[1]), each.since.development as string, '2026-12-01T00:00:00.000Z')), ...many(8, 20)], applied: { development: applied(1, 2, 3), staging: applied(1, 2, 3) }, options: { pageSize: 5 } });
+        const { sent } = await open({ changes: [...many(3).map((each) => released(Number(each.id.split('-')[1]), each.since['parks-development'] as string, '2026-12-01T00:00:00.000Z')), ...many(8, 20)], applied: { development: applied(1, 2, 3), staging: applied(1, 2, 3) }, options: { pageSize: 5 } });
         expect(await titles()).toEqual(['Change 27', 'Change 26', 'Change 25', 'Change 24', 'Change 23']);
         expect(pager()).toBe('1–5');
         expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 3', 'Up to date']);
         fireEvent.click(next());
         await waitFor(async () => expect(await titles()).toEqual(['Change 22', 'Change 21', 'Change 20', 'Change 3', 'Change 2']));
         expect(pager()).toBe('6–10 of 11');
-        expect(requests(sent, 'staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5']);
+        expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5']);
       });
 
       it('reads the available changes again on a refresh, as far as the reader has paged, and drops one that has gone', async () => {
@@ -321,10 +321,10 @@ describe('What is on its way to a server, on the Releases page', () => {
         await table();
         fireEvent.click(next());
         await waitFor(() => expect(pager()).toBe('6–9 of 9'));
-        const proposed = await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-21' });
+        const proposed = await driver.proposeRelease({ session: await acting('ben'), server: 'parks-staging', upTo: 'change-21' });
         if (!proposed.ok) throw new Error(proposed.refusal.message);
-        await driver.approveRelease({ session: await acting('ada'), server: 'staging', release: proposed.value.id });
-        await driver.mergeRelease({ session: await acting('ben'), server: 'staging', release: proposed.value.id });
+        await driver.approveRelease({ session: await acting('ada'), server: 'parks-staging', release: proposed.value.id });
+        await driver.mergeRelease({ session: await acting('ben'), server: 'parks-staging', release: proposed.value.id });
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
         await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
           ['Change 22', 'Blocked by deployment'],
@@ -332,14 +332,14 @@ describe('What is on its way to a server, on the Releases page', () => {
           ['Change 20', 'Awaiting deployment'],
           ['Change 15', 'Deployed'],
         ]));
-        expect(requests(sent, 'staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5', 'available?page=1&size=5', 'available?page=2&size=5']);
+        expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5', 'available?page=1&size=5', 'available?page=2&size=5']);
         expect(texts(serverBar(), ':scope > span').at(-1)).toBe('2 changes pending');
       });
 
       it('shows a change that has been proposed since the last reading as Awaiting approval on a refresh', async () => {
         const { driver, acting } = await open({ ...setup, user: 'ada' });
         expect((await statuses())[2]?.[1]).toBe('Available');
-        await driver.proposeRelease({ session: await acting('ben'), server: 'staging', upTo: 'change-17' });
+        await driver.proposeRelease({ session: await acting('ben'), server: 'parks-staging', upTo: 'change-17' });
         await vi.advanceTimersByTimeAsync(60000);
         await waitFor(async () => expect((await statuses()).slice(0, 3).map(([title, status, line]) => [title, status, line?.split(' · ')[0]])).toEqual([
           ['Change 19', 'Blocked by proposal', undefined],
@@ -364,7 +364,7 @@ describe('What is on its way to a server, on the Releases page', () => {
       });
 
       it('gives an available change no status while the server has never answered, unless the driver alone gives it', async () => {
-        const { staging } = await open({ ...setup, releases: [{ id: 'release-1', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], url: '/development/projections' });
+        const { staging } = await open({ ...setup, releases: [{ id: 'release-1', server: 'parks-staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' }], url: '/parks-development/projections' });
         staging.down = 502;
         await openReleases('Staging');
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']));
@@ -377,7 +377,7 @@ describe('What is on its way to a server, on the Releases page', () => {
       });
 
       it('gives an available change no status while the server has never answered and nothing is proposed', async () => {
-        const { staging } = await open({ ...setup, url: '/development/projections' });
+        const { staging } = await open({ ...setup, url: '/parks-development/projections' });
         staging.down = 502;
         await openReleases('Staging');
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Not responding']));
@@ -390,10 +390,10 @@ describe('What is on its way to a server, on the Releases page', () => {
       });
 
       it('reads everything again when the user signs out', async () => {
-        const releases = [{ id: 'release-1', server: 'staging', upTo: 'change-17', proposer: 'ada', proposedAt: '2026-12-11T09:40:00.000Z' }];
+        const releases = [{ id: 'release-1', server: 'parks-staging', upTo: 'change-17', proposer: 'ada', proposedAt: '2026-12-11T09:40:00.000Z' }];
         const { sent } = await open({ ...setup, releases, user: 'ada' });
         expect((await statuses())[2]?.[2]).toMatch(/^Proposed by you/);
-        const available = () => requests(sent, 'staging').filter((path) => path.startsWith('available'));
+        const available = () => requests(sent, 'parks-staging').filter((path) => path.startsWith('available'));
         expect(available()).toHaveLength(1);
         fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
         await waitFor(async () => expect((await statuses())[2]?.[2]).toMatch(/^Proposed by Ada Okafor/));

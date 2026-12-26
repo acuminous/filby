@@ -17,9 +17,9 @@ const OFFERED = change(17, '2026-12-08T16:40:00.000Z');
 const FAILING = hookStatus(hook(), [delivery({ pending: [pending({ attempts: 3, lastAttempted: '2026-12-11T09:59:00.000Z' })] })]);
 
 const SETTLED = { development: applied(15, 16, 17, 20), staging: applied(15) };
-const OFFER: Setup = { changes: [DEPLOYED, OFFERED], applied: SETTLED, url: '/staging/projections' };
-const PART: Setup = { changes: [DEPLOYED, PARTIAL, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15, 16) }, url: '/staging/projections' };
-const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
+const OFFER: Setup = { changes: [DEPLOYED, OFFERED], applied: SETTLED, url: '/parks-staging/projections' };
+const PART: Setup = { changes: [DEPLOYED, PARTIAL, OFFERED], applied: { development: applied(15, 16, 17, 20), staging: applied(15, 16) }, url: '/parks-staging/projections' };
+const PROPOSAL = { id: 'release-1', server: 'parks-staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
 const PROPOSED_DRAFT = draft(1, '2026-12-08T13:10:00.000Z', { author: 'cy', proposer: 'cy', proposedAt: '2026-12-11T09:55:00.000Z' });
 
 function icon(server: string) {
@@ -68,21 +68,21 @@ describe('Markers in the menu', () => {
 
     it('is never shown to a visitor who is not signed in', async () => {
       const { sent } = await open(OFFER);
-      await asked(sent, 'staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'admin/migrations');
       expect([icon('Staging'), icon('Development'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE, NONE]);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('waiting'))).toEqual([]);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).toEqual([]);
     });
 
     it('is shown for a draft that someone else proposed, and not to its author', async () => {
-      const setup = { changes: [DEPLOYED], drafts: [PROPOSED_DRAFT], applied: { development: applied(15), staging: applied(15) }, url: '/development/projections' };
+      const setup = { changes: [DEPLOYED], drafts: [PROPOSED_DRAFT], applied: { development: applied(15), staging: applied(15) }, url: '/parks-development/projections' };
       const author = await open({ ...setup, user: 'cy' });
-      await asked(author.sent, 'development', 'admin/migrations');
-      await asked(author.sent, 'development', 'waiting');
+      await asked(author.sent, 'parks-development', 'admin/migrations');
+      await asked(author.sent, 'parks-development', 'waiting');
       expect([icon('Development'), await entry('Development', 'Releases')]).toEqual([NONE, NONE]);
     });
 
     it('differs between two users of the same server', async () => {
-      const setup = { changes: [DEPLOYED], drafts: [PROPOSED_DRAFT], applied: { development: applied(15), staging: applied(15) }, url: '/development/projections' };
+      const setup = { changes: [DEPLOYED], drafts: [PROPOSED_DRAFT], applied: { development: applied(15), staging: applied(15) }, url: '/parks-development/projections' };
       const { sent } = await open({ ...setup, user: 'ben' });
       await waitFor(() => expect(icon('Development')).toEqual(BLUE));
       expect(await entry('Development', 'Releases')).toEqual(BLUE);
@@ -94,7 +94,7 @@ describe('Markers in the menu', () => {
       fireEvent.input(banner.getByLabelText('Password'), { target: { value: 'cy' } });
       fireEvent.click(banner.getByRole('button', { name: 'Sign in' }));
       await waitFor(() => expect(menu().getByRole('button', { name: 'Sign out' })).toBeTruthy());
-      await asked(sent, 'development', 'waiting', sent.findLastIndex(({ path }) => path.endsWith('/sign-in')));
+      await asked(sent, 'parks-development', 'waiting', sent.findLastIndex(({ path }) => path.endsWith('/sign-in')));
       expect([icon('Development'), await entry('Development', 'Releases')]).toEqual([NONE, NONE]);
     });
 
@@ -106,8 +106,8 @@ describe('Markers in the menu', () => {
 
     it('is absent when the only thing outstanding is a proposal that the user cannot approve', async () => {
       const { sent } = await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
-      await asked(sent, 'staging', 'admin/migrations');
-      await asked(sent, 'staging', 'waiting');
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'waiting');
       expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
     });
 
@@ -121,24 +121,24 @@ describe('Markers in the menu', () => {
 
     it('is absent for an approved release when the user may not merge it', async () => {
       const approved = { ...PROPOSAL, approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:50:00.000Z' }] };
-      const access = { ben: { development: ['READ_CHANGES', 'READ_DRAFTS'], staging: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } };
+      const access = { ben: { 'parks-development': ['READ_CHANGES', 'READ_DRAFTS'], 'parks-staging': ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'] } };
       const { sent } = await open({ ...OFFER, releases: [approved], user: 'ben', access });
-      await asked(sent, 'staging', 'admin/migrations');
-      await asked(sent, 'staging', 'waiting');
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'waiting');
       expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
     });
 
     it('is shown for an approved draft to a user who may merge it', async () => {
       const approved = { ...PROPOSED_DRAFT, approver: 'ada', approvedAt: '2026-12-11T09:58:00.000Z' };
-      await open({ changes: [DEPLOYED], drafts: [approved], applied: { development: applied(15), staging: applied(15) }, url: '/development/projections', user: 'cy' });
+      await open({ changes: [DEPLOYED], drafts: [approved], applied: { development: applied(15), staging: applied(15) }, url: '/parks-development/projections', user: 'cy' });
       await waitFor(() => expect(icon('Development')).toEqual(BLUE));
       expect(await entry('Development', 'Releases')).toEqual(BLUE);
     });
 
     it('is absent while a release is awaiting deployment, and appears once the server has applied it', async () => {
-      const { sent, staging } = await open({ changes: [DEPLOYED, AWAITING, OFFERED], applied: SETTLED, url: '/staging/projections', user: 'ada' });
-      await asked(sent, 'staging', 'admin/migrations');
-      await asked(sent, 'staging', 'waiting');
+      const { sent, staging } = await open({ changes: [DEPLOYED, AWAITING, OFFERED], applied: SETTLED, url: '/parks-staging/projections', user: 'ada' });
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'waiting');
       expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
       staging.applied = applied(15, 16);
       await vi.advanceTimersByTimeAsync(60000);
@@ -163,9 +163,9 @@ describe('Markers in the menu', () => {
 
     it('is not shown to a visitor who is not signed in where the driver cannot', async () => {
       const { sent } = await open({ ...PART, nobody: {} });
-      await asked(sent, 'staging', 'changes');
+      await asked(sent, 'parks-staging', 'changes');
       expect([icon('Staging'), await entry('Staging', 'Releases')]).toEqual([NONE, NONE]);
-      expect(requests(sent, 'staging')).not.toContain('waiting');
+      expect(requests(sent, 'parks-staging')).not.toContain('waiting');
     });
   });
 
@@ -197,19 +197,19 @@ describe('Markers in the menu', () => {
       const { sent } = await open({ ...OFFER, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       const driver = (server: string) => [...new Set(requests(sent, server).filter((path) => !path.startsWith('admin/') && !path.startsWith('api/')).map((path) => path.split('?')[0]))].sort();
-      await waitFor(() => expect(driver('staging')).toEqual(['changes', 'package-versions', 'unlinked', 'waiting']));
-      expect(driver('development')).toEqual(['changes', 'package-versions', 'waiting']);
+      await waitFor(() => expect(driver('parks-staging')).toEqual(['changes', 'package-versions', 'unlinked', 'waiting']));
+      expect(driver('parks-development')).toEqual(['changes', 'package-versions', 'waiting']);
     });
 
     it('reads again every 60 seconds, and not while the browser tab is hidden', async () => {
       const { sent } = await open({ ...OFFER, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
-      const waiting = () => requests(sent, 'staging').filter((path) => path.startsWith('waiting')).length;
+      const waiting = () => requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting')).length;
       await vi.advanceTimersByTimeAsync(59000);
       expect(waiting()).toBe(1);
       const { length } = sent;
       await vi.advanceTimersByTimeAsync(1000);
-      await asked(sent, 'staging', 'waiting', length);
+      await asked(sent, 'parks-staging', 'waiting', length);
       expect(waiting()).toBe(2);
       setVisibility('hidden');
       await vi.advanceTimersByTimeAsync(180000);
@@ -220,25 +220,25 @@ describe('Markers in the menu', () => {
       const { sent } = await open({ ...OFFER, user: 'ada', options: { refreshInterval: '0s' } });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
       await vi.advanceTimersByTimeAsync(180000);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('waiting'))).toHaveLength(1);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).toHaveLength(1);
     });
 
     it('takes what a server has outstanding from its Releases page while that page is on screen, and asks what is waiting each time the page reads', async () => {
-      const { sent, driver, acting } = await open({ ...OFFER, url: '/staging/releases', user: 'ada' });
+      const { sent, driver, acting } = await open({ ...OFFER, url: '/parks-staging/releases', user: 'ada' });
       await table();
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10']);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('waiting'))).toHaveLength(1);
-      await driver.proposeRelease({ session: await acting('ada'), server: 'staging', upTo: 'change-17' });
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10']);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).toHaveLength(1);
+      await driver.proposeRelease({ session: await acting('ada'), server: 'parks-staging', upTo: 'change-17' });
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(icon('Staging')).toEqual(NONE));
       expect(await entry('Staging', 'Releases')).toEqual(NONE);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10', 'changes?page=1&size=10']);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('waiting'))).toHaveLength(2);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10', 'changes?page=1&size=10']);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).toHaveLength(2);
     });
 
     it('shows amber on the Releases page of a server with a partially deployed release', async () => {
-      await open({ ...PART, url: '/staging/releases' });
+      await open({ ...PART, url: '/parks-staging/releases' });
       await table();
       await waitFor(() => expect(icon('Staging')).toEqual(AMBER));
       expect(await entry('Staging', 'Releases')).toEqual(AMBER);

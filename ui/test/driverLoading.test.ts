@@ -44,8 +44,8 @@ describe('loading drivers', () => {
 
   function configuration(file: string, driver: string, options: unknown = { name: 'Example Repository', version: interfaceVersion }) {
     const servers = [
-      { name: 'Production', url: 'https://filby.example.com', source: { driver, branch: 'production' }, release: { from: 'Staging' } },
-      { name: 'Staging', url: 'https://staging.example.com', source: { driver, branch: 'main' } },
+      { name: 'Parks', environment: 'Production', url: 'https://filby.example.com', source: { driver, branch: 'production' }, upstream: 'Staging' },
+      { name: 'Parks', environment: 'Staging', url: 'https://staging.example.com', source: { driver, branch: 'main' } },
     ];
     const location = path.join(directory, file);
     fs.writeFileSync(location, JSON.stringify({ servers, ...(options !== null && { drivers: { [driver]: options } }) }));
@@ -75,7 +75,7 @@ describe('loading drivers', () => {
       expect(options.drivers['@example/repository-driver'].options).toEqual({ name: 'Example Repository', version: interfaceVersion });
       const ui = createUi({ ...options, dist: DIST });
       expect(await (await ui.fetch(new Request('http://ui.test/drivers/example-repository-driver/capabilities'))).json()).toEqual({ name: 'Example Repository', signIn: 'PASSWORD' });
-      expect(await (await ui.fetch(new Request('http://ui.test/config.json'))).json()).toMatchObject({ servers: [{ id: 'production', driver: 'example-repository-driver', upstream: 'staging' }, { id: 'staging', driver: 'example-repository-driver' }] });
+      expect(await (await ui.fetch(new Request('http://ui.test/config.json'))).json()).toMatchObject({ servers: [{ id: 'parks-production', driver: 'example-repository-driver', upstream: 'parks-staging' }, { id: 'parks-staging', driver: 'example-repository-driver' }] });
     });
 
     it('imports a package that is installed beside Filby UI and not beside the file', async () => {
@@ -122,7 +122,7 @@ describe('loading drivers', () => {
       return made;
     }
 
-    it('lets a visitor read the changes of Park DB (staging), and signs in each of its users with full access to drafts', async () => {
+    it('lets a visitor read the changes of Park DB (Staging), and signs in each of its users with full access to drafts', async () => {
       const made = await ui();
       expect(await (await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/capabilities'))).json()).toEqual({ name: 'In-Memory Stub', signIn: 'PASSWORD' });
       expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/access'))).json()).toEqual(['READ_CHANGES']);
@@ -147,7 +147,7 @@ describe('loading drivers', () => {
       expect(seed.drafts.map(({ id, proposer }: { id: string; proposer?: string }) => [id, proposer])).toEqual([['log-failed-webhooks', 'sarah'], ['health-check-timeout', undefined]]);
     });
 
-    it('has every migration of the example on the branch of Park DB (staging), which is staging, and none in a draft', async () => {
+    it('has every migration of the example on the branch of Park DB (Staging), which is staging, and none in a draft', async () => {
       const made = await ui();
       expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/branches'))).json()).toEqual({ ok: true, value: { branch: 'staging' } });
       const { items: value } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/changes?size=100'))).json()).value;
@@ -155,7 +155,7 @@ describe('loading drivers', () => {
       expect(value.filter((change: { migrations: unknown[] }) => change.migrations.length === 0).map(({ title }: { title: string }) => title)).toEqual(['Shorten the webhook timeout', 'Add examples to the OpenAPI document', 'Retry failed webhooks for longer']);
     });
 
-    it('has a second server, Park DB (production), which receives releases from Park DB (staging) and has every migration on its branch', async () => {
+    it('has a second server, Park DB (Production), which receives releases from Park DB (Staging) and has every migration on its branch', async () => {
       const made = await ui();
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/park-db-production/${route}`))).json();
       expect(await read('branches')).toEqual({ ok: true, value: { branch: 'production', upstream: 'staging' } });
@@ -165,7 +165,7 @@ describe('loading drivers', () => {
       expect(items.every((change: { release?: unknown }) => change.release !== undefined)).toBe(true);
     });
 
-    it('has two changes available to Park DB (production) that add no migrations, because both servers are the one service and report the same migrations', async () => {
+    it('has two changes available to Park DB (Production) that add no migrations, because both servers are the one service and report the same migrations', async () => {
       const made = await ui();
       const { items } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-production/available'))).json()).value;
       expect(items.map(({ title, migrations }: { title: string; migrations: unknown[] }) => [title, migrations.length])).toEqual([
@@ -174,9 +174,9 @@ describe('loading drivers', () => {
       ]);
       expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-production/proposal'))).json()).toEqual({ ok: true, value: {} });
       const { servers } = JSON.parse(fs.readFileSync(example, 'utf8'));
-      expect(servers.map(({ name, url }: { name: string; url: string }) => [name, url])).toEqual([
-        ['Park DB (staging)', 'http://localhost:3000'],
-        ['Park DB (production)', 'http://localhost:3000'],
+      expect(servers.map(({ name, environment, url }: { name: string; environment: string; url: string }) => [name, environment, url])).toEqual([
+        ['Park DB', 'Staging', 'http://localhost:3000'],
+        ['Park DB', 'Production', 'http://localhost:3000'],
       ]);
     });
 
@@ -193,7 +193,7 @@ describe('loading drivers', () => {
       expect(read[0]?.version).toBe(running);
     });
 
-    it('lets each user of the example propose, approve, merge and withdraw a release to Park DB (production), and shows them its drafts on Park DB (staging)', async () => {
+    it('lets each user of the example propose, approve, merge and withdraw a release to Park DB (Production), and shows them its drafts on Park DB (Staging)', async () => {
       const made = await ui();
       const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'donna', password: 'donna' }) }));
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
@@ -207,7 +207,7 @@ describe('loading drivers', () => {
       expect(await read('park-db-staging/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true, toMerge: false } });
     });
 
-    it('lets one user propose a release to Park DB (production), another approve it and not the user who proposed it, who may merge it', async () => {
+    it('lets one user propose a release to Park DB (Production), another approve it and not the user who proposed it, who may merge it', async () => {
       const made = await ui();
       const as = async (userName: string) => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
@@ -237,11 +237,11 @@ describe('loading drivers', () => {
       const exited = once(child, 'exit');
       try {
         const line = await firstLine(child.stdout);
-        const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Production, Staging$/);
+        const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Parks \(Production\), Parks \(Staging\)$/);
         expect(match, line).not.toBeNull();
         const base = match?.[1] as string;
         const response = await fetch(`${base}/drivers/example-repository-driver/sign-in`, { method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ada', password: 'secret' }) });
-        expect(await response.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: { id: 'ada', name: 'production<staging staging<' } } });
+        expect(await response.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: { id: 'ada', name: 'parks-production<parks-staging parks-staging<' } } });
         const cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
         expect(cookie).toBe('filby-ui-session-example-repository-driver=session-1');
         expect(await (await fetch(`${base}/drivers/example-repository-driver/user`, { headers: { Cookie: cookie } })).json()).toMatchObject({ ok: true, value: { id: 'ada' } });
