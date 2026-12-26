@@ -57,7 +57,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       const kept = read.value?.scope === scope ? read.value : undefined;
       const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
       if (branch === 'failed' || branch === 'silent' || !branch) {
-        silentSince.current = branch === 'silent' ? (silentSince.current ?? Date.now()) : undefined;
+        silentSince.current = branch ? (silentSince.current ?? Date.now()) : undefined;
         const unanswered = silentSince.current === undefined ? undefined : Date.now() - silentSince.current >= timings.retryTimeout ? 'failed' : 'silent';
         if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, unanswered };
         return;

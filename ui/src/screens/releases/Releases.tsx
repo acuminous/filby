@@ -90,7 +90,8 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const delayOf = (reading: Reading) => ({ answered: retrying(reading.branch) ? timings.retryInterval : timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked, wanted) => read(source, previous, asked, wanted), `${server.id}/${user ?? ''}`, delayOf);
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
-  const unanswered = data === undefined || data.server.status === 'answered' ? undefined : data.server.status;
+  const stale = data && failureOf(data.branch);
+  const unanswered = data === undefined ? undefined : data.server.status !== 'answered' ? data.server.status : stale ? (stale.ended ? 'failed' : 'silent') : undefined;
   useEffect(() => {
     if (data) publish(server.id, standing, true, unanswered);
   }, [data?.branch]);

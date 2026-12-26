@@ -7,8 +7,8 @@ import { type Setup, applied, change, menu, migration, open, released, requests 
 const BLUE = ['marker blue', 'Something to act on'];
 const AMBER = ['marker amber', 'A release is partially deployed'];
 const RED = ['marker red', 'A hook needs attention'];
-const SILENT = ['marker silent', 'The server is not responding'];
-const FAILED = ['marker failed', 'The server has stopped responding'];
+const SILENT = ['marker silent', 'Releases could not be read, and Filby UI is trying again'];
+const FAILED = ['marker failed', 'Releases cannot be read'];
 const NONE = [undefined, undefined];
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');

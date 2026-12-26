@@ -567,6 +567,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await waitFor(() => expect(branchLine()).toEqual(['branches troubled', "Error 502 The driver '@filby/in-memory-driver' failed"]));
       expect((await button('Change 18', 'Propose')).disabled).toBe(true);
       expect(document.querySelector('.server-bar')?.className).toBe('server-bar');
+      expect(icon('Staging')).toBe('marker silent');
       expect(text(document.querySelector('.refresh span'))).toBe('Refreshing change data in 10s');
       const reads = staging.reads.length;
       await vi.advanceTimersByTimeAsync(30000);
@@ -575,9 +576,11 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await waitFor(() => expect(branchLine()).toEqual(['branches failed', "Error 502 The driver '@filby/in-memory-driver' failed"]));
       expect(document.querySelector('table.releases')).not.toBeNull();
       expect(text(document.querySelector('.refresh span'))).toBe('Refreshing in 60s');
+      expect(icon('Staging')).toBe('marker failed');
       state.down = false;
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(branchLine()).toEqual(['branches', undefined]));
+      await waitFor(() => expect(icon('Staging')).not.toBe('marker failed'));
       expect((await button('Change 18', 'Propose')).disabled).toBe(false);
     });
 
