@@ -1,0 +1,175 @@
+import type { Configuration, Reply, Session, Tokens } from './types.js';
+
+const API = 'https://api.github.com';
+const DEVICE_CODE_URL = 'https://github.com/login/device/code';
+const TOKEN_URL = 'https://github.com/login/oauth/access_token';
+const REFRESH_MARGIN = 60_000;
+const CACHE_LIMIT = 2000;
+
+export class SignedOut extends Error {
+  constructor() {
+    super('The session has ended');
+  }
+}
+
+export type TokenAnswer = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  refresh_token_expires_in?: number;
+  error?: string;
+  error_description?: string;
+  interval?: number;
+};
+
+export type DeviceAnswer = {
+  device_code?: string;
+  user_code?: string;
+  verification_uri?: string;
+  expires_in?: number;
+  interval?: number;
+  error?: string;
+  error_description?: string;
+};
+
+export type GitHub = ReturnType<typeof createGitHub>;
+
+export function unexpected(reply: Reply<unknown>, what: string): Error {
+  const message = (reply.body as { message?: unknown } | undefined)?.message;
+  return new Error(`GitHub answered ${reply.status} when reading ${what}${typeof message === 'string' ? `: ${message}` : ''}`);
+}
+
+function nextOf(link: string | null): string | undefined {
+  const next = link?.split(',').find((part) => /rel="next"/.test(part));
+  const url = next?.match(/<([^>]+)>/)?.[1];
+  return url?.startsWith(API) ? url.slice(API.length) : undefined;
+}
+
+function headersFor(token: string, etag?: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'filby-github-driver', ...(etag && { 'If-None-Match': etag }) };
+}
+
+async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
+  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
+  const answer = await response.json().catch(() => undefined);
+  if (typeof answer !== 'object' || answer === null) throw new Error(`GitHub answered ${response.status} to a sign-in request`);
+  return answer as Answer;
+}
+
+export function createGitHub({ clientId, now }: Pick<Configuration, 'clientId' | 'now'>) {
+  function toTokens(answer: TokenAnswer): Tokens {
+    return {
+      accessToken: answer.access_token as string,
+      ...(answer.refresh_token !== undefined && { refreshToken: answer.refresh_token }),
+      ...(answer.expires_in !== undefined && { expiresAt: now() + answer.expires_in * 1000 }),
+      ...(answer.refresh_token_expires_in !== undefined && { refreshExpiresAt: now() + answer.refresh_token_expires_in * 1000 }),
+    };
+  }
+
+  async function exchange(session: Session): Promise<boolean> {
+    const { refreshToken, refreshExpiresAt } = session.tokens;
+    if (refreshToken === undefined || (refreshExpiresAt !== undefined && now() >= refreshExpiresAt)) return false;
+    const answer = await post<TokenAnswer>(TOKEN_URL, { client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken });
+    if (answer.access_token === undefined) return false;
+    session.tokens = toTokens(answer);
+    return true;
+  }
+
+  function renew(session: Session): Promise<boolean> {
+    session.refreshing ??= exchange(session).finally(() => {
+      session.refreshing = undefined;
+    });
+    return session.refreshing;
+  }
+
+  async function token(session: Session): Promise<string> {
+    if (session.ended) throw new SignedOut();
+    const { expiresAt } = session.tokens;
+    if (session.refreshing || (expiresAt !== undefined && now() >= expiresAt - REFRESH_MARGIN)) {
+      if (!(await renew(session))) return end(session);
+    }
+    return session.tokens.accessToken;
+  }
+
+  function end(session: Session): never {
+    session.ended = true;
+    throw new SignedOut();
+  }
+
+  function limited(response: Response): boolean {
+    if (response.status === 429) return true;
+    return response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'));
+  }
+
+  function remember(session: Session, path: string, etag: string, reply: Reply<unknown>) {
+    session.cache.delete(path);
+    session.cache.set(path, { etag, reply });
+    if (session.cache.size > CACHE_LIMIT) session.cache.delete(session.cache.keys().next().value as string);
+  }
+
+  async function send(session: Session, path: string, revalidate: boolean, retry: boolean): Promise<Reply<unknown>> {
+    const used = await token(session);
+    const cached = revalidate ? session.cache.get(path) : undefined;
+    const response = await fetch(`${API}${path}`, { headers: headersFor(used, cached?.etag) });
+    if (response.status === 304 && cached) return cached.reply;
+    if (response.status === 401) {
+      if (!retry) return end(session);
+      if (session.tokens.accessToken === used && !(await renew(session))) return end(session);
+      return send(session, path, revalidate, false);
+    }
+    if (limited(response)) {
+      const reset = Number(response.headers.get('x-ratelimit-reset'));
+      throw new Error(`GitHub is limiting requests${reset ? ` until ${new Date(reset * 1000).toISOString()}` : ''}`);
+    }
+    if (response.status >= 500) throw new Error(`GitHub answered ${response.status} to a request for ${path}`);
+    const reply = { status: response.status, body: await response.json().catch(() => undefined), next: nextOf(response.headers.get('link')) };
+    const etag = response.headers.get('etag');
+    if (revalidate && response.status === 200 && etag) remember(session, path, etag, reply);
+    return reply;
+  }
+
+  function get<Body>(session: Session, path: string, revalidate = true): Promise<Reply<Body>> {
+    const running = session.inflight.get(path);
+    if (running) return running as Promise<Reply<Body>>;
+    const sending = send(session, path, revalidate, true).finally(() => session.inflight.delete(path));
+    session.inflight.set(path, sending);
+    return sending as Promise<Reply<Body>>;
+  }
+
+  async function all<Item>(session: Session, path: string, revalidate = true): Promise<Reply<Item[]>> {
+    const first = await get<Item[]>(session, path, revalidate);
+    if (first.status !== 200 || !Array.isArray(first.body)) return first;
+    const items = [...first.body];
+    for (let next = first.next; next !== undefined; ) {
+      const reply = await get<Item[]>(session, next, revalidate);
+      if (reply.status !== 200 || !Array.isArray(reply.body)) return reply;
+      items.push(...reply.body);
+      next = reply.next;
+    }
+    return { status: 200, body: items };
+  }
+
+  function once<Value>(session: Session, key: string, read: () => Promise<Value>): Promise<Value> {
+    const held = session.memo.get(key);
+    if (held) return held as Promise<Value>;
+    const reading = read();
+    session.memo.set(key, reading);
+    reading.catch(() => session.memo.delete(key));
+    return reading;
+  }
+
+  async function fetchUser(tokens: Tokens): Promise<Reply<unknown>> {
+    const response = await fetch(`${API}/user`, { headers: headersFor(tokens.accessToken) });
+    return { status: response.status, body: await response.json().catch(() => undefined) };
+  }
+
+  return {
+    get,
+    all,
+    once,
+    toTokens,
+    fetchUser,
+    startDevice: () => post<DeviceAnswer>(DEVICE_CODE_URL, { client_id: clientId }),
+    pollDevice: (deviceCode: string) => post<TokenAnswer>(TOKEN_URL, { client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+  };
+}

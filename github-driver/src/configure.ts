@@ -1,0 +1,76 @@
+import type { DriverServer } from '@filby/driver-interface';
+import type { Configuration, Environment, FactoryOptions, Folder, Server } from './types.js';
+
+const known = ['repository', 'clientId', 'migrations', 'packageFile'];
+const secrets = /secret|token|private|password/i;
+
+function invalid(message: string): never {
+  throw new Error(`The configuration of the GitHub driver is not valid: ${message}`);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function toPath(value: unknown, what: string): string {
+  if (!isText(value)) invalid(`${what} must be a path within the repository`);
+  const path = value.trim().replace(/^\.?\/+/, '').replace(/\/+$/, '');
+  if (path === '' || path === '.' || path.split('/').includes('..')) invalid(`${what} must be a path within the repository, and '${value}' is not`);
+  return path;
+}
+
+function toFolders(migrations: unknown): Folder[] {
+  if (migrations === undefined) return [{ path: 'migrations', namespace: 'default' }];
+  if (typeof migrations === 'string') return [{ path: toPath(migrations, 'migrations'), namespace: 'default' }];
+  if (!Array.isArray(migrations) || migrations.length === 0) invalid('migrations must be a folder, or a list of folders that each have a namespace');
+  const folders = migrations.map((each) => {
+    if (!isObject(each)) invalid('each entry of migrations must be an object with a folder and a namespace');
+    if (each.namespace !== undefined && !isText(each.namespace)) invalid('the namespace of a migrations folder must be text');
+    return { path: toPath(each.folder, 'the folder of each entry of migrations'), namespace: each.namespace === undefined ? 'default' : each.namespace.trim() };
+  });
+  for (const [index, folder] of folders.entries()) {
+    const earlier = folders.slice(0, index);
+    if (earlier.some(({ namespace }) => namespace === folder.namespace)) invalid(`two migrations folders have the namespace '${folder.namespace}'`);
+    if (earlier.some(({ path }) => path === folder.path || path.startsWith(`${folder.path}/`) || folder.path.startsWith(`${path}/`))) invalid(`the migrations folder '${folder.path}' is listed twice, or is inside another`);
+  }
+  return folders;
+}
+
+function toServers(servers: DriverServer[]): Server[] {
+  if (servers.length === 0) invalid('no server names the driver in its source');
+  const placed = servers.map(({ id, name, source, upstream }) => {
+    if (!isText(source.branch)) invalid(`the source of the server '${name}' must give its branch`);
+    const unknown = Object.keys(source).filter((key) => key !== 'branch');
+    if (unknown.length > 0) invalid(`the source of the server '${name}' holds '${unknown[0]}', which the driver does not read`);
+    return { id, branch: source.branch.trim(), ...(upstream !== undefined && { upstream }) };
+  });
+  for (const [index, server] of placed.entries()) {
+    if (placed.slice(0, index).some(({ branch }) => branch === server.branch)) invalid(`two servers have the branch '${server.branch}'`);
+  }
+  const firsts = placed.filter(({ upstream }) => upstream === undefined);
+  if (firsts.length !== 1) invalid(`the servers must form one pipeline with one first server, and ${firsts.length} servers have no upstream`);
+  return placed;
+}
+
+export function configure(options: unknown, servers: DriverServer[], environment: Environment = {}): Configuration {
+  if (!isObject(options)) invalid('the options must be an object');
+  for (const key of Object.keys(options)) {
+    if (secrets.test(key)) invalid(`the options hold '${key}'. The driver needs no secret, and must not be given one in a configuration file`);
+    if (!known.includes(key)) invalid(`the options hold '${key}', which the driver does not read`);
+  }
+  const { repository, clientId, migrations, packageFile } = options as FactoryOptions;
+  if (!isText(repository) || !/^[\w.-]+\/[\w.-]+$/.test(repository.trim())) invalid("repository must name a GitHub repository as 'owner/name'");
+  if (!isText(clientId)) invalid('clientId must be the client id of your GitHub App');
+  return {
+    repository: repository.trim(),
+    clientId: clientId.trim(),
+    folders: toFolders(migrations),
+    packageFile: packageFile === undefined ? 'package.json' : toPath(packageFile, 'packageFile'),
+    servers: toServers(servers),
+    now: environment.now ?? Date.now,
+  };
+}
