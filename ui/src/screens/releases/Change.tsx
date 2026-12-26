@@ -7,6 +7,14 @@ import type { Level, Row, Unlinked } from '../../releases';
 
 const WEB_ADDRESS = /^https?:\/\//i;
 
+const UNLINKED_TEXT = {
+  named: (name: string) => `Release ${name}`,
+  unnamed: 'A release',
+  merged: (branch: string) => `was merged into the ${branch} branch without a merge commit resulting in the changes table becoming out of step with the server.`,
+  mergedSomewhere: 'was merged without a merge commit resulting in the changes table becoming out of step with the server.',
+  remedy: 'Proposing, approving and merging the most recent change will bring them back in step.',
+};
+
 export type ChangeNotice = { kind: 'warning' | 'error'; text: string };
 
 export function BranchLine({ branches }: { branches: Branches | undefined }) {
@@ -93,10 +101,10 @@ export function ChangeNotices({ row, from }: { row: Row; from: string | undefine
   );
 }
 
-export function UnlinkedRelease({ release: { name, link } }: { release: Unlinked }) {
-  const title = name ? `Release ${name}` : 'A release';
+export function UnlinkedRelease({ release: { name, link }, branch }: { release: Unlinked; branch: string | undefined }) {
+  const title = name ? UNLINKED_TEXT.named(name) : UNLINKED_TEXT.unnamed;
   return (
-    <Notice kind="warning">
+    <>
       {link && WEB_ADDRESS.test(link) ? (
         <a href={link} target="_blank" rel="noreferrer">
           {title}
@@ -104,8 +112,8 @@ export function UnlinkedRelease({ release: { name, link } }: { release: Unlinked
       ) : (
         title
       )}{' '}
-      was merged without a merge commit
-    </Notice>
+      {branch ? UNLINKED_TEXT.merged(branch) : UNLINKED_TEXT.mergedSomewhere} {UNLINKED_TEXT.remedy}
+    </>
   );
 }
 
