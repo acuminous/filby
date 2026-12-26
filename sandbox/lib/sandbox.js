@@ -179,7 +179,8 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
       const held = stub.state().applied;
       const holding = (migration) => held.find((row) => row.namespace === migration.namespace && row.level === migration.level);
       const kept = migrationsOf(branch.changes).filter(({ migration }) => (scope === undefined || migration.namespace === scope ? within(migration, level) : holding(migration)));
-      await stub.set({ applied: [...OWN, ...kept.map(({ migration }) => holding(migration) ?? toRow(migration, Date.now()))] });
+      const now = Date.now();
+      await stub.set({ applied: [...OWN, ...kept.map(({ migration }) => holding(migration) ?? toRow(migration, now))] });
     },
 
     async setVersions(id, { versions }) {
