@@ -10,6 +10,7 @@
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.price-list-1.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-14h"}
     },
     {
@@ -20,6 +21,7 @@
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 8, "name": "0008.price-list-2.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-13h"}
     },
     {
@@ -30,6 +32,7 @@
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 9, "name": "0009.price-list-3.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-12h"}
     },
     {
@@ -40,6 +43,7 @@
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 10, "name": "0010.price-list-4.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-11h"}
     },
     {
@@ -50,6 +54,7 @@
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 11, "name": "0011.price-list-5.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-10h"}
     },
     {
@@ -60,6 +65,7 @@
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 12, "name": "0012.price-list-6.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-9h"}
     },
     {
@@ -70,6 +76,7 @@
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 13, "name": "0013.price-list-7.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-8h"}
     },
     {
@@ -80,6 +87,7 @@
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 14, "name": "0014.price-list-8.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-7h"}
     },
     {
@@ -90,6 +98,7 @@
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 15, "name": "0015.price-list-9.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-6h"}
     },
     {
@@ -100,6 +109,7 @@
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 16, "name": "0016.price-list-10.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-5h"}
     },
     {
@@ -110,6 +120,7 @@
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 17, "name": "0017.price-list-11.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-4h"}
     },
     {
@@ -120,6 +131,7 @@
       "approver": "ben",
       "migrations": [{"namespace": "default", "level": 18, "name": "0018.price-list-12.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-3h"}
     },
     {
@@ -130,6 +142,7 @@
       "approver": "cy",
       "migrations": [{"namespace": "default", "level": 19, "name": "0019.price-list-13.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-2h"}
     },
     {
@@ -140,6 +153,7 @@
       "approver": "ada",
       "migrations": [{"namespace": "default", "level": 20, "name": "0020.price-list-14.yaml"}],
       "changesOtherThanMigrations": false,
+      "packageVersion": "1.5.0",
       "since": {"development": "-1h"}
     }
   ],

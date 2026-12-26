@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
-const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'version-error'];
+const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
 const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changesOtherThanMigrations: false };
 
@@ -30,6 +30,8 @@ describe('The scenarios of the sandbox', () => {
 
   const pending = ({ changes }) => changes.filter(({ status }) => status === 'AWAITING' || status === 'PARTIAL').map(({ id }) => id);
   const ids = (items) => items.map(({ id }) => id);
+  const parts = (version) => version.split('.').map(Number);
+  const descending = (one, other) => parts(other).reduce((found, part, index) => found || part - parts(one)[index], 0);
 
   it('are listed by name with a description', async () => {
     const scenarios = await listScenarios();
@@ -49,7 +51,22 @@ describe('The scenarios of the sandbox', () => {
       assert.deepEqual(state.users.map(({ userName }) => userName), ['ada', 'ben', 'cy']);
       for (const { stub } of state.servers) assert.equal(stub.hooks.length, 2);
     });
+
+    it(`give every change and draft of ${name} a package version, which never goes down along a branch`, async () => {
+      const { state } = await loaded(name);
+      for (const { id, changes, drafts } of state.servers) {
+        const without = [...changes, ...drafts].filter(({ packageVersion }) => packageVersion === undefined);
+        assert.deepEqual(ids(without), [], id);
+        const versions = [...drafts, ...changes].flatMap(({ packageVersion }) => packageVersion ?? []);
+        assert.deepEqual(versions, [...versions].sort(descending), `${name} ${id}`);
+      }
+    });
   }
+
+  it('have a server that is up to date running the package version of its newest change', async () => {
+    const { development, staging, production } = await loaded('up-to-date');
+    for (const server of [development, staging, production]) assert.deepEqual([...new Set(server.stub.versions)], [server.changes[0].packageVersion]);
+  });
 
   it('have an up-to-date pipeline', async () => {
     const { development, staging, production } = await loaded('up-to-date');
@@ -59,7 +76,7 @@ describe('The scenarios of the sandbox', () => {
       assert.deepEqual(server.available, []);
       assert.deepEqual(server.stub.mode, { kind: 'ANSWERING' });
     }
-    assert.deepEqual(development.changes.map(({ status }) => status), ['DEPLOYED', 'DEPLOYED', 'MERGED', 'DEPLOYED', 'DEPLOYED', 'DEPLOYED']);
+    assert.deepEqual(development.changes.map(({ status }) => status), ['DEPLOYED', 'DEPLOYED', 'DEPLOYED', 'DEPLOYED', 'DEPLOYED', 'DEPLOYED']);
   });
 
   it('have changes awaiting deployment', async () => {
@@ -112,6 +129,59 @@ describe('The scenarios of the sandbox', () => {
     const { staging } = await loaded('version-error');
     assert.equal((await fetch(`${staging.stub.url}/admin/instances`)).status, 500);
     assert.equal((await fetch(`${staging.stub.url}/admin/migrations`)).status, 200);
+  });
+
+  it('have a change of code alone that Staging is not yet running', async () => {
+    const { development, staging } = await loaded('code-awaiting-deployment');
+    assert.deepEqual({ id: staging.changes[0].id, migrations: staging.changes[0].migrations, code: staging.changes[0].changesOtherThanMigrations, version: staging.changes[0].packageVersion }, { id: 'booking-emails', migrations: [], code: true, version: '1.5.0' });
+    assert.deepEqual(staging.stub.versions, ['1.4.0']);
+    assert.deepEqual(development.stub.versions, ['1.5.0']);
+    assert.deepEqual(staging.available, []);
+    assert.deepEqual(pending(staging), ['booking-emails']);
+    assert.deepEqual(pending(development), []);
+    await sandbox.setVersions('staging', { versions: ['1.5.0'] });
+    assert.equal((await sandbox.state()).servers[1].changes[0].status, 'DEPLOYED');
+    await sandbox.setVersions('staging', { versions: [] });
+    assert.equal((await sandbox.state()).servers[1].changes[0].status, 'MERGED');
+  });
+
+  it('have available changes with code, with migrations and with both that Development has not deployed', async () => {
+    const { development, staging } = await loaded('code-warning');
+    assert.deepEqual(staging.available.map(({ id, migrations, changesOtherThanMigrations, packageVersion }) => [id, migrations.length, changesOtherThanMigrations, packageVersion]), [
+      ['summer-offers', 1, true, '1.5.0'],
+      ['booking-emails', 0, true, '1.5.0'],
+      ['pitch-prices', 1, false, '1.5.0'],
+    ]);
+    assert.deepEqual(development.stub.versions, ['1.4.0']);
+    assert.deepEqual(pending(development), ['summer-offers', 'booking-emails', 'pitch-prices']);
+    assert.deepEqual(pending(staging), []);
+  });
+
+  it('have a driver that cannot read the package version of any change, until the fault is removed', async (context) => {
+    context.mock.method(console, 'error', () => {});
+    const { state, staging } = await loaded('package-version-error');
+    assert.deepEqual(state.faults, { getPackageVersion: { kind: 'FAIL', message: 'The in-memory driver was told to fail getPackageVersion' } });
+    assert.deepEqual(ids(staging.available), ['booking-emails', 'pitch-prices']);
+    const read = async () => (await (await fetch(`${state.ui}/servers/staging/package-versions?change=booking-emails&change=season-dates`)).json()).value.items;
+    assert.deepEqual(await read(), [
+      { id: 'booking-emails', version: null },
+      { id: 'season-dates', version: null },
+    ]);
+    sandbox.fault({ operation: 'getPackageVersion', kind: 'NONE' });
+    assert.deepEqual(await read(), [
+      { id: 'booking-emails', version: '1.5.0' },
+      { id: 'season-dates', version: '1.4.0' },
+    ]);
+    await sandbox.reset();
+    assert.deepEqual((await sandbox.state()).faults, state.faults);
+  });
+
+  it('have an upstream server whose version cannot be read while its migrations can', async () => {
+    const { development, staging } = await loaded('upstream-version-error');
+    assert.equal((await fetch(`${development.stub.url}/admin/instances`)).status, 500);
+    assert.equal((await fetch(`${development.stub.url}/admin/migrations`)).status, 200);
+    assert.equal((await fetch(`${staging.stub.url}/admin/instances`)).status, 200);
+    assert.deepEqual(ids(staging.available), ['summer-offers', 'booking-emails', 'pitch-prices']);
   });
 
   it('have a failing hook and one that has given up', async () => {
@@ -196,13 +266,27 @@ describe('A scenario', () => {
     assert.deepEqual({ description: scenario.description, ui: scenario.ui, users: scenario.users }, { description: 'Extended twice', ui: { releases: { pageSize: 5 } }, users: USERS });
   });
 
+  it('starts with the faults it gives the driver, and is refused for a fault the driver cannot have', async () => {
+    await writeFile(join(directory, 'slow.json'), JSON.stringify({ extends: 'base', faults: { listChanges: { kind: 'SLOW', milliseconds: 20 }, branch: { kind: 'FAIL', message: 'No branch' } } }));
+    const sandbox = await createSandbox({ scenario: 'slow', directory, ports: { ui: 0, control: 0, stubs: 0 } }).start();
+    try {
+      assert.deepEqual((await sandbox.state()).faults, { listChanges: { kind: 'SLOW', milliseconds: 20 }, branch: { kind: 'FAIL', message: 'No branch' } });
+      await writeFile(join(directory, 'unknown.json'), JSON.stringify({ extends: 'base', faults: { listEverything: { kind: 'FAIL' } } }));
+      await assert.rejects(sandbox.loadScenario('unknown'), /listEverything is not an operation of a driver/);
+      await writeFile(join(directory, 'none.json'), JSON.stringify({ extends: 'base', faults: { branch: { kind: 'NONE' } } }));
+      await assert.rejects(sandbox.loadScenario('none'), { message: "The scenario 'none' gives 'branch' a fault of NONE, which is not one of FAIL, SLOW" });
+    } finally {
+      await sandbox.stop();
+    }
+  });
+
   it('is refused with the reason when it is not valid', async () => {
     const refused = (name, message) => assert.rejects(loadScenario(name, { directory }), { message });
     await refused('missing', "There is no scenario named 'missing'");
     await refused('../base', "A scenario is named in lower case letters, digits and hyphens, and '../base' is not");
     await refused('broken', /^The scenario 'broken' is not valid JSON/);
     await refused('loop-a', "The scenario 'loop-a' extends itself, through 'loop-b' and 'loop-a'");
-    await refused('unknown-key', "The scenario 'unknown-key' holds 'seed', which is not one of description, extends, servers, users, access, changes, drafts, releases, state, ui");
+    await refused('unknown-key', "The scenario 'unknown-key' holds 'seed', which is not one of description, extends, servers, users, access, changes, drafts, releases, state, faults, ui");
     await refused('unknown-state', "The scenario 'unknown-state' gives a state for 'staging', which is not the id of one of its servers");
     await refused('no-servers', "The scenario 'no-servers' names no servers");
     await refused('no-users', "The scenario 'no-users' names no users");

@@ -1,0 +1,5 @@
+{
+  "description": "Development fails when asked for its instances, so Staging cannot tell whether Development runs the code in its available changes",
+  "extends": "code-warning",
+  "state": {"development": {"routes": {"instances": {"kind": "STATUS", "status": 500}}}}
+}

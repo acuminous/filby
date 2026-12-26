@@ -17,11 +17,11 @@ const APPLIED = '2026-12-10T08:00:00.000Z';
 const SIGN_IN = 'Sign in to In-Memory Repository';
 const READ = ['READ_CHANGES'];
 
-type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changesOtherThanMigrations: boolean; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
+type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changesOtherThanMigrations: boolean; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; approver: string }> };
 type Down = number | 'no connection' | 'timeout' | 'malformed';
 type Target = { applied: Applied[]; down?: Down; pageMax?: number; reads: string[]; versions?: (string | null)[]; instances?: Down | { body: unknown } };
 type Memory = { arrive(title: string): void };
-type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string; hidden?: string[]; releases?: Record<string, string | number>; between?: (page: number, memory: Memory) => void; versions?: Target['versions']; instances?: Target['instances'] };
+type Setup = { changes?: SeedChange[]; applied?: Applied[]; nobody?: Record<string, string[]>; cy?: Record<string, string[]>; url?: string; user?: string; hidden?: string[]; releases?: Record<string, string | number>; between?: (page: number, memory: Memory) => void; versions?: Target['versions']; instances?: Target['instances']; packageVersions?: boolean };
 
 function migration(level: number, slug: string, namespace = 'default') {
   const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
@@ -68,7 +68,7 @@ function filby(target: Target) {
   };
 }
 
-async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances }: Setup = {}) {
+async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances, packageVersions = false }: Setup = {}) {
   const development: Target = { applied: reported, reads: [], versions, instances };
   const staging: Target = { applied: reported, reads: [], versions, instances };
   const options = {
@@ -82,6 +82,7 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     { name: 'Local', filby: filby({ applied: [], reads: [] }) },
   ];
   const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'development', name: 'Development', source: { branch: 'main' } }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] });
+  if (!packageVersions) Reflect.deleteProperty(made, 'getPackageVersion');
   const unseen = new Set(hidden);
   const driver: Memory = { arrive: (title) => void unseen.delete(title) };
   const listChanges = made.listChanges.bind(made);

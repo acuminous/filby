@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Change, Draft, Driver, Release, Result } from '@filby/driver-interface';
 import { describeDraft, describeRelease, toChange } from './driver.js';
 import { createMemory } from './memory.js';
-import type { Arriving, Store } from './store.js';
+import type { Arriving, Present, Store } from './store.js';
 import type { Configuration, Options, Seed } from './types.js';
 import { validateArriving } from './validate.js';
 
@@ -26,13 +26,15 @@ export type Actor = {
   withdrawRelease(server: string, release: string): Promise<Result<Release>>;
 };
 
+export type Versioned<Item extends object> = Item & { packageVersion?: string };
+
 export type ServerState = {
   name: string;
   branch: string;
   upstream?: string;
-  changes: Change[];
-  available: Change[];
-  drafts: Draft[];
+  changes: Versioned<Change>[];
+  available: Versioned<Change>[];
+  drafts: Versioned<Draft>[];
   releases: Release[];
 };
 
@@ -53,12 +55,20 @@ export type Controller = {
   state(): State;
 };
 
+function versioned<Item extends object>(item: Item, packageVersion: string | undefined): Versioned<Item> {
+  return packageVersion === undefined ? item : { ...item, packageVersion };
+}
+
+function versionedChange(present: Present): Versioned<Change> {
+  return versioned(toChange(present), present.change.packageVersion);
+}
+
 type Wait = { operation: Operation; finish(): void };
 
 type Call = (...parameters: unknown[]) => Promise<unknown>;
 
-export function createControlled(configuration: Configuration, seed?: Seed, options?: Options): { driver: Driver; controller: Controller; store: Store } {
-  const { driver: inner, store } = createMemory(configuration, seed, options);
+export function createControlled(configuration: Configuration, seed?: Seed, options?: Options, reading?: boolean): { driver: Driver; controller: Controller; store: Store } {
+  const { driver: inner, store, versioned: versions } = createMemory(configuration, seed, options, reading);
   const servers = structuredClone(configuration.servers);
   const operations = Object.keys(inner).filter((key) => typeof inner[key as keyof Driver] === 'function') as Operation[];
   const faults = new Map<Operation, Fault>();
@@ -110,13 +120,13 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
 
     changeArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, versions);
       return store.changeArrives(server, arriving);
     },
 
     draftArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, versions);
       return store.draftArrives(server, arriving);
     },
 
@@ -169,9 +179,9 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
           name,
           branch: store.branch(name),
           ...(upstream !== undefined && { upstream }),
-          changes: [...store.present(name)].reverse().map(toChange),
-          available: [...store.available(name)].reverse().map(toChange),
-          drafts: store.drafts.filter((draft) => draft.server === name).reverse().map(describeDraft),
+          changes: [...store.present(name)].reverse().map(versionedChange),
+          available: [...store.available(name)].reverse().map(versionedChange),
+          drafts: store.drafts.filter((draft) => draft.server === name).reverse().map((draft) => versioned(describeDraft(draft), draft.packageVersion)),
           releases: store.releases.filter((release) => release.server === name).reverse().map(describeRelease),
         })),
         faults: Object.fromEntries(faults),

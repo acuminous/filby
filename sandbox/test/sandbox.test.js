@@ -65,7 +65,7 @@ describe('The sandbox', () => {
       assert.deepEqual((await ui('/servers/staging/branches')).body, { ok: true, value: { branch: 'staging', upstream: 'main' } });
       const { body } = await ui('/servers/staging/changes?page=1&size=5');
       assert.deepEqual(ids(body.value.items), ['summer-offers', 'pitch-prices', 'season-dates', 'catalogue-2026', 'park-webhooks']);
-      assert.deepEqual((await ui('/drivers/filby-in-memory-driver/capabilities')).body, { name: 'In-Memory Repository', signIn: 'PASSWORD' });
+      assert.deepEqual((await ui('/drivers/filby-in-memory-driver/capabilities')).body, { name: 'In-Memory Repository', signIn: 'PASSWORD', packageVersions: true });
     });
 
     it('which reads what a server has applied, its versions and its hooks from the stub', async () => {
@@ -147,6 +147,22 @@ describe('The sandbox', () => {
       assert.deepEqual(of(listed.state, 'development').levels, { branch: { default: 10, prices: 1 }, server: { default: 8 } });
     });
 
+    it('with the package version of the newest change on the branch, or the one it gives, which Filby UI reads', async () => {
+      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Plain' });
+      assert.equal(of(plain.state, 'development').changes[0].packageVersion, '1.5.0');
+      const versioned = await accepted('/api/driver/changes', { server: 'development', author: 'ada', title: 'Versioned', packageVersion: '1.6.0' });
+      assert.equal(of(versioned.state, 'development').changes[0].packageVersion, '1.6.0');
+      assert.equal(of(versioned.state, 'staging').available[0].packageVersion, '1.6.0');
+      const next = await accepted('/api/driver/drafts', { server: 'development', author: 'ada', title: 'Next' });
+      assert.equal(of(next.state, 'development').drafts[0].packageVersion, '1.6.0');
+      const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'ada', title: 'A draft', packageVersion: '1.7.0' });
+      assert.equal(of(draft.state, 'development').drafts[0].packageVersion, '1.7.0');
+      assert.deepEqual((await ui(`/servers/staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
+        { id: versioned.id, version: '1.6.0' },
+        { id: plain.id, version: '1.5.0' },
+      ]);
+    });
+
     it('as a draft', async () => {
       const { id, state } = await accepted('/api/driver/drafts', { server: 'development', author: 'ben', title: 'Glamping pods' });
       assert.deepEqual(of(state, 'development').drafts.map((draft) => ({ id: draft.id, state: draft.state, author: draft.author.id, levels: draft.migrations.map(({ level }) => level) })), [{ id, state: 'DRAFT', author: 'ben', levels: [10] }]);
@@ -157,6 +173,7 @@ describe('The sandbox', () => {
       await refused('/api/driver/changes', { server: 'development', author: 'dee', title: 'Unknown' }, 'The arrival is not valid: author is dee, who is not a user');
       await refused('/api/driver/changes', { server: 'development', author: 'ada' }, 'An arrival needs a title');
       await refused('/api/driver/drafts', { server: 'development', author: 'ada', title: 'Many', migrations: 21 }, 'The migrations of an arrival are a list, or a number of them from 0 to 20');
+      await refused('/api/driver/changes', { server: 'development', author: 'ada', title: 'Blank', packageVersion: ' ' }, 'The arrival is not valid: packageVersion must be a string that is not blank');
     });
   });
 
@@ -204,6 +221,14 @@ describe('The sandbox', () => {
       assert.equal((await ui('/servers/staging/changes')).status, 200);
     });
 
+    it('that makes the package version of every change unreadable, which Filby UI reports for each change', async (context) => {
+      context.mock.method(console, 'error', () => {});
+      await accepted('/api/driver/faults', { operation: 'getPackageVersion', kind: 'FAIL' });
+      assert.deepEqual((await ui('/servers/staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: null }]);
+      await accepted('/api/driver/faults', { operation: 'getPackageVersion', kind: 'NONE' });
+      assert.deepEqual((await ui('/servers/staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: '1.5.0' }]);
+    });
+
     it('that makes an operation answer slowly', async () => {
       const { state } = await accepted('/api/driver/faults', { operation: 'branch', kind: 'SLOW', milliseconds: 150 });
       assert.deepEqual(state.faults, { branch: { kind: 'SLOW', milliseconds: 150 } });
@@ -215,7 +240,7 @@ describe('The sandbox', () => {
 
     it('unless it is not one the driver has', async () => {
       await refused('/api/driver/faults', { operation: 'listChanges', kind: 'BREAK' }, 'A fault is one of FAIL, SLOW, NONE, not BREAK');
-      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, withdrawDraft, listChanges, listReleases, proposeRelease, approveRelease, withdrawRelease, getOrigin');
+      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, withdrawDraft, listChanges, getPackageVersion, listReleases, proposeRelease, approveRelease, withdrawRelease, getOrigin');
       await refused('/api/driver/faults', { operation: 'branch', kind: 'SLOW' }, 'A slow operation waits for a number of milliseconds above zero');
     });
   });

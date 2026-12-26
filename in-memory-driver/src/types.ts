@@ -46,6 +46,7 @@ export type SeedChange = {
   approver?: string;
   migrations: SeedMigration[];
   changesOtherThanMigrations: boolean;
+  packageVersion?: string;
   link?: string;
   since: Record<string, string>;
   releasedBy?: Record<string, SeedReleasedBy>;
@@ -59,6 +60,7 @@ export type SeedDraft = {
   author: string;
   migrations: SeedMigration[];
   changesOtherThanMigrations: boolean;
+  packageVersion?: string;
   link?: string;
   preparedAt: string;
   proposer?: string;

@@ -7,7 +7,7 @@ export const SCENARIOS = fileURLToPath(new URL('../scenarios', import.meta.url))
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AGO = /^-(\d+)([smhd])$/;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
-const KEYS = ['description', 'extends', 'servers', 'users', 'access', 'changes', 'drafts', 'releases', 'state', 'ui'];
+const KEYS = ['description', 'extends', 'servers', 'users', 'access', 'changes', 'drafts', 'releases', 'state', 'faults', 'ui'];
 const LISTS = ['changes', 'drafts', 'releases'];
 const DRAFT_ACCESS = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'WITHDRAW_DRAFT'];
 const RELEASE_ACCESS = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'WITHDRAW_RELEASE'];
@@ -40,6 +40,7 @@ export async function loadScenario(name, { directory = SCENARIOS, now = new Date
     access: merged.access ?? everything(servers, users),
     seed: { changes: timed.changes, drafts: timed.drafts, releases: timed.releases },
     state: timed.state,
+    faults: toFaults(merged.faults ?? {}, fail),
     ui: merged.ui ?? {},
   };
 }
@@ -83,6 +84,13 @@ function toServers(servers, fail) {
     const upstream = listed.find((each) => each.name === from);
     if (!upstream) fail(`has the server '${server.name}' receiving releases from '${from}', which is not one of its servers`);
     return { ...server, upstream: upstream.id };
+  });
+}
+
+function toFaults(faults, fail) {
+  return Object.entries(faults).map(([operation, { kind, message, milliseconds } = {}]) => {
+    if (kind !== 'FAIL' && kind !== 'SLOW') fail(`gives '${operation}' a fault of ${String(kind)}, which is not one of FAIL, SLOW`);
+    return { operation, kind, message, milliseconds };
   });
 }
 

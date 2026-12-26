@@ -1,11 +1,14 @@
 import { Notice } from '../../components/Notice';
 
-export function VersionError({ server }: { server: string }) {
+export function VersionError({ servers }: { servers: string[] }) {
+  if (servers.length === 0) return null;
   return (
     <div class="version-error-row">
-      <Notice kind="error" role="alert">
-        Error retrieving {server} server package version
-      </Notice>
+      {servers.map((server) => (
+        <Notice key={server} kind="error" role="alert">
+          Error retrieving {server} server package version
+        </Notice>
+      ))}
     </div>
   );
 }
