@@ -82,8 +82,8 @@ describe('A fixture', () => {
   it('is left with no drafts, changes, releases or sessions when it is reset', async () => {
     const fixture = createFixture(everything, roles, quiet);
     const session = await fixture.signIn('one');
-    await fixture.draftArrives({ author: 'one', title: 'A draft', comment: '', migrations: [], changeTypes: ['CODE'] });
-    const change = await fixture.changeArrives({ author: 'two', title: 'A change', comment: '', migrations: [], changeTypes: ['CODE'] });
+    await fixture.draftArrives({ author: 'one', title: 'A draft', comment: '', migrations: [], changeTypes: ['CODE'], packageVersion: '1.0.0' });
+    const change = await fixture.changeArrives({ author: 'two', title: 'A change', comment: '', migrations: [], changeTypes: ['CODE'], packageVersion: '1.0.0' });
     accepted(await fixture.driver.proposeRelease({ session, server: 'Production', upTo: change }));
     await fixture.reset();
     refused(await fixture.driver.whoAmI({ session }), RefusalReason.NOT_SIGNED_IN);

@@ -47,11 +47,6 @@ export function seeded(): Required<Seed> {
   };
 }
 
-export function unversioned(): Required<Seed> {
-  const { changes, drafts, releases } = seeded();
-  return { changes: changes.map(({ packageVersion, ...change }) => change), drafts: drafts.map(({ packageVersion, ...draft }) => draft), releases };
-}
-
 export async function signIn(driver: Driver, userName: string): Promise<string> {
   const step = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName, password: `${userName}-secret` }));
   if (step.status !== SignInStatus.SIGNED_IN) assert.fail(`Expected ${userName} to be signed in`);

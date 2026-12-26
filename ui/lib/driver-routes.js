@@ -50,8 +50,8 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   }
 
   async function capabilities(_, { driver }) {
-    const { name, signIn: method, packageVersions: versioned } = await driver.capabilities();
-    return json(200, { name, signIn: method, ...(versioned === true && typeof driver.getPackageVersion === 'function' && { packageVersions: true }) });
+    const { name, signIn: method } = await driver.capabilities();
+    return json(200, { name, signIn: method });
   }
 
   async function user(request, entry) {
@@ -114,7 +114,6 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
   async function packageVersions(request, driver, _, query) {
     const asked = [...new Set(query.getAll('change'))];
     if (asked.length > pageSize || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${pageSize} changes at a time, each named by its id` });
-    if (typeof driver.getPackageVersion !== 'function' || (await driver.capabilities()).packageVersions !== true) return json(200, { ok: true, value: {} });
     const versions = new Map();
     const waiting = [...asked];
     const reader = async () => {

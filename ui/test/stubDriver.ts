@@ -68,6 +68,7 @@ export function stubDriver(interfaceVersion: string, method: Method = 'PASSWORD'
     whoAmI: called('whoAmI', ({ session }): Result<User> => (session !== undefined && sessions.has(session) ? { ok: true, value: ADA } : { ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } })),
     access: called('access', ({ session }) => (session !== undefined && sessions.has(session) ? ['READ_CHANGES', 'READ_DRAFTS'] : ['READ_CHANGES'])),
     branch: unused('branch'),
+    getPackageVersion: unused('getPackageVersion'),
     waiting: unused('waiting'),
     listDrafts: unused('listDrafts'),
     getDraft: unused('getDraft'),

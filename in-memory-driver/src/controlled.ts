@@ -26,7 +26,7 @@ export type Actor = {
   withdrawRelease(server: string, release: string): Promise<Result<Release>>;
 };
 
-export type Versioned<Item extends object> = Item & { packageVersion?: string };
+export type Versioned<Item extends object> = Item & { packageVersion: string };
 
 export type ServerState = {
   name: string;
@@ -55,8 +55,8 @@ export type Controller = {
   state(): State;
 };
 
-function versioned<Item extends object>(item: Item, packageVersion: string | undefined): Versioned<Item> {
-  return packageVersion === undefined ? item : { ...item, packageVersion };
+function versioned<Item extends object>(item: Item, packageVersion: string): Versioned<Item> {
+  return { ...item, packageVersion };
 }
 
 function versionedChange(present: Present): Versioned<Change> {
@@ -67,8 +67,8 @@ type Wait = { operation: Operation; finish(): void };
 
 type Call = (...parameters: unknown[]) => Promise<unknown>;
 
-export function createControlled(configuration: Configuration, seed?: Seed, options?: Options, reading?: boolean): { driver: Driver; controller: Controller; store: Store } {
-  const { driver: inner, store, versioned: versions } = createMemory(configuration, seed, options, reading);
+export function createControlled(configuration: Configuration, seed?: Seed, options?: Options): { driver: Driver; controller: Controller; store: Store } {
+  const { driver: inner, store } = createMemory(configuration, seed, options);
   const servers = structuredClone(configuration.servers);
   const operations = Object.keys(inner).filter((key) => typeof inner[key as keyof Driver] === 'function') as Operation[];
   const faults = new Map<Operation, Fault>();
@@ -120,13 +120,13 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
 
     changeArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving, versions);
+      validateArriving(configuration, arriving);
       return store.changeArrives(server, arriving);
     },
 
     draftArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving, versions);
+      validateArriving(configuration, arriving);
       return store.draftArrives(server, arriving);
     },
 

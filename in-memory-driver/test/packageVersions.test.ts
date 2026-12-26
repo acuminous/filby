@@ -3,24 +3,16 @@ import { describe, it } from 'node:test';
 import { Access, ChangeListing, RefusalReason } from '@filby/driver-interface';
 import { createFixture } from '../src/fixture.js';
 import { createDriver } from '../src/index.js';
-import { accepted, configured, everyDraftAccess, everyReleaseAccess, everything, page, quiet, refused, roles, seeded, signIn, unversioned } from './support.js';
+import { accepted, configured, everyDraftAccess, everyReleaseAccess, everything, page, quiet, refused, roles, seeded, signIn } from './support.js';
 
 const all = { Staging: everyDraftAccess, Production: everyReleaseAccess };
 const configuration = configured({ nobody: { Staging: [Access.READ_CHANGES] }, users: { ada: all, ben: all } });
 
 function reading(driver: ReturnType<typeof createDriver>) {
-  const read = driver.getPackageVersion?.bind(driver);
-  if (!read) assert.fail('Expected the driver to read package versions');
-  return read;
+  return driver.getPackageVersion.bind(driver);
 }
 
 describe('The package version of a change', () => {
-  it('is one of the things the driver says it reads', async () => {
-    const driver = createDriver(configuration, seeded(), quiet);
-    assert.equal((await driver.capabilities()).packageVersions, true);
-    assert.equal(typeof driver.getPackageVersion, 'function');
-  });
-
   it('is the one the seed gives, on a server that has the change', async () => {
     const driver = createDriver(configuration, seeded(), quiet);
     const read = reading(driver);
@@ -43,24 +35,13 @@ describe('The package version of a change', () => {
     for (const draft of accepted(await driver.listDrafts({ session, server: 'Staging', page })).items) assert.equal('packageVersion' in draft, false);
   });
 
-  it('is not read by a driver whose seed gives none, which does not have the operation or say that it reads them', async () => {
-    for (const seed of [unversioned(), {}]) {
-      const driver = createDriver(configuration, seed, quiet);
-      assert.equal(driver.getPackageVersion, undefined);
-      assert.equal('getPackageVersion' in driver, false);
-      assert.deepEqual(Object.keys(await driver.capabilities()), ['name', 'signIn']);
-    }
-  });
-
-  it('must be given for every change and draft of a seed that gives one', () => {
-    const one = unversioned();
-    Object.assign(one.changes[1] ?? {}, { packageVersion: '1.4.1' });
-    assert.throws(() => createDriver(configuration, one, quiet), { message: 'The seed of the in-memory driver is not valid: changes[0].packageVersion is missing, and every change and draft has a package version when any has one' });
-    const draft = unversioned();
-    Object.assign(draft.drafts[1] ?? {}, { packageVersion: '1.6.0' });
-    assert.throws(() => createDriver(configuration, draft, quiet), { message: 'The seed of the in-memory driver is not valid: changes[0].packageVersion is missing, and every change and draft has a package version when any has one' });
-    const changes = { ...seeded(), drafts: unversioned().drafts };
-    assert.throws(() => createDriver(configuration, changes, quiet), { message: 'The seed of the in-memory driver is not valid: drafts[0].packageVersion is missing, and every change and draft has a package version when any has one' });
+  it('must be given for every change and draft of a seed', () => {
+    const change = seeded();
+    Reflect.deleteProperty(change.changes[0] ?? {}, 'packageVersion');
+    assert.throws(() => createDriver(configuration, change, quiet), { message: 'The seed of the in-memory driver is not valid: changes[0].packageVersion must be a string that is not blank' });
+    const draft = seeded();
+    Reflect.deleteProperty(draft.drafts[0] ?? {}, 'packageVersion');
+    assert.throws(() => createDriver(configuration, draft, quiet), { message: 'The seed of the in-memory driver is not valid: drafts[0].packageVersion must be a string that is not blank' });
   });
 
   it('is refused as not found for a draft, a change the server is not offered and a server that does not exist', async () => {
@@ -87,13 +68,10 @@ describe('The package version of a change', () => {
     assert.deepEqual(accepted(await reading(driver)({ session, server: 'Production', change: 'summer-offers' })), { version: '1.6.0' });
   });
 
-  it('is the one a change arrives with through the fixture, and 0.0.0 for one that gives none', async () => {
+  it('is the one a change arrives with through the fixture', async () => {
     const fixture = createFixture(everything, roles, quiet);
     const session = await fixture.signIn('one');
-    const versioned = await fixture.changeArrives({ author: 'one', title: 'A change', comment: '', migrations: [], changeTypes: ['CODE'], packageVersion: '2.0.0' });
-    const plain = await fixture.changeArrives({ author: 'one', title: 'Another change', comment: '', migrations: [], changeTypes: ['CODE'] });
-    const read = reading(fixture.driver);
-    assert.deepEqual(accepted(await read({ session, server: 'Staging', change: versioned })), { version: '2.0.0' });
-    assert.deepEqual(accepted(await read({ session, server: 'Staging', change: plain })), { version: '0.0.0' });
+    const change = await fixture.changeArrives({ author: 'one', title: 'A change', comment: '', migrations: [], changeTypes: ['CODE'], packageVersion: '2.0.0' });
+    assert.deepEqual(accepted(await reading(fixture.driver)({ session, server: 'Staging', change })), { version: '2.0.0' });
   });
 });

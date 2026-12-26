@@ -10,4 +10,3 @@ registerCases(createStub({ signIn: SignInMethod.DEVICE }), 'A stub that signs in
 registerCases(createStub({ signIn: SignInMethod.REDIRECT }), 'A stub that signs in with a redirect');
 registerCases(createStub({ drafts: false }), 'A stub with no drafts');
 registerCases(createStub({ releases: false }), 'A stub with no release actions');
-registerCases(createStub({ packageVersions: false }), 'A stub that reads no package versions');

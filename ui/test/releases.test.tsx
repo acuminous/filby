@@ -68,13 +68,13 @@ function filby(target: Target) {
   };
 }
 
-async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances, packageVersions = false }: Setup = {}) {
-  const development: Target = { applied: reported, reads: [], versions, instances };
+async function open({ changes = CHANGES, applied: reported = [applied(15)], nobody = { development: READ, staging: READ }, cy = { development: READ, staging: READ }, url = '/staging/releases', user, hidden = [], releases, between, versions, instances }: Setup = {}) {
+  const development: Target = url.startsWith('/development') ? { applied: reported, reads: [], versions, instances } : { applied: reported, reads: [] };
   const staging: Target = { applied: reported, reads: [], versions, instances };
   const options = {
     users: ['ada', 'ben', 'cy'].map((userName) => ({ userName, name: { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' }[userName], password: userName })),
     access: { nobody, users: { ada: { development: READ, staging: READ }, cy } },
-    seed: { changes },
+    seed: { changes: changes.map((each) => ({ packageVersion: '0.0.0', ...each })) },
   };
   const servers = [
     { name: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
@@ -82,7 +82,6 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     { name: 'Local', filby: filby({ applied: [], reads: [] }) },
   ];
   const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'development', name: 'Development', source: { branch: 'main' } }, { id: 'staging', name: 'Staging', source: {}, upstream: 'development' }] });
-  if (!packageVersions) Reflect.deleteProperty(made, 'getPackageVersion');
   const unseen = new Set(hidden);
   const driver: Memory = { arrive: (title) => void unseen.delete(title) };
   const listChanges = made.listChanges.bind(made);
@@ -941,7 +940,7 @@ describe('Releases', () => {
       const { sent, staging } = await open();
       await stop(staging, down);
       expect(await confirmed()).toEqual(CONFIRMED);
-      expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging', 'Migration level 17']);
+      expect(texts(branches(), ':scope > span')).toEqual(['main', 'staging', 'Migration level 17', 'Package version 0.0.0']);
       expect(countdown()).toBe('Retrying in 10s');
       expect([driverReads(sent), staging.reads.length]).toEqual([1, 2]);
       await vi.advanceTimersByTimeAsync(9000);
@@ -1020,7 +1019,7 @@ describe('Releases', () => {
 
     it('lists the changes with no status and no count when the server has not answered since the page opened, then gives up', async () => {
       const servers = [{ name: 'Staging', url: 'http://localhost:1', source: { driver: DRIVER } }];
-      const options = { users: [{ userName: 'ben', name: 'Ben Hughes', password: 'ben' }], access: { nobody: { staging: READ } }, seed: { changes: [{ ...WINTER, since: { staging: '2026-11-25T10:30:00.000Z' }, releasedBy: undefined }] } };
+      const options = { users: [{ userName: 'ben', name: 'Ben Hughes', password: 'ben' }], access: { nobody: { staging: READ } }, seed: { changes: [{ ...WINTER, packageVersion: '0.0.0', since: { staging: '2026-11-25T10:30:00.000Z' }, releasedBy: undefined }] } };
       browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: { factory: createFilbyDriver, options } } }));
       const toUi = globalThis.fetch;
       vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => (String(input).startsWith('http://localhost:1') ? Promise.reject(new TypeError('fetch failed')) : toUi(input, init)));
@@ -1060,10 +1059,10 @@ describe('Releases', () => {
       expect(versionError()).toBeNull();
     });
 
-    it('shows the version nowhere but the server bar', async () => {
+    it('shows the version the server is running nowhere but the server bar', async () => {
       await open({ versions: ['1.5.0'] });
       await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
-      expect(document.querySelectorAll('.version')).toHaveLength(1);
+      expect(serverBar().querySelectorAll('.version')).toHaveLength(1);
       expect(document.body.textContent?.match(/1\.5\.0/g)).toHaveLength(1);
     });
 

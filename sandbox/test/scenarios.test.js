@@ -9,7 +9,7 @@ import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 const NOW = new Date('2026-12-25T12:00:00.000Z');
 const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }];
-const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'] };
+const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'ada', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
 
 describe('The scenarios of the sandbox', () => {
   let sandbox;

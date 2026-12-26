@@ -133,7 +133,6 @@ Capabilities hold three things.
 |-------|---------|
 | `name` | The name of the system the driver signs in to, such as the name of a source control service. Filby UI puts it in messages and buttons, as in "Sign in to Example" |
 | `signIn` | How users sign in, as a `SignInMethod`: `PASSWORD`, `DEVICE` or `REDIRECT` |
-| `packageVersions` | `true` when the driver has the optional `getPackageVersion` operation. Leave it out, or give `false`, when it has not |
 
 Access is a list of what the user of a session may do on a server. A request with no session asks what the driver allows when nobody is signed in.
 
@@ -216,7 +215,7 @@ Each method starts differently.
 | `listDrafts` | Lists every open draft for the first server, whoever authored it and however it was prepared | Shows a row for each on the first server's Releases page, with its state, author and proposer |
 | `getDraft` | Returns one draft, or refuses with `NOT_FOUND` | Uses it where it needs one draft and not the whole list |
 | `listChanges` | With the listing `PRESENT`, lists the changes the server has. With the listing `AVAILABLE`, lists the changes its upstream has that it lacks. Nothing is available to the first server | Shows a row for each. A change's `since` is when it reached the server for a present change, and when it reached the upstream for an available one |
-| `getPackageVersion` | Optional. Returns the package version of one change that the server has or that is available to it, as `{ version }`, or refuses with `NOT_FOUND` | Shows the version beside the change, and compares it with the version a server is running |
+| `getPackageVersion` | Returns the package version of one change that the server has or that is available to it, as `{ version }`, or refuses with `NOT_FOUND` | Shows the version beside the change, and compares it with the version a server is running |
 | `listReleases` | Lists a server's releases, optionally only those in one `state` | Finds the proposed release, so that it can mark the rows the release carries and say who proposed it |
 | `getOrigin` | Returns who authored and approved a migration, by the migration's `namespace` and `level`. On a server with an upstream it also returns, as `release`, who proposed and approved the release that carried the migration's change to that server | Shows where a migration came from |
 | `waiting` | Says whether the server has anything `toPropose` and anything `toApprove` for this user | Puts a blue marker on the server's icon in its menu, and on the server's Releases entry |
@@ -225,7 +224,7 @@ Filby UI calls `waiting` for every server each time it refreshes its menu, so th
 
 A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. Filby UI uses it to say whether the code in a change has been deployed, which applied migrations cannot show. The operation is separate from `listChanges` so that a listing never waits for it. A change's version does not alter, so a Releases page asks once for each change it shows and keeps the answer while it stays open, and a refresh asks only for changes it has not read. A page that opens asks for up to one block of the server's changes and one block of its available changes, which is 10 each unless Filby UI is configured otherwise. The menu asks in the same way for the newest block of each other server. A page of Filby UI has up to 4 of these calls waiting at a time, and shows a change without its version until the answer arrives. An answer that takes longer than `releases.retryInterval`, which is 10 seconds unless configured, is shown as an error under the change and asked for again at the next refresh.
 
-A driver without `getPackageVersion` leaves `packageVersions` out of its capabilities. Filby UI then shows no package versions and judges a change by its migrations alone. A driver that has the operation answers for every change it lists with `listChanges`. When it refuses or fails for one change, Filby UI shows an error under that change and carries on with the others. It does not ask for the version of a draft.
+A driver answers for every change it lists with `listChanges`. When it refuses or fails for one change, Filby UI shows an error under that change and carries on with the others. It does not ask for the version of a draft.
 
 Each draft, change and migration can carry a `link`. Filby UI makes the title of a row a link to the draft or change, and each migration's name a link to the migration. For a migration that a draft adds, the link goes to the migration as the draft has it.
 
@@ -304,7 +303,7 @@ Each case is a plain object. The package's main entry point imports no test runn
 | Member | Meaning |
 |--------|---------|
 | `name` | The rule the case checks |
-| `applies(capabilities)` | Whether the case concerns a driver with these capabilities. Some cases concern one sign-in method, and some concern a driver that reads package versions |
+| `applies(capabilities)` | Whether the case concerns a driver with these capabilities. Some cases concern one sign-in method |
 | `needs` | The access the case relies on, as a list of `{ server, access }`, where `server` is `'first'` or `'second'` |
 | `run(fixture)` | Runs the case. It rejects with an assertion error when the driver breaks the rule |
 
@@ -324,7 +323,7 @@ The cases need to do three things that the interface deliberately leaves out. Yo
 | `draftArrives(arrival)` | Makes a draft appear for the first server as though it had been prepared outside Filby UI. Returns the draft's identifier. Only cases that need `READ_DRAFTS` call it |
 | `changeArrives(arrival)` | Makes a change appear on the first server as though it had been added outside Filby UI, without being a draft first. Returns the change's identifier |
 
-An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changeTypes` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. An arrival can also give a `packageVersion`, which `getPackageVersion` must then return for the change. Only the cases for a driver that reads package versions give one. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
+An arrival names its `author`, which is `'one'` or `'two'`, and gives the `title`, `comment`, `migrations` and `changeTypes` that the driver must then report. `migrations` is a list of namespaces, levels and names, and can be empty. An arrival also gives a `packageVersion`, which `getPackageVersion` must then return for the change. Arrivals must be listed in the order they were made, so a later arrival is newer than an earlier one.
 
 ### With node:test
 

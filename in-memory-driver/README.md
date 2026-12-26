@@ -207,10 +207,10 @@ A change and a draft describe themselves with the same keys.
 | `author` | Yes | The user who authored it |
 | `migrations` | Yes | The migrations it adds, which can be an empty list |
 | `changeTypes` | Yes | What it alters, as a list. `MIGRATIONS` is there when `migrations` is not empty, and only then. `CODE` is there when it alters any other file, such as application code. The list can be empty |
-| `packageVersion` | See below | The version in the application's `package.json` as the change left it, such as `1.5.0`. For a draft, it is the version its change has once the draft is approved |
+| `packageVersion` | Yes | The version in the application's `package.json` as the change left it, such as `1.5.0`. For a draft, it is the version its change has once the draft is approved |
 | `link` | No | An absolute URL that the title links to |
 
-Filby UI shows a change's package version beside it, and compares it with the version a server is running to say whether the change's code is deployed. Give a `packageVersion` to every change and draft, or to none. With none, the driver does not read package versions, and Filby UI shows none and judges each change by its migrations alone. A seed that gives one to some and not to others is refused.
+Filby UI shows a change's package version beside it, and compares it with the version a server is running to say whether the change's code is deployed. Every change and draft needs a `packageVersion`, and a seed that leaves one out is refused.
 
 A migration has a `namespace`, a `level` and a `name`, and can have a `link`. Filby UI matches a migration to the ones a server has applied by its namespace and level together, so give the values that the server reports. The level is the number at the start of the file name, and the namespace is `default` unless the migrations directory names another. No two changes can add the same migration.
 
@@ -368,7 +368,7 @@ if (proposed.ok) await controller.as('ben').approveRelease('production', propose
 | `state()` | Returns a copy of what the driver holds. Each change and draft has its `packageVersion`, where it has one |
 | `operations` | The names of the operations that can be made to fail or to answer slowly, which are all the operations of the driver interface |
 
-An arrival has the `author`, `title`, `comment`, `migrations`, `changeTypes` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion` when the changes and drafts of the seed have them, and must have none otherwise. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
+An arrival has the `author`, `title`, `comment`, `migrations`, `changeTypes` and optional `link` that a change in [the seed](#the-seed) has. It must have a `packageVersion`. It is dated by the driver's clock. An arrival that is not valid throws an error, as does one for a server that has an upstream, because a change reaches such a server only in a release.
 
 Each action from `as` takes the server, then the identifier of the draft, of the change to release up to, or of the release. It returns what the driver's operation returns, which can be a refusal. The user is held to the access that the configuration gives, and to the rule that an author cannot approve. Nobody has to be signed in, and the sessions of signed-in users are left alone.
 

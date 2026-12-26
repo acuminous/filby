@@ -124,7 +124,6 @@ export type SignInMethod = (typeof SignInMethod)[keyof typeof SignInMethod];
 export type Capabilities = {
   name: string;
   signIn: SignInMethod;
-  packageVersions?: boolean;
 };
 
 export const Access = {
@@ -212,7 +211,7 @@ export type Driver = {
   withdrawDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
 
   listChanges(request: { session?: string; server: string; listing: ChangeListing; page: PageRequest }): Promise<Result<Page<Change>>>;
-  getPackageVersion?(request: { session?: string; server: string; change: string }): Promise<Result<PackageVersion>>;
+  getPackageVersion(request: { session?: string; server: string; change: string }): Promise<Result<PackageVersion>>;
 
   listReleases(request: { session?: string; server: string; state?: ReleaseState; page: PageRequest }): Promise<Result<Page<Release>>>;
   proposeRelease(request: { session?: string; server: string; upTo: string }): Promise<Result<Release>>;
@@ -244,7 +243,7 @@ export type Arrival = {
   comment: string;
   migrations: { namespace: string; level: number; name: string }[];
   changeTypes: ChangeType[];
-  packageVersion?: string;
+  packageVersion: string;
 };
 
 export type Fixture = {

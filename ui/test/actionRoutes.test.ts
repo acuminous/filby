@@ -22,14 +22,14 @@ const production = { name: 'Production', filby: instance(), source: { driver: DR
 const local = { name: 'Local', filby: instance() };
 
 function change(number: number) {
-  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], since: { staging: `2026-12-0${number}T09:00:00.000Z` } };
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], packageVersion: '0.0.0', since: { staging: `2026-12-0${number}T09:00:00.000Z` } };
 }
 
 function memory() {
   const options = {
     users: ['ada', 'ben', 'cy'].map((userName) => ({ userName, name: { ada: 'Ada Okafor', ben: 'Ben Hughes', cy: 'Cy Thomas' }[userName] as string, password: userName })),
     access: { nobody: { staging: ['READ_CHANGES'], production: ['READ_CHANGES'] }, users: { ada: { staging: FIRST, production: LATER }, ben: { staging: FIRST, production: LATER }, cy: { staging: ['READ_CHANGES', 'READ_DRAFTS'], production: ['READ_CHANGES'] } } },
-    seed: { changes: [change(1), change(2), change(3)], drafts: [{ id: 'draft-1', server: 'staging', title: 'Draft 1', comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], preparedAt: '2026-12-08T09:00:00.000Z' }] },
+    seed: { changes: [change(1), change(2), change(3)], drafts: [{ id: 'draft-1', server: 'staging', title: 'Draft 1', comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], packageVersion: '0.0.0', preparedAt: '2026-12-08T09:00:00.000Z' }] },
   };
   return createFilbyDriver({ options: options as never, servers: [{ id: 'staging', name: 'Staging', source: { branch: 'main' } }, { id: 'production', name: 'Production', source: {}, upstream: 'staging' }] });
 }

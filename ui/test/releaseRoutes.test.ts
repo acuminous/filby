@@ -18,7 +18,7 @@ const local = { name: 'Local', filby: instance() };
 
 function change(number: number, since: Record<string, string>) {
   const name = `${String(number).padStart(4, '0')}.change.yaml`;
-  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changeTypes: ['MIGRATIONS' as const], since };
+  return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [{ namespace: 'default', level: number, name, link: `https://repository.example.com/${name}` }], changeTypes: ['MIGRATIONS' as const], packageVersion: '0.0.0', since };
 }
 
 function ui(changes: unknown[] = [], basePath = '') {
@@ -216,11 +216,6 @@ describe('the routes of the Releases page', () => {
       expect((await (await send(made, '/servers/staging/package-versions?change=change-1', { headers: await signedIn(made, 'ada') })).json()).value.items).toEqual([{ id: 'change-1', version: '1.4.2' }]);
     });
 
-    it('gives no list for a driver without the operation, and asks it nothing', async () => {
-      const { getPackageVersion, ...driver } = memory([versioned(1, '1.4.2')]);
-      expect(await (await send(reading({ ...driver, capabilities: async () => ({ name: 'Plain', signIn: 'PASSWORD' }) }), '/servers/staging/package-versions?change=change-1')).json()).toEqual({ ok: true, value: {} });
-    });
-
     it('gives an empty list when no change is asked for', async () => {
       expect(await (await send(reading(memory([versioned(1, '1.4.2')])), '/servers/staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
     });
@@ -235,28 +230,6 @@ describe('the routes of the Releases page', () => {
       expect((await send(made, `${asking(10)}&change=change-0`)).status).toBe(200);
       const small = createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: memory([versioned(1, '1.4.2')]) }, releases: { pageSize: 5 } });
       expect([(await send(small, asking(5))).status, (await send(small, asking(6))).status]).toEqual([200, 400]);
-    });
-  });
-
-  describe('/drivers/<id>/capabilities', () => {
-    const capabilities = async (driver: unknown) => (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } } as never), '/drivers/filby-in-memory-driver/capabilities')).json();
-    const memory = (packageVersion?: string) => createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], seed: { changes: [{ ...change(1, { staging: '2026-12-01T09:00:00.000Z' }), ...(packageVersion && { packageVersion }) }] } } as never, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
-
-    it('says that a driver reads package versions when the driver says so and has the operation', async () => {
-      expect(await capabilities(memory('1.4.2'))).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD', packageVersions: true });
-    });
-
-    it('says nothing of package versions for the in-memory driver when its seed gives none', async () => {
-      expect(await capabilities(memory())).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
-    });
-
-    it('says nothing of package versions for a driver without the operation, whatever the driver says', async () => {
-      const { getPackageVersion, ...without } = memory();
-      expect(await capabilities(without)).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
-    });
-
-    it('says nothing of package versions for a driver that does not say it reads them', async () => {
-      expect(await capabilities({ ...memory(), capabilities: async () => ({ name: 'Plain', signIn: 'PASSWORD' }) })).toEqual({ name: 'Plain', signIn: 'PASSWORD' });
     });
   });
 

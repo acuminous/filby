@@ -49,7 +49,7 @@ type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Una
 
 type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
 
-type Source = { server: string; upstream: string | undefined; signedIn: boolean; versioned: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
+type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
 
 type Asking = { action: Action; opener: HTMLElement; listed?: Listing; versions: Versions; error?: string; busy: boolean; spent?: boolean };
 
@@ -73,18 +73,18 @@ export function Releases() {
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
   const user = session.state.user?.id;
-  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} timings={server.releases} driver={session.id} system={session.state.capabilities.name} versioned={session.state.capabilities.packageVersions === true} user={user} />;
+  return <Page key={`${server.id}/${user ?? ''}`} server={server} from={from} timings={server.releases} driver={session.id} system={session.state.capabilities.name} user={user} />;
 }
 
-function Page({ server, from, timings, driver, system, versioned, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; versioned: boolean; user: string | undefined }) {
+function Page({ server, from, timings, driver, system, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; user: string | undefined }) {
   const held = useSignal<Held | undefined>(undefined);
   const trouble = useSignal<ApiError | undefined>(undefined);
   const asked = useSignal<Asking | undefined>(undefined);
   const settling = useSignal(false);
   const asking = useRef(new Set<string>()).current;
   const moved = useRef({ count: 0 }).current;
-  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, versioned, held, asking, moved, timings };
-  const packagesOf = (running: Version | undefined): Packages | undefined => (versioned && held.value ? { versions: held.value.versions, running: running?.lowest } : undefined);
+  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, asking, moved, timings };
+  const packagesOf = (running: Version | undefined): Packages | undefined => (held.value ? { versions: held.value.versions, running: running?.lowest } : undefined);
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked, wanted) => read(source, previous, asked, wanted), `${server.id}/${user ?? ''}`, delayOf);
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
@@ -127,7 +127,7 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
   const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access) : NO_ACTIONS;
-  const packagesFor = (versions: Versions): Packages | undefined => (versioned ? { versions: mergeVersions(held.value?.versions ?? NOTHING.versions, versions), running: upstreamVersion?.lowest } : undefined);
+  const packagesFor = (versions: Versions): Packages => ({ versions: mergeVersions(held.value?.versions ?? NOTHING.versions, versions), running: upstreamVersion?.lowest });
   const rowsOf = ({ action, listed, versions }: Asking) => listed && carriedBy(arrive(listed.coming, listed.summary, listed.upstream, packagesFor(versions)), action.target);
   const carried = async ({ target }: Action, wanted: () => boolean): Promise<Listing> => {
     const every = 'draft' in target ? undefined : sorted(await readEvery(listingOf(source), timings.pageSize, wanted));
@@ -147,7 +147,7 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
     const current = open();
     if (!current) return;
     asked.value = { ...current, ...answer };
-    if (!versioned || !('listed' in answer) || 'draft' in action.target) return;
+    if (!('listed' in answer) || 'draft' in action.target) return;
     const wanted = unreadVersions(
       (rowsOf({ ...current, ...answer }) ?? []).map(({ change }) => change.id),
       held.value?.versions ?? NOTHING.versions,
@@ -480,9 +480,9 @@ async function readDriver(source: Source, previous: Reading | undefined, wanted:
   return { branches, branch, upstream: upstream.applied, upstreamVersion: upstream.version, access };
 }
 
-async function readUpstream({ upstream, versioned, timings }: Source): Promise<{ applied: Applied[] | undefined; version: Version | undefined }> {
+async function readUpstream({ upstream, timings }: Source): Promise<{ applied: Applied[] | undefined; version: Version | undefined }> {
   if (upstream === undefined) return { applied: undefined, version: undefined };
-  const [answer, version] = await Promise.all([readApplied(upstream, timings.retryInterval), versioned ? readVersion(upstream, timings.retryInterval) : undefined]);
+  const [answer, version] = await Promise.all([readApplied(upstream, timings.retryInterval), readVersion(upstream, timings.retryInterval)]);
   return { applied: answer.status === 'answered' ? answer.applied : undefined, version: version?.status === 'silent' ? UNREAD : version };
 }
 
@@ -555,9 +555,9 @@ async function readBranch(source: Source, signedIn: boolean, size: number, wante
   }
 }
 
-async function readVersions({ server, versioned, held, asking, timings }: Source) {
+async function readVersions({ server, held, asking, timings }: Source) {
   const listed = held.value;
-  if (!versioned || !listed) return;
+  if (!listed) return;
   const wanted = unreadVersions(
     [...listed.coming.available, ...listed.changes].map(({ id }) => id),
     listed.versions,

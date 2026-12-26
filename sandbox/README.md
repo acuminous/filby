@@ -143,7 +143,7 @@ Add a file to the `scenarios` directory and it appears on the control page. A sc
 
 The `users`, `access`, `changes`, `drafts` and `releases` are the options and the seed of the in-memory driver, and its [README](https://github.com/acuminous/filby/tree/main/in-memory-driver#the-seed) describes them. They name a server by its identifier, which is its name in lower case, as in `staging`. The driver checks them when the scenario loads, and a scenario that is not valid is refused with the reason.
 
-Give every change and draft a `packageVersion`, and keep the versions from going down along a branch. Give a change that includes code a higher version than the change before it, because Filby UI tells whether a server runs the code by the version alone. A change with migrations only can keep the version. A server that has deployed everything reports the package version of its newest change. The driver refuses a scenario that gives a package version to some and not to others. With none at all, the driver reads no package versions and the Releases page shows none.
+Give every change and draft a `packageVersion`, and keep the versions from going down along a branch. Give a change that includes code a higher version than the change before it, because Filby UI tells whether a server runs the code by the version alone. A change with migrations only can keep the version. A server that has deployed everything reports the package version of its newest change. The driver refuses a scenario that leaves one out.
 
 A scenario that extends another starts with everything the other has. Its `changes`, `drafts` and `releases` are added after the other's, and its `state` for a server replaces only the keys it gives. Any other key replaces the other's.
 

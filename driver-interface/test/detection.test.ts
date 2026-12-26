@@ -47,8 +47,6 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   originForgetsRelease: { names: ['The origin of a migration that a release carried names who proposed and who approved the release'] },
   originNamesProposerAsAuthor: { names: ['The origin of a migration from an approved draft names who authored and who approved it'] },
   hintsEveryoneMayApprove: { names: ['A hint about approving a draft agrees with who authored it', 'A hint about approving a release agrees with who proposed it'] },
-  saysItReadsPackageVersions: { names: ['The driver says that it reads package versions exactly when it has the operation'], options: { packageVersions: false } },
-  hidesThatItReadsPackageVersions: { names: ['The driver says that it reads package versions exactly when it has the operation'] },
   onePackageVersionForEveryChange: { names: ['A change has the package version it arrived with, on the server that has it and on the server it is available to'] },
   packageVersionForAnyChange: { names: ['A change that a server neither has nor is offered has no package version'] },
   packageVersionForAnyServer: { names: ['A change that a server neither has nor is offered has no package version'] },
@@ -87,18 +85,6 @@ describe('The cases', () => {
     assert.ok(!password.includes('A device sign-in starts with a code and a link, and waits'));
   });
 
-  it('leave out reading a package version for a driver without the operation', async () => {
-    const reading = cases.filter((each) => each.name.includes('package version') && !each.name.startsWith('The driver says')).map((each) => each.name);
-    const without = casesFor(await createStub({ packageVersions: false }).driver.capabilities()).map((each) => each.name);
-    const having = casesFor(await createStub().driver.capabilities()).map((each) => each.name);
-    assert.equal(reading.length, 3);
-    for (const name of reading) {
-      assert.ok(having.includes(name));
-      assert.ok(!without.includes(name));
-    }
-    assert.ok(without.includes('The driver says that it reads package versions exactly when it has the operation'));
-  });
-
   it('are exported without a test runner', () => {
     for (const file of ['../src/index.js', '../src/interface.js', '../src/cases.js', '../src/compatibility.js', '../src/version.js']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -135,20 +121,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 16);
-    assert.equal(passed.length, 37);
+    assert.equal(passed.length, 36);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 15);
-    assert.equal(passed.length, 38);
+    assert.equal(passed.length, 37);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 53);
+    assert.equal(passed.length, 52);
   });
 
   it('names each member that is missing', async () => {

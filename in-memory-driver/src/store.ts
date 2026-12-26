@@ -8,7 +8,7 @@ export type StoredChange = {
   comment: string;
   migrations: Migration[];
   changeTypes: ChangeType[];
-  packageVersion?: string;
+  packageVersion: string;
   link?: string;
   author: User;
   approver?: User;
@@ -29,7 +29,7 @@ export type StoredDraft = {
   comment: string;
   migrations: Migration[];
   changeTypes: ChangeType[];
-  packageVersion?: string;
+  packageVersion: string;
   link?: string;
   author: User;
   preparedAt: string;
@@ -55,7 +55,7 @@ export type Arriving = {
   comment: string;
   migrations: SeedMigration[];
   changeTypes: ChangeType[];
-  packageVersion?: string;
+  packageVersion: string;
   link?: string;
 };
 

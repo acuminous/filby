@@ -20,8 +20,8 @@ const OFFERS = change(20, '2026-12-10T09:00:00.000Z', { packageVersion: '1.6.0',
 
 const PRESENT = [WINTER, PARKS, HANDLER];
 const PIPELINE = [...PRESENT, SEASON, SEARCH, OFFERS];
-const RUNNING: Setup = { changes: PRESENT, applied: { development: applied(15, 16), staging: applied(15, 16) }, versions: { development: ['1.5.1'], staging: ['1.5.1'] }, packageVersions: true };
-const OFFERED: Setup = { changes: PIPELINE, applied: { development: applied(15, 16, 18), staging: applied(15, 16) }, versions: { development: ['1.5.2'], staging: ['1.5.1'] }, packageVersions: true };
+const RUNNING: Setup = { changes: PRESENT, applied: { development: applied(15, 16), staging: applied(15, 16) }, versions: { development: ['1.5.1'], staging: ['1.5.1'] } };
+const OFFERED: Setup = { changes: PIPELINE, applied: { development: applied(15, 16, 18), staging: applied(15, 16) }, versions: { development: ['1.5.2'], staging: ['1.5.1'] } };
 
 let reading = { count: 0 };
 
@@ -168,7 +168,7 @@ describe('Package versions on the Releases page', () => {
 
     it('is read for the older changes that the reader pages to', async () => {
       const older = Array.from({ length: 12 }, (_, index) => change(index + 1, new Date(Date.UTC(2026, 10, 1) + index * 3600000).toISOString(), { packageVersion: `1.0.${index}`, changeTypes: ['MIGRATIONS' as const, 'CODE' as const] }));
-      const { sent } = await open({ changes: older, applied: { development: [] }, versions: { development: ['1.0.0'] }, url: '/development/releases', packageVersions: true });
+      const { sent } = await open({ changes: older, applied: { development: [] }, versions: { development: ['1.0.0'] }, url: '/development/releases' });
       await table();
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
       await waitFor(async () => expect(await titles()).toContain('Change 7'));
@@ -596,25 +596,6 @@ describe('Package versions on the Releases page', () => {
       expect(text(serverBar().querySelector('.pending'))).toBe('1+ changes pending');
       release();
       await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending'));
-    });
-  });
-
-  describe('with a driver that does not read package versions', () => {
-    it('shows no version tag, no warning about code and no error, and leaves a code only change Merged', async () => {
-      const { sent, development } = await open({ ...OFFERED, packageVersions: false, versions: { development: ['1.5.1'], staging: ['1.5.0'] }, applied: { development: applied(15, 16), staging: applied(15, 16) } });
-      await table();
-      expect(document.querySelectorAll('table.releases .version, .branches .version')).toHaveLength(0);
-      expect(notices().map(([title, sentence]) => [title, sentence])).toEqual([
-        ['Change 20', MIGRATIONS_WARNING],
-        ['Change 18', MIGRATIONS_WARNING],
-      ]);
-      expect((await statuses()).at(-2)?.slice(0, 2)).toEqual(['Fix the handler', 'Merged']);
-      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.0', 'Up to date']);
-      development.instances = 500;
-      await refresh();
-      expect(pageErrors()).toEqual([]);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toEqual([]);
-      expect(requests(sent, 'development').filter((path) => path.startsWith('admin/instances'))).toEqual([]);
     });
   });
 

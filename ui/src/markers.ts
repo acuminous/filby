@@ -36,11 +36,11 @@ export function withdraw(server: string) {
   published.value = rest;
 }
 
-export function useReleasesMarker(server: Server, user: string | null | undefined, onScreen: boolean, versioned: boolean): Marker | undefined {
+export function useReleasesMarker(server: Server, user: string | null | undefined, onScreen: boolean): Marker | undefined {
   const read = useSignal<Read | undefined>(undefined);
   const known = useRef<Known | undefined>(undefined);
   const page = onScreen ? published.value[server.id] : undefined;
-  const scope = `${server.id}/${user}/${onScreen}/${versioned}`;
+  const scope = `${server.id}/${user}/${onScreen}`;
   const key = `${scope}/${page?.reading}/${acted.value}`;
   const timings = server.driver ? server.releases : undefined;
 
@@ -53,8 +53,8 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       if (missed) return;
       const kept = read.value?.scope === scope ? read.value : undefined;
       const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
-      if (branch === 'failed' || !branch || !versioned) {
-        if (current) read.value = { scope, waiting, standing: branch === 'failed' ? kept?.standing : branch && standingOf(summarise(branch.changes, branch.applied, branch.ended)) };
+      if (branch === 'failed' || !branch) {
+        if (current) read.value = { scope, waiting, standing: branch === 'failed' ? kept?.standing : undefined };
         return;
       }
       const held = (): Known => (known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined });

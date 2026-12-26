@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ChangeListing, DraftState, RefusalReason, ReleaseState } from '@filby/driver-interface';
 import type { Arriving, Operation, Seed } from '../src/index.js';
 import { createControlledDriver, FaultKind } from '../src/index.js';
-import { accepted, everything, ids, page, quiet, refused, seeded, signIn, unversioned } from './support.js';
+import { accepted, everything, ids, page, quiet, refused, seeded, signIn } from './support.js';
 
 const times = ['2027-01-01T00:00:00.000Z', '2027-01-02T00:00:00.000Z', '2027-01-03T00:00:00.000Z', '2027-01-04T00:00:00.000Z'];
 
@@ -29,25 +29,18 @@ describe('A change that the controller makes arrive', () => {
   it('has the package version it arrives with, which the controller reports and the driver reads', async () => {
     const { driver, controller } = controlled();
     const id = controller.changeArrives('Staging', arriving({ packageVersion: '1.6.0' }));
-    const read = await driver.getPackageVersion?.({ session: await signIn(driver, 'ada'), server: 'Production', change: id });
+    const read = await driver.getPackageVersion({ session: await signIn(driver, 'ada'), server: 'Production', change: id });
     assert.deepEqual(read, { ok: true, value: { version: '1.6.0' } });
     assert.equal(controller.state().servers[0]?.changes[0]?.packageVersion, '1.6.0');
     assert.equal(controller.state().servers[1]?.available[0]?.packageVersion, '1.6.0');
     assert.throws(() => controller.changeArrives('Staging', arriving({ packageVersion: ' ' })), { message: 'The arrival is not valid: packageVersion must be a string that is not blank' });
   });
 
-  it('must have a package version when the changes of the seed have them, and must have none when they have none', async () => {
+  it('must have a package version', async () => {
     const { packageVersion, ...plain } = arriving();
-    const versioned = controlled();
-    assert.throws(() => versioned.controller.changeArrives('Staging', plain), { message: 'The arrival is not valid: packageVersion is missing, and every change and draft of this driver has a package version' });
-    assert.throws(() => versioned.controller.draftArrives('Staging', plain), { message: 'The arrival is not valid: packageVersion is missing, and every change and draft of this driver has a package version' });
-    for (const seed of [unversioned(), {}]) {
-      const without = controlled(seed);
-      assert.throws(() => without.controller.changeArrives('Staging', arriving()), { message: 'The arrival is not valid: packageVersion is given, and no change or draft of this driver has a package version' });
-      assert.equal(typeof without.controller.changeArrives('Staging', plain), 'string');
-      assert.equal(without.controller.operations.includes('getPackageVersion'), false);
-      assert.equal(without.driver.getPackageVersion, undefined);
-    }
+    const { controller } = controlled();
+    assert.throws(() => controller.changeArrives('Staging', plain as never), { message: 'The arrival is not valid: packageVersion must be a string that is not blank' });
+    assert.throws(() => controller.draftArrives('Staging', plain as never), { message: 'The arrival is not valid: packageVersion must be a string that is not blank' });
   });
 
   it('can add no migrations', async () => {

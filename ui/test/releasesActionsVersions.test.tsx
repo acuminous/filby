@@ -15,9 +15,9 @@ const MIGRATED = change(17, '2026-12-08T16:40:00.000Z', { packageVersion: '1.4.0
 const CODED = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy', migrations: [], changeTypes: ['CODE'], packageVersion: '1.5.0' });
 const MIXED = change(19, '2026-12-10T09:00:00.000Z', { changeTypes: ['MIGRATIONS', 'CODE'], packageVersion: '1.6.0' });
 
-const OFFER: Setup = { changes: [DEPLOYED, MIGRATED, CODED, MIXED], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, packageVersions: true, user: 'ada' };
+const OFFER: Setup = { changes: [DEPLOYED, MIGRATED, CODED, MIXED], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, user: 'ada' };
 const PROPOSAL = { id: 'release-1', server: 'staging', upTo: 'change-19', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z' };
-const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, packageVersions: true, user: 'ada', options: { pageSize: 5 } };
+const LONG: Setup = { changes: [DEPLOYED, ...many(12)], applied: { development: applied(15), staging: applied(15) }, versions: { development: ['1.4.0'], staging: ['1.4.0'] }, user: 'ada', options: { pageSize: 5 } };
 
 type Versioned = { getPackageVersion?: (request: { change: string }) => Promise<unknown> };
 
@@ -147,11 +147,6 @@ describe('Package versions in the dialogues of the Releases page', () => {
       await open({ ...OFFER, releases: [PROPOSAL], user: 'ben' });
       await versioned('Change 19', 'Change 18');
       expect(listedTags(await ask('Change 19', 'Withdraw'))).toEqual(TAGS);
-    });
-
-    it('have no package version when the driver reads none', async () => {
-      await open({ ...OFFER, packageVersions: false });
-      expect(listedTags(await ask('Change 19', 'Propose'))).toEqual([['Change 19', 'Migration level 19'], ['Change 18'], ['Change 17', 'Migration level 17']]);
     });
   });
 
@@ -288,7 +283,7 @@ describe('Package versions in the dialogues of the Releases page', () => {
 
     it('are not asked for a draft, which has none', async () => {
       const prepared = { ...draft(2, '2026-12-11T09:40:00.000Z'), packageVersion: '1.4.1' };
-      const { sent } = await open({ changes: [{ ...DEPLOYED, changeTypes: ['MIGRATIONS', 'CODE'] }], drafts: [prepared], applied: { development: applied(15) }, versions: { development: ['1.4.0'] }, packageVersions: true, user: 'ada', url: '/development/releases' });
+      const { sent } = await open({ changes: [{ ...DEPLOYED, changeTypes: ['MIGRATIONS', 'CODE'] }], drafts: [prepared], applied: { development: applied(15) }, versions: { development: ['1.4.0'] }, user: 'ada', url: '/development/releases' });
       await versioned('Change 15');
       const before = sent.length;
       const dialogue = await ask('Draft 2', 'Propose');

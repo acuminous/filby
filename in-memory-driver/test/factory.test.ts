@@ -23,10 +23,10 @@ const options: FactoryOptions = {
   },
   seed: {
     changes: [
-      { id: 'vat-rates', title: 'Initial VAT rates', comment: '', author: 'ada', approver: 'ben', migrations: [{ namespace: 'default', level: 1, name: '0001.initial-vat-rates.yaml' }], changeTypes: ['MIGRATIONS'], since: { staging: '2026-11-01T09:00:00.000Z', production: '2026-11-03T09:00:00.000Z' }, releasedBy: { production: { proposer: 'ben', approver: 'ada' } } },
-      { id: 'parks', title: 'Parks', comment: '', author: 'ben', migrations: [{ namespace: 'default', level: 2, name: '0002.parks.yaml' }], changeTypes: ['MIGRATIONS'], since: { staging: '2026-12-01T09:00:00.000Z' } },
+      { id: 'vat-rates', title: 'Initial VAT rates', comment: '', author: 'ada', approver: 'ben', migrations: [{ namespace: 'default', level: 1, name: '0001.initial-vat-rates.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0', since: { staging: '2026-11-01T09:00:00.000Z', production: '2026-11-03T09:00:00.000Z' }, releasedBy: { production: { proposer: 'ben', approver: 'ada' } } },
+      { id: 'parks', title: 'Parks', comment: '', author: 'ben', migrations: [{ namespace: 'default', level: 2, name: '0002.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0', since: { staging: '2026-12-01T09:00:00.000Z' } },
     ],
-    drafts: [{ id: 'opening-dates', server: 'staging', title: 'Park opening dates', comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], preparedAt: '2026-12-10T09:00:00.000Z' }],
+    drafts: [{ id: 'opening-dates', server: 'staging', title: 'Park opening dates', comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], packageVersion: '1.0.0', preparedAt: '2026-12-10T09:00:00.000Z' }],
   },
 };
 

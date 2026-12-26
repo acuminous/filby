@@ -169,12 +169,12 @@ describe('Markers in the menu', () => {
   });
 
   describe('reading', () => {
-    it('asks the driver what is waiting, for one block of changes and nothing else, for every server with a source', async () => {
+    it('asks the driver what is waiting, for one block of changes and for their package versions, for every server with a source', async () => {
       const { sent } = await open({ ...OFFER, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
-      const driver = (server: string) => requests(sent, server).filter((path) => !path.startsWith('admin/') && !path.startsWith('api/')).sort();
-      expect(driver('staging')).toEqual(['changes', 'waiting']);
-      expect(driver('development')).toEqual(['changes', 'waiting']);
+      const driver = (server: string) => [...new Set(requests(sent, server).filter((path) => !path.startsWith('admin/') && !path.startsWith('api/')).map((path) => path.split('?')[0]))].sort();
+      await waitFor(() => expect(driver('staging')).toEqual(['changes', 'package-versions', 'waiting']));
+      expect(driver('development')).toEqual(['changes', 'package-versions', 'waiting']);
     });
 
     it('reads again every 60 seconds, and not while the browser tab is hidden', async () => {

@@ -8,10 +8,9 @@ export type Roles = {
   servers: { first: string; second: string };
 };
 
-const UNSTATED = '0.0.0';
 
 export function createFixture(configuration: Configuration, roles: Roles, options?: Options): Fixture {
-  const { driver, controller, store } = createControlled(configuration, {}, options, true);
+  const { driver, controller, store } = createControlled(configuration, {}, options);
   const { users, servers } = roles;
 
   for (const userName of [users.one, users.two]) if (store.password(userName) === undefined) throw new Error(`The fixture names ${userName}, who is not a user`);
@@ -41,11 +40,11 @@ export function createFixture(configuration: Configuration, roles: Roles, option
     password,
 
     async draftArrives({ author, ...arrival }) {
-      return controller.draftArrives(servers.first, { packageVersion: UNSTATED, ...arrival, author: users[author] });
+      return controller.draftArrives(servers.first, { ...arrival, author: users[author] });
     },
 
     async changeArrives({ author, ...arrival }) {
-      return controller.changeArrives(servers.first, { packageVersion: UNSTATED, ...arrival, author: users[author] });
+      return controller.changeArrives(servers.first, { ...arrival, author: users[author] });
     },
   };
 }

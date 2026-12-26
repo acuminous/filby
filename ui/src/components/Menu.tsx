@@ -54,8 +54,7 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
   const status = useHookStatus(server);
   const [session] = useDrivers([server]);
   const user = session?.state.status === 'ready' ? (session.state.user?.id ?? null) : undefined;
-  const versioned = session?.state.status === 'ready' && session.state.capabilities.packageVersions === true;
-  const releases = useReleasesMarker(server, user, current === 'releases', versioned);
+  const releases = useReleasesMarker(server, user, current === 'releases');
   const trouble = status.status === 'ready' && worstOf(status.data) !== undefined;
   const marker = trouble ? 'red' : releases;
   return (
