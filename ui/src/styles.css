@@ -1896,8 +1896,21 @@ table.documents .nest .panel {
   background: color-mix(in oklab, var(--color-warning) 8%, var(--color-base-100));
 }
 
-.server-bar .pending.silent {
+.server-bar.troubled,
+.server-bar.troubled > svg,
+.server-bar.troubled .pending {
   color: var(--color-warning);
+}
+
+.server-bar.troubled .level,
+.server-bar.troubled .version {
+  border-color: color-mix(in oklab, var(--color-warning) 55%, transparent);
+  color: var(--color-warning);
+}
+
+.server-bar.troubled .level svg,
+.server-bar.troubled .version svg {
+  color: inherit;
 }
 
 .server-bar > svg {
