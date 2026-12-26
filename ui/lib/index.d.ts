@@ -21,28 +21,26 @@ export interface Source {
   [key: string]: unknown;
 }
 
-export interface Release {
-  from: string;
-}
-
 export interface UrlServer {
   name: string;
+  environment?: string;
   url: string;
   apiPath?: string;
   adminPath?: string;
   headers?: Record<string, string>;
   tour?: Tour;
   source?: Source;
-  release?: Release;
+  upstream?: string;
   filby?: never;
 }
 
 export interface FilbyServer {
   name: string;
+  environment?: string;
   filby: FilbyHandlers;
   tour?: Tour;
   source?: Source;
-  release?: Release;
+  upstream?: string;
   url?: never;
 }
 

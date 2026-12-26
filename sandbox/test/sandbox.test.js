@@ -55,27 +55,27 @@ describe('The sandbox', () => {
     it('with the servers of the scenario, each on the driver and pointing at its stub', async () => {
       const { body } = await ui('/config.json');
       assert.deepEqual(body.servers, [
-        { id: 'development', name: 'Development', apiUrl: `${sandbox.urls.servers.development}/api`, driver: 'filby-in-memory-driver' },
-        { id: 'staging', name: 'Staging', apiUrl: `${sandbox.urls.servers.staging}/api`, driver: 'filby-in-memory-driver', upstream: 'development' },
-        { id: 'production', name: 'Production', apiUrl: `${sandbox.urls.servers.production}/api`, driver: 'filby-in-memory-driver', upstream: 'staging' },
+        { id: 'park-db-development', name: 'Park DB (Development)', service: 'Park DB', environment: 'Development', apiUrl: `${sandbox.urls.servers.development}/api`, driver: 'filby-in-memory-driver' },
+        { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: `${sandbox.urls.servers.staging}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-development' },
+        { id: 'park-db-production', name: 'Park DB (Production)', service: 'Park DB', environment: 'Production', apiUrl: `${sandbox.urls.servers.production}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-staging' },
       ]);
     });
 
     it('which reads the branch of a server from the driver', async () => {
-      assert.deepEqual((await ui('/servers/staging/branches')).body, { ok: true, value: { branch: 'staging', upstream: 'main' } });
-      const { body } = await ui('/servers/staging/changes?page=1&size=5');
+      assert.deepEqual((await ui('/servers/park-db-staging/branches')).body, { ok: true, value: { branch: 'staging', upstream: 'main' } });
+      const { body } = await ui('/servers/park-db-staging/changes?page=1&size=5');
       assert.deepEqual(ids(body.value.items), ['summer-offers', 'pitch-prices', 'season-dates', 'catalogue-2026', 'park-webhooks']);
       assert.deepEqual((await ui('/drivers/filby-in-memory-driver/capabilities')).body, { name: 'In-Memory Stub', signIn: 'PASSWORD' });
     });
 
     it('which reads what a server has applied, its versions and its hooks from the stub', async () => {
-      const applied = await ui('/servers/staging/admin/migrations?fby_page=1&fby_page_size=1000');
+      const applied = await ui('/servers/park-db-staging/admin/migrations?fby_page=1&fby_page_size=1000');
       assert.deepEqual(applied.body.filter(({ namespace }) => namespace === 'default').map(({ level }) => level), [6, 5, 4, 3, 2, 1]);
-      assert.deepEqual((await ui('/servers/staging/admin/instances')).body.map(({ version }) => version), ['1.4.0']);
-      assert.deepEqual((await ui('/servers/production/admin/instances')).body.map(({ version }) => version), ['1.4.0', '1.4.0']);
-      assert.equal((await ui('/servers/staging/admin/status')).body.hooks.length, 2);
-      for (const list of ['projections', 'entities', 'enums']) assert.deepEqual((await ui(`/servers/staging/admin/${list}`)).body, []);
-      assert.equal((await ui('/servers/staging/admin/hooks')).body.length, 2);
+      assert.deepEqual((await ui('/servers/park-db-staging/admin/instances')).body.map(({ version }) => version), ['1.4.0']);
+      assert.deepEqual((await ui('/servers/park-db-production/admin/instances')).body.map(({ version }) => version), ['1.4.0', '1.4.0']);
+      assert.equal((await ui('/servers/park-db-staging/admin/status')).body.hooks.length, 2);
+      for (const list of ['projections', 'entities', 'enums']) assert.deepEqual((await ui(`/servers/park-db-staging/admin/${list}`)).body, []);
+      assert.equal((await ui('/servers/park-db-staging/admin/hooks')).body.length, 2);
     });
   });
 
@@ -101,7 +101,7 @@ describe('The sandbox', () => {
       const staging = of((await request('/api/state')).body.state, 'staging');
       assert.deepEqual(
         { id: staging.id, name: staging.name, branch: staging.branch, upstream: staging.upstream, url: staging.url, releasesPage: staging.releasesPage, levels: staging.levels },
-        { id: 'staging', name: 'Staging', branch: 'staging', upstream: 'development', url: sandbox.urls.servers.staging, releasesPage: `${sandbox.urls.ui}/staging/releases`, levels: { branch: { default: 8 }, server: { default: 6 } } },
+        { id: 'staging', name: 'Staging', branch: 'staging', upstream: 'development', url: sandbox.urls.servers.staging, releasesPage: `${sandbox.urls.ui}/park-db-staging/releases`, levels: { branch: { default: 8 }, server: { default: 6 } } },
       );
       assert.deepEqual(staging.changes.map(({ id, status, migrations }) => ({ id, status, applied: migrations.map(({ applied }) => applied) })).slice(0, 4), [
         { id: 'summer-offers', status: 'AWAITING', applied: [false] },
@@ -135,7 +135,7 @@ describe('The sandbox', () => {
         },
       );
       assert.deepEqual(ids(of(state, 'staging').available), [id, 'late-availability']);
-      assert.equal((await ui('/servers/development/changes?page=1&size=5')).body.value.items[0].id, id);
+      assert.equal((await ui('/servers/park-db-development/changes?page=1&size=5')).body.value.items[0].id, id);
     });
 
     it('with one migration unless it says otherwise, or with the migrations it lists', async () => {
@@ -161,7 +161,7 @@ describe('The sandbox', () => {
       assert.equal(of(code.state, 'development').changes[0].packageVersion, '1.7.1');
       const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code only', migrations: 0 });
       assert.equal(of(only.state, 'development').changes[0].packageVersion, '1.7.2');
-      assert.deepEqual((await ui(`/servers/staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
+      assert.deepEqual((await ui(`/servers/park-db-staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
         { id: versioned.id, version: '1.6.0' },
         { id: plain.id, version: '1.5.0' },
       ]);
@@ -225,7 +225,7 @@ describe('The sandbox', () => {
       const applied = await accepted('/api/servers/staging/applied', { level: 'ALL' });
       assert.deepEqual(of(applied.state, 'staging').levels, { branch: { default: 9 }, server: { default: 9 } });
       assert.deepEqual(of(applied.state, 'staging').squashed.map(({ status }) => status), ['DEPLOYED']);
-      assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, { unlinked: { id: release.result.value.id, name: '#1' } });
+      assert.deepEqual((await ui('/servers/park-db-staging/unlinked')).body.value, { unlinked: { id: release.result.value.id, name: '#1' } });
       const again = await accepted('/api/driver/actions', { user: 'donna', action: 'squashRelease', server: 'staging', release: release.result.value.id });
       assert.equal(again.result.refusal.reason, 'WRONG_STATE');
       const later = await accepted('/api/driver/actions', { user: 'rose', action: 'proposeRelease', server: 'staging', upTo: 'late-availability' });
@@ -235,7 +235,7 @@ describe('The sandbox', () => {
       assert.equal(of(merged.state, 'staging').changes[0].id, 'late-availability');
       assert.deepEqual(of(merged.state, 'staging').squashed, []);
       assert.deepEqual(of(merged.state, 'staging').levels, { branch: { default: 9 }, server: { default: 9 } });
-      assert.deepEqual((await ui('/servers/staging/unlinked')).body.value, {});
+      assert.deepEqual((await ui('/servers/park-db-staging/unlinked')).body.value, {});
     });
 
     it('unless the request is not one it knows', async () => {
@@ -251,26 +251,26 @@ describe('The sandbox', () => {
       context.mock.method(console, 'error', () => {});
       const { state } = await accepted('/api/driver/faults', { operation: 'listChanges', kind: 'FAIL' });
       assert.deepEqual(state.faults, { listChanges: { kind: 'FAIL', message: 'The in-memory driver was told to fail listChanges' } });
-      assert.deepEqual(await ui('/servers/staging/changes'), { status: 502, body: { error: "The driver '@filby/in-memory-driver' failed" } });
-      assert.equal((await ui('/servers/staging/branches')).status, 200);
+      assert.deepEqual(await ui('/servers/park-db-staging/changes'), { status: 502, body: { error: "The driver '@filby/in-memory-driver' failed" } });
+      assert.equal((await ui('/servers/park-db-staging/branches')).status, 200);
       const restored = await accepted('/api/driver/faults', { operation: 'listChanges', kind: 'NONE' });
       assert.deepEqual(restored.state.faults, {});
-      assert.equal((await ui('/servers/staging/changes')).status, 200);
+      assert.equal((await ui('/servers/park-db-staging/changes')).status, 200);
     });
 
     it('that makes the package version of every change unreadable, which Filby UI reports for each change', async (context) => {
       context.mock.method(console, 'error', () => {});
       await accepted('/api/driver/faults', { operation: 'getPackageVersion', kind: 'FAIL' });
-      assert.deepEqual((await ui('/servers/staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: null }]);
+      assert.deepEqual((await ui('/servers/park-db-staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: null }]);
       await accepted('/api/driver/faults', { operation: 'getPackageVersion', kind: 'NONE' });
-      assert.deepEqual((await ui('/servers/staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: '1.5.0' }]);
+      assert.deepEqual((await ui('/servers/park-db-staging/package-versions?change=summer-offers')).body.value.items, [{ id: 'summer-offers', version: '1.5.0' }]);
     });
 
     it('that makes an operation answer slowly', async () => {
       const { state } = await accepted('/api/driver/faults', { operation: 'branch', kind: 'SLOW', milliseconds: 150 });
       assert.deepEqual(state.faults, { branch: { kind: 'SLOW', milliseconds: 150 } });
       const started = Date.now();
-      assert.equal((await ui('/servers/development/branches')).status, 200);
+      assert.equal((await ui('/servers/park-db-development/branches')).status, 200);
       assert.ok(Date.now() - started >= 140);
       await accepted('/api/driver/faults', { kind: 'NONE' });
     });
@@ -292,7 +292,7 @@ describe('The sandbox', () => {
         { id: 'change-1', status: 'PARTIAL', applied: [true, false] },
         { id: 'late-availability', status: 'DEPLOYED', applied: [true] },
       ]);
-      const applied = (await ui('/servers/development/admin/migrations')).body;
+      const applied = (await ui('/servers/park-db-development/admin/migrations')).body;
       assert.deepEqual(applied.slice(0, 2).map(({ level, comment, file }) => ({ level, comment, file })), [
         { level: 10, comment: 'catalogue-2027-1', file: { name: '0010.catalogue-2027-1.yaml', url: null } },
         { level: 9, comment: 'late-availability', file: { name: '0009.late-availability.yaml', url: null } },
@@ -339,7 +339,7 @@ describe('The sandbox', () => {
     it('as the versions of its instances', async () => {
       const { state } = await accepted('/api/servers/staging/versions', { versions: ['1.4.0', '1.5.0', null] });
       assert.deepEqual(of(state, 'staging').stub.versions, ['1.4.0', '1.5.0', null]);
-      assert.deepEqual((await ui('/servers/staging/admin/instances')).body.map(({ version }) => version), ['1.4.0', '1.5.0', null]);
+      assert.deepEqual((await ui('/servers/park-db-staging/admin/instances')).body.map(({ version }) => version), ['1.4.0', '1.5.0', null]);
       await refused('/api/servers/staging/versions', { versions: '1.5.0' }, 'The versions must be a list with a string or null for each instance');
     });
 
@@ -347,7 +347,7 @@ describe('The sandbox', () => {
       const name = 'booking-system/add-change-set/parks-v1';
       const { state } = await accepted('/api/servers/production/hooks', { name, state: 'GAVE_UP' });
       assert.deepEqual(of(state, 'production').stub.hooks.map((hook) => hook.state), ['GAVE_UP', 'OK']);
-      const [hook] = (await ui('/servers/production/admin/status')).body.hooks;
+      const [hook] = (await ui('/servers/park-db-production/admin/status')).body.hooks;
       assert.deepEqual({ name: hook.name, exhausted: hook.deliveries[0].pending.map(({ exhausted }) => exhausted) }, { name, exhausted: [true] });
       await refused('/api/servers/production/hooks', { name: 'missing', state: 'OK' }, 'Production has no hook named missing');
     });
@@ -357,22 +357,22 @@ describe('The sandbox', () => {
     it('to silent, which Filby UI cannot reach, and back', async () => {
       const silent = await accepted('/api/servers/staging/mode', { kind: 'SILENT' });
       assert.deepEqual(of(silent.state, 'staging').stub.mode, { kind: 'SILENT' });
-      assert.deepEqual(await ui('/servers/staging/admin/migrations'), { status: 502, body: { error: "Server 'Staging' could not be reached" } });
-      assert.equal((await ui('/servers/production/admin/migrations')).status, 200);
-      assert.equal((await ui('/servers/staging/changes')).status, 200);
+      assert.deepEqual(await ui('/servers/park-db-staging/admin/migrations'), { status: 502, body: { error: "Server 'Park DB (Staging)' could not be reached" } });
+      assert.equal((await ui('/servers/park-db-production/admin/migrations')).status, 200);
+      assert.equal((await ui('/servers/park-db-staging/changes')).status, 200);
       const answering = await accepted('/api/servers/staging/mode', { kind: 'ANSWERING' });
       assert.equal(of(answering.state, 'staging').stub.port, of(silent.state, 'staging').stub.port);
-      assert.equal((await ui('/servers/staging/admin/migrations')).status, 200);
+      assert.equal((await ui('/servers/park-db-staging/admin/migrations')).status, 200);
     });
 
     it('to a status or a malformed body, for every route or for one', async () => {
       await accepted('/api/servers/staging/mode', { kind: 'STATUS', status: 503 });
-      assert.equal((await ui('/servers/staging/admin/migrations')).status, 503);
+      assert.equal((await ui('/servers/park-db-staging/admin/migrations')).status, 503);
       await accepted('/api/servers/staging/mode', { kind: 'ANSWERING' });
       const scoped = await accepted('/api/servers/staging/mode', { kind: 'MALFORMED', route: 'instances' });
       assert.deepEqual({ mode: of(scoped.state, 'staging').stub.mode, routes: of(scoped.state, 'staging').stub.routes }, { mode: { kind: 'ANSWERING' }, routes: { instances: { kind: 'MALFORMED' } } });
-      assert.equal(await (await fetch(`${sandbox.urls.ui}/servers/staging/admin/instances`)).text(), '{"malformed":');
-      assert.equal((await ui('/servers/staging/admin/migrations')).status, 200);
+      assert.equal(await (await fetch(`${sandbox.urls.ui}/servers/park-db-staging/admin/instances`)).text(), '{"malformed":');
+      assert.equal((await ui('/servers/park-db-staging/admin/migrations')).status, 200);
       await refused('/api/servers/staging/mode', { kind: 'STATUS' }, 'The STATUS mode needs a status from 400 to 599');
       await refused('/api/servers/staging/mode', { kind: 'SILENT', route: 'instances' }, 'A mode here is ANSWERING, STATUS, MALFORMED, not SILENT');
     });
@@ -388,8 +388,8 @@ describe('The sandbox', () => {
       assert.deepEqual(state.faults, {});
       assert.deepEqual(state.servers.map(({ url }) => url), before.servers.map(({ url }) => url));
       assert.equal(of(state, 'staging').changes[0].status, 'PARTIAL');
-      assert.equal((await ui('/servers/staging/changes?page=1&size=5')).body.value.items[0].id, 'catalogue-2027');
-      assert.deepEqual((await ui('/servers/staging/admin/migrations')).body.filter(({ namespace }) => namespace === 'default')[0].level, 7);
+      assert.equal((await ui('/servers/park-db-staging/changes?page=1&size=5')).body.value.items[0].id, 'catalogue-2027');
+      assert.deepEqual((await ui('/servers/park-db-staging/admin/migrations')).body.filter(({ namespace }) => namespace === 'default')[0].level, 7);
       await refused('/api/scenario', { name: 'missing' }, "There is no scenario named 'missing'");
       await refused('/api/scenario', {}, "A scenario is named in lower case letters, digits and hyphens, and 'undefined' is not");
       assert.equal((await request('/api/state')).body.state.scenario.name, 'partially-deployed');
@@ -456,10 +456,10 @@ describe('Starting the sandbox', () => {
     const { staging } = sandbox.urls.servers;
     assert.notEqual(new URL(staging).port, '0');
     await assert.rejects(fetch(`${staging}/admin/instances`));
-    assert.equal((await fetch(`${sandbox.urls.ui}/servers/staging/admin/instances`)).status, 502);
+    assert.equal((await fetch(`${sandbox.urls.ui}/servers/park-db-staging/admin/instances`)).status, 502);
     await sandbox.setMode('staging', { kind: 'ANSWERING' });
     assert.equal(sandbox.urls.servers.staging, staging);
-    assert.equal((await fetch(`${sandbox.urls.ui}/servers/staging/admin/instances`)).status, 200);
+    assert.equal((await fetch(`${sandbox.urls.ui}/servers/park-db-staging/admin/instances`)).status, 200);
   });
 
   it('keeps the scenario it has working when the stubs of another cannot start', async (context) => {
@@ -480,7 +480,7 @@ describe('Starting the sandbox', () => {
     const state = await sandbox.state();
     assert.equal(state.scenario.name, 'one');
     assert.deepEqual(Object.keys(state.faults), ['listChanges']);
-    assert.deepEqual((await (await fetch(`${sandbox.urls.ui}/servers/test/admin/instances`)).json()).map(({ version }) => version), ['1.0.0']);
+    assert.deepEqual((await (await fetch(`${sandbox.urls.ui}/servers/park-db-test/admin/instances`)).json()).map(({ version }) => version), ['1.0.0']);
   });
 
   it('is refused for a scenario that does not exist', async () => {

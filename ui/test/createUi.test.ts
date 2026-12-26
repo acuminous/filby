@@ -225,6 +225,13 @@ describe('createUi', () => {
         expect(headers).toMatchObject({ authorization: 'Bearer from-the-environment', 'x-team': 'parks' });
       });
 
+      it('names the variable from the name and the environment of a server that has one', async () => {
+        vi.stubEnv('FILBY_UI_PARK_DB_PRODUCTION_AUTHORIZATION', 'Bearer production');
+        const both = made([{ name: 'Park DB', environment: 'production', url: origin }, { name: 'Park DB', environment: 'staging', url: `${origin}/staging/` }]);
+        expect((await sent(both, 'park-db-production'))?.authorization).toBe('Bearer production');
+        expect((await sent(both, 'park-db-staging'))?.authorization).toBeUndefined();
+      });
+
       it('sends it for a server with no headers, and to that server alone', async () => {
         vi.stubEnv('FILBY_UI_PRODUCTION_AUTHORIZATION', 'Basic abc123');
         const both = made([{ name: 'Production', url: origin }, { name: 'Staging', url: `${origin}/staging/`, apiPath: '/reference/' }]);

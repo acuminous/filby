@@ -1,6 +1,6 @@
 import { interfaceVersion, isCompatible } from '@filby/driver-interface';
 
-import { toId } from './servers.js';
+import { fullName, toId } from './servers.js';
 
 export function createDrivers(servers, supplied = {}) {
   const sourced = servers.filter((server) => server.source !== undefined).map((server) => ({ server, ...parse(server) }));
@@ -28,19 +28,20 @@ export function isDriver(entry) {
   return isObject(entry) && typeof entry.interfaceVersion === 'string' && typeof entry.capabilities === 'function';
 }
 
-function parse({ source, release }) {
+function parse({ source, service, upstream }) {
   const { driver, ...rest } = source;
-  return { driver, source: rest, from: release?.from };
+  return { driver, source: rest, from: upstream && { name: service, environment: upstream } };
 }
 
 function upstreamOf({ server, driver, from }, servers, sourced) {
   if (from === undefined) return undefined;
-  const upstream = servers.find(({ name }) => name === from);
-  if (!upstream) throw new Error(`Server '${server.name}' receives releases from '${from}', which is not a server`);
+  const named = fullName(from);
+  const upstream = servers.find(({ service, environment }) => service === from.name && environment === from.environment);
+  if (!upstream) throw new Error(`Server '${server.name}' receives releases from '${named}', which is not a server`);
   if (upstream === server) throw new Error(`Server '${server.name}' receives releases from itself`);
   const found = sourced.find((each) => each.server === upstream);
-  if (!found) throw new Error(`Server '${server.name}' receives releases from '${from}', which has no source`);
-  if (found.driver !== driver) throw new Error(`Server '${server.name}' receives releases from '${from}', which is on the driver '${found.driver}' and not '${driver}'`);
+  if (!found) throw new Error(`Server '${server.name}' receives releases from '${named}', which has no source`);
+  if (found.driver !== driver) throw new Error(`Server '${server.name}' receives releases from '${named}', which is on the driver '${found.driver}' and not '${driver}'`);
   return upstream;
 }
 

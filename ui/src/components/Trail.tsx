@@ -8,7 +8,7 @@ export type Crumb = { label: string; href?: string };
 type Props = { server: Server; kind?: Kind; crumbs?: Crumb[] };
 
 export function Trail({ server, kind, crumbs = [] }: Props) {
-  const trail: Crumb[] = [{ label: server.name }, ...(kind ? [{ label: LABELS[kind], href: indexPath(server.id, kind) }] : []), ...crumbs];
+  const trail: Crumb[] = [...(server.environment === undefined ? [{ label: server.name }] : [{ label: server.service as string }, { label: server.environment }]), ...(kind ? [{ label: LABELS[kind], href: indexPath(server.id, kind) }] : []), ...crumbs];
   return (
     <nav class="breadcrumb" aria-label="Breadcrumb">
       {trail.map((crumb, index) => (

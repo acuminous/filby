@@ -7,6 +7,7 @@ import { listScenarios, loadScenario, SCENARIOS } from './scenarios.js';
 import { createStubServer } from './stub-server.js';
 
 export const DRIVER = '@filby/in-memory-driver';
+export const SERVICE = 'Park DB';
 export const PORTS = { ui: 4100, control: 4101, stubs: 4102 };
 
 const HOST = '127.0.0.1';
@@ -49,8 +50,8 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
 
     const uiFor = (urls) =>
       createUi({
-        servers: loaded.servers.map(({ name: title, url, branch, upstream }, index) => ({ name: title, url: url ?? urls[index], source: { driver: DRIVER, ...(branch !== undefined && { branch }) }, ...(upstream !== undefined && { release: { from: loaded.servers.find(({ id }) => id === upstream).name } }) })),
-        drivers: { [DRIVER]: driver },
+        servers: loaded.servers.map(({ name: environment, url, branch, upstream }, index) => ({ name: SERVICE, environment, url: url ?? urls[index], source: { driver: DRIVER, ...(branch !== undefined && { branch }) }, ...(upstream !== undefined && { upstream: loaded.servers.find(({ id }) => id === upstream).name }) })),
+        drivers: { [DRIVER]: addressed(driver, loaded.servers) },
         ...loaded.ui,
         ...(dist !== undefined && { dist }),
       });
@@ -220,7 +221,7 @@ function describe({ stub, ...server }, { branch, changes, available, drafts, rel
   return {
     ...server,
     branch,
-    releasesPage: `${ui}/${server.id}/releases`,
+    releasesPage: `${ui}/${pageOf(server)}/releases`,
     levels: { branch: highest(all.flatMap(({ migrations }) => migrations)), ...(applied && { server: highest(applied) }) },
     changes: changes.map(marked),
     squashed: all.slice(0, all.length - changes.length).map(marked),
@@ -279,6 +280,16 @@ function within({ level }, limit) {
 function toRow({ namespace, level, name, link }, at) {
   const comment = name.replace(/^\d+\./, '').replace(/\.[^.]+$/, '');
   return { namespace, level, comment, applied: new Date(at).toISOString(), file: { name, url: link ?? null } };
+}
+
+function pageOf({ name }) {
+  return toSlug(`${SERVICE} ${name}`);
+}
+
+function addressed(driver, servers) {
+  const ids = new Map(servers.map((server) => [pageOf(server), server.id]));
+  const placed = (request) => (ids.has(request?.server) ? { ...request, server: ids.get(request.server) } : request);
+  return Object.fromEntries(Object.entries(driver).map(([key, value]) => [key, typeof value === 'function' ? (request, ...rest) => value(placed(request), ...rest) : value]));
 }
 
 function toSlug(title) {

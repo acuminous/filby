@@ -9,8 +9,8 @@ import { accepted } from './support.js';
 const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
 const [file, folders, ...rest] = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
 
-function serversOf(configured: { name: string; source: { driver: string; branch: string }; release?: { from: string } }[]): DriverServer[] {
-  return configured.map(({ name, source: { driver, ...source }, release }) => ({ id: name.toLowerCase(), name, source, ...(release && { upstream: release.from.toLowerCase() }) }));
+function serversOf(configured: { name: string; environment: string; source: { driver: string; branch: string }; upstream?: string }[]): DriverServer[] {
+  return configured.map(({ name, environment, source: { driver, ...source }, upstream }) => ({ id: environment.toLowerCase(), name: `${name} (${environment})`, source, ...(upstream && { upstream: upstream.toLowerCase() }) }));
 }
 
 describe('The examples in the README', () => {

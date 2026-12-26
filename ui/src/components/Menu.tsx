@@ -34,9 +34,16 @@ export function Menu({ servers, viewed, section }: Props) {
         Filby
       </a>
       <nav aria-label="Servers">
-        {servers.map((server) => (
-          <Entry key={server.id} server={server} open={isOpen(server)} current={server.id === viewed?.id ? section : undefined} onToggle={() => (chosen.value = { ...chosen.value, [server.id]: !isOpen(server) })} />
-        ))}
+        {groupsOf(servers).map(({ service, members }) => {
+          const entries = members.map((server) => <Entry key={server.id} server={server} open={isOpen(server)} current={server.id === viewed?.id ? section : undefined} onToggle={() => (chosen.value = { ...chosen.value, [server.id]: !isOpen(server) })} />);
+          if (service === undefined) return entries;
+          return (
+            <section key={`service/${service}`} class="service" aria-label={service}>
+              <h2>{service}</h2>
+              {entries}
+            </section>
+          );
+        })}
       </nav>
       {(viewed?.tour || accounts.length > 0) && (
         <div class="foot">
@@ -68,13 +75,23 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
             </span>
           )}
         </span>
-        <span>{server.name}</span>
+        <span>{server.environment ?? server.name}</span>
         {marker && <span class="sr-only">{MARKERS[marker]}</span>}
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
       {open && <Kinds server={server} current={current} trouble={trouble} releases={releases} />}
     </div>
   );
+}
+
+function groupsOf(servers: Server[]) {
+  const groups: { service: string | undefined; members: Server[] }[] = [];
+  for (const server of servers) {
+    const group = server.environment === undefined ? undefined : groups.find(({ service }) => service === server.service);
+    if (group) group.members.push(server);
+    else groups.push({ service: server.environment === undefined ? undefined : server.service, members: [server] });
+  }
+  return groups;
 }
 
 function Marker({ kind }: { kind: keyof typeof MARKERS }) {
@@ -102,7 +119,7 @@ function Kinds({ server, current, trouble, releases }: { server: Server; current
   const lists = useLists(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
   return (
-    <ul aria-label={server.name}>
+    <ul aria-label={server.environment ?? server.name}>
       {KINDS.map((kind) => {
         const Icon = ICONS[kind];
         return (

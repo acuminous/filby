@@ -68,15 +68,15 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
 
   it('keeps the changes on the branch after a refresh when the drafts fill their last block exactly', async () => {
     const drafts = Array.from({ length: 5 }, (_, index) => draft(index + 1, `2026-12-11T09:0${index}:00.000Z`));
-    const { sent } = await open({ changes: [change(15, '2026-11-24T10:30:00.000Z')], drafts, applied: { development: applied(15) }, url: '/development/releases', user: 'ada', options: { pageSize: 5 } });
+    const { sent } = await open({ changes: [change(15, '2026-11-24T10:30:00.000Z')], drafts, applied: { development: applied(15) }, url: '/parks-development/releases', user: 'ada', options: { pageSize: 5 } });
     expect(await titles()).toEqual(['Draft 5', 'Draft 4', 'Draft 3', 'Draft 2', 'Draft 1']);
     fireEvent.click(next());
     await waitFor(async () => expect(await titles()).toEqual(['Change 15']));
     expect(pager()).toBe('6–6 of 6');
-    await refresh(sent, 'development', 'drafts');
+    await refresh(sent, 'parks-development', 'drafts');
     expect(await titles()).toEqual(['Change 15']);
     expect(pager()).toBe('6–6 of 6');
-    expect(requests(sent, 'development').filter((path) => path.startsWith('drafts'))).toEqual(['drafts?page=1&size=5', 'drafts?page=2&size=5', 'drafts?page=1&size=5', 'drafts?page=2&size=5']);
+    expect(requests(sent, 'parks-development').filter((path) => path.startsWith('drafts'))).toEqual(['drafts?page=1&size=5', 'drafts?page=2&size=5', 'drafts?page=1&size=5', 'drafts?page=2&size=5']);
   });
 
   it.each([
@@ -87,13 +87,13 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     const { sent } = await open({ ...AVAILABLE, alter: failing(broken) });
     expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
     Object.assign(broken, fault);
-    await refresh(sent, 'staging', route);
+    await refresh(sent, 'parks-staging', route);
     expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
     expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Up to date']);
     expect(alerts()).toEqual(["Error 502 The driver '@filby/in-memory-driver' failed"]);
     broken.listing = undefined;
     broken.releases = undefined;
-    await refresh(sent, 'staging', route);
+    await refresh(sent, 'parks-staging', route);
     expect(alerts()).toEqual([]);
     expect(await titles()).toEqual(['Change 18', 'Change 17', 'Change 15']);
   });
@@ -119,7 +119,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     fireEvent.click(next());
     await waitFor(() => expect(alerts()).toEqual(['Error Your session has expired']));
     expect(await titles()).toEqual(['Change 27', 'Change 26', 'Change 25', 'Change 24', 'Change 23']);
-    expect(requests(sent, 'staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5']);
+    expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('available'))).toEqual(['available?page=1&size=5', 'available?page=2&size=5']);
     expired.on = false;
     fireEvent.click(next());
     await waitFor(async () => expect(await titles()).toEqual(['Change 22', 'Change 21', 'Change 20', 'Change 15']));
@@ -140,7 +140,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     fireEvent.click(next());
     await waitFor(() => expect(pager()).toBe('6–9 of 9'));
     expired.on = true;
-    await refresh(sent, 'staging', 'available?page=2');
+    await refresh(sent, 'parks-staging', 'available?page=2');
     expect(pager()).toBe('6–9 of 9');
     expect(await titles()).toEqual(['Change 22', 'Change 21', 'Change 20', 'Change 15']);
     expect(alerts()).toEqual(['Error Your session has expired']);
@@ -149,7 +149,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
   it('asks the driver nothing while it retries a server that is not responding', async () => {
     const { sent, staging } = await open({ ...AVAILABLE, user: 'ada' });
     await table();
-    const driver = () => requests(sent, 'staging').filter((path) => !path.startsWith('admin/') && !path.startsWith('api/'));
+    const driver = () => requests(sent, 'parks-staging').filter((path) => !path.startsWith('admin/') && !path.startsWith('api/'));
     await waitFor(() => expect(driver().filter((path) => path.startsWith('waiting'))).toHaveLength(1));
     const before = driver();
     staging.down = 502;

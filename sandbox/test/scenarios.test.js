@@ -144,7 +144,7 @@ describe('The scenarios of the sandbox', () => {
     assert.deepEqual(ids(staging.changes).slice(0, 1), ['season-dates']);
     assert.deepEqual(staging.squashed.map(({ id, status }) => [id, status]), [['late-availability', 'DEPLOYED'], ['pitch-prices', 'DEPLOYED']]);
     assert.deepEqual(staging.levels, { branch: { default: 8 }, server: { default: 8 } });
-    const answer = await (await fetch(`${state.ui}/servers/staging/unlinked`)).json();
+    const answer = await (await fetch(`${state.ui}/servers/park-db-staging/unlinked`)).json();
     assert.deepEqual(answer, { ok: true, value: { unlinked: { id: 'prices-to-staging', name: '#12', link: 'https://changes.example.com/releases/12' } } });
   });
 
@@ -196,7 +196,7 @@ describe('The scenarios of the sandbox', () => {
     const { state, staging } = await loaded('package-version-error');
     assert.deepEqual(state.faults, { getPackageVersion: { kind: 'FAIL', message: 'The in-memory driver was told to fail getPackageVersion' } });
     assert.deepEqual(ids(staging.available), ['booking-emails', 'pitch-prices']);
-    const read = async () => (await (await fetch(`${state.ui}/servers/staging/package-versions?change=booking-emails&change=season-dates`)).json()).value.items;
+    const read = async () => (await (await fetch(`${state.ui}/servers/park-db-staging/package-versions?change=booking-emails&change=season-dates`)).json()).value.items;
     assert.deepEqual(await read(), [
       { id: 'booking-emails', version: null },
       { id: 'season-dates', version: null },
@@ -233,7 +233,7 @@ describe('The scenarios of the sandbox', () => {
 
   it('have a pipeline that needs a sign-in', async () => {
     const { state } = await loaded('sign-in-required');
-    const answer = await (await fetch(`${state.ui}/servers/staging/changes`)).json();
+    const answer = await (await fetch(`${state.ui}/servers/park-db-staging/changes`)).json();
     assert.equal(answer.refusal.reason, 'NOT_SIGNED_IN');
   });
 });

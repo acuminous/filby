@@ -13,12 +13,12 @@ const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
 const SIGN_IN = 'Sign in to Example Repository';
 const PENDING = 'filby-ui:sign-in::example-repository';
 
-function open(method: Method = 'PASSWORD', url = '/production/entities', basePath = '', expiresAt?: string) {
+function open(method: Method = 'PASSWORD', url = '/parks-production/entities', basePath = '', expiresAt?: string) {
   const driver = stubDriver(interfaceVersion, method, 'Example Repository', expiresAt);
   const source = { driver: '@example/repository' };
   const servers = [
-    { name: 'Production', filby: emptyFilby(), source, release: { from: 'Staging' } },
-    { name: 'Staging', filby: emptyFilby(), source },
+    { name: 'Parks', environment: 'Production', filby: emptyFilby(), source, upstream: 'Staging' },
+    { name: 'Parks', environment: 'Staging', filby: emptyFilby(), source },
   ];
   const browser = browse(createUi({ dist: DIST, basePath, servers, drivers: { '@example/repository': driver } }));
   renderAt(url);
@@ -56,11 +56,11 @@ describe('Signing in', () => {
 
   describe('the banner', () => {
     it('is on every page while a driver is configured and nobody is signed in, and names the system', async () => {
-      open('PASSWORD', '/production/entities');
+      open('PASSWORD', '/parks-production/entities');
       expect(await screen.findByRole('button', { name: SIGN_IN })).toBeTruthy();
       fireEvent.click(menu().getByRole('button', { name: 'Staging' }));
       fireEvent.click(await within(await menu().findByRole('list', { name: 'Staging' })).findByRole('link', { name: /Hooks/ }));
-      await waitFor(() => expect(location.pathname).toBe('/staging/hooks'));
+      await waitFor(() => expect(location.pathname).toBe('/parks-staging/hooks'));
       expect(banner().getByRole('button', { name: SIGN_IN })).toBeTruthy();
       expect(menu().queryByText(ADA.name)).toBeNull();
     });
@@ -76,10 +76,10 @@ describe('Signing in', () => {
 
     it('is absent when the user is already signed in, and the menu says who that is', async () => {
       const driver = stubDriver(interfaceVersion);
-      const browser = browse(createUi({ dist: DIST, servers: [{ name: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      const browser = browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
       await fetch('/drivers/example-repository/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: ADA.id, password: PASSWORD }) });
       expect([...browser.cookies.keys()]).toEqual(['filby-ui-session-example-repository']);
-      renderAt('/production/entities');
+      renderAt('/parks-production/entities');
       expect(await menu().findByText(ADA.name)).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull();
     });
@@ -88,11 +88,11 @@ describe('Signing in', () => {
       const first = stubDriver(interfaceVersion);
       const second = stubDriver(interfaceVersion, 'PASSWORD', 'Other Repository');
       const servers = [
-        { name: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } },
+        { name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } },
         { name: 'Preview', filby: emptyFilby(), source: { driver: 'other-driver' } },
       ];
       browse(createUi({ dist: DIST, servers, drivers: { '@example/repository': first, 'other-driver': second } }));
-      renderAt('/production/entities');
+      renderAt('/parks-production/entities');
       expect(await screen.findByRole('button', { name: 'Sign in to Other Repository' })).toBeTruthy();
       await signInWith(PASSWORD);
       const account = within(await menu().findByRole('group', { name: 'Signed in' }));
@@ -112,8 +112,8 @@ describe('Signing in', () => {
     it('reports a driver that fails in place of its prompt', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const failing = { ...stubDriver(interfaceVersion), capabilities: () => Promise.reject(new Error('unreachable')) };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': failing } }));
-      renderAt('/production/entities');
+      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': failing } }));
+      renderAt('/parks-production/entities');
       expect((await screen.findByRole('alert')).textContent).toBe("The driver '@example/repository' failed");
       expect(banner().queryByRole('button')).toBeNull();
     });
@@ -174,7 +174,7 @@ describe('Signing in', () => {
     const continued = { method: 'POST', path: '/drivers/example-repository/sign-in/continue', body: { attempt: 'attempt-1' } };
 
     async function start(expiresAt?: string) {
-      const opened = open('DEVICE', '/production/entities', '', expiresAt);
+      const opened = open('DEVICE', '/parks-production/entities', '', expiresAt);
       const button = await screen.findByRole('button', { name: SIGN_IN });
       vi.useFakeTimers({ now: new Date('2026-07-01T01:00:00.000Z'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       fireEvent.click(button);
@@ -260,27 +260,27 @@ describe('Signing in', () => {
   describe('by redirect', () => {
     it('sends the browser to the link, with an address of the UI to return to', async () => {
       const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
-      const { driver } = open('REDIRECT', '/production/entities?name=Park');
+      const { driver } = open('REDIRECT', '/parks-production/entities?name=Park');
       fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
       const returnTo = `${location.origin}/?fby_sign_in=example-repository`;
       await waitFor(() => expect(assign).toHaveBeenCalledWith(`${AUTHORIZE_LINK}?return=${encodeURIComponent(returnTo)}`));
       expect(calls(driver, 'signIn')).toEqual([{ method: 'REDIRECT', returnTo }]);
-      expect(JSON.parse(sessionStorage.getItem(PENDING) ?? '')).toEqual({ attempt: 'attempt-1', from: '/production/entities?name=Park' });
+      expect(JSON.parse(sessionStorage.getItem(PENDING) ?? '')).toEqual({ attempt: 'attempt-1', from: '/parks-production/entities?name=Park' });
     });
 
     it('returns to an address under the base path', async () => {
       const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
       mountUnder('/filby/');
-      const { driver } = open('REDIRECT', '/filby/production/entities', '/filby');
+      const { driver } = open('REDIRECT', '/filby/parks-production/entities', '/filby');
       fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
       await waitFor(() => expect(assign).toHaveBeenCalled());
       expect(calls(driver, 'signIn')).toEqual([{ method: 'REDIRECT', returnTo: `${location.origin}/filby/?fby_sign_in=example-repository` }]);
-      expect(JSON.parse(sessionStorage.getItem('filby-ui:sign-in:/filby:example-repository') ?? '')).toEqual({ attempt: 'attempt-1', from: '/filby/production/entities' });
+      expect(JSON.parse(sessionStorage.getItem('filby-ui:sign-in:/filby:example-repository') ?? '')).toEqual({ attempt: 'attempt-1', from: '/filby/parks-production/entities' });
     });
 
     it('finishes the sign-in when the user returns, and goes back to the page they left', async () => {
       const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
-      const { driver } = open('REDIRECT', '/staging/hooks?name=sns');
+      const { driver } = open('REDIRECT', '/parks-staging/hooks?name=sns');
       fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
       await waitFor(() => expect(assign).toHaveBeenCalled());
       cleanup();
@@ -288,21 +288,21 @@ describe('Signing in', () => {
       renderAt('/?fby_sign_in=example-repository&code=granted&state=abc');
       expect(await menu().findByText(ADA.name)).toBeTruthy();
       expect(calls(driver, 'continueSignIn')).toEqual([{ attempt: 'attempt-1', returned: { code: 'granted', state: 'abc' } }]);
-      expect(`${location.pathname}${location.search}`).toBe('/staging/hooks?name=sns');
+      expect(`${location.pathname}${location.search}`).toBe('/parks-staging/hooks?name=sns');
       expect(sessionStorage.getItem(PENDING)).toBeNull();
       expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull();
     });
 
     it('shows why the sign-in was refused when the user returns without it', async () => {
       const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
-      open('REDIRECT', '/staging/hooks');
+      open('REDIRECT', '/parks-staging/hooks');
       fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
       await waitFor(() => expect(assign).toHaveBeenCalled());
       cleanup();
 
       renderAt('/?fby_sign_in=example-repository&error=access_denied');
       expect((await banner().findByRole('alert')).textContent).toBe('The sign-in was declined');
-      expect(`${location.pathname}${location.search}`).toBe('/staging/hooks');
+      expect(`${location.pathname}${location.search}`).toBe('/parks-staging/hooks');
       expect(banner().getByRole('button', { name: SIGN_IN })).toBeTruthy();
     });
 

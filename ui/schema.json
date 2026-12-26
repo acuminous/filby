@@ -15,7 +15,12 @@
         "type": "object",
         "properties": {
           "name": {
-            "description": "Display name and source of the server id in UI links. It needs a character from a to z or 0 to 9",
+            "description": "Display name and, with the environment, the source of the server id in UI links. It needs a character from a to z or 0 to 9",
+            "type": "string",
+            "pattern": "[A-Za-z0-9]"
+          },
+          "environment": {
+            "description": "The environment of this server, such as production. Servers that share a name are grouped under it in the menu",
             "type": "string",
             "pattern": "[A-Za-z0-9]"
           },
@@ -88,23 +93,15 @@
             },
             "required": ["driver"]
           },
-          "release": {
-            "description": "The server that this one receives releases from",
-            "type": "object",
-            "properties": {
-              "from": {
-                "description": "The name of that server",
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": ["from"],
-            "additionalProperties": false
+          "upstream": {
+            "description": "The environment that this server receives releases from, which is another server of the same name",
+            "type": "string",
+            "pattern": "[A-Za-z0-9]"
           }
         },
         "required": ["name", "url"],
         "dependencies": {
-          "release": ["source"]
+          "upstream": ["source", "environment"]
         },
         "additionalProperties": false
       }

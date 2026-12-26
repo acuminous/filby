@@ -2,7 +2,8 @@
   "$schema": "../../ui/schema.json",
   "servers": [
     {
-      "name": "Park DB (staging)",
+      "name": "Park DB",
+      "environment": "Staging",
       "url": "http://localhost:3000",
       "source": {
         "driver": "@filby/in-memory-driver",
@@ -14,7 +15,7 @@
             "path": "/projections",
             "target": ".sidebar nav",
             "title": "A Filby service",
-            "text": "Park DB (staging) is a running Filby service. The menu lists what it holds: projections, entities, enums and hooks."
+            "text": "Park DB (Staging) is a running Filby service. The menu lists what it holds: projections, entities, enums and hooks."
           },
           {
             "path": "/projections",
@@ -122,15 +123,14 @@
       }
     },
     {
-      "name": "Park DB (production)",
+      "name": "Park DB",
+      "environment": "Production",
       "url": "http://localhost:3000",
       "source": {
         "driver": "@filby/in-memory-driver",
         "branch": "production"
       },
-      "release": {
-        "from": "Park DB (staging)"
-      }
+      "upstream": "Staging"
     }
   ],
   "drivers": {

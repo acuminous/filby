@@ -82,7 +82,7 @@ A change reaches a later server only in a release. To put a new change on Stagin
 
 ## Scenarios
 
-A scenario is a starting state. Each is a JSON file in [`scenarios`](https://github.com/acuminous/filby/tree/main/sandbox/scenarios), named by its file name. All of them have a pipeline of Development, Staging and Production, and the users Rose, Donna and Sarah, whose passwords are their user names.
+A scenario is a starting state. Each is a JSON file in [`scenarios`](https://github.com/acuminous/filby/tree/main/sandbox/scenarios), named by its file name. All of them have a pipeline of Development, Staging and Production, and the users Rose, Donna and Sarah, whose passwords are their user names. Filby UI shows the three servers as the environments of one service named Park DB, so its pages are at addresses such as `/park-db-staging/releases`. The control page and the JSON API call each server by its own id, such as `staging`.
 
 | Scenario | State |
 |----------|-------|
@@ -237,7 +237,7 @@ The state names everything a request needs. This is part of it, for one server.
       "name": "Staging",
       "branch": "staging",
       "upstream": "development",
-      "releasesPage": "http://localhost:4100/staging/releases",
+      "releasesPage": "http://localhost:4100/park-db-staging/releases",
       "levels": { "branch": { "default": 8 }, "server": { "default": 7 } },
       "changes": [{ "id": "catalogue-2027", "packageVersion": "1.5.0", "status": "PARTIAL", "migrations": [{ "namespace": "default", "level": 7, "name": "0007.catalogue-grades-2027.yaml", "applied": true }] }],
       "available": [],
@@ -264,7 +264,7 @@ await post('/api/scenario', { name: 'awaiting-deployment' });
 
 const browser = await webkit.launch();
 const page = await browser.newPage();
-await page.goto('http://localhost:4100/staging/releases');
+await page.goto('http://localhost:4100/park-db-staging/releases');
 await page.getByText('2 changes pending').waitFor();
 
 await post('/api/servers/staging/mode', { kind: 'SILENT' });

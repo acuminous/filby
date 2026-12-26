@@ -202,4 +202,37 @@ describe('Menu', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Error 502 Bad Gateway');
     expect(menu().queryAllByRole('button')).toEqual([]);
   });
+
+  describe('with servers that have an environment', () => {
+    const PARKS = [
+      { id: 'park-db-staging', name: 'Park DB (staging)', service: 'Park DB', environment: 'staging' },
+      { id: 'prices', name: 'Prices' },
+      { id: 'park-db-production', name: 'Park DB (production)', service: 'Park DB', environment: 'production' },
+      { id: 'offers-live', name: 'Offers (live)', service: 'Offers', environment: 'live' },
+    ];
+
+    function routes(): Routes {
+      const each = PARKS.map(({ id }) => serverRoutes(id, { projections: [projection()], entities: [entity()], enums: [], hooks: [WORKING] }));
+      return Object.assign({ '/config.json': { body: { servers: PARKS } } }, ...each);
+    }
+
+    it('groups them under their name, where each is a row named by its environment, and leaves a server without one as a row of its own', async () => {
+      stubApi(routes());
+      renderAt('/park-db-production/entities');
+      await kinds('production');
+      const blocks = [...(menu().getByRole('navigation', { name: 'Servers' }).children as HTMLCollectionOf<HTMLElement>)].map((block) => [block.getAttribute('aria-label'), block.querySelector('h2')?.textContent, ...within(block).getAllByRole('button').map((button) => button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent)]);
+      expect(blocks).toEqual([
+        ['Park DB', 'Park DB', 'staging', 'production'],
+        [null, undefined, 'Prices'],
+        ['Offers', 'Offers', 'live'],
+      ]);
+    });
+
+    it('starts the breadcrumb with the name and then the environment', async () => {
+      stubApi(routes());
+      renderAt('/park-db-production/entities');
+      await kinds('production');
+      expect([...screen.getByRole('navigation', { name: 'Breadcrumb' }).querySelectorAll(':scope > span')].map((crumb) => crumb.textContent)).toEqual(['Park DB', 'production']);
+    });
+  });
 });

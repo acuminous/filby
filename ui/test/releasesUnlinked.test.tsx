@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Setup, applied, change, menu, open, pager, released, requests, row, serverBar, statuses, table, text, titles } from './pipeline';
 
-const REST = 'was merged into the staging branch without a merge commit resulting in the changes table becoming out of step with the server. Proposing, approving and merging the most recent change will bring them back in step.';
+const REST = 'was merged into the parks-staging branch without a merge commit resulting in the changes table becoming out of step with the server. Proposing, approving and merging the most recent change will bring them back in step.';
 const TEXT = `Release #12 ${REST}`;
 const UNLINKED = ['marker unlinked', 'A release was merged without a merge commit'];
 const PARTIAL = ['marker amber', 'A release is partially deployed'];
@@ -13,7 +13,7 @@ const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.0
 const OFFERED = change(17, '2026-12-08T16:40:00.000Z');
 const NEWER = change(18, '2026-12-09T14:05:00.000Z', { author: 'cy' });
 
-const SQUASHED = { id: 'release-12', server: 'staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' }], squashed: { merger: 'ben', mergedAt: '2026-12-11T09:50:00.000Z' }, name: '#12', link: 'https://repository.example.com/releases/12' };
+const SQUASHED = { id: 'release-12', server: 'parks-staging', upTo: 'change-17', proposer: 'ben', proposedAt: '2026-12-11T09:40:00.000Z', approvals: [{ approver: 'ada', approvedAt: '2026-12-11T09:45:00.000Z' }], squashed: { merger: 'ben', mergedAt: '2026-12-11T09:50:00.000Z' }, name: '#12', link: 'https://repository.example.com/releases/12' };
 const SETUP: Setup = { changes: [DEPLOYED, OFFERED, NEWER], releases: [SQUASHED], applied: { development: applied(15, 17, 18), staging: applied(15) } };
 
 function bar() {
@@ -126,10 +126,10 @@ describe('A release that was merged without a merge commit', () => {
     });
 
     it('is not asked for, or shown, on the page of a server with no upstream', async () => {
-      const { sent } = await open({ ...SETUP, url: '/development/releases' });
+      const { sent } = await open({ ...SETUP, url: '/parks-development/releases' });
       await table();
       expect(bar()).toBeNull();
-      expect(requests(sent, 'development').filter((path) => path.startsWith('unlinked'))).toEqual([]);
+      expect(requests(sent, 'parks-development').filter((path) => path.startsWith('unlinked'))).toEqual([]);
     });
 
     it('keeps the table, without the warning, when the driver refuses to say', async () => {
@@ -151,8 +151,8 @@ describe('A release that was merged without a merge commit', () => {
       await act('Change 18', 'Propose');
       await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting approval'));
       expect(sentence()).toBe(TEXT);
-      const [proposal] = ((await driver.listReleases({ session: await acting('ada'), server: 'staging', state: 'PROPOSED', page: { number: 1, size: 1 } })) as { value: { items: { id: string }[] } }).value.items;
-      await driver.approveRelease({ session: await acting('ada'), server: 'staging', release: proposal?.id ?? '' });
+      const [proposal] = ((await driver.listReleases({ session: await acting('ada'), server: 'parks-staging', state: 'PROPOSED', page: { number: 1, size: 1 } })) as { value: { items: { id: string }[] } }).value.items;
+      await driver.approveRelease({ session: await acting('ada'), server: 'parks-staging', release: proposal?.id ?? '' });
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting merge'));
       await act('Change 18', 'Merge');
@@ -164,7 +164,7 @@ describe('A release that was merged without a merge commit', () => {
   });
 
   describe('in the menu', () => {
-    const elsewhere = { ...SETUP, url: '/staging/projections' };
+    const elsewhere = { ...SETUP, url: '/parks-staging/projections' };
 
     it('puts an amber marker on the icon of the server and on its Releases entry, for a visitor who is not signed in too', async () => {
       await open(elsewhere);
@@ -177,7 +177,7 @@ describe('A release that was merged without a merge commit', () => {
       const { sent } = await open({ ...elsewhere, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(UNLINKED));
       expect(await entry('Staging', 'Releases')).toEqual(UNLINKED);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('waiting'))).not.toEqual([]);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).not.toEqual([]);
     });
 
     it('gives way to the marker of a partially deployed release', async () => {
@@ -191,7 +191,7 @@ describe('A release that was merged without a merge commit', () => {
       await table();
       await waitFor(() => expect(icon('Staging')).toEqual(UNLINKED));
       expect(await entry('Staging', 'Releases')).toEqual(UNLINKED);
-      expect(requests(sent, 'staging').filter((path) => path.startsWith('unlinked'))).toHaveLength(1);
+      expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('unlinked'))).toHaveLength(1);
     });
   });
 });

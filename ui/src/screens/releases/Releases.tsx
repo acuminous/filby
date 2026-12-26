@@ -65,12 +65,18 @@ const NO_ACTIONS = new Map<string, Action[]>();
 const NOTHING: Held = { changes: [], ended: false, coming: { drafts: [], available: [], ended: true }, versions: new Map() };
 const UNREAD: Version = { status: 'error', range: undefined, lowest: undefined };
 
+function calledOf({ name, environment }: Server) {
+  return environment ?? name;
+}
+
 export function Releases() {
   const server = useServer();
   const [session] = useDrivers([server]);
   const servers = useServers();
-  const from = servers.status === 'ready' ? servers.data.find(({ id }) => id === server.upstream)?.name : undefined;
-  const first = servers.status === 'ready' ? firstOf(server, servers.data)?.name : undefined;
+  const upstream = servers.status === 'ready' ? servers.data.find(({ id }) => id === server.upstream) : undefined;
+  const from = upstream && calledOf(upstream);
+  const pipeline = servers.status === 'ready' ? firstOf(server, servers.data) : undefined;
+  const first = pipeline && calledOf(pipeline);
   if (!server.driver || !server.releases || !session) return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
   if (session.state.status === 'loading') return <Frame server={server} />;
   if (session.state.status === 'error') return <Frame server={server} error={session.state.error} />;
@@ -131,7 +137,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const summary = summarise(listed ? (held.value?.changes ?? []) : [], confirmed, !listed || Boolean(held.value?.ended), packagesOf(version));
   const coming = listed ? held.value?.coming : undefined;
   const arriving = coming ? arrive(coming, summary, data.upstream, packagesOf(upstreamVersion)) : [];
-  const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' && !failed ? [server.name] : [])];
+  const unread = [...(upstreamVersion?.status === 'error' && from ? [from] : []), ...(version?.status === 'error' && !failed ? [calledOf(server)] : [])];
   const rows = coming && !coming.ended ? arriving : [...arriving, ...summary.rows];
   const more = coming && !coming.ended ? true : summary.more;
   const actions = coming && user !== undefined ? actionsOf(arriving, coming, data.access, user) : NO_ACTIONS;
@@ -221,7 +227,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       </header>
       <section class={failed ? 'server-bar failed' : troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
-        <span class="who">{server.name}</span>
+        <span class="who">{calledOf(server)}</span>
         {!failed && summary.server && <Levels levels={summary.server} />}
         {!failed && version?.range && <PackageVersion version={version.range} />}
         {failed ? (
@@ -265,7 +271,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
       {dialogue && (
         <Confirm
           face={dialogue.action.face}
-          server={server.name}
+          server={calledOf(server)}
           opener={dialogue.opener}
           ready={listing !== undefined}
           busy={dialogue.busy}
