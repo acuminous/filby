@@ -238,7 +238,8 @@ code,
   color: var(--color-overdue);
 }
 
-.marker.red {
+.marker.red,
+.marker.silent {
   color: var(--color-error);
 }
 

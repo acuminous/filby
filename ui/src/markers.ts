@@ -8,13 +8,15 @@ import { type Applied, type Marker, type Standing, markerOf, standingOf, summari
 import type { ReleaseTimings, Server } from './types';
 import { lowestVersion } from './versions';
 
-type Published = { standing: Standing | undefined; reading: number };
+type Published = { standing: Standing | undefined; reading: number; silent: boolean };
 
-type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined };
+type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined; silent?: boolean };
 
 type Known = { scope: string; versions: Versions; running: string | undefined };
 
 type Branch = { changes: Change[]; applied: Applied[]; ended: boolean };
+
+type Unread = 'failed' | 'silent';
 
 const published = signal<Record<string, Published>>({});
 const acted = signal(0);
@@ -24,11 +26,11 @@ export function nudge() {
   acted.value += 1;
 }
 
-export function publish(server: string, standing: Standing | undefined, asked = true) {
+export function publish(server: string, standing: Standing | undefined, asked = true, silent = false) {
   const before = published.value[server];
   if (!asked && !before) return;
   if (asked) readings += 1;
-  published.value = { ...published.value, [server]: { standing, reading: before && !asked ? before.reading : readings } };
+  published.value = { ...published.value, [server]: { standing, silent, reading: before && !asked ? before.reading : readings } };
 }
 
 export function withdraw(server: string) {
@@ -53,8 +55,8 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       if (missed) return;
       const kept = read.value?.scope === scope ? read.value : undefined;
       const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
-      if (branch === 'failed' || !branch) {
-        if (current) read.value = { scope, waiting, standing: branch === 'failed' ? kept?.standing : undefined };
+      if (branch === 'failed' || branch === 'silent' || !branch) {
+        if (current) read.value = { scope, waiting, standing: branch ? kept?.standing : undefined, silent: branch === 'silent' };
         return;
       }
       const held = (): Known => (known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined });
@@ -85,7 +87,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
   }, [key]);
 
   const held = read.value?.scope === scope ? read.value : undefined;
-  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined);
+  return markerOf(onScreen ? page?.standing : held?.standing, held?.waiting, server.upstream !== undefined, onScreen ? page?.silent : held?.silent);
 }
 
 export function useHookStatus(server: Server) {
@@ -121,9 +123,10 @@ async function readWaiting(server: string, kept: Waiting | undefined) {
   }
 }
 
-async function readBranch(server: string, { pageSize, retryInterval }: ReleaseTimings): Promise<Branch | 'failed' | undefined> {
+async function readBranch(server: string, { pageSize, retryInterval }: ReleaseTimings): Promise<Branch | Unread | undefined> {
   try {
-    const [changes, applied] = await Promise.all([getNewestChanges(server), getApplied(server, retryInterval)]);
+    const [changes, applied] = await Promise.all([getNewestChanges(server), getApplied(server, retryInterval).catch(() => undefined)]);
+    if (!applied) return 'silent';
     return changes.ok ? { changes: changes.value.items, applied, ended: changes.value.items.length < pageSize } : undefined;
   } catch {
     return 'failed';

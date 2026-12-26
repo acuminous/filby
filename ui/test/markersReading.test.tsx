@@ -7,6 +7,7 @@ import { type Setup, applied, change, menu, migration, open, released, requests 
 const BLUE = ['marker blue', 'Something to act on'];
 const AMBER = ['marker amber', 'A release is partially deployed'];
 const RED = ['marker red', 'A hook needs attention'];
+const SILENT = ['marker silent', 'The server is not responding'];
 const NONE = [undefined, undefined];
 
 const DEPLOYED = released(15, '2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z');
@@ -58,14 +59,25 @@ describe('Reading for the markers in the menu', () => {
   });
 
   describe('a read that fails', () => {
-    it('keeps the amber marker while the server does not answer', async () => {
+    it('shows a red triangle while the server does not answer, in place of the amber marker, and the marker it should have once it answers', async () => {
       const { sent, staging } = await open({ ...PART, user: 'ada' });
       await waitFor(() => expect(icon('Staging')).toEqual(AMBER));
       staging.down = 503;
       await minute(sent, 'staging', 'admin/migrations');
-      expect(icon('Staging')).toEqual(AMBER);
+      await waitFor(() => expect(icon('Staging')).toEqual(SILENT));
       staging.down = undefined;
       staging.applied = applied(15, 16, 20);
+      await minute(sent, 'staging', 'admin/migrations');
+      await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
+    });
+
+    it('shows a red triangle, and not the blue marker, while the server does not answer', async () => {
+      const { sent, staging } = await open({ ...OFFER, user: 'ada' });
+      await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
+      staging.down = 503;
+      await minute(sent, 'staging', 'admin/migrations');
+      await waitFor(() => expect(icon('Staging')).toEqual(SILENT));
+      staging.down = undefined;
       await minute(sent, 'staging', 'admin/migrations');
       await waitFor(() => expect(icon('Staging')).toEqual(BLUE));
     });

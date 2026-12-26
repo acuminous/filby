@@ -257,6 +257,8 @@ describe('the marker on a Releases entry', () => {
     expect(markerOf(CLEAR, NOTHING, true)).toBeUndefined();
     expect(markerOf(CLEAR, undefined, true)).toBeUndefined();
     expect(markerOf(undefined, undefined, false)).toBeUndefined();
+    expect(markerOf(CLEAR, { toPropose: true, toApprove: true }, true, true)).toBe('silent');
+    expect(markerOf({ partial: true, awaiting: false }, undefined, true, true)).toBe('silent');
   });
 
   it('is absent when the only thing outstanding is a release that is awaiting deployment', () => {

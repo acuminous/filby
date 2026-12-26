@@ -16,7 +16,7 @@ export type Arriving = { drafts: Draft[]; available: Change[]; proposal?: Propos
 
 export type Standing = { partial: boolean; awaiting: boolean };
 
-export type Marker = 'amber' | 'blue';
+export type Marker = 'silent' | 'amber' | 'blue';
 
 export type Subject = Pick<Change, 'id' | 'title' | 'comment' | 'migrations' | 'changeTypes' | 'link' | 'author' | 'approver' | 'release'>;
 
@@ -104,7 +104,8 @@ export function standingOf({ rows, server, settled }: Summary): Standing | undef
   return settled || standing.partial || standing.awaiting ? standing : undefined;
 }
 
-export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean): Marker | undefined {
+export function markerOf(standing: Standing | undefined, waiting: Waiting | undefined, upstream: boolean, silent = false): Marker | undefined {
+  if (silent) return 'silent';
   if (standing?.partial) return 'amber';
   if (waiting?.toApprove) return 'blue';
   return waiting?.toPropose && !(upstream && standing?.awaiting) ? 'blue' : undefined;
