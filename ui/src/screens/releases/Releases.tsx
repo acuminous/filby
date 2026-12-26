@@ -1,6 +1,6 @@
 import { type Signal, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { ArrowRight, ArrowUp, Check, GitBranch, LogIn, RefreshCw, Server as ServerIcon } from 'lucide-preact';
 
 import { ApiError } from '../../api/http';
@@ -14,7 +14,7 @@ import { formatAgo, formatDateTime, plural } from '../../format';
 import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { publish, withdraw } from '../../markers';
-import { type Versions, readPackageVersions } from '../../packageVersions';
+import { type Versions, mergeVersions, readPackageVersions, unreadVersions } from '../../packageVersions';
 import { useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
 import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, arrive, isArriving, standingOf, summarise } from '../../releases';
@@ -46,7 +46,7 @@ type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Una
 
 type Reading = { branches: Branches | undefined; branch: Branch; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered' } | { status: 'silent'; since: number } | { status: 'failed'; error: ApiError } };
 
-type Source = { server: string; upstream: string | undefined; signedIn: boolean; versioned: boolean; held: Signal<Held | undefined>; timings: ReleaseTimings };
+type Source = { server: string; upstream: string | undefined; signedIn: boolean; versioned: boolean; held: Signal<Held | undefined>; asking: Set<string>; timings: ReleaseTimings };
 
 const NOTHING: Held = { changes: [], ended: false, coming: { drafts: [], available: [], ended: true }, versions: new Map() };
 const UNREAD: Version = { status: 'error', range: undefined, lowest: undefined };
@@ -66,8 +66,9 @@ export function Releases() {
 function Page({ server, from, timings, driver, system, versioned, user }: { server: Server; from: string | undefined; timings: ReleaseTimings; driver: string; system: string; versioned: boolean; user: string | undefined }) {
   const held = useSignal<Held | undefined>(undefined);
   const trouble = useSignal<ApiError | undefined>(undefined);
-  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, versioned, held, timings };
-  const packagesOf = (running: Version | undefined): Packages | undefined => (versioned && held.value ? { versions: held.value.versions, running: running?.status === 'read' ? running.lowest : undefined } : undefined);
+  const asking = useRef(new Set<string>()).current;
+  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, versioned, held, asking, timings };
+  const packagesOf = (running: Version | undefined): Packages | undefined => (versioned && held.value ? { versions: held.value.versions, running: running?.lowest } : undefined);
   const delayOf = (reading: Reading) => ({ answered: timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked) => read(source, previous, asked), `${server.id}/${user ?? ''}`, delayOf);
   const standing = data?.branch.status === 'read' && held.value ? standingOf(summarise(held.value.changes, data.confirmed, held.value.ended, packagesOf(data.version))) : undefined;
@@ -98,7 +99,8 @@ function Page({ server, from, timings, driver, system, versioned, user }: { serv
   const older = async () => {
     trouble.value = undefined;
     try {
-      held.value = await withVersions(source, await readFurther(source, held.value ?? NOTHING));
+      held.value = await readFurther(source, held.value ?? NOTHING);
+      readVersions(source);
     } catch (err) {
       trouble.value = toApiError(err);
     }
@@ -324,7 +326,7 @@ function leadOf(status: Row['status'], proposer: string | undefined) {
 
 async function read(source: Source, previous: Reading | undefined, asked: boolean): Promise<Reading> {
   const answer = await readServer(source.server, source.timings.retryInterval);
-  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range } : answer.version, server: { status: 'answered' } };
+  if (answer.status === 'answered') return { ...(await readDriver(source)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered' } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
   if (answer.status === 'failed') return { branches: kept?.branches, branch: kept?.branch ?? { status: 'unread' }, confirmed: kept?.confirmed, upstream: kept?.upstream, upstreamVersion: kept?.upstreamVersion, version: kept?.version, server: answer };
   const since = !asked && previous?.server.status === 'silent' ? previous.server.since : Date.now();
@@ -395,7 +397,8 @@ async function readBranch(source: Source, signedIn: boolean, held: Signal<Held |
     const before = held.value;
     const [present, coming] = await Promise.all([before?.changes.length ? readNewer(server, size, before) : readOlder(server, size, { ...NOTHING, versions: before?.versions ?? NOTHING.versions }), readComing(source, before?.coming).catch(toApiError)]);
     const failed = coming instanceof ApiError;
-    held.value = await withVersions(source, { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming });
+    held.value = { ...present, coming: failed ? (before?.coming ?? NOTHING.coming) : coming };
+    readVersions(source);
     return failed ? { status: 'read', trouble: coming } : { status: 'read' };
   } catch (err) {
     if (!(err instanceof RefusedError)) return unread(held, { status: 'error', error: toApiError(err) });
@@ -403,10 +406,18 @@ async function readBranch(source: Source, signedIn: boolean, held: Signal<Held |
   }
 }
 
-async function withVersions({ server, versioned, timings }: Source, held: Held): Promise<Held> {
-  if (!versioned) return held;
-  const changes = [...held.coming.available, ...held.changes].map(({ id }) => id);
-  return { ...held, versions: await readPackageVersions(server, changes, held.versions, timings.pageSize) };
+async function readVersions({ server, versioned, held, asking, timings }: Source) {
+  const listed = held.value;
+  if (!versioned || !listed) return;
+  const wanted = unreadVersions(
+    [...listed.coming.available, ...listed.changes].map(({ id }) => id),
+    listed.versions,
+  ).filter((id) => !asking.has(id));
+  if (wanted.length === 0) return;
+  for (const id of wanted) asking.add(id);
+  const read = await readPackageVersions(server, wanted, new Map(), timings.pageSize, timings.retryInterval);
+  for (const id of wanted) asking.delete(id);
+  if (held.value) held.value = { ...held.value, versions: mergeVersions(held.value.versions, read) };
 }
 
 function unread(held: Signal<Held | undefined>, branch: Branch) {

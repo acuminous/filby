@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { formatDateTime } from '../src/format';
-import { type Setup, applied, change, draft, menu, migration, open, released, requests, row, serverBar, statuses, table, text, texts, titles } from './pipeline';
+import { type Setup, applied, change, draft, open as launch, statuses as listed, menu, migration, released, requests, row as found, serverBar, table as shown, text, texts, titles } from './pipeline';
 
 const CODE_WARNING = 'This change includes code not yet deployed to Development';
 const MIGRATIONS_WARNING = 'This change includes migrations not yet deployed to Development';
@@ -22,6 +22,47 @@ const PRESENT = [WINTER, PARKS, HANDLER];
 const PIPELINE = [...PRESENT, SEASON, SEARCH, OFFERS];
 const RUNNING: Setup = { changes: PRESENT, applied: { development: applied(15, 16), staging: applied(15, 16) }, versions: { development: ['1.5.1'], staging: ['1.5.1'] }, packageVersions: true };
 const OFFERED: Setup = { changes: PIPELINE, applied: { development: applied(15, 16, 18), staging: applied(15, 16) }, versions: { development: ['1.5.2'], staging: ['1.5.1'] }, packageVersions: true };
+
+let reading = { count: 0 };
+
+async function open(setup: Setup) {
+  const mine = { count: 0 };
+  reading = mine;
+  const opened = await launch(setup);
+  const plain = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if (!String(input).includes('/package-versions')) return plain(input, init);
+    mine.count++;
+    try {
+      return await plain(input, init);
+    } finally {
+      mine.count--;
+    }
+  });
+  return opened;
+}
+
+async function versionsRead() {
+  await waitFor(() => expect(reading.count).toBe(0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function table() {
+  const found = await shown();
+  await versionsRead();
+  return found;
+}
+
+async function statuses() {
+  await shown();
+  await versionsRead();
+  return listed();
+}
+
+async function row(title: string) {
+  await table();
+  return found(title);
+}
 
 function notices() {
   return [...document.querySelectorAll('table.releases tr.notices .notice')].map((each) => [text(each.closest('tr')?.previousElementSibling?.querySelector('.name')), text(each), each.className]);
@@ -49,12 +90,28 @@ function failing(...ids: string[]) {
   };
 }
 
+function gated() {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const alter = (driver: { getPackageVersion?: (request: { change: string }) => Promise<unknown> }) => {
+    const read = driver.getPackageVersion?.bind(driver);
+    driver.getPackageVersion = async (request) => {
+      await gate;
+      return read?.(request);
+    };
+  };
+  return { alter: alter as never, open };
+}
+
 async function refresh() {
   const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(false));
   fireEvent.click(button);
   await waitFor(() => expect(button.disabled).toBe(true));
   await waitFor(() => expect(button.disabled).toBe(false));
+  await versionsRead();
 }
 
 describe('Package versions on the Releases page', () => {
@@ -201,9 +258,9 @@ describe('Package versions on the Releases page', () => {
     it.each([
       ['no instance reports a version', { versions: { staging: [] } }, []],
       ['the server has no route for its instances', { down: 404 }, []],
-      ['the version of the server cannot be retrieved', { down: 500 }, [STAGING_ERROR]],
-    ] as [string, { versions?: Setup['versions']; down?: number }, string[]][])('falls back to Merged and to the migrations alone while %s', async (_, { versions, down }, errors) => {
-      const { staging } = await open({ ...RUNNING, versions: versions ?? RUNNING.versions });
+      ['the version of the server has not been retrieved since the page opened', { instances: { staging: 500 } }, [STAGING_ERROR]],
+    ] as [string, { versions?: Setup['versions']; down?: number; instances?: Setup['instances'] }, string[]][])('falls back to Merged and to the migrations alone while %s', async (_, { versions, down, instances }, errors) => {
+      const { staging } = await open({ ...RUNNING, versions: versions ?? RUNNING.versions, instances });
       await table();
       if (down) {
         staging.instances = down;
@@ -334,6 +391,23 @@ describe('Package versions on the Releases page', () => {
       expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.1', 'Up to date']);
     });
 
+    it('keeps the statuses, the count and the blocking that came from the version it last read, while the version of the server cannot be read', async () => {
+      const { staging } = await open({ ...OFFERED, versions: { development: ['1.5.2'], staging: ['1.5.0'] } });
+      const before = (await statuses()).map(([title, status]) => [title, status]);
+      expect(before).toEqual([
+        ['Change 20', 'Blocked by deployment'],
+        ['Fix the search', 'Blocked by deployment'],
+        ['Change 18', 'Blocked by deployment'],
+        ['Fix the handler', 'Awaiting deployment'],
+        ['Change 16', 'Deployed'],
+      ]);
+      staging.instances = 500;
+      await refresh();
+      expect(pageErrors()).toEqual([STAGING_ERROR]);
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual(before);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.0', '1 change pending']);
+    });
+
     it('is not shown for the upstream server on the page of a server that has none', async () => {
       const { development } = await open({ ...RUNNING, url: '/development/releases' });
       await table();
@@ -357,8 +431,12 @@ describe('Package versions on the Releases page', () => {
       expect(pageErrors()).toEqual([]);
     });
 
-    it('is under a change that the driver has no package version for', async () => {
-      await open({ ...RUNNING, changes: [WINTER, { ...PARKS, packageVersion: undefined }, HANDLER] });
+    it('is under a change whose package version the driver refuses to give', async () => {
+      const alter = (driver: { getPackageVersion?: (request: { change: string }) => Promise<unknown> }) => {
+        const read = driver.getPackageVersion?.bind(driver);
+        driver.getPackageVersion = async (request) => (request.change === 'change-16' ? { ok: false, refusal: { reason: 'NOT_FOUND', message: 'No package.json' } } : read?.(request));
+      };
+      await open({ ...RUNNING, alter: alter as never });
       await table();
       expect(notices()).toEqual([['Change 16', CHANGE_ERROR, 'notice error']]);
     });
@@ -385,8 +463,19 @@ describe('Package versions on the Releases page', () => {
       expect(notices().map(([title, sentence]) => [title, sentence])).toEqual([
         ['Fix the handler', CHANGE_ERROR],
         ['Change 16', CHANGE_ERROR],
-        ['Change 15', CHANGE_ERROR],
       ]);
+    });
+
+    it('leaves the list ending where it would without package versions, with its count, when no version could be read', async () => {
+      await open({ ...OFFERED, alter: failing('change-15', 'change-16', 'change-17', 'change-18', 'change-19', 'change-20') as never });
+      expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 20', 'Available'],
+        ['Fix the search', 'Available'],
+        ['Change 18', 'Available'],
+        ['Fix the handler', 'Merged'],
+        ['Change 16', 'Deployed'],
+      ]);
+      expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 16', 'Package version 1.5.1', 'Up to date']);
     });
 
     it('goes when a later refresh reads the version, which asks only for the changes that have none', async () => {
@@ -406,6 +495,44 @@ describe('Package versions on the Releases page', () => {
       expect(notices()).toEqual([]);
       expect(tags(await row('Change 16'))).toEqual(['Change 16', 'Migration level 16', 'Package version 1.5.0']);
       expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toEqual(['package-versions?change=change-17&change=change-16&change=change-15', 'package-versions?change=change-16']);
+    });
+  });
+
+  describe('while the package versions are being read', () => {
+    it('lists the changes with no version tag and no error, with the statuses they have without package versions, and adds the versions when they arrive', async () => {
+      const { alter, open: release } = gated();
+      await open({ ...OFFERED, versions: { development: ['1.5.2'], staging: ['1.5.0'] }, alter });
+      expect((await listed()).map(([title, status]) => [title, status])).toEqual([
+        ['Change 20', 'Available'],
+        ['Fix the search', 'Available'],
+        ['Change 18', 'Available'],
+        ['Fix the handler', 'Merged'],
+        ['Change 16', 'Deployed'],
+      ]);
+      expect(tags(await found('Change 16'))).toEqual(['Change 16', 'Migration level 16']);
+      expect(notices()).toEqual([['Change 20', MIGRATIONS_WARNING, 'notice warning']]);
+      expect(branches()).toEqual(['main', 'staging', 'Migration level 16']);
+      release();
+      await waitFor(async () => expect(tags(await found('Change 16'))).toEqual(['Change 16', 'Migration level 16', 'Package version 1.5.0']));
+      expect((await statuses()).map(([title, status]) => [title, status]).slice(3)).toEqual([
+        ['Fix the handler', 'Awaiting deployment'],
+        ['Change 16', 'Deployed'],
+      ]);
+      expect(notices()).toEqual([['Change 20', BOTH_WARNING, 'notice warning']]);
+    });
+
+    it('asks once for a change whose version is still being read when the page is refreshed', async () => {
+      const { alter, open: release } = gated();
+      const { sent } = await open({ ...RUNNING, alter });
+      await shown();
+      const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+      await waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+      await waitFor(() => expect(button.disabled).toBe(true));
+      await waitFor(() => expect(button.disabled).toBe(false));
+      release();
+      await waitFor(async () => expect(tags(await found('Change 16'))).toContain('Package version 1.5.0'));
+      expect(requests(sent, 'staging').filter((path) => path.startsWith('package-versions'))).toHaveLength(1);
     });
   });
 
@@ -450,6 +577,26 @@ describe('Package versions on the Releases page', () => {
     it('show nothing while a code only change on the branch of the server is awaiting deployment, as its Releases page blocks every proposal', async () => {
       const { sent } = await open({ ...waiting, versions: { development: ['1.6.0'], staging: ['1.5.0'] } });
       await settled(sent);
+      expect(icon('Staging')).toBeUndefined();
+    });
+
+    it('show what the migrations say while the package versions are being read, and what the versions say once they arrive', async () => {
+      const { alter, open: release } = gated();
+      await open({ ...waiting, versions: { development: ['1.6.0'], staging: ['1.5.0'] }, alter });
+      await waitFor(() => expect(icon('Staging')).toBe('marker blue'));
+      release();
+      await waitFor(() => expect(icon('Staging')).toBeUndefined());
+    });
+
+    it('keep what came from the version of the server they last read while its instances cannot be read', async () => {
+      const { sent, staging } = await open({ ...waiting, versions: { development: ['1.6.0'], staging: ['1.5.0'] }, options: { refreshInterval: '1s' } });
+      await settled(sent);
+      expect(icon('Staging')).toBeUndefined();
+      staging.instances = 500;
+      const read = requests(sent, 'staging').filter((path) => path.startsWith('changes')).length;
+      vi.advanceTimersByTime(1000);
+      await waitFor(() => expect(requests(sent, 'staging').filter((path) => path.startsWith('changes')).length).toBeGreaterThan(read));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(icon('Staging')).toBeUndefined();
     });
 

@@ -286,7 +286,7 @@ describe('A scenario', () => {
     await refused('../base', "A scenario is named in lower case letters, digits and hyphens, and '../base' is not");
     await refused('broken', /^The scenario 'broken' is not valid JSON/);
     await refused('loop-a', "The scenario 'loop-a' extends itself, through 'loop-b' and 'loop-a'");
-    await refused('unknown-key', "The scenario 'unknown-key' holds 'seed', which is not one of description, extends, servers, users, access, changes, drafts, releases, state, ui");
+    await refused('unknown-key', "The scenario 'unknown-key' holds 'seed', which is not one of description, extends, servers, users, access, changes, drafts, releases, state, faults, ui");
     await refused('unknown-state', "The scenario 'unknown-state' gives a state for 'staging', which is not the id of one of its servers");
     await refused('no-servers', "The scenario 'no-servers' names no servers");
     await refused('no-users', "The scenario 'no-users' names no users");

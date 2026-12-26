@@ -185,7 +185,7 @@ Each row is one draft or change, with the levels of the migrations it adds, a li
 
 An available change carries a warning when it adds a migration that the upstream server has not applied. On the Releases page of a server whose upstream is named Development, it reads "This change includes migrations not yet deployed to Development". The warning is in an amber outline beneath the change, and each change it applies to has its own. It does not stop the change being proposed. The page shows no warning about migrations while the upstream server does not answer.
 
-A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. Several changes can share one. The driver reads it for each change on the branch and each available change, where the driver can, and the page shows it in a tag after the change's migration levels. A draft has no tag. The page asks for a change's version once and keeps it, so a refresh asks only for the changes it has not read.
+A change's package version is the `version` in the application's `package.json` as the change left it, which is the version a server reports once it runs that code. Several changes can share one. The driver reads it for each change on the branch and each available change, where the driver can, and the page shows it in a tag after the change's migration levels. A draft has no tag. The page lists the changes first and adds the versions as the driver gives them, so a change can be without its tag for a moment. The page asks for a change's version once and keeps it, so a refresh asks only for the changes it has not read.
 
 An applied migration shows that the migration reached the database. It does not show which build of the application is running, so the page uses the package version for code. A change that includes code is Awaiting deployment until the version the server is running reaches the change's package version, and Deployed after. When the server's instances report different versions, the page compares with the lowest. The two parts of a change are judged separately.
 
@@ -198,9 +198,9 @@ An applied migration shows that the migration reached the database. It does not 
 | Migrations and code | All | No | Awaiting deployment |
 | Migrations and code | All | Yes | Deployed |
 
-A change that is awaiting deployment for its code counts as pending in the bar, and blocks the available changes as any other does. A change that a release carried to the server also names who proposed and who approved the release. Versions are compared as semantic versions, and build metadata is ignored.
+A change that is awaiting deployment for its code counts as pending in the bar, and blocks the available changes as any other does. A change that a release carried to the server also names who proposed and who approved the release. Versions are compared as semantic versions, and build metadata is ignored. A version that is not a semantic version, such as `v1.5.0` or `1.5`, cannot be compared, so the page works out nothing from it.
 
-A list that ended at the newest change with its migrations applied could hide an older change whose code the server does not run. So where the page compares versions, the list of changes on the branch also runs on until it reaches a change, of any type, whose package version is the version the server is running or a lower one. This relies on package versions never going down along a branch.
+A list that ended at the newest change with its migrations applied could hide an older change whose code the server does not run. So where the page compares versions, the list of changes on the branch also runs on until it reaches a change, of any type, whose package version is the version the server is running or a lower one. This relies on package versions never going down along a branch. While the page has no package version to compare for any change it has read, the list ends by migrations alone.
 
 An available change also carries a warning when it includes code and its package version is higher than the lowest version the upstream server's instances report. It reads "This change includes code not yet deployed to Development". A change with the same version as the upstream server carries no warning. A team that raises the version when work starts can have several changes with one version, so the upstream server can report that version before the later changes are deployed, and the page cannot tell. A change that would carry both warnings has one, which reads "This change includes migrations and code not yet deployed to Development".
 
@@ -208,13 +208,13 @@ The page says when it cannot read a version, in a red outline.
 
 | Message | Shown | Effect |
 | --- | --- | --- |
-| Error retrieving this change's package version | Beneath the change, whether it is available or on the branch | The change has no version tag, and its status is worked out as though the driver read no versions. The page asks again at each refresh. |
-| Error retrieving Staging server package version | Under the branches, with the name of the page's own server | The bar keeps the version the page last read. No status is worked out from it until it is read again. |
+| Error retrieving this change's package version | Beneath the change, whether it is available or on the branch | The change has no version tag, and its status is worked out as though the driver read no versions. The page asks again at each refresh. A version that the driver does not give within `retryInterval` counts as not read. |
+| Error retrieving Staging server package version | Under the branches, with the name of the page's own server | The bar keeps the version the page last read, and the statuses, the count and the blocking go on using it. A page that has not read the version since it opened works out nothing from it. |
 | Error retrieving Development server package version | Under the branches, with the name of the upstream server | No change carries the warning about code until the version is read again. |
 
 Both messages about servers are shown when both versions cannot be read, the upstream server's first. The message for the upstream server is shown for any failure to read its instances, including a server that does not answer.
 
-A server with no instance that reports a version, or with no list of instances to read, gives no message, because the page then has nothing to compare. The same holds for a driver that does not read package versions. In each case the page falls back to migrations alone: a change with code is Deployed once its migrations are applied, a change that adds no migrations is Merged, and no warning mentions code.
+A server with no instance that reports a version, or with no list of instances to read, gives no message, because the page then has nothing to compare. The same holds for a driver that does not read package versions, and for a version that is not a semantic version. In each case the page falls back to migrations alone: a change with code is Deployed once its migrations are applied, a change that adds no migrations is Merged, and no warning mentions code.
 
 The page reads the branch and the server again every 60 seconds, and counts down to the next reading. Refresh reads both at once. Nothing is read while the browser tab is hidden, and the page catches up when the tab is shown again. While the page stays open it keeps the changes it has read, including those reached with Next, so a refresh asks the driver only for the changes that are newer than those. Drafts and available changes move on, so a refresh reads them again, as far as the reader has paged. If the driver fails to read them, or refuses a later block of them, the page keeps the rows it holds and shows the error beneath the table. Signing in or out starts the reading again.
 
@@ -239,7 +239,7 @@ The `releases` option changes these figures for every server. Write a duration a
 | Property | Default | Purpose |
 | --- | --- | --- |
 | refreshInterval | 1m | How often a Releases page reads the branch and the server again, and how often the menu reads for its markers. Use 0s to stop both refreshing by themselves. The page then has no countdown, and reads again only when Refresh is pressed. |
-| retryInterval | 10s | How often the page asks a server that is not responding. These requests go to the server and not to the driver, so they continue when refreshInterval is 0s. |
+| retryInterval | 10s | How often the page asks a server that is not responding. These requests go to the server and not to the driver, so they continue when refreshInterval is 0s. It is also how long the page waits for the driver to give package versions. |
 | retryTimeout | 1m | How long the page keeps asking a server that is not responding before it shows the error. |
 | pageSize | 10 | How many drafts or changes the page asks the driver for at a time, as a whole number from 5 to 100. |
 

@@ -24,7 +24,7 @@ export type SeedChange = { id: string; title: string; comment: string; author: s
 export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changesOtherThanMigrations: boolean; link?: string; preparedAt: string; proposer?: string; proposedAt?: string };
 export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string };
 export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; statusDown?: number; reads: string[]; versions?: (string | null)[]; instances?: number | 'no connection' };
-export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; packageVersions?: boolean };
+export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; instances?: Partial<Record<'development' | 'staging', Target['instances']>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; packageVersions?: boolean };
 
 export function migration(level: number, slug = 'change', namespace = 'default'): SeedMigration {
   const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
@@ -71,9 +71,9 @@ function filby(target: Target) {
   };
 }
 
-export async function open({ changes = [], drafts = [], releases = [], applied: reported = {}, versions = {}, nobody = { development: ['READ_CHANGES'], staging: ['READ_CHANGES'] }, hooks = {}, alter, url = '/staging/releases', user, options, packageVersions = false }: Setup = {}) {
-  const development: Target = { applied: reported.development ?? [], hooks: hooks.development ?? [], reads: [], versions: versions.development };
-  const staging: Target = { applied: reported.staging ?? [], hooks: hooks.staging ?? [], reads: [], versions: versions.staging };
+export async function open({ changes = [], drafts = [], releases = [], applied: reported = {}, versions = {}, instances = {}, nobody = { development: ['READ_CHANGES'], staging: ['READ_CHANGES'] }, hooks = {}, alter, url = '/staging/releases', user, options, packageVersions = false }: Setup = {}) {
+  const development: Target = { applied: reported.development ?? [], hooks: hooks.development ?? [], reads: [], versions: versions.development, instances: instances.development };
+  const staging: Target = { applied: reported.staging ?? [], hooks: hooks.staging ?? [], reads: [], versions: versions.staging, instances: instances.staging };
   const settings = {
     users: Object.entries(NAMES).map(([userName, name]) => ({ userName, name, password: userName })),
     access: { nobody, users: Object.fromEntries(Object.keys(NAMES).map((userName) => [userName, { development: FIRST, staging: LATER }])) },

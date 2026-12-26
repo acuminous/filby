@@ -184,8 +184,9 @@ describe('loading drivers', () => {
       const made = await ui();
       const { version: running } = JSON.parse(fs.readFileSync(path.resolve('../examples/holiday-park/package.json'), 'utf8'));
       const { items } = (await (await made.fetch(new Request('http://ui.test/servers/example/changes?size=100'))).json()).value;
-      const asked = items.map(({ id }: { id: string }) => `change=${encodeURIComponent(id)}`).join('&');
-      const read = (await (await made.fetch(new Request(`http://ui.test/servers/example/package-versions?${asked}`))).json()).value.items as { id: string; version: string | null }[];
+      const asked = items.map(({ id }: { id: string }) => `change=${encodeURIComponent(id)}`);
+      const blocks = await Promise.all([asked.slice(0, 10), asked.slice(10)].map(async (block) => (await made.fetch(new Request(`http://ui.test/servers/example/package-versions?${block.join('&')}`))).json()));
+      const read = blocks.flatMap(({ value }) => value.items) as { id: string; version: string | null }[];
       expect(read).toHaveLength(17);
       expect(read.filter(({ version }) => version === null)).toEqual([]);
       expect(read.filter(({ version }) => compareVersions(version as string, running) > 0)).toEqual([]);

@@ -215,28 +215,32 @@ describe('the routes of the Releases page', () => {
     });
 
     it('gives an empty list when no change is asked for', async () => {
-      expect(await (await send(reading(memory([])), '/servers/staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
+      expect(await (await send(reading(memory([versioned(1, '1.4.2')])), '/servers/staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
     });
 
     it('answers more changes than one block of the page holds, or a change with no id, with a 400', async () => {
       const asking = (count: number) => `/servers/staging/package-versions?${Array.from({ length: count }, (_, index) => `change=change-${index}`).join('&')}`;
-      const made = reading(memory([]));
+      const made = reading(memory([versioned(1, '1.4.2')]));
       const many = await send(made, asking(11));
       expect([many.status, await many.json()]).toEqual([400, { error: 'Package versions are read for 1 to 10 changes at a time, each named by its id' }]);
       expect((await send(made, '/servers/staging/package-versions?change=')).status).toBe(400);
       expect((await send(made, asking(10))).status).toBe(200);
       expect((await send(made, `${asking(10)}&change=change-0`)).status).toBe(200);
-      const small = createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: memory([]) }, releases: { pageSize: 5 } });
+      const small = createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: memory([versioned(1, '1.4.2')]) }, releases: { pageSize: 5 } });
       expect([(await send(small, asking(5))).status, (await send(small, asking(6))).status]).toEqual([200, 400]);
     });
   });
 
   describe('/drivers/<id>/capabilities', () => {
     const capabilities = async (driver: unknown) => (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } } as never), '/drivers/filby-in-memory-driver/capabilities')).json();
-    const memory = () => createFilbyDriver({ options: { users: [] }, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
+    const memory = (packageVersion?: string) => createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], seed: { changes: [{ ...change(1, { staging: '2026-12-01T09:00:00.000Z' }), ...(packageVersion && { packageVersion }) }] } } as never, servers: [{ id: 'staging', name: 'Staging', source: {} }] });
 
     it('says that a driver reads package versions when the driver says so and has the operation', async () => {
-      expect(await capabilities(memory())).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD', packageVersions: true });
+      expect(await capabilities(memory('1.4.2'))).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD', packageVersions: true });
+    });
+
+    it('says nothing of package versions for the in-memory driver when its seed gives none', async () => {
+      expect(await capabilities(memory())).toEqual({ name: 'In-Memory Repository', signIn: 'PASSWORD' });
     });
 
     it('says nothing of package versions for a driver without the operation, whatever the driver says', async () => {

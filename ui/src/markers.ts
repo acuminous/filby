@@ -1,10 +1,10 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 
-import { type Waiting, getApplied, getNewestChanges, getVersions, getWaiting } from './api/releases';
+import { type Change, type Waiting, getApplied, getNewestChanges, getVersions, getWaiting } from './api/releases';
 import { renewStatus, useStatus } from './model';
-import { type Versions, readPackageVersions } from './packageVersions';
-import { type Marker, type Standing, markerOf, standingOf, summarise } from './releases';
+import { type Versions, mergeVersions, readPackageVersions } from './packageVersions';
+import { type Applied, type Marker, type Standing, markerOf, standingOf, summarise } from './releases';
 import type { ReleaseTimings, Server } from './types';
 import { lowestVersion } from './versions';
 
@@ -12,7 +12,9 @@ type Published = { standing: Standing | undefined; reading: number };
 
 type Read = { scope: string; waiting: Waiting | undefined; standing: Standing | undefined };
 
-type Known = { scope: string; versions: Versions };
+type Known = { scope: string; versions: Versions; running: string | undefined };
+
+type Branch = { changes: Change[]; applied: Applied[]; ended: boolean };
 
 const published = signal<Record<string, Published>>({});
 let readings = 0;
@@ -45,8 +47,26 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
       missed = document.visibilityState === 'hidden';
       if (missed) return;
       const kept = read.value?.scope === scope ? read.value : undefined;
-      const [waiting, standing] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readStanding(server.id, timings, kept?.standing, versioned ? known : undefined, scope)]);
-      if (current) read.value = { scope, waiting, standing };
+      const [waiting, branch] = await Promise.all([user === null ? undefined : readWaiting(server.id, kept?.waiting), onScreen ? undefined : readBranch(server.id, timings)]);
+      if (branch === 'failed' || !branch || !versioned) {
+        if (current) read.value = { scope, waiting, standing: branch === 'failed' ? kept?.standing : branch && standingOf(summarise(branch.changes, branch.applied, branch.ended)) };
+        return;
+      }
+      const before: Known = known.current?.scope === scope ? known.current : { scope, versions: new Map(), running: undefined };
+      const running = await readRunning(server.id, timings.retryInterval, before.running);
+      known.current = { ...before, running };
+      const standing = () => standingOf(summarise(branch.changes, branch.applied, branch.ended, { versions: known.current?.versions ?? before.versions, running }));
+      if (current) read.value = { scope, waiting, standing: standing() };
+      const versions = await readPackageVersions(
+        server.id,
+        branch.changes.map(({ id }) => id),
+        before.versions,
+        timings.pageSize,
+        timings.retryInterval,
+      );
+      if (known.current?.scope !== scope) return;
+      known.current = { ...known.current, versions: mergeVersions(known.current.versions, versions) };
+      if (current && read.value?.scope === scope) read.value = { ...read.value, standing: standing() };
     };
     const shown = () => {
       if (missed) load();
@@ -98,21 +118,18 @@ async function readWaiting(server: string, kept: Waiting | undefined) {
   }
 }
 
-async function readStanding(server: string, { pageSize, retryInterval }: ReleaseTimings, kept: Standing | undefined, known: { current: Known | undefined } | undefined, scope: string) {
+async function readBranch(server: string, { pageSize, retryInterval }: ReleaseTimings): Promise<Branch | 'failed' | undefined> {
   try {
-    const [changes, applied, running] = await Promise.all([getNewestChanges(server), getApplied(server, retryInterval), known && getVersions(server, retryInterval).catch(() => undefined)]);
-    if (!changes.ok) return undefined;
-    const { items } = changes.value;
-    if (!known) return standingOf(summarise(items, applied, items.length < pageSize));
-    const held = known.current?.scope === scope ? known.current.versions : new Map<string, string | null>();
-    const versions = await readPackageVersions(
-      server,
-      items.map(({ id }) => id),
-      held,
-      pageSize,
-    );
-    known.current = { scope, versions };
-    return standingOf(summarise(items, applied, items.length < pageSize, { versions, running: lowestVersion(running ?? []) }));
+    const [changes, applied] = await Promise.all([getNewestChanges(server), getApplied(server, retryInterval)]);
+    return changes.ok ? { changes: changes.value.items, applied, ended: changes.value.items.length < pageSize } : undefined;
+  } catch {
+    return 'failed';
+  }
+}
+
+async function readRunning(server: string, timeout: number, kept: string | undefined) {
+  try {
+    return lowestVersion((await getVersions(server, timeout)) ?? []);
   } catch {
     return kept;
   }
