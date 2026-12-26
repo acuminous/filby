@@ -1,6 +1,6 @@
 {
  "name": "Access without a signed-in user never includes proposing, approving, merging or withdrawing",
- "recordedAt": "2026-12-26T17:59:27.467Z",
+ "recordedAt": "2026-12-26T19:36:14.062Z",
  "returned": [],
  "steps": [
   {

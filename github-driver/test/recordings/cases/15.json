@@ -1,9 +1,9 @@
 {
  "name": "Without a signed-in user, the driver reads changes where its access says so and refuses otherwise",
- "recordedAt": "2026-12-26T17:59:28.783Z",
+ "recordedAt": "2026-12-26T19:36:15.289Z",
  "returned": [
-  "0233381af0ce397ecf5d1b21f928725731f1d574",
-  "92091a7ac62a780f14bc53b33f6b3acbae74d919"
+  "614c11a33627d94938f68e670b2ae53c41307616",
+  "8959c29998b6354198384ebb477c9d4bf422cd38"
  ],
  "steps": [
   {

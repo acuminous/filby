@@ -14,11 +14,11 @@ function store(file, held) {
   renameSync(pending, file);
 }
 
-export async function accessToken(file, clientId = process.env.FILBY_GITHUB_CLIENT_ID) {
+export async function accessToken(file, clientId = process.env.FILBY_GITHUB_CLIENT_ID, margin = MARGIN) {
   const held = JSON.parse(readFileSync(file, 'utf8'));
   if (typeof held.access_token !== 'string') throw new Error(`${file} holds no access_token`);
   const expires = typeof held.obtained === 'number' && typeof held.expires_in === 'number' ? held.obtained + held.expires_in : undefined;
-  if (expires === undefined || seconds() < expires - MARGIN) return held.access_token;
+  if (expires === undefined || seconds() < expires - margin) return held.access_token;
   if (typeof held.refresh_token !== 'string') throw new Error(`The token in ${file} has expired and the file holds no refresh_token`);
   if (!clientId) throw new Error(`The token in ${file} has expired. Set FILBY_GITHUB_CLIENT_ID to the client id of the GitHub App to renew it`);
   const obtained = seconds();

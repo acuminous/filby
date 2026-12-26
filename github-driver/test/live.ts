@@ -6,6 +6,7 @@ export type LiveGitHub = ReturnType<typeof createLiveGitHub>;
 
 const API = 'https://api.github.com';
 const PAUSE = 1000;
+const ATTEMPTS = 10;
 const COMMIT = 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }';
 
 function pause(milliseconds: number) {
@@ -73,6 +74,15 @@ export function createLiveGitHub(live: Live) {
     return (await must<{ number: number }>(person, 'POST', `${repo}/pulls`, sent, 201)).number;
   }
 
+  async function settled(number: number, sha: string) {
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+      const { body } = await call<{ head?: { sha: string } }>('one', 'GET', `${repo}/pulls/${number}`);
+      if (body.head?.sha === sha) return;
+      await pause(PAUSE);
+    }
+    throw new Error(`GitHub did not show ${sha} as the head of pull request ${number}`);
+  }
+
   async function remove(name: string) {
     await call('one', 'DELETE', `${repo}/git/refs/heads/${name}`);
   }
@@ -100,5 +110,5 @@ export function createLiveGitHub(live: Live) {
     return status === 200 ? body.filter(({ head: { ref } }) => ref.startsWith(prefix)).map(({ number }) => number) : [];
   }
 
-  return { head, root, branch, commit, open, remove, close, branches, folder, squash, opened };
+  return { head, root, branch, commit, open, settled, remove, close, branches, folder, squash, opened };
 }

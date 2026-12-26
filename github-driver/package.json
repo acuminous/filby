@@ -31,6 +31,7 @@
     "test": "node --test 'build/test/*.test.js'",
     "record": "npm run pretest && node build/test/record.js",
     "reset": "node scripts/reset.js",
+    "seed": "node scripts/seed.js",
     "prepack": "npm run build"
   },
   "dependencies": {

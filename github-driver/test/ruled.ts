@@ -16,7 +16,6 @@ export type World = {
   userTwo: User;
   site: string;
   signIn(): Promise<void>;
-  replayed(check: () => void): void;
   arrives(make: (github: LiveGitHub, prefix: string) => Promise<string>): Promise<string>;
   unrecorded(): string[];
   finish(keep?: boolean): Promise<void>;
@@ -29,11 +28,10 @@ const servers: DriverServer[] = [
   { id: 'first', name: 'First', source: { branch: 'development' } },
   { id: 'second', name: 'Second', source: { branch: 'staging' }, upstream: 'first' },
 ];
-const historic = `https://github.com/${REPOSITORY}`;
-const maintainer: User = { id: '1003', name: 'User 3', link: 'https://github.com/user-3' };
-const [seven, five, four, manifest, parks, seed] = ['af58f6fed7f7961ef26b9dc27ca4e68a1868e932', 'f9eb6ae5305f054a5af2b4453e9e94916f4d004d', '986d80e6309dfc12812413747ecab9c8fb06b8a4', '2cecdcb2c3cc6457e2b663fa81bfa2bfbf07816a', '95b94b52812b010ab04488f0cdd48d731de180eb', 'f4d46aa097b4ea48e0aca81da709da08f3c2d64d'] as [string, string, string, string, string, string];
+const derick: User = { id: '12345', name: 'Derick Example', link: 'https://github.com/derick-example' };
+const alan: User = { id: '23456', name: 'Alan Example', link: 'https://github.com/alan-example' };
 const whole = { number: 1, size: 100 };
-const held: { level: number; a: string; b: string; c: string; change?: Change; withdrawn?: Release; squashed?: Release; merged?: Release } = { level: 0, a: '', b: '', c: '' };
+const held: { level: number; a: string; b: string; c: string; seeded: Change[]; change?: Change; withdrawn?: Release; squashed?: Release; merged?: Release } = { level: 0, a: '', b: '', c: '', seeded: [] };
 
 function verify(check: () => void) {
   check();
@@ -49,8 +47,29 @@ function drafted(result: Result<Change | Draft>): Draft {
   return value;
 }
 
-async function changes({ driver, one }: World, server: string, listing: ChangeListing): Promise<Change[]> {
-  return accepted(await driver.listChanges({ session: one, server, listing, page: whole })).items;
+async function every<Item>(read: (page: { number: number; size: number }) => Promise<Result<{ items: Item[]; more: boolean }>>): Promise<Item[]> {
+  const found: Item[] = [];
+  for (let number = 1; ; number += 1) {
+    const { items, more } = accepted(await read({ ...whole, number }));
+    found.push(...items);
+    if (!more) return found;
+  }
+}
+
+function changes({ driver, one }: World, server: string, listing: ChangeListing): Promise<Change[]> {
+  return every((page) => driver.listChanges({ session: one, server, listing, page }));
+}
+
+function numberIn(title: string): string {
+  return title.match(/ \(#(\d+)\)$/)?.[1] ?? assert.fail(`Expected ${title} to end with the number of a pull request`);
+}
+
+function newestFirst(items: Change[]) {
+  const times = items.map(({ since }) => Date.parse(since));
+  assert.deepEqual(
+    times,
+    times.toSorted((a, b) => b - a),
+  );
 }
 
 function userOf({ login, id }: { login: string; id: number }): User {
@@ -91,9 +110,6 @@ export function createWorld(live?: Live): World {
     userOne: userOf(live?.people.one ?? { login: 'user-1', id: 1001 }),
     userTwo: userOf(live?.people.two ?? { login: 'user-2', id: 1002 }),
     site: `https://github.com/${live?.repository ?? REPOSITORY}`,
-    replayed(check) {
-      if (!live) check();
-    },
     arrives(make) {
       tape.mark();
       return tape.returns(async () => {
@@ -132,34 +148,36 @@ export const steps: Step[] = [
   {
     name: 'reads the first branch as changes, whether pushed, squashed with trailers or squashed by GitHub',
     async run(world) {
-      const items = (await changes(world, 'first', ChangeListing.PRESENT)).slice(-6);
-      world.replayed(() => {
+      const items = await changes(world, 'first', ChangeListing.PRESENT);
+      const at = items.findIndex(({ title }) => title === 'Parks');
+      held.seeded = items.slice(Math.max(at - 2, 0));
+      const [lodges, version, parks, ...pushed] = held.seeded as [Change, Change, Change, ...Change[]];
+      verify(() => {
+        assert.ok(at >= 2, 'Expected the changes that npm run seed adds to be on the first branch');
+        assert.ok(pushed.length > 0);
+        const address = `${world.userTwo.id}+${world.userTwo.name}@users.noreply.github.com`;
         assert.deepEqual(
-          items.map(({ id, title, comment, changeTypes, link, since }) => ({ id, title, comment, changeTypes, link, since })),
+          [lodges, version, parks].map(({ title, comment, changeTypes, link, author, approver }) => ({ title, comment, changeTypes, link, author, approver })),
           [
-            { id: seven, title: 'Seven (#9)', comment: '* Add seven\n\n* Note\n\n---------\n\nCo-authored-by: user-2 <someone@example.com>', changeTypes: ['MIGRATIONS'], link: `${historic}/pull/9`, since: '2026-12-26T17:07:52Z' },
-            { id: five, title: 'Five', comment: 'Body.', changeTypes: ['MIGRATIONS'], link: `${historic}/commit/${five}`, since: '2026-12-26T13:12:11Z' },
-            { id: four, title: 'q6-one (#4)', comment: '* Manifest for q6-one\n\n* Add 0004.one.yaml', changeTypes: ['MIGRATIONS'], link: `${historic}/pull/4`, since: '2026-12-26T12:53:24Z' },
-            { id: manifest, title: 'Add manifest (#2)', comment: 'Body line', changeTypes: [], link: `${historic}/pull/2`, since: '2026-12-26T12:53:05Z' },
-            { id: parks, title: 'Parks', comment: 'Adds the parks.', changeTypes: ['MIGRATIONS'], link: `${historic}/pull/1`, since: '2026-12-26T12:51:27Z' },
-            { id: seed, title: 'Seed the migrations', comment: '', changeTypes: ['MIGRATIONS', 'CODE'], link: `${historic}/commit/${seed}`, since: '2026-12-26T12:50:56Z' },
+            { title: `Lodges (#${numberIn(lodges.title)})`, comment: `* Add the lodges\n\n* Price the lodges\n\n* Name the lodges\n\n---------\n\nCo-authored-by: ${world.userTwo.name} <${address}>`, changeTypes: ['MIGRATIONS'], link: `${world.site}/pull/${numberIn(lodges.title)}`, author: world.userOne, approver: world.userTwo },
+            { title: `Raise the version (#${numberIn(version.title)})`, comment: 'The package has a new version.', changeTypes: ['CODE'], link: `${world.site}/pull/${numberIn(version.title)}`, author: world.userTwo, approver: world.userOne },
+            { title: 'Parks', comment: 'Adds the parks.', changeTypes: ['MIGRATIONS'], link: `${world.site}/commit/${parks.id}`, author: derick, approver: alan },
           ],
         );
+        const [{ level } = { level: 0 }] = parks.migrations;
         assert.deepEqual(
-          items.map(({ migrations }) => migrations.map(({ name }) => name)),
-          [['0007.note.yaml', '0007.seven.yaml'], ['0005.five.yaml', '0005.note.yaml'], ['0004.one.yaml'], [], ['0002.parks.yaml'], ['0000.define-schema.yaml', '0001.initial-vat-rates.yaml']],
-        );
-        assert.deepEqual(
-          items.map(({ author, approver }) => ({ author: author.name, approver: approver?.name })),
+          [lodges, version, parks].map(({ id, migrations }) => migrations.map((each) => ({ ...each, link: each.link?.replace(id, 'id') }))),
           [
-            { author: 'user-1', approver: 'user-2' },
-            { author: 'One', approver: 'Two' },
-            { author: 'User 3', approver: undefined },
-            { author: 'User 3', approver: undefined },
-            { author: 'Derick Example', approver: 'Alan Example' },
-            { author: 'User 3', approver: undefined },
+            [
+              { namespace: 'default', level: level + 1, name: file(level + 1, 'lodges').replace('migrations/', ''), link: `${world.site}/blob/id/${file(level + 1, 'lodges')}` },
+              { namespace: 'default', level: level + 2, name: file(level + 2, 'lodge-prices').replace('migrations/', ''), link: `${world.site}/blob/id/${file(level + 2, 'lodge-prices')}` },
+            ],
+            [],
+            [{ namespace: 'default', level, name: file(level, 'parks').replace('migrations/', ''), link: `${world.site}/blob/id/${file(level, 'parks')}` }],
           ],
         );
+        for (const { id, link, approver, release } of pushed) assert.deepEqual({ link, approver, release }, { link: `${world.site}/commit/${id}`, approver: undefined, release: undefined });
+        newestFirst(held.seeded);
       });
     },
   },
@@ -167,34 +185,37 @@ export const steps: Step[] = [
     name: 'reads the second branch as the changes a merge commit carried and the change the branch started from',
     async run(world) {
       const { driver, one } = world;
-      const items = (await changes(world, 'second', ChangeListing.PRESENT)).slice(-3);
-      const releases = accepted(await driver.listReleases({ session: one, server: 'second', state: ReleaseState.MERGED, page: whole })).items;
-      const first = releases.at(-1);
-      const versions = [accepted(await driver.getPackageVersion({ session: one, server: 'second', change: five })), accepted(await driver.getPackageVersion({ session: one, server: 'second', change: seed }))];
-      const origin = accepted(await driver.getOrigin({ session: one, server: 'second', namespace: 'default', level: 2 }));
-      world.replayed(() => {
-        const carried = { proposer: maintainer, proposedAt: '2026-12-26T12:53:44Z', approvals: [], merger: maintainer };
+      const [, raised, added, ...pushed] = held.seeded as [Change, Change, Change, ...Change[]];
+      const items = await changes(world, 'second', ChangeListing.PRESENT);
+      const [version, parks, ...started] = items.slice(Math.max(items.findIndex(({ id }) => id === raised.id), 0)) as [Change, Change, ...Change[]];
+      const first = (await every((page) => driver.listReleases({ session: one, server: 'second', state: ReleaseState.MERGED, page }))).at(-1) as Release;
+      const versions = [accepted(await driver.getPackageVersion({ session: one, server: 'second', change: raised.id })), accepted(await driver.getPackageVersion({ session: one, server: 'second', change: added.id }))];
+      const [migration] = added.migrations;
+      const origin = accepted(await driver.getOrigin({ session: one, server: 'second', namespace: 'default', level: migration?.level ?? 0 }));
+      verify(() => {
+        const carried = { proposer: world.userOne, proposedAt: first.proposedAt, approvals: first.approvals, merger: world.userOne };
         assert.deepEqual(
-          items.map(({ id, since, release }) => ({ id, since, release })),
-          [
-            { id: manifest, since: '2026-12-26T12:53:47Z', release: carried },
-            { id: parks, since: '2026-12-26T12:53:47Z', release: carried },
-            { id: seed, since: '2026-12-26T12:50:56Z', release: undefined },
-          ],
+          first.approvals.map(({ approver }) => approver),
+          [world.userTwo],
         );
         assert.deepEqual(
-          { ...first, changes: ids(first?.changes ?? []) },
-          { id: '6', server: 'second', state: ReleaseState.MERGED, changes: [manifest, parks], name: '#6', link: `${historic}/pull/6`, proposer: maintainer, proposedAt: '2026-12-26T12:53:44Z', approvals: [], merger: maintainer, mergedAt: '2026-12-26T12:53:48Z', hints: { mayApprove: false, mayMerge: false } },
+          [version, parks, ...started].map(({ id, release }) => ({ id, release })),
+          [{ id: raised.id, release: carried }, { id: added.id, release: carried }, ...pushed.map(({ id }) => ({ id, release: undefined }))],
         );
-        assert.deepEqual(versions, [{ version: '1.0.0' }, { version: '1.0.0' }]);
-        assert.deepEqual(origin, {
-          migration: { namespace: 'default', level: 2, name: '0002.parks.yaml', link: `${historic}/blob/${parks}/migrations/0002.parks.yaml` },
-          author: { id: '12345', name: 'Derick Example', link: 'https://github.com/derick' },
-          authoredAt: '2026-12-26T12:51:27Z',
-          approver: { id: '23456', name: 'Alan Example', link: 'https://github.com/alan' },
-          link: `${historic}/pull/1`,
-          release: carried,
-        });
+        assert.equal(version.since, parks.since);
+        assert.ok(Date.parse(parks.since) > Date.parse(added.since));
+        assert.deepEqual(
+          started.map(({ since }) => since),
+          pushed.map(({ since }) => since),
+        );
+        assert.deepEqual(
+          { ...first, changes: ids(first.changes) },
+          { id: first.id, server: 'second', state: ReleaseState.MERGED, changes: [raised.id, added.id], name: `#${first.id}`, link: `${world.site}/pull/${first.id}`, proposer: world.userOne, proposedAt: first.proposedAt, approvals: first.approvals, merger: world.userOne, mergedAt: first.mergedAt, hints: { mayApprove: false, mayMerge: false } },
+        );
+        assert.match(String(first.id), /^\d+$/);
+        const [major, minor] = (versions[1]?.version ?? '').split('.');
+        assert.deepEqual(versions[0], { version: `${major}.${Number(minor) + 1}.0` });
+        assert.deepEqual(origin, { migration, author: derick, authoredAt: added.since, approver: alan, link: `${world.site}/commit/${added.id}`, release: carried });
       });
     },
   },
@@ -274,7 +295,11 @@ export const steps: Step[] = [
     async run(world) {
       const { driver, one, two } = world;
       accepted(await driver.proposeDraft({ session: one, server: 'first', draft: held.b }));
-      await world.arrives(async (github, prefix) => github.commit('two', `${prefix}b`, 'A correction', { [file(held.level + 1, 'pushed')]: '- pushed and corrected\n' }));
+      await world.arrives(async (github, prefix) => {
+        const sha = await github.commit('two', `${prefix}b`, 'A correction', { [file(held.level + 1, 'pushed')]: '- pushed and corrected\n' });
+        await github.settled(Number(held.b), sha);
+        return sha;
+      });
       const hinted = accepted(await driver.getDraft({ session: two, server: 'first', draft: held.b }));
       const answered = drafted(await driver.approveDraft({ session: two, server: 'first', draft: held.b }));
       const merge = refused(await driver.mergeDraft({ session: one, server: 'first', draft: held.b }), RefusalReason.WRONG_STATE);

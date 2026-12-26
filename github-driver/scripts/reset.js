@@ -1,21 +1,24 @@
 import { homedir } from 'node:os';
+import { confirmNoreply } from './addresses.js';
 import { accessToken } from './tokens.js';
 
 const API = 'https://api.github.com';
 const KEPT = ['development', 'staging'];
 const PAUSE = 1000;
-const usage = 'Usage: FILBY_GITHUB_USER_ONE=<token file> npm run reset -- <owner/name> [--proceed]';
+const usage = 'Usage: FILBY_GITHUB_USER_ONE=<token file> FILBY_GITHUB_USER_TWO=<token file> npm run reset -- <owner/name> [--proceed]';
 
 const [repository, ...rest] = process.argv.slice(2);
 const proceed = rest.includes('--proceed');
 const file = process.env.FILBY_GITHUB_USER_ONE;
+const other = process.env.FILBY_GITHUB_USER_TWO;
 
-if (!repository || !/^[\w.-]+\/[\w.-]+$/.test(repository) || !file || rest.some((each) => each !== '--proceed')) {
+if (!repository || !/^[\w.-]+\/[\w.-]+$/.test(repository) || !file || !other || rest.some((each) => each !== '--proceed')) {
   console.error(usage);
   process.exit(1);
 }
 
 const token = await accessToken(file.replace(/^~/, homedir()));
+const second = await accessToken(other.replace(/^~/, homedir()));
 
 async function call(method, path, body) {
   const response = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'filby-github-driver', ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) });
@@ -47,6 +50,18 @@ if (found.body.permissions?.push !== true) fail(`The user of ${file} cannot writ
 const branches = (await every(`${repo}/branches`)).map(({ name }) => name);
 const missing = KEPT.filter((name) => !branches.includes(name));
 if (missing.length > 0) fail(`${repository} has no branch named ${missing.join(' or ')}, so it is not a recordings repository. Nothing was changed`);
+
+const logins = [];
+for (const each of [token, second]) {
+  const response = await fetch(`${API}/user`, { headers: { Authorization: `Bearer ${each}`, Accept: 'application/vnd.github+json', 'User-Agent': 'filby-github-driver' } });
+  if (response.status !== 200) fail(`GitHub answered ${response.status} when asked who a token belongs to`);
+  logins.push((await response.json()).login);
+}
+try {
+  await confirmNoreply({ repository, token, logins });
+} catch (error) {
+  fail(error.message);
+}
 
 const pulls = await every(`${repo}/pulls?state=open`);
 const others = branches.filter((name) => !KEPT.includes(name));

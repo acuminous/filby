@@ -1,8 +1,8 @@
 {
  "name": "A change that arrives on the first server is available to the second",
- "recordedAt": "2026-12-26T18:05:40.450Z",
+ "recordedAt": "2026-12-26T19:42:19.965Z",
  "returned": [
-  "a1ac2d23f9542d1d0c987dd2da116cb39393973f"
+  "255c08af5ec1275072c654456b17b020c60db04e"
  ],
  "steps": [
   {
@@ -51,8 +51,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -67,22 +67,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "sha": "255c08af5ec1275072c654456b17b020c60db04e",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "message": "Title of 001-change\n\nComment on 001-change"
        },
-       "html_url": "https://github.com/example/recordings/commit/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "html_url": "https://github.com/example/recordings/commit/255c08af5ec1275072c654456b17b020c60db04e",
        "author": {
         "login": "user-2",
         "id": 1002,
@@ -102,25 +102,25 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+     "path": "/repos/example/recordings/commits/255c08af5ec1275072c654456b17b020c60db04e",
      "status": 200,
      "body": {
-      "sha": "a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+      "sha": "255c08af5ec1275072c654456b17b020c60db04e",
       "node_id": "node",
       "commit": {
        "author": {
         "name": "user-2",
         "email": "1002+user-2@users.noreply.github.com",
-        "date": "2026-12-26T18:05:43Z"
+        "date": "2026-12-26T19:42:22Z"
        },
        "committer": {
         "name": "user-2",
         "email": "1002+user-2@users.noreply.github.com",
-        "date": "2026-12-26T18:05:43Z"
+        "date": "2026-12-26T19:42:22Z"
        },
        "message": "Title of 001-change\n\nComment on 001-change"
       },
-      "html_url": "https://github.com/example/recordings/commit/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+      "html_url": "https://github.com/example/recordings/commit/255c08af5ec1275072c654456b17b020c60db04e",
       "author": {
        "login": "user-2",
        "id": 1002,
@@ -156,7 +156,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/commits/a1ac2d23f9542d1d0c987dd2da116cb39393973f/pulls?per_page=100",
+     "path": "/repos/example/recordings/commits/255c08af5ec1275072c654456b17b020c60db04e/pulls?per_page=100",
      "status": 200,
      "body": []
     },
@@ -191,22 +191,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "sha": "255c08af5ec1275072c654456b17b020c60db04e",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "message": "Title of 001-change\n\nComment on 001-change"
        },
-       "html_url": "https://github.com/example/recordings/commit/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "html_url": "https://github.com/example/recordings/commit/255c08af5ec1275072c654456b17b020c60db04e",
        "author": {
         "login": "user-2",
         "id": 1002,
@@ -230,22 +230,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "sha": "255c08af5ec1275072c654456b17b020c60db04e",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "message": "Title of 001-change\n\nComment on 001-change"
        },
-       "html_url": "https://github.com/example/recordings/commit/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "html_url": "https://github.com/example/recordings/commit/255c08af5ec1275072c654456b17b020c60db04e",
        "author": {
         "login": "user-2",
         "id": 1002,
@@ -280,22 +280,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "sha": "255c08af5ec1275072c654456b17b020c60db04e",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "committer": {
          "name": "user-2",
          "email": "1002+user-2@users.noreply.github.com",
-         "date": "2026-12-26T18:05:43Z"
+         "date": "2026-12-26T19:42:22Z"
         },
         "message": "Title of 001-change\n\nComment on 001-change"
        },
-       "html_url": "https://github.com/example/recordings/commit/a1ac2d23f9542d1d0c987dd2da116cb39393973f",
+       "html_url": "https://github.com/example/recordings/commit/255c08af5ec1275072c654456b17b020c60db04e",
        "author": {
         "login": "user-2",
         "id": 1002,

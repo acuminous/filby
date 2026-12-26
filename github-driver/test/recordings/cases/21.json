@@ -1,8 +1,8 @@
 {
  "name": "A draft with no migrations is listed",
- "recordedAt": "2026-12-26T18:03:09.433Z",
+ "recordedAt": "2026-12-26T19:39:48.984Z",
  "returned": [
-  "23"
+  "29"
  ],
  "steps": [
   {
@@ -34,8 +34,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -67,8 +67,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -121,8 +121,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -138,9 +138,9 @@
      "body": [
       {
        "id": 0,
-       "node_id": "PR_23",
-       "html_url": "https://github.com/example/recordings/pull/23",
-       "number": 23,
+       "node_id": "PR_29",
+       "html_url": "https://github.com/example/recordings/pull/29",
+       "number": 29,
        "state": "open",
        "title": "Title of code",
        "user": {
@@ -150,11 +150,11 @@
         "type": "User"
        },
        "body": "Comment on code",
-       "created_at": "2026-12-26T18:03:23Z",
-       "updated_at": "2026-12-26T18:03:23Z",
+       "created_at": "2026-12-26T19:40:04Z",
+       "updated_at": "2026-12-26T19:40:04Z",
        "closed_at": null,
        "merged_at": null,
-       "merge_commit_sha": "5363816856794c29eaa077ae355ea63a9335b8b2",
+       "merge_commit_sha": "9cf23c95f901ecf4d8cbc779cf4e57c4ad0a90af",
        "head": {
         "ref": "rec-21-draft-1",
         "repo": {
@@ -162,11 +162,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "aea9ef8c0673fd400c44ebae1e212299940751b6",
+        "sha": "c7fa07b15f257ffcf5a265a840a981cfa2f0b3ae",
         "user": {
          "login": "example",
          "id": 2000,
@@ -181,11 +181,11 @@
          "node_id": "node",
          "name": "recordings",
          "full_name": "example/recordings",
-         "created_at": "2026-12-26T12:40:08Z",
-         "updated_at": "2026-12-26T17:00:39Z",
+         "created_at": "2026-12-26T19:08:49Z",
+         "updated_at": "2026-12-26T19:13:49Z",
          "html_url": "https://github.com/example/recordings"
         },
-        "sha": "ae842e4595cc72de87f686616a8b1418004b832c",
+        "sha": "a5318841ccec85e97cdfb6b6df1a5275aa218450",
         "user": {
          "login": "example",
          "id": 2000,
@@ -200,7 +200,7 @@
     {
      "user": "one",
      "method": "GET",
-     "path": "/repos/example/recordings/pulls/23/files?per_page=100",
+     "path": "/repos/example/recordings/pulls/29/files?per_page=100",
      "status": 200,
      "body": [
       {

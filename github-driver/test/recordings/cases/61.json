@@ -1,6 +1,6 @@
 {
  "name": "Nothing waits for anyone on a server with no drafts and no available changes",
- "recordedAt": "2026-12-26T18:18:28.378Z",
+ "recordedAt": "2026-12-26T19:54:18.997Z",
  "returned": [],
  "steps": [
   {
@@ -45,8 +45,8 @@
       "name": "recordings",
       "full_name": "example/recordings",
       "html_url": "https://github.com/example/recordings",
-      "created_at": "2026-12-26T12:40:08Z",
-      "updated_at": "2026-12-26T17:00:39Z",
+      "created_at": "2026-12-26T19:08:49Z",
+      "updated_at": "2026-12-26T19:13:49Z",
       "permissions": {
        "admin": false,
        "push": true,
@@ -77,22 +77,22 @@
      "body": {
       "html_url": "https://github.com/example/recordings/compare/rec-61-first...rec-61-second",
       "merge_base_commit": {
-       "sha": "adfe9235be07c1b7763a9bb09e288593935f3cac",
+       "sha": "fa10acefcc8a812fb37da4f439caa3496153cbf4",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:18:30Z"
+         "date": "2026-12-26T19:54:20Z"
         },
         "committer": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:18:30Z"
+         "date": "2026-12-26T19:54:20Z"
         },
         "message": "Start"
        },
-       "html_url": "https://github.com/example/recordings/commit/adfe9235be07c1b7763a9bb09e288593935f3cac",
+       "html_url": "https://github.com/example/recordings/commit/fa10acefcc8a812fb37da4f439caa3496153cbf4",
        "author": {
         "login": "user-1",
         "id": 1001,
@@ -122,22 +122,22 @@
      "status": 200,
      "body": [
       {
-       "sha": "adfe9235be07c1b7763a9bb09e288593935f3cac",
+       "sha": "fa10acefcc8a812fb37da4f439caa3496153cbf4",
        "node_id": "node",
        "commit": {
         "author": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:18:30Z"
+         "date": "2026-12-26T19:54:20Z"
         },
         "committer": {
          "name": "user-1",
          "email": "1001+user-1@users.noreply.github.com",
-         "date": "2026-12-26T18:18:30Z"
+         "date": "2026-12-26T19:54:20Z"
         },
         "message": "Start"
        },
-       "html_url": "https://github.com/example/recordings/commit/adfe9235be07c1b7763a9bb09e288593935f3cac",
+       "html_url": "https://github.com/example/recordings/commit/fa10acefcc8a812fb37da4f439caa3496153cbf4",
        "author": {
         "login": "user-1",
         "id": 1001,
