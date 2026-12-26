@@ -1952,8 +1952,62 @@ table.documents .nest .panel {
   padding: 1.5rem 0;
 }
 
-table.index.releases td.change {
-  min-width: 16rem;
+table.index.releases {
+  min-width: 56rem;
+  table-layout: fixed;
+}
+
+table.index.releases th:nth-child(2) {
+  width: 15rem;
+}
+
+table.index.releases th:nth-child(3) {
+  width: 22rem;
+}
+
+table.index.releases th:nth-child(4) {
+  width: 2rem;
+}
+
+table.index.releases.acting {
+  min-width: 68rem;
+}
+
+table.index.releases.acting th:nth-child(4) {
+  width: 14rem;
+}
+
+table.index.releases .who,
+table.index.releases .step .lead {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+table.index.releases .step {
+  display: flex;
+  gap: 0.25rem;
+}
+
+table.index.releases .step .lead {
+  min-width: 0;
+}
+
+table.index.releases .step .moment {
+  display: inline;
+  flex: none;
+}
+
+table.index.releases .moment.relative > .exact,
+table.index.releases .moment.precise > .ago,
+table.index.releases td:hover:not([data-held]) .moment.relative > .ago,
+table.index.releases td:hover:not([data-held]) .moment.precise > .exact {
+  display: none;
+}
+
+table.index.releases td:hover:not([data-held]) .moment.relative > .exact,
+table.index.releases td:hover:not([data-held]) .moment.precise > .ago {
+  display: inline;
 }
 
 table.index.releases a.name svg,
@@ -2017,17 +2071,13 @@ dialog.confirm a.file:hover {
   color: var(--color-primary);
 }
 
-table.index.releases td.author {
-  min-width: 12rem;
-}
+
 
 table.index.releases td.standing {
-  width: 1%;
   white-space: nowrap;
 }
 
 table.index.releases td.acts {
-  width: 1%;
   white-space: nowrap;
   text-align: right;
 }

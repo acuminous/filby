@@ -360,7 +360,7 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
   return (
     <>
       <div class="panel scrolls">
-        <table class="index releases">
+        <table class={actions.size > 0 ? 'index releases acting' : 'index releases'}>
           <thead>
             <tr>
               <th>Change</th>
@@ -394,10 +394,11 @@ function ChangeRow({ row, known, now, user, from, first, actions, settling, chos
           <ChangeFiles row={row} known={known} />
         </td>
         <td class="author">
-          {change.author.name}
+          <div class="who">{change.author.name}</div>
+          {change.approver && <div class="detail who">{first ? `Approved on ${first}` : 'Approved'}</div>}
           {change.approver && (
-            <div class="detail">
-              {first ? `Approved on ${first} by ${change.approver.name}` : `Approved by ${change.approver.name}`}
+            <div class="detail step">
+              <span class="lead">by {change.approver.name}</span>
               {change.approvedAt && ' '}
               {change.approvedAt && <Moment iso={change.approvedAt} now={now} />}
             </div>
@@ -483,8 +484,9 @@ function When({ row: { change, status, proposer, migrations, merged }, at, now, 
 
 function Step({ lead, at, now }: { lead: string | undefined; at: string; now: number }) {
   return (
-    <div class="detail">
-      {lead && `${lead} `}
+    <div class="detail step">
+      {lead && <span class="lead">{lead}</span>}
+      {lead && ' '}
       <Moment iso={at} now={now} />
     </div>
   );

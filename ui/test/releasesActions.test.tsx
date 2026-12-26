@@ -63,7 +63,7 @@ function icon(server: string) {
 function authorOf(row: Element) {
   const cell = row.querySelector('td.author')?.cloneNode(true) as HTMLElement;
   for (const moment of cell.querySelectorAll('.moment')) moment.remove();
-  return (cell.textContent ?? '').trim();
+  return [...cell.children].map((line) => (line.textContent ?? '').trim()).join(' / ');
 }
 
 describe('Proposing, approving and withdrawing, on the Releases page', () => {
@@ -370,7 +370,7 @@ describe('Proposing, approving and withdrawing, on the Releases page', () => {
       await closed();
       expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/development/approve-draft', body: { draft: 'draft-1' } });
       await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([['Draft 2', 'Draft'], ['Draft 1', 'Awaiting deployment'], ['Change 15', 'Deployed']]));
-      expect(authorOf(await row('Draft 1'))).toBe('Cy ThomasApproved on Development by Ada Okafor');
+      expect(authorOf(await row('Draft 1'))).toBe('Cy Thomas / Approved on Development / by Ada Okafor');
     });
 
     it('is a draft again once its proposal is withdrawn', async () => {
