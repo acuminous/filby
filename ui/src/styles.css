@@ -1967,7 +1967,8 @@ dialog.confirm li .level + .version {
 }
 
 table.index.releases .comment {
-  max-width: 19rem;
+  width: 0;
+  min-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
