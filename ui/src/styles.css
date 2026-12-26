@@ -2115,6 +2115,10 @@ dialog.confirm .actions .btn svg {
   text-align: left;
 }
 
+td:has(.moment) {
+  cursor: pointer;
+}
+
 .moment.relative > .exact,
 .moment.precise > .ago {
   visibility: hidden;
@@ -2359,12 +2363,14 @@ dialog.confirm .actions {
 .sidebar .account {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.625rem;
   padding: 0.375rem 0.625rem;
 }
 
 .sidebar .account > svg {
+  flex: none;
+  margin-top: 0.125rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
@@ -2384,8 +2390,8 @@ dialog.confirm .actions {
 }
 
 .sidebar .account .sign-out {
-  flex: none;
-  margin-left: auto;
+  align-self: flex-start;
+  margin: 0.125rem 0 0 -0.375rem;
   padding: 0.125rem 0.375rem;
   border-radius: var(--radius-field);
   font-size: 0.75rem;

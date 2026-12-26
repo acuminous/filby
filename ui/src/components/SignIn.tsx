@@ -38,13 +38,13 @@ export function Account({ id, state, several }: { id: string; state: Ready & { u
   return (
     <fieldset class="account" aria-label={`${TEXT.signedIn}${several ? `, ${capabilities.name}` : ''}`}>
       <CircleUser size={18} aria-hidden="true" />
-      <span class="who">
-        {user.link ? <a href={user.link}>{user.name}</a> : user.name}
+      <div class="who">
+        {user.link ? <a href={user.link}>{user.name}</a> : <span>{user.name}</span>}
         {several && <small>{capabilities.name}</small>}
-      </span>
-      <button type="button" class="sign-out" onClick={leave}>
-        {TEXT.signOut}
-      </button>
+        <button type="button" class="sign-out" onClick={leave}>
+          {TEXT.signOut}
+        </button>
+      </div>
     </fieldset>
   );
 }
