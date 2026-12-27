@@ -165,14 +165,15 @@ describe('loading drivers', () => {
       expect(items.every((change: { release?: unknown }) => change.release !== undefined)).toBe(true);
     });
 
-    it('has two changes available to Park DB (Production) that add no migrations, because both servers are the one service and report the same migrations', async () => {
+    it('has two changes in a release awaiting approval on Park DB (Production) that add no migrations, because both servers are the one service and report the same migrations', async () => {
       const made = await ui();
       const { items } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-production/available'))).json()).value;
       expect(items.map(({ title, migrations }: { title: string; migrations: unknown[] }) => [title, migrations.length])).toEqual([
         ['Shorten the webhook timeout', 0],
         ['Add examples to the OpenAPI document', 0],
       ]);
-      expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-production/proposal'))).json()).toEqual({ ok: true, value: {} });
+      const { proposal } = (await (await made.fetch(new Request('http://ui.test/servers/park-db-production/proposal'))).json()).value;
+      expect([proposal.changes, proposal.proposer.name, proposal.approvals]).toEqual([['webhook-timeout', 'openapi-examples'], 'Donna Noble', []]);
       const { servers } = JSON.parse(fs.readFileSync(example, 'utf8'));
       expect(servers.map(({ name, environment, url }: { name: string; environment: string; url: string }) => [name, environment, url])).toEqual([
         ['Park DB', 'Staging', 'http://localhost:3000'],
@@ -199,7 +200,7 @@ describe('loading drivers', () => {
       const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
       const read = async (route: string) => (await made.fetch(new Request(`http://ui.test/servers/${route}`, { headers: { Cookie } }))).json();
       expect(await read('park-db-production/access')).toEqual(['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE']);
-      expect(await read('park-db-production/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: false, toMerge: false } });
+      expect(await read('park-db-production/waiting')).toEqual({ ok: true, value: { toPropose: false, toApprove: false, toMerge: false } });
       expect((await read('park-db-staging/drafts')).value.items.map(({ title, state }: { title: string; state: string }) => [title, state])).toEqual([
         ['Time out the health check', 'DRAFT'],
         ['Log the response of a failed webhook', 'PROPOSED'],
@@ -207,7 +208,7 @@ describe('loading drivers', () => {
       expect(await read('park-db-staging/waiting')).toEqual({ ok: true, value: { toPropose: true, toApprove: true, toMerge: false } });
     });
 
-    it('lets one user propose a release to Park DB (Production), another approve it and not the user who proposed it, who may merge it', async () => {
+    it('starts with a release to Park DB (Production) that another user may approve and not the user who proposed it, who may merge it', async () => {
       const made = await ui();
       const as = async (userName: string) => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
@@ -215,18 +216,17 @@ describe('loading drivers', () => {
         return async (route: string, body?: unknown) => (await made.fetch(new Request(`http://ui.test/servers/park-db-production/${route}`, { ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }), headers: { Cookie, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } }))).json();
       };
       const [rose, donna] = [await as('rose'), await as('donna')];
-      expect(await rose('propose-release', { upTo: 'webhook-timeout' })).toEqual({ ok: true, value: {} });
-      const { proposal } = (await rose('proposal')).value;
+      const { proposal } = (await donna('proposal')).value;
       expect([proposal.changes, proposal.hints]).toEqual([['webhook-timeout', 'openapi-examples'], { mayApprove: false, mayMerge: false }]);
-      expect((await rose('approve-release', { release: proposal.id })).refusal.reason).toBe('NOT_PERMITTED');
-      expect((await donna('proposal')).value.proposal.hints).toEqual({ mayApprove: true, mayMerge: false });
-      expect(await donna('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
-      expect((await donna('changes?size=1')).value.items[0].title).not.toBe('Shorten the webhook timeout');
-      expect((await rose('proposal')).value.proposal.hints).toEqual({ mayApprove: false, mayMerge: true });
-      expect(await rose('merge-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
-      expect((await donna('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approvals: { approver: { name: string } }[] } }) => [title, release.proposer.name, ...release.approvals.map(({ approver }) => approver.name)])).toEqual([
-        ['Shorten the webhook timeout', 'Rose Tyler', 'Donna Noble'],
-        ['Add examples to the OpenAPI document', 'Rose Tyler', 'Donna Noble'],
+      expect((await donna('approve-release', { release: proposal.id })).refusal.reason).toBe('NOT_PERMITTED');
+      expect((await rose('proposal')).value.proposal.hints).toEqual({ mayApprove: true, mayMerge: false });
+      expect(await rose('approve-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
+      expect((await rose('changes?size=1')).value.items[0].title).not.toBe('Shorten the webhook timeout');
+      expect((await donna('proposal')).value.proposal.hints).toEqual({ mayApprove: false, mayMerge: true });
+      expect(await donna('merge-release', { release: proposal.id })).toEqual({ ok: true, value: {} });
+      expect((await rose('changes?size=2')).value.items.map(({ title, release }: { title: string; release: { proposer: { name: string }; approvals: { approver: { name: string } }[] } }) => [title, release.proposer.name, ...release.approvals.map(({ approver }) => approver.name)])).toEqual([
+        ['Shorten the webhook timeout', 'Donna Noble', 'Rose Tyler'],
+        ['Add examples to the OpenAPI document', 'Donna Noble', 'Rose Tyler'],
       ]);
     });
   });

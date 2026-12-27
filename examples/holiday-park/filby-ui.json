@@ -153,8 +153,8 @@
             "path": "/releases",
             "environment": "Production",
             "target": "table.releases tbody tr:nth-child(1) td.acts",
-            "title": "Releasing to Production",
-            "text": "Production receives its changes from Staging. This change is on Staging and available for release. Propose starts a release of this change and every earlier one still available, for someone else to approve and merge."
+            "title": "A release awaiting approval",
+            "text": "Production receives its changes from Staging. Donna proposed a release of the two changes that were available. Anyone but the proposer can approve it. Once approved, it can be merged into the Production branch and deployed."
           },
           {
             "path": "/releases",
@@ -710,6 +710,15 @@
             "changeTypes": ["CODE"],
             "packageVersion": "1.0.1",
             "preparedAt": "2026-12-22T16:30:00Z"
+          }
+        ],
+        "releases": [
+          {
+            "id": "webhook-timeout-to-production",
+            "server": "park-db-production",
+            "upTo": "webhook-timeout",
+            "proposer": "donna",
+            "proposedAt": "2026-12-23T10:15:00Z"
           }
         ]
       }
