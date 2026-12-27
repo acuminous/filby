@@ -40,6 +40,19 @@ npm run lint
 
 One PR per issue, branched from `main`. Reference the issue with `Fixes #N`. The maintainer merges.
 
+## Documentation is written from a prompt
+
+Do not edit a README, REFERENCE, tutorial or CHANGELOG as part of a code change, and tell any agent you start the same. The maintainer writes documentation separately. Instead, post one comment on the issue with a prompt for writing it, link the comment from the PR, and list in the PR which documents are out of date until the prompt is run.
+
+The prompt must stand alone, because its reader cannot see the code. Give:
+
+- What changed, as a user sees it.
+- Every new setting, environment variable, default and failure condition, exactly as implemented.
+- Each file and heading that is now untrue or needs a new passage.
+- The rules from README and documentation style below.
+
+The only exception is the least a test or the build needs, such as the signatures that `driver-interface` compares with `REFERENCE.md`. Add those without explanation and say so in the PR.
+
 ## Releasing
 
 Each published package has its own version and CHANGELOG. A GitHub release stages the package that its tag names on npm, through `.github/workflows/node-js-publish.yml`. A staged version is not installable until a maintainer approves it with two-factor authentication. The workflow cannot publish by itself, because the packages' trusted publishers on npm allow staging only.
