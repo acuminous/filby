@@ -290,13 +290,14 @@ describe('a session that outlives a restart of Filby UI', () => {
   it('is not revived by a longer idle timeout once its record has been removed', async () => {
     vi.useFakeTimers();
     try {
-      const { clock, start, ui } = restarting('5m');
+      const { clock, driver, start, ui } = restarting('5m');
       const cookie = await signedIn(ui);
       clock.now = START + 6 * MINUTE;
       await vi.advanceTimersByTimeAsync(MINUTE);
       await ui.close();
       const restarted = start('20m');
       expect(await user(restarted, cookie, 0)).toEqual(NOT_SIGNED_IN);
+      expect(driver.calls.at(-1)).toEqual({ operation: 'whoAmI', request: {} });
       await restarted.close();
     } finally {
       vi.useRealTimers();
