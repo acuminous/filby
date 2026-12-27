@@ -389,7 +389,7 @@ The routes that sign a user in and out, and those that propose, approve, merge a
 
 ## Tutorial
 
-Inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md).
+Inspect projections, compare change sets, trace data to its migration and check hook notifications in the [holiday park tutorial](https://github.com/acuminous/filby/blob/main/tutorials/03-explore-the-holiday-park.md).
 
 ## Development
 

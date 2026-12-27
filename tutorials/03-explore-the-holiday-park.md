@@ -1,13 +1,13 @@
 # Explore the holiday park service
 
-The [VAT rates tutorial](01-build-a-vat-rates-service.md) uses a projection that reads a single entity. The holiday park service adds parks, amenities and a product catalogue, with projections that bring related records together. Use Filby UI to inspect those projections, compare data across change sets and see how a projection can evolve while clients continue to use it.
+The [VAT rates tutorial](02-build-a-vat-rates-service.md) uses a projection that reads a single entity. The holiday park service adds parks, amenities and a product catalogue, with projections that bring related records together. Use Filby UI to inspect those projections, compare data across change sets and see how a projection can evolve while clients continue to use it.
 
 | In this tutorial | What you’ll do |
 | --- | --- |
 | [Run the example](#1-run-the-example) | Start PostgreSQL, the API and Filby UI |
 | [Inspect a projection with nested data](#2-inspect-a-projection-with-nested-data) | Filter the Grades projection, read its JSON and see where each field comes from |
 | [Compare catalogue releases](#3-compare-catalogue-releases) | Read an earlier price list and open a scheduled release |
-| [Trace a VAT rate back to its CSV](#4-trace-a-vat-rate-back-to-its-csv) | Use the same rate history as Tutorial 1 to look up a rate by date |
+| [Trace a VAT rate back to its CSV](#4-trace-a-vat-rate-back-to-its-csv) | Use the same rate history as Tutorial 2 to look up a rate by date |
 | [See what changed on a park record](#5-see-what-changed-on-a-park-record) | Compare the change with the full record |
 | [Extend and version projections](#6-extend-and-version-projections) | Add an optional field to v1 and publish a breaking change as v2 |
 | [Inspect an enum](#7-inspect-an-enum) | See the allowed values and which fields use them |
@@ -93,7 +93,7 @@ A fixed change set id also lets several services read the same snapshot while th
 
 ## 4. Trace a VAT rate back to its CSV
 
-The example loads the same four VAT change sets as Tutorial 1. Open the [VAT Rates timeline](http://localhost:4000/park-db-staging/projections/VAT%20Rates/v1) to see the 2010 baseline, the rise to 20%, and the addition and removal of the temporary family attraction rate. Filby assigns ids across the whole database, so the last two VAT change sets have different ids here.
+The example loads the same four VAT change sets as Tutorial 2. Open the [VAT Rates timeline](http://localhost:4000/park-db-staging/projections/VAT%20Rates/v1) to see the 2010 baseline, the rise to 20%, and the addition and removal of the temporary family attraction rate. Filby assigns ids across the whole database, so the last two VAT change sets have different ids here.
 
 ![VAT Rates timeline showing the four change sets from the 2010 baseline to the end of the temporary rate](../docs/images/vat-rates-timeline.jpg)
 

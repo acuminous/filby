@@ -80,7 +80,7 @@ You can also configure Filby to notify applications when a change set is loaded 
 
 ## Installation
 
-Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. Install the package in your application, then follow the [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) for a working setup.
+Filby requires Node.js 22.15 or later and PostgreSQL 15 or later. Install the package in your application, then follow the [VAT rates tutorial](https://github.com/acuminous/filby/blob/main/tutorials/02-build-a-vat-rates-service.md) for a working setup.
 
 ```bash
 npm install @filby/framework
@@ -90,8 +90,8 @@ npm install @filby/framework
 
 The quickest way to learn how to use Filby in practice is to step through the tutorials.
 
-- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
-- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/02-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
+- [Build a VAT rates service](https://github.com/acuminous/filby/blob/main/tutorials/02-build-a-vat-rates-service.md) walks through the setup above, from an empty project to looking up the rate that applied on a specific date.
+- [Explore the holiday park service](https://github.com/acuminous/filby/blob/main/tutorials/03-explore-the-holiday-park.md) shows how to use Filby UI to inspect projections, compare snapshots and check notifications.
 
 ## Guide
 
@@ -293,7 +293,7 @@ SET,RP,Rockley Park,South West
 DELETE,TP,,
 ```
 
-For a change that takes effect at local midnight, supply a calendar date and an IANA `timezone`, as in the parks example. For an exact instant, supply a timestamp with an offset, such as `2025-01-01T00:00:00Z`. The offset determines the instant even if you also supply a time zone. To [preview a change](https://github.com/acuminous/filby/blob/main/tutorials/01-build-a-vat-rates-service.md#8-look-up-the-rates-for-a-sale), give it a future effective date and request its id.
+For a change that takes effect at local midnight, supply a calendar date and an IANA `timezone`, as in the parks example. For an exact instant, supply a timestamp with an offset, such as `2025-01-01T00:00:00Z`. The offset determines the instant even if you also supply a time zone. To [preview a change](https://github.com/acuminous/filby/blob/main/tutorials/02-build-a-vat-rates-service.md#8-look-up-the-rates-for-a-sale), give it a future effective date and request its id.
 
 An empty field or CSV cell becomes `NULL`. Filby passes nested YAML or JSON maps and lists to PostgreSQL as JSON. It passes other values as written, so the column type determines how PostgreSQL stores them. For example, `007` keeps its leading zeros in `TEXT` and `1.50` keeps its scale in `NUMERIC`.
 
@@ -1105,4 +1105,4 @@ The [framework reference](https://github.com/acuminous/filby/blob/main/framework
 
 ## Upgrading from 0.14.0 to 1.0.0
 
-Follow the [upgrade tutorial](https://github.com/acuminous/filby/blob/main/tutorials/03-upgrade-from-0.14.md) to prepare an existing database, adapt SQL and application code, and verify both an upgraded database and a clean installation.
+Follow the [upgrade tutorial](https://github.com/acuminous/filby/blob/main/tutorials/01-upgrade-from-0.14.md) to prepare an existing database, adapt SQL and application code, and verify both an upgraded database and a clean installation.
