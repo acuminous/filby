@@ -4,7 +4,7 @@ import { ApiError } from './api/http';
 import { Menu } from './components/Menu';
 import { Search } from './components/Search';
 import { SignInBanner } from './components/SignIn';
-import { TourOffer } from './components/Tour';
+import { TourButton, TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { timeZone } from './format';
 import { useServers } from './model';
@@ -42,6 +42,7 @@ function Shell() {
       <SignInBanner servers={servers} />
       <div class="page">
         <header class="topbar">
+          {server?.tour && <TourButton server={server} />}
           <Search server={server} />
         </header>
         <main>

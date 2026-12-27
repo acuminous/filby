@@ -10,7 +10,6 @@ import { KINDS, type Kind, LABELS, homePath, indexPath, releasesPath } from '../
 import { useDrivers } from '../session';
 import type { Server } from '../types';
 import { Account, useAccounts } from './SignIn';
-import { TourButton } from './Tour';
 
 const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: RadioTower };
 
@@ -45,12 +44,11 @@ export function Menu({ servers, viewed, section }: Props) {
           );
         })}
       </nav>
-      {(viewed?.tour || accounts.length > 0) && (
+      {accounts.length > 0 && (
         <div class="foot">
           {accounts.map(({ id, state }) => (
             <Account key={id} id={id} state={state} several={accounts.length > 1} />
           ))}
-          {viewed?.tour && <TourButton server={viewed} />}
         </div>
       )}
     </aside>
