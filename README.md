@@ -12,8 +12,8 @@ Two typical uses are:
 - [Benefits](#benefits)
 - [Project organisation](#project-organisation)
 - [Development](#development)
+- [Licence](#licence)
 - [Who is Filby?](#who-is-filby)
-- [License](#license)
 
 ## Benefits
 
@@ -25,14 +25,18 @@ Two typical uses are:
 
 ## Project organisation
 
-Filby is developed in one repository, organised as an npm workspace. The framework and the UI are published to npm as separate packages, each with its own version and changelog. The tutorials and the example are kept beside them, so a change to the framework or the UI can update them in the same pull request.
+The repository is an npm workspace. Start with the framework to build a service or the UI to explore one.
 
-| Directory | Contents |
+| Directory | Purpose |
 | --- | --- |
-| [`framework/`](framework) | The `@filby/framework` package |
-| [`ui/`](ui) | The `@filby/ui` package |
-| [`tutorials/`](tutorials) | Step by step guides |
-| [`examples/`](examples) | The holiday park service and its migrations |
+| [Framework](framework) | Define, load and serve reference data |
+| [UI](ui) | Explore snapshots, monitor hooks and manage releases |
+| [GitHub driver](github-driver) | Manage releases through GitHub pull requests |
+| [Driver interface](driver-interface) | Implement and test a driver for another system |
+| [In-memory driver](in-memory-driver) | Try releases with simulated users and changes |
+| [Sandbox](sandbox) | Reproduce deployment and failure scenarios in the UI |
+| [Tutorials](tutorials) | Build a service, explore the example or upgrade Filby |
+| [Examples](examples) | Run the holiday park service and inspect its migrations |
 
 ### Framework
 
@@ -40,23 +44,25 @@ Filby is developed in one repository, organised as an npm workspace. The framewo
 
 ### UI
 
-[Filby UI](ui/README.md) is a web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. When it is connected to the repository that holds a service's migrations, its Releases page shows which changes each server has been given and whether the server has applied them, and a team can propose, approve and merge a release from it. The screenshots are from the holiday park example.
+[Filby UI](ui/README.md) lets you inspect live data, preview scheduled changes and trace a value back to its migration. Connect a driver to compare the changes merged for each environment with the migrations and application versions actually deployed. Your team can propose, approve and merge releases from the UI.
+
+These screenshots show the [holiday park example](examples/holiday-park).
 
 ![The Grades projection timeline in Filby UI, with a change set for each year's catalogue](docs/images/grades-timeline.jpg)
 
-*The timeline of the Grades projection. Each change set has the date it takes effect, and the one in force is marked live.*
+*Grades projection timeline*
 
 ![The Grades projection design in Filby UI, with its filter and a diagram of the entities it reads](docs/images/grades-design.jpg)
 
-*The design of the Grades projection: the filter it accepts, and the entities and fields it returns.*
+*Grades projection design*
 
 ![The Gold grade shown as JSON in Filby UI, beneath the request that returns it](docs/images/grades-json.jpg)
 
-*The Gold grade at change set 7, as JSON. The request above the response can be copied and run.*
+*Gold grade at change set 7*
 
 ![The Releases page of the Production environment in Filby UI, with two available changes and one deployed](docs/images/releases.jpg)
 
-*The Releases page for Production. Two changes approved on Staging are available to propose, and one is deployed.*
+*Production releases*
 
 ### Tutorials
 
@@ -92,6 +98,7 @@ To work on the Releases page of Filby UI, run `npm run sandbox` and open the [co
 [ISC](LICENSE.txt)
 
 ## Who is Filby?
+
 Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs.  I like the irony in naming a framework that lets reference data travel through time after a man who laughed at the idea. Hence the name.
 
 <p align="center">
