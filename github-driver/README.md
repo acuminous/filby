@@ -1,5 +1,6 @@
 [![NPM version](https://img.shields.io/npm/v/@filby/github-driver.svg?style=flat-square)](https://www.npmjs.com/package/@filby/github-driver)
 [![GitHub Driver CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/github-driver-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/github-driver-ci.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=github-driver&style=flat-square)](https://codecov.io/gh/acuminous/filby)
 [![Node version](https://img.shields.io/node/v/@filby/github-driver.svg?style=flat-square)](https://www.npmjs.com/package/@filby/github-driver)
 [![TypeScript definitions](https://img.shields.io/npm/types/@filby/github-driver.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/github-driver/src/types.ts)
 [![Licence](https://img.shields.io/npm/l/@filby/github-driver.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/github-driver/LICENSE.txt)

@@ -34,6 +34,7 @@
     "typecheck": "npm run generate && tsc --noEmit",
     "pretest": "npm run generate && tsc",
     "test": "node --test 'build/test/*.test.js'",
+    "coverage": "npm run generate && tsc --sourceMap && mkdir -p coverage && node --enable-source-maps --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-exclude='../**' --test-coverage-exclude='scripts/**' --test-coverage-exclude='build/test/**' --test-coverage-exclude='test/**' 'build/test/*.test.js'",
     "prepack": "npm run build"
   },
   "dependencies": {

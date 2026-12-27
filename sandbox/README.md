@@ -1,4 +1,5 @@
 [![Sandbox CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/sandbox-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/sandbox-ci.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=sandbox&style=flat-square)](https://codecov.io/gh/acuminous/filby)
 [![Node.js 22.15 or later](https://img.shields.io/badge/node-%3E%3D22.15-43853d?style=flat-square)](package.json)
 [![ISC licence](https://img.shields.io/badge/licence-ISC-blue?style=flat-square)](LICENSE.txt)
 

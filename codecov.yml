@@ -8,3 +8,19 @@ flags:
     paths:
       - ui/
     carryforward: true
+  driver-interface:
+    paths:
+      - driver-interface/
+    carryforward: true
+  in-memory-driver:
+    paths:
+      - in-memory-driver/
+    carryforward: true
+  github-driver:
+    paths:
+      - github-driver/
+    carryforward: true
+  sandbox:
+    paths:
+      - sandbox/
+    carryforward: true

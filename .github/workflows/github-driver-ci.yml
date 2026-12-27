@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
     strategy:
       matrix:
         node-version: [22.15.0, 22.x, 24.x, 26.x]
@@ -33,4 +34,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
       - run: npm run lint
-      - run: npm test --workspace github-driver
+      - run: npm run coverage --workspace github-driver
+      - run: sed -i 's|^SF:|SF:github-driver/|' github-driver/coverage/lcov.info
+      - uses: codecov/codecov-action@v7
+        if: matrix.node-version == '24.x'
+        with:
+          files: github-driver/coverage/lcov.info
+          flags: github-driver
+          use_oidc: true

@@ -16,7 +16,8 @@
   "scripts": {
     "drivers": "npm run build --workspace @filby/in-memory-driver",
     "pretest": "npm run drivers",
-    "test": "node --test 'test/*.test.js'"
+    "test": "node --test 'test/*.test.js'",
+    "coverage": "npm run drivers && mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include='lib/**' --test-coverage-include='bin/**' 'test/*.test.js'"
   },
   "dependencies": {
     "@filby/in-memory-driver": "*",
