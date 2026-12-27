@@ -204,8 +204,10 @@ export function createOperations(configuration: Configuration): Driver {
 
     async signOut({ session }) {
       const found = sessions.get(session);
-      if (found) found.ended = true;
+      if (!found) return;
       sessions.delete(session);
+      await github.revoke(found).catch(() => undefined);
+      found.ended = true;
     },
 
     async whoAmI({ session }) {

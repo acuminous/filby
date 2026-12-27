@@ -126,7 +126,7 @@ Replace the server URLs, repository and Client ID in the example with your own. 
 > [!CAUTION]
 > Filby UI accepts an `Authorization` header in a server’s `headers` setting. Anyone who can read `filby-ui.json` can then read the credential. Supply credentials through environment variables and keep any `.env` file containing secrets out of source control.
 
-The GitHub Driver uses the GitHub App’s public Client ID and rejects a client secret in its configuration. If you use another driver, check its documentation for any secrets it requires.
+The GitHub Driver uses the GitHub App’s public Client ID and rejects a client secret in its configuration. It reads an optional client secret from an environment variable. If you use another driver, check its documentation for any secrets it requires.
 
 #### Credentials for a server
 

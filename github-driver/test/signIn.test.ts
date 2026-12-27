@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { ChangeListing, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
-import { accepted, createWorld, page, refused } from './support.js';
+import { createFilbyDriver } from '../src/index.js';
+import { CLIENT_ID, CLIENT_SECRET } from './fake-github.js';
+import { accepted, createWorld, page, refused, servers } from './support.js';
 
 const world = createWorld();
 const { github } = world;
@@ -168,9 +170,95 @@ describe('A session with GitHub', () => {
     await world.driver.signOut({ session });
   });
 
-  it('keeps tokens out of everything it answers and every error it throws', async () => {
+  describe('signing out', () => {
+    const revocations = () => github.requests().filter(({ method, path }) => method === 'DELETE' && path === `/applications/${CLIENT_ID}/token`);
+
+    it('asks nothing of GitHub when the driver has no client secret, so the tokens stay valid there', async () => {
+      const session = await world.signIn('ada');
+      github.forget();
+      await world.driver.signOut({ session });
+      assert.deepEqual(github.requests(), []);
+      assert.equal(github.tokens('ada').length, 1);
+    });
+
+    it('revokes the access token and its refresh token at GitHub when the driver has a client secret', async () => {
+      world.restart(undefined, undefined, CLIENT_SECRET);
+      const session = await world.signIn('ada');
+      const [held] = github.tokens('ada');
+      github.forget();
+      await world.driver.signOut({ session });
+      assert.deepEqual(github.requests().map(({ method, path, status, body }) => ({ method, path, status, body })), [{ method: 'DELETE', path: `/applications/${CLIENT_ID}/token`, status: 204, body: { access_token: held?.access } }]);
+      assert.deepEqual(github.tokens('ada'), []);
+      refused(await changes(session), RefusalReason.NOT_SIGNED_IN);
+      await world.driver.signOut({ session });
+      assert.equal(revocations().length, 1);
+    });
+
+    it('revokes the tokens of that session only', async () => {
+      world.restart(undefined, undefined, CLIENT_SECRET);
+      const [first, second] = [await world.signIn('ada'), await world.signIn('ada')];
+      await world.driver.signOut({ session: first });
+      assert.equal(github.tokens('ada').length, 1);
+      accepted(await changes(second));
+    });
+
+    it('renews an expired access token first, so that the refresh token it holds is revoked too', async () => {
+      world.restart(undefined, undefined, CLIENT_SECRET);
+      const session = await world.signIn('ada');
+      world.clock.now += 9 * 3_600_000;
+      github.forget();
+      await world.driver.signOut({ session });
+      assert.deepEqual(github.requests().map(({ method, status }) => [method, status]), [['POST', 200], ['DELETE', 204]]);
+      assert.deepEqual(github.tokens('ada'), []);
+    });
+
+    it('signs the user out when GitHub fails, will not renew the token or refuses to revoke', async () => {
+      world.restart(undefined, undefined, CLIENT_SECRET);
+      const failed = await world.signIn('ada');
+      github.fail(500);
+      await world.driver.signOut({ session: failed });
+      github.fail(undefined);
+      assert.equal(revocations().at(-1)?.status, 500);
+      refused(await changes(failed), RefusalReason.NOT_SIGNED_IN);
+      world.restart(undefined, undefined, CLIENT_SECRET);
+      const lapsed = await world.signIn('ada');
+      github.revoke('ada', 'both');
+      world.clock.now += 9 * 3_600_000;
+      await world.driver.signOut({ session: lapsed });
+      refused(await changes(lapsed), RefusalReason.NOT_SIGNED_IN);
+      world.restart(undefined, undefined, 'not-the-secret');
+      const refusedByGitHub = await world.signIn('ben');
+      await world.driver.signOut({ session: refusedByGitHub });
+      assert.equal(revocations().at(-1)?.status, 401);
+      refused(await changes(refusedByGitHub), RefusalReason.NOT_SIGNED_IN);
+    });
+
+    it('takes the client secret from FILBY_GITHUB_CLIENT_SECRET when Filby UI creates the driver, and treats an empty one as none', async () => {
+      const signOutWith = async (value: string) => {
+        process.env.FILBY_GITHUB_CLIENT_SECRET = value;
+        try {
+          const driver = createFilbyDriver({ options: { repository: github.repository, clientId: CLIENT_ID }, servers });
+          const started = accepted(await driver.signIn({ method: SignInMethod.DEVICE }));
+          if (started.status !== SignInStatus.AWAITING_CODE) assert.fail('Expected a code to enter');
+          github.enterCode(started.code, 'cy');
+          const finished = accepted(await driver.continueSignIn({ attempt: started.attempt }));
+          if (finished.status !== SignInStatus.SIGNED_IN) assert.fail('Expected Cy to be signed in');
+          github.forget();
+          await driver.signOut({ session: finished.session });
+          return revocations().map(({ status }) => status);
+        } finally {
+          delete process.env.FILBY_GITHUB_CLIENT_SECRET;
+        }
+      };
+      assert.deepEqual(await signOutWith(' '), []);
+      assert.deepEqual(await signOutWith(CLIENT_SECRET), [204]);
+    });
+  });
+
+  it('keeps tokens and the client secret out of everything it answers and every error it throws', async () => {
+    world.restart(undefined, undefined, CLIENT_SECRET);
     const session = await world.signIn('ada');
-    const held = github.tokens('ada').flatMap(({ access, refresh }) => [access, refresh]);
+    const held = [...github.tokens('ada').flatMap(({ access, refresh }) => [access, refresh]), CLIENT_SECRET];
     const answers = JSON.stringify([await changes(session), await world.driver.whoAmI({ session }), await world.driver.getOrigin({ session, server: 'development', namespace: 'default', level: 1 })]);
     github.fail(500);
     const error = await changes(session).then(
@@ -178,6 +266,6 @@ describe('A session with GitHub', () => {
       (thrown: Error) => `${thrown.message} ${thrown.stack} ${JSON.stringify(thrown)}`,
     );
     for (const token of held) assert.ok(!answers.includes(token) && !error.includes(token));
-    assert.equal(held.length, 2);
+    assert.equal(held.length, 3);
   });
 });

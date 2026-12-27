@@ -9,4 +9,4 @@ export function createDriver(options: FactoryOptions, servers: DriverServer[], e
   return createOperations(configure(options, servers, environment));
 }
 
-export const createFilbyDriver: DriverFactory<FactoryOptions> = ({ options, servers }) => createDriver(options, servers);
+export const createFilbyDriver: DriverFactory<FactoryOptions> = ({ options, servers }) => createDriver(options, servers, { clientSecret: process.env.FILBY_GITHUB_CLIENT_SECRET });

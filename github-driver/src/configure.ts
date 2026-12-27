@@ -67,7 +67,7 @@ function toServers(servers: DriverServer[]): Server[] {
 export function configure(options: unknown, servers: DriverServer[], environment: Environment = {}): Configuration {
   if (!isObject(options)) invalid('the options must be an object');
   for (const key of Object.keys(options)) {
-    if (secrets.test(key)) invalid(`the options hold '${key}'. The driver needs no secret, and must not be given one in a configuration file`);
+    if (secrets.test(key)) invalid(`the options hold '${key}'. A secret must not be given in a configuration file. The driver reads the client secret of the GitHub App from the environment variable FILBY_GITHUB_CLIENT_SECRET`);
     if (!known.includes(key)) invalid(`the options hold '${key}', which the driver does not read`);
   }
   const { repository, clientId, host, migrations, packageFile } = options as FactoryOptions;
@@ -81,5 +81,6 @@ export function configure(options: unknown, servers: DriverServer[], environment
     packageFile: packageFile === undefined ? 'package.json' : toPath(packageFile, 'packageFile'),
     servers: toServers(servers),
     now: environment.now ?? Date.now,
+    ...(isText(environment.clientSecret) && { clientSecret: environment.clientSecret.trim() }),
   };
 }

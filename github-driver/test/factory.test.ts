@@ -47,7 +47,7 @@ describe('The factory that Filby UI calls', () => {
   });
 
   it('refuses anything that looks like a secret', () => {
-    for (const key of ['clientSecret', 'token', 'privateKey', 'password']) rejects({ ...options, [key]: 'x' }, servers, new RegExp(`the options hold '${key}'\\. The driver needs no secret`));
+    for (const key of ['clientSecret', 'token', 'privateKey', 'password']) rejects({ ...options, [key]: 'x' }, servers, new RegExp(`the options hold '${key}'\\. A secret must not be given in a configuration file`));
   });
 
   it('refuses servers that give no branch, share a branch or do not form one pipeline', () => {

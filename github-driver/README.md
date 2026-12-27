@@ -53,7 +53,7 @@ The tutorial [Manage Filby releases with GitHub](https://github.com/acuminous/fi
 
 ### Authenticating with GitHub
 
-A GitHub App lets each user authorise Filby UI to act on their behalf. Enable Device Flow when you register the app and copy its Client ID into the [Filby UI configuration](#configuring-filby-ui). The driver needs no client secret, private key, personal access token, callback URL or webhook. Install the app on the repository containing your migrations and grant it the following repository permissions.
+A GitHub App lets each user authorise Filby UI to act on their behalf. Enable Device Flow when you register the app and copy its Client ID into the [Filby UI configuration](#configuring-filby-ui). The driver needs no private key, personal access token, callback URL or webhook. A client secret is optional and lets the driver [revoke a user's tokens when they sign out](#sessions-and-sign-out). Install the app on the repository containing your migrations and grant it the following repository permissions.
 
 | Permission | Access | Purpose |
 | --- | --- | --- |
@@ -210,7 +210,11 @@ We expect the driver to work with both editions. Automated tests check the URLs 
 
 The driver keeps pending sign-ins and active sessions in the memory of the Filby UI instance that started them. If you run several instances, configure session affinity from the first sign-in request, before Filby UI sets the session cookie. Restarting an instance ends its sessions. Users of that instance must sign in again.
 
-The driver renews expiring access tokens as needed. Choosing *Sign out* clears the Filby UI session cookie and discards the session and its tokens. The tokens remain valid on GitHub until they expire or are revoked. By default, access tokens expire after eight hours and refresh tokens after six months. GitHub’s standard revocation endpoint requires the app’s client secret, which the driver does not hold. The alternative, [`POST /credentials/revoke`](https://docs.github.com/en/rest/credentials/revoke), is intended for exposed credentials and could trigger a warning email and a security log entry each time you sign out. To withdraw the app's access, [revoke its authorisation in your GitHub account settings](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps).
+The driver renews expiring access tokens as needed. Choosing *Sign out* clears the Filby UI session cookie and discards the session and its tokens.
+
+What happens to the tokens on GitHub depends on whether the driver has the app's client secret. GitHub’s endpoint for revoking a token requires it. Generate a client secret in the GitHub App's settings and set it in the `FILBY_GITHUB_CLIENT_SECRET` environment variable of the Filby UI server. The driver rejects a secret in `filby-ui.json`. With the secret, signing out revokes that session's access token and refresh token on GitHub. The user's other sessions stay signed in. If GitHub cannot be reached, the user is still signed out of Filby UI.
+
+Without the secret, the tokens remain valid on GitHub until they expire or are revoked. By default, access tokens expire after eight hours and refresh tokens after six months. The alternative that needs no secret, [`POST /credentials/revoke`](https://docs.github.com/en/rest/credentials/revoke), is intended for exposed credentials and could trigger a warning email and a security log entry each time you sign out. To withdraw the app's access, [revoke its authorisation in your GitHub account settings](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps).
 
 ## Troubleshooting
 

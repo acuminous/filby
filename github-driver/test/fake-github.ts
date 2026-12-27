@@ -133,6 +133,7 @@ const notFound: Answer = [404, { message: 'Not Found', documentation_url: 'https
 const upgrade: Answer = [403, { message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.', documentation_url: 'https://docs.github.com/rest/repos/rules#get-rules-for-a-branch', status: '403' }];
 
 export const CLIENT_ID = 'Iv23xxxxxxxxxxxxxxxx';
+export const CLIENT_SECRET = 'c1ientsecretc1ientsecretc1ientsecretc1ie';
 
 export function createFakeGitHub(repository = 'example/reference-data', { site: SITE, api: API, graphql: GRAPHQL }: FakeAddresses = GITHUB) {
   const NOREPLY = `users.noreply.${new URL(SITE).hostname}`;
@@ -719,6 +720,13 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
       return answer;
     };
     if (failing !== undefined) return log([failing, { message: 'Server Error' }]);
+    if (method === 'DELETE' && uri === `/applications/${CLIENT_ID}/token`) {
+      if (headers.authorization !== `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')}`) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
+      const revoked = grants.find(({ access: issued }) => issued === (sent as { access_token?: string }).access_token);
+      if (!revoked) return log(notFound);
+      grants = grants.filter((each) => each !== revoked);
+      return log([204, '']);
+    }
     const held = grants.find(({ access: issued }) => issued === token);
     if (!held) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
     if (limited) return log([403, { message: 'You have exceeded a secondary rate limit.', documentation_url: 'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api' }, { 'retry-after': '60' }]);

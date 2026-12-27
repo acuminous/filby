@@ -81,7 +81,7 @@ async function post<Answer>(url: string, fields: Record<string, string>): Promis
   return answer as Answer;
 }
 
-export function createGitHub({ clientId, repository, addresses, now }: Pick<Configuration, 'clientId' | 'repository' | 'addresses' | 'now'>) {
+export function createGitHub({ clientId, clientSecret, repository, addresses, now }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now'>) {
   const { rest } = addresses;
 
   function nextOf(link: string | null): string | undefined {
@@ -222,7 +222,15 @@ export function createGitHub({ clientId, repository, addresses, now }: Pick<Conf
     return { status: response.status, body: await response.json().catch(() => undefined) };
   }
 
+  async function revoke(session: Session): Promise<void> {
+    if (clientSecret === undefined) return;
+    const accessToken = await token(session);
+    const headers = { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'filby-github-driver', Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` };
+    await fetch(`${rest}/applications/${clientId}/token`, { method: 'DELETE', headers, body: JSON.stringify({ access_token: accessToken }) });
+  }
+
   return {
+    revoke,
     get,
     all,
     once,

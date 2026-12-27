@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { ChangeListing, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
 import { addressesFor } from '../src/addresses.js';
 import { fromTrailer, toTrailer } from '../src/message.js';
+import { CLIENT_ID, CLIENT_SECRET } from './fake-github.js';
 import { accepted, createWorld, page, refused, servers } from './support.js';
 
 const site = 'https://github.example.com';
@@ -57,6 +58,15 @@ describe('A driver that is given a host', () => {
       asked.filter((url) => !url.startsWith(`${site}/login/`) && !url.startsWith(`${site}/api/v3/`) && url !== `${site}/api/graphql`),
       [],
     );
+  });
+
+  it('revokes the tokens of a user who signs out at the REST API of the host', async () => {
+    world.restart({ host: 'github.example.com' }, servers, CLIENT_SECRET);
+    const session = await world.signIn('ben');
+    github.forget();
+    await world.driver.signOut({ session });
+    assert.deepEqual(github.requests().map(({ method, path, status }) => [method, path, status]), [['DELETE', `/applications/${CLIENT_ID}/token`, 204]]);
+    assert.deepEqual(github.tokens('ben'), []);
   });
 
   it('follows the next page of a list at the host', async () => {
