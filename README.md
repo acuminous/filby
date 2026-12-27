@@ -167,10 +167,4 @@ In the opening chapter of H. G. Wells’s [*The Time Machine*](https://www.amazo
 The party debates why, if we can move freely through space, we cannot also move backwards and forwards through time. The Time Traveller goes on to describe a machine that would make such a journey possible. One of his guests, Filby, introduced by Wells as “an argumentative person with red hair”, responds with laughter.
 
 I named the project after the man who thought time travel was impossible.
-<br>
-<br>
-<br>
-<p align="center">
-  <img src="docs/images/time-machine-sphinx.webp" alt="Pencil sketch of the winged sphinx from the 1895 cover of The Time Machine" width="200"><br>
-  <sub>Adapted from the public domain cover of H. G. Wells’s <i>The Time Machine</i> (1895), via <a href="https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg">Wikimedia Commons</a>.</sub>
-</p>
+
