@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 import { load } from '../lib/config.js';
 import { createUi } from '../lib/index.js';
+import { createActivity } from '../lib/activity.js';
 import { KEY_VARIABLE, PREVIOUS_KEY_VARIABLE, SWEEP_INTERVAL, createSessionStores } from '../lib/session-stores.js';
 import { instance } from './upstream.js';
 
@@ -262,6 +263,47 @@ describe('the session stores that Filby UI gives to drivers', () => {
       stores(undefined, {});
       expect(unref).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('recording that a session was used', () => {
+  const MINUTE = 60_000;
+
+  function activity(inner: SessionStore, clock: { now: number }) {
+    const made = stores(inner, undefined, clock, '20m');
+    return { made, key: `activity/example:${createHash('sha256').update(SESSION).digest('hex')}`, tracker: createActivity(made, () => clock.now).of('example') };
+  }
+
+  it('does not bring back a record that another instance removes while the use is being recorded', async () => {
+    const inner = createMemorySessionStore();
+    const clock = { now: START };
+    const { made, key, tracker } = activity(inner, clock);
+    await tracker.begin(SESSION);
+    let release = () => {};
+    const removing = inner.exclusively(key, async (held) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await held.delete();
+    });
+    clock.now += 10 * MINUTE;
+    const touching = tracker.touch(SESSION, 0);
+    release();
+    await Promise.all([removing, touching]);
+    expect(await inner.get(key)).toBeUndefined();
+    expect(await tracker.live(SESSION)).toBe(false);
+    await made.close();
+  });
+
+  it('moves the time of last use forward while the record is held by nobody else', async () => {
+    const inner = createMemorySessionStore();
+    const clock = { now: START };
+    const { made, key, tracker } = activity(inner, clock);
+    await tracker.begin(SESSION);
+    clock.now += 10 * MINUTE;
+    await tracker.touch(SESSION, 0);
+    expect((await inner.get(key))?.usedAt).toBe(new Date(START + 10 * MINUTE).toISOString());
+    await made.close();
   });
 });
 

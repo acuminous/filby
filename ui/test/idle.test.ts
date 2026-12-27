@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { type SessionStore, createMemorySessionStore, interfaceVersion } from '@filby/driver-interface';
+import { type SessionRecord, type SessionStore, createMemorySessionStore, interfaceVersion } from '@filby/driver-interface';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createUi } from '../lib/index.js';
@@ -204,15 +204,18 @@ describe('a session that the user keeps using', () => {
     let written = 0;
     let read = 0;
     const store: SessionStore = {
-      ...inner,
-      set(key, record) {
+      ...watched(inner, () => {
         written += 1;
-        return inner.set(key, record);
-      },
+      }),
       get(key) {
         read += 1;
         return inner.get(key);
       },
+    };
+    const { exclusively } = store;
+    store.exclusively = (key, work) => {
+      read += 1;
+      return exclusively(key, work);
     };
     const { ui, clock } = world({ store });
     const cookie = await signedIn(ui);
@@ -230,17 +233,33 @@ describe('a session that the user keeps using', () => {
   });
 });
 
+function watched(inner: SessionStore, wrote: (key: string, record: SessionRecord) => void): SessionStore {
+  return {
+    ...inner,
+    set(key, record) {
+      wrote(key, record);
+      return inner.set(key, record);
+    },
+    exclusively: (key, work) =>
+      inner.exclusively(key, (held) =>
+        work({
+          ...held,
+          set(next) {
+            wrote(key, next);
+            return held.set(next);
+          },
+        }),
+      ),
+  };
+}
+
 describe('a session that outlives a restart of Filby UI', () => {
   function restarting(idleTimeout: string) {
     const inner = createMemorySessionStore();
     const used: (string | undefined)[] = [];
-    const store: SessionStore = {
-      ...inner,
-      set(key, record) {
-        if (key.startsWith('activity/')) used.push(record.usedAt);
-        return inner.set(key, record);
-      },
-    };
+    const store = watched(inner, (key, record) => {
+      if (key.startsWith('activity/')) used.push(record.usedAt);
+    });
     const driver = stubDriver(interfaceVersion);
     const clock = { now: START };
     const start = (timeout: string) => world({ store, idleTimeout: timeout }, driver, clock).ui;

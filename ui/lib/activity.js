@@ -38,11 +38,15 @@ export function createActivity(stores, now = Date.now) {
         const used = now() - idle;
         const last = written.get(session);
         if (isOver(used) || (last !== undefined && used - last < step)) return;
-        const record = await store.get(session);
-        if (!record) return void written.delete(session);
-        const held = Date.parse(record.usedAt);
-        if (used - held >= step) await write(session, used);
-        else remember(session, held);
+        const outcome = await store.exclusively(session, async (held) => {
+          const kept = Date.parse(held.record.usedAt);
+          if (used - kept < step) return kept;
+          await held.set({ value: '', usedAt: new Date(used).toISOString() });
+          return used;
+        });
+        const kept = outcome.held ? outcome.value : outcome.record && Date.parse(outcome.record.usedAt);
+        if (kept === undefined) written.delete(session);
+        else remember(session, kept);
       },
 
       async lapsed() {
