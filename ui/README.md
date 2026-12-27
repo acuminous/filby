@@ -222,6 +222,10 @@ The UI's server keeps each driver's session in a cookie that scripts in the page
 
 A server with a `source` has a Releases entry in its menu. The page lists the newest changes that the driver finds on the server's branch, and compares them with the migrations the server reports as applied. Above those it lists what is on its way to the branch. Use it to see what a server is about to be given, what it has been given and whether it has applied it, and to propose, approve, merge and withdraw a release.
 
+![The Releases page of the Production environment, with two available changes and one deployed](https://raw.githubusercontent.com/acuminous/filby/main/docs/images/releases.jpg)
+
+*The Releases page for Production in the holiday park example. Two changes approved on Staging are available to propose, and one is deployed.*
+
 What is on its way depends on where the server is in its pipeline. The first server lists every open draft for its branch, whoever prepared it. A server with an upstream lists every available change, which is a change that is on the upstream's branch and not yet on its own. A change is available as soon as it reaches the upstream's branch, whether or not the upstream server has applied it. Both lists are newest first.
 
 The list of changes on the branch starts at the newest change and ends with the most recent deployed release. Every change that the server has not yet fully applied is above that release, so the page shows what is outstanding and the last thing that arrived, and nothing older. The most recent deployed release is the release that carried the newest change whose migrations the server has all applied, and every change in that release is shown. On the first server of a pipeline, where changes arrive without a release, the list ends with that one change. Where the page knows which version the server is running, the list also runs on until it reaches a change with that version or a lower one, for the reason given after the table of statuses.
