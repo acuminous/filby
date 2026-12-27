@@ -2,6 +2,7 @@
 [![Node.js CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/node-js-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/node-js-ci.yml)
 [![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=framework&style=flat-square)](https://codecov.io/gh/acuminous/filby)
 [![Node version](https://img.shields.io/node/v/@filby/framework.svg?style=flat-square)](https://www.npmjs.com/package/@filby/framework)
+[![TypeScript definitions](https://img.shields.io/npm/types/@filby/framework.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/framework/index.d.ts)
 [![Licence](https://img.shields.io/npm/l/@filby/framework.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/framework/LICENSE.txt)
 
 # Filby Framework

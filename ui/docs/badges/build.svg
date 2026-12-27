@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="137" height="20" role="img" aria-label="build: GitHub Actions">
-  <title>build: GitHub Actions</title>
-  <path fill="#555" d="M0 0h41v20H0z"/>
-  <path fill="#345778" d="M41 0h96v20H41z"/>
-  <g fill="#fff" font-family="Verdana, DejaVu Sans, sans-serif" font-size="11" text-anchor="middle">
-    <text x="20.5" y="14">build</text>
-    <text x="89" y="14">GitHub Actions</text>
-  </g>
-</svg>

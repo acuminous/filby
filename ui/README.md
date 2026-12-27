@@ -1,9 +1,9 @@
-[![npm package @filby/ui](docs/badges/npm.svg)](https://www.npmjs.com/package/@filby/ui)
-[![UI builds on GitHub Actions](docs/badges/build.svg)](https://github.com/acuminous/filby/actions/workflows/ui-ci.yml)
-[![Coverage on Codecov](docs/badges/coverage.svg)](https://codecov.io/gh/acuminous/filby)
-[![Node.js 22.15 or later](docs/badges/node.svg)](package.json)
-[![TypeScript definitions](docs/badges/types.svg)](lib/index.d.ts)
-[![ISC licence](docs/badges/licence.svg)](LICENSE.txt)
+[![NPM version](https://img.shields.io/npm/v/@filby/ui.svg?style=flat-square)](https://www.npmjs.com/package/@filby/ui)
+[![UI CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/ui-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/ui-ci.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=ui&style=flat-square)](https://codecov.io/gh/acuminous/filby)
+[![Node version](https://img.shields.io/node/v/@filby/ui.svg?style=flat-square)](https://www.npmjs.com/package/@filby/ui)
+[![TypeScript definitions](https://img.shields.io/npm/types/@filby/ui.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/ui/lib/index.d.ts)
+[![Licence](https://img.shields.io/npm/l/@filby/ui.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/ui/LICENSE.txt)
 
 # Filby UI
 
