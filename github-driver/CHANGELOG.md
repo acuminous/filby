@@ -14,4 +14,4 @@ The first release of `@filby/github-driver` connects Filby UI to a GitHub.com re
 
 Allow [only merge commits](README.md#branches-and-merge-methods) on branches that receive releases. Squashing or rebasing a release can make its changes appear available again. The driver flags affected releases so Filby UI can warn users and link to the pull request.
 
-The driver keeps sessions in memory. If you run multiple instances of Filby UI, configure [session affinity](README.md#sessions-and-sign-out) from the start of sign-in. Signing out discards the session and its tokens locally. Set the GitHub App's client secret in `FILBY_GITHUB_CLIENT_SECRET` to revoke the tokens on GitHub too. Without it, they remain valid on GitHub until they expire or are revoked.
+The driver keeps sessions in memory. If you run multiple instances of Filby UI, configure [session affinity](README.md#sessions-and-sign-out) from the start of sign-in. Signing out discards the session and its tokens locally. The tokens remain valid on GitHub until they expire or are revoked.
