@@ -137,7 +137,9 @@ Define `tour.steps` on the server you want to introduce. Each step needs a `path
 
 A step can open a page on another environment of the same service. Set `environment` on the step, for example `Production`, and give the `path` within that server. The *Tour* button also appears on that server and starts the same tour.
 
-Some pages show more to a signed-in user, such as the drafts and action buttons on *Releases*. To tour them, add a step with `signIn` set to the ID of the user the following steps need. The step highlights the sign-in banner and waits. The reader signs in, and the tour moves on when that user is signed in. If someone else is signed in, the step asks them to sign out first. The tour skips the step when the user is already signed in, and returns to it if they sign out later. Put what the reader should enter in the step's `text`.
+Some pages show more to a signed-in user, such as the drafts and action buttons on *Releases*. To include these in a tour, add a step with `signIn` set to the required user’s ID. Use the step’s `text` to tell the reader what to enter.
+
+The tour highlights the sign-in banner and waits for the reader to sign in as the specified user. If the reader has closed the banner, the tour reopens it first. If someone else is signed in, the tour asks them to sign out first. The tour skips this step if the specified user is already signed in and returns to it if they sign out later.
 
 ```json
 { "path": "/releases", "signIn": "rose", "title": "Sign in", "text": "Sign in as rose with the password rose." }
