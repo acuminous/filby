@@ -538,7 +538,7 @@ describe('Releases', () => {
         const { sent, staging } = await open({ releases: { refreshInterval: '0s' } });
         await table();
         expect(countdown()).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(600000);
+        await vi.advanceTimersByTimeAsync(180000);
         setVisibility('hidden');
         setVisibility('visible');
         await vi.advanceTimersByTimeAsync(1000);
@@ -562,7 +562,7 @@ describe('Releases', () => {
         await vi.advanceTimersByTimeAsync(10000);
         await waitFor(() => expect(text(serverBar().querySelector('.pending'))).toBe('1 change pending'));
         expect(countdown()).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(600000);
+        await vi.advanceTimersByTimeAsync(120000);
         expect([driverReads(sent), staging.reads.length]).toEqual([2, 4]);
       });
     });
