@@ -323,7 +323,7 @@ describe('bin', () => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Park DB \(Staging\), Park DB \(Production\)$/);
       expect(match, line).not.toBeNull();
       const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
-      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
+      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: servers[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
       const production = { id: 'park-db-production', name: 'Park DB (Production)', service: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });

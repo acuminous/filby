@@ -74,6 +74,16 @@
                       "description": "Instructions to display for this step, in plain text.",
                       "type": "string",
                       "minLength": 1
+                    },
+                    "environment": {
+                      "description": "Environment of the same service whose page this step opens, for example Production. Omit it for a page on this server.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "signIn": {
+                      "description": "ID of the source control user the following steps need. The step asks the reader to sign in as this user and waits until they have. The tour skips it when that user is already signed in.",
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "required": ["path", "title", "text"],

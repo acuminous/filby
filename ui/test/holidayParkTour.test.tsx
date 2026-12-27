@@ -11,6 +11,7 @@ import { renderAt } from './render';
 type Recorded = { status: number; headers: Record<string, string>; body: unknown };
 
 // The holiday park example supplies a tour of its own data. These tests open the page of every step against responses recorded from the example, so a step whose target has left the screen fails here.
+// The steps on the Releases page are left out, because that page is drawn from the example's driver and not from the service.
 // To record the responses again, run the example and its UI (npm run example:holiday-park and npm run example:ui), then:
 // FILBY_UI_RECORD=http://localhost:4000 npm test --workspace ui -- holidayParkTour
 const CONFIG = path.resolve(import.meta.dirname, '../../examples/holiday-park/filby-ui.json');
@@ -38,13 +39,13 @@ describe('The holiday park tour', () => {
     writeFileSync(RECORDING, `${JSON.stringify(sorted, null, 2)}\n`);
   });
 
-  it.each(tour.steps.map((step, index) => ({ ...step, number: index + 1 })))('step $number, $title, has its target on the page', async ({ path, target }) => {
+  it.each(tour.steps.map((step, index) => ({ ...step, number: index + 1 })).filter(({ path }) => path !== '/releases'))('step $number, $title, has its target on the page', async ({ path, target }) => {
     renderAt(`/example${path}`);
     await waitFor(() => expect(document.querySelector(target as string), `${target} at ${path}`).toBeTruthy());
   });
 
   it('points every step at something', () => {
-    expect(tour.steps.filter(({ target }) => !target)).toEqual([]);
+    expect(tour.steps.filter(({ target, signIn }) => !target && signIn === undefined)).toEqual([]);
   });
 });
 

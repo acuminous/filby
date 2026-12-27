@@ -27,6 +27,11 @@ export function setUser(id: string, user: User | null) {
   if (state?.status === 'ready') put(id, { ...state, user });
 }
 
+export function userOf(id: string | undefined): User | null | undefined {
+  const state = id === undefined ? undefined : states.value[id];
+  return state?.status === 'ready' ? state.user : undefined;
+}
+
 export function requestSignIn(id: string) {
   requested.value = id;
 }

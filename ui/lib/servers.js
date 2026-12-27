@@ -16,7 +16,18 @@ export function createServers(servers) {
   for (const variable of Object.keys(process.env).filter((key) => AUTHORIZATION.test(key) && !used.includes(key))) {
     console.warn(`The environment variable ${variable} matches no server with a url`);
   }
+  for (const server of list) {
+    if (server.tour) server.tour = { ...server.tour, steps: server.tour.steps.map((step) => placeStep(step, server, list)) };
+  }
   return list;
+}
+
+function placeStep({ environment, ...step }, server, list) {
+  if (step.signIn !== undefined && server.source === undefined) throw new Error(`The tour of server '${server.name}' has a step that signs in, and the server has no source to sign in to`);
+  if (environment === undefined) return step;
+  const found = list.find((each) => each.service === server.service && each.environment === environment);
+  if (!found) throw new Error(`The tour of server '${server.name}' has a step for '${environment}', which is not an environment of '${server.service}'`);
+  return { ...step, server: found.id };
 }
 
 export function rewritePrefix(value, origin, from, to) {

@@ -1,4 +1,4 @@
-export type TourStep = { path: string; target?: string; title: string; text: string };
+export type TourStep = { path: string; target?: string; title: string; text: string; server?: string; signIn?: string };
 
 export type Tour = { steps: TourStep[] };
 
