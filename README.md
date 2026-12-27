@@ -80,7 +80,7 @@ A driver connects Filby UI to your source control system. Filby provides a [GitH
 
 ### GitHub Driver
 
-The [GitHub Driver](github-driver/README.md) connects Filby UI to a GitHub repository. Each server has its own branch. A release from Staging to Production, for example, is a pull request from the staging branch to the production branch. Users can propose, approve and merge releases directly from Filby UI using their own GitHub accounts. GitHub enforces the repository permissions and branch protection rules.
+The [GitHub Driver](github-driver/README.md) connects Filby UI to a GitHub repository. Each server has its own branch. To release changes from Staging to Production, for example, the driver creates a branch at the selected change and opens a pull request into the production branch. Users can propose, approve and merge releases directly from Filby UI using their own GitHub accounts. GitHub enforces the repository permissions and branch protection rules.
 
 ### In-Memory Driver
 
@@ -92,11 +92,12 @@ The [Sandbox](sandbox/README.md) lets you test Filby UI locally in situations th
 
 ### Tutorials
 
-The tutorials are the quickest way to learn Filby. Each is a sequence of steps to follow on your own machine.
+You can follow the first three tutorials on your own machine. For the fourth, you’ll need a test repository on GitHub and a colleague to review your changes.
 
 1. [Build a VAT rates service](tutorials/01-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
 2. [Explore the holiday park service](tutorials/02-explore-the-holiday-park.md). Use Filby UI to inspect projections that combine several entities, preview a catalogue release and see how clients can adopt a new projection version.
 3. [Upgrade from 0.14.0 to 1.0.0](tutorials/03-upgrade-from-0.14.md). Update your application and test the migrations against a copy of the existing database and an empty database.
+4. [Manage Filby releases with GitHub](tutorials/04-manage-releases-with-github.md). Connect Filby UI to GitHub and take a migration from a draft pull request through Development, Staging and Production.
 
 ### Examples
 

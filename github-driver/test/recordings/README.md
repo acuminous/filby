@@ -38,7 +38,7 @@ A case cannot be recorded when it needs a server that has no changes at all whil
 
 ### The GitHub App and the two users
 
-Register a GitHub App and install it on the repository, as the [driver's README](https://github.com/acuminous/filby/tree/main/github-driver#registering-a-github-app) describes. Give two GitHub accounts write access to the repository as collaborators. The recordings need two, because nobody can approve their own pull request.
+Follow the [GitHub tutorial](../../../tutorials/04-manage-releases-with-github.md#4-register-and-install-a-github-app) to register a GitHub App and install it on the recordings repository. Give two GitHub accounts write access to the repository as collaborators. The recordings need two, because nobody can approve their own pull request.
 
 Each account needs a token file. Start a device sign-in with the app's client id, then open `https://github.com/login/device` as that account and enter the `user_code` from the answer.
 

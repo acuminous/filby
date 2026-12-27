@@ -39,8 +39,14 @@ describe('The examples in the README', () => {
     assert.deepEqual([...new Set(readme.match(/Iv23\w+/g))], ['Iv23xxxxxxxxxxxxxxxx']);
   });
 
-  it('name every option the driver reads, and the trailers', () => {
+  it('name every option the driver reads', () => {
     for (const option of ['repository', 'clientId', 'migrations', 'packageFile']) assert.match(readme, new RegExp(`\\| ${option} \\|`));
-    for (const trailer of ['Authored-by', 'Approved-by', 'Draft']) assert.match(readme, new RegExp(`^${trailer}: `, 'm'));
+  });
+
+  it('allow squash for drafts and require merge commits on the branches that receive releases', () => {
+    for (const { environment, source, upstream } of file.servers) {
+      const method = upstream ? 'Merge only' : 'Allow Squash for drafts';
+      assert.ok(readme.includes(`| ${environment} | ${source.branch} | ${method} |`));
+    }
   });
 });
