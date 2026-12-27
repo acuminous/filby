@@ -115,12 +115,25 @@
       "type": "object",
       "additionalProperties": { "type": "object" }
     },
+    "hooks": {
+      "description": "How the hooks pages refresh",
+      "type": "object",
+      "properties": {
+        "refreshInterval": {
+          "description": "How often Filby UI reads the status of a server's hooks again, as a duration such as 1m. 0s stops it reading by itself",
+          "type": "string",
+          "format": "human-duration",
+          "default": "1m"
+        }
+      },
+      "additionalProperties": false
+    },
     "releases": {
       "description": "How the Releases pages read and refresh",
       "type": "object",
       "properties": {
         "refreshInterval": {
-          "description": "How often a Releases page and the menu read again, as a duration such as 1m. 0s stops both refreshing by themselves",
+          "description": "How often a Releases page and its marker in the menu read again, as a duration such as 1m. 0s stops both refreshing by themselves",
           "type": "string",
           "format": "human-duration",
           "default": "1m"

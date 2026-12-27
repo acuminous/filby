@@ -77,6 +77,7 @@ describe('drivers', () => {
       const made = createUi({ dist: DIST, servers: [production, staging, local], drivers: { '@example/repository': { factory: () => stubDriver(interfaceVersion), options: { token: 'hunter2' } } } });
       const body = await (await send(made, '/config.json')).text();
       expect(JSON.parse(body)).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'production-eu', name: 'Production (EU)', driver: 'example-repository' },
           { id: 'staging', name: 'Staging', driver: 'example-repository' },
@@ -445,7 +446,7 @@ describe('drivers', () => {
       const posted = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD });
       expect(posted.status).toBe(405);
       expect(posted.headers.get('Allow')).toBe('GET, HEAD');
-      expect(await (await send(made, '/config.json')).json()).toEqual({ servers: [{ id: 'local', name: 'Local' }] });
+      expect(await (await send(made, '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'local', name: 'Local' }] });
     });
   });
 

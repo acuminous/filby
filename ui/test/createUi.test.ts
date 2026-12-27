@@ -23,6 +23,7 @@ describe('createUi', () => {
       expect(response.headers.get('Content-Type')).toBe('application/json');
       expect(response.headers.get('Cache-Control')).toBe('no-cache');
       expect(await response.json()).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'production', name: 'Production', apiUrl: 'http://production.internal:3000/api' },
           { id: 'staging-eu', name: 'Staging (EU)' },
@@ -40,6 +41,7 @@ describe('createUi', () => {
       ];
       const response = await get(createUi({ servers: mounted, dist: DIST }), '/config.json');
       expect(await response.json()).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/reference' },
           { id: 'staging', name: 'Staging', apiUrl: 'https://example.com/staging/reference' },
@@ -53,7 +55,7 @@ describe('createUi', () => {
       const guarded = [{ name: 'Production', url: 'https://reader:hunter2@filby.example.com', headers: { Authorization: 'Bearer secret', 'X-Api-Key': 'abc123' } }];
       const response = await get(createUi({ servers: guarded, dist: DIST }), '/config.json');
       const body = await response.text();
-      expect(JSON.parse(body)).toEqual({ servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api' }] });
+      expect(JSON.parse(body)).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api' }] });
       for (const kept of ['headers', 'Authorization', 'Bearer', 'secret', 'X-Api-Key', 'abc123', 'reader', 'hunter2']) expect(body, kept).not.toContain(kept);
     });
 
@@ -66,14 +68,14 @@ describe('createUi', () => {
 
     it('accepts an empty list', async () => {
       const response = await get(createUi({ servers: [], dist: DIST }), '/config.json');
-      expect(await response.json()).toEqual({ servers: [] });
+      expect(await response.json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [] });
     });
 
     it('tells the browser a time format of precise, says nothing of the default, and rejects any other', async () => {
       const told = async (timeFormat?: string) => (await get(createUi({ servers: [], dist: DIST, ...(timeFormat && { timeFormat }) } as never), '/config.json')).json();
-      expect(await told('precise')).toEqual({ servers: [], timeFormat: 'precise' });
-      expect(await told('relative')).toEqual({ servers: [] });
-      expect(await told()).toEqual({ servers: [] });
+      expect(await told('precise')).toEqual({ hooks: { refreshInterval: 60000 }, servers: [], timeFormat: 'precise' });
+      expect(await told('relative')).toEqual({ hooks: { refreshInterval: 60000 }, servers: [] });
+      expect(await told()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [] });
       expect(() => createUi({ servers: [], dist: DIST, timeFormat: 'iso' } as never)).toThrow("Invalid config: /timeFormat must be one of 'relative', 'precise'");
     });
 
@@ -141,6 +143,7 @@ describe('createUi', () => {
       ];
       const response = await get(createUi({ servers, dist: DIST }), '/config.json');
       expect(await response.json()).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'example', name: 'Example', apiUrl: 'http://localhost:3000/api', tour: { steps } },
           { id: 'local', name: 'Local', tour: { steps: steps.slice(1) } },
@@ -576,6 +579,7 @@ describe('createUi', () => {
 
       const config = await get(ui, '/filby/config.json');
       expect(await config.json()).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'production', name: 'Production', apiUrl: `${origin}/api` },
           { id: 'staging', name: 'Staging' },

@@ -176,11 +176,21 @@ describe('Reading for the markers in the menu', () => {
       await waitFor(() => expect(icon('Staging')).toEqual(RED));
     });
 
-    it('is not read again by itself when the releases option turns refreshing off', async () => {
-      const { sent } = await open({ ...OFFER, options: { refreshInterval: '0s' } });
+    it('is not read again by itself when the hooks option turns refreshing off, and the Refresh button has no countdown', async () => {
+      const { sent } = await open({ ...OFFER, url: '/parks-staging/hooks', hookOptions: { refreshInterval: '0s' } });
       await asked(sent, 'parks-staging', 'admin/status');
       await vi.advanceTimersByTimeAsync(180000);
       expect(count(sent, 'parks-staging', 'admin/status')).toBe(1);
+      expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh');
+    });
+
+    it('is read as often as the hooks option says, whatever the releases option says', async () => {
+      const { sent } = await open({ ...OFFER, options: { refreshInterval: '0s' }, hookOptions: { refreshInterval: '20s' } });
+      await asked(sent, 'parks-staging', 'admin/status');
+      const { length } = sent;
+      await vi.advanceTimersByTimeAsync(20000);
+      await asked(sent, 'parks-staging', 'admin/status', length);
+      expect(count(sent, 'parks-staging', 'admin/status')).toBe(2);
     });
   });
 });

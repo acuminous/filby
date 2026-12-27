@@ -4,7 +4,7 @@ import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
 import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
 import { FRAMING } from './headers.js';
-import { createReleases } from './releases.js';
+import { createHooks, createReleases } from './releases.js';
 import { createServers } from './servers.js';
 import { validateUiOptions } from './validate-config.js';
 
@@ -14,14 +14,14 @@ const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
 export function createUi(options = {}) {
   validateUiOptions(options);
-  const { servers, drivers, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
+  const { servers, drivers, hooks, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
   const loaded = createDrivers(list, drivers);
   const timings = createReleases(releases);
   const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), ...(loaded.list.length > 0 && { releases: timings }), ...(timeFormat !== 'relative' && { timeFormat }) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings }), ...(timeFormat !== 'relative' && { timeFormat }) });
 
   async function respond(request) {
     const url = new URL(request.url);
