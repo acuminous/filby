@@ -1,6 +1,6 @@
 [![NPM version](https://img.shields.io/npm/v/@filby/driver-interface.svg?style=flat-square)](https://www.npmjs.com/package/@filby/driver-interface)
 [![Driver Interface CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/driver-interface-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/driver-interface-ci.yml)
-[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=driver-interface&style=flat-square)](https://codecov.io/gh/acuminous/filby)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=driver-interface&style=flat-square)](https://app.codecov.io/gh/acuminous/filby?flags%5B0%5D=driver-interface)
 [![Node version](https://img.shields.io/node/v/@filby/driver-interface.svg?style=flat-square)](https://www.npmjs.com/package/@filby/driver-interface)
 [![TypeScript definitions](https://img.shields.io/npm/types/@filby/driver-interface.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/driver-interface/src/interface.ts)
 [![Licence](https://img.shields.io/npm/l/@filby/driver-interface.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/driver-interface/LICENSE.txt)

@@ -2,13 +2,23 @@
 
 ## 1.1.0
 
-- The new administrative route `/migrations` lists the migrations applied to the database, most recently applied first, with the time each was applied. It covers Filby's own migrations and every configured directory, including migrations that add no change set, and is paged with `fby_page` and `fby_page_size`. Each entry has the migration's namespace and level, and its file name and link when the instance that answers has the file. The administrative OpenAPI document describes the route (#490).
-- Each instance records the version it is running when `init()` completes, refreshes the record every minute and removes it in `stop()`. The new administrative route `/instances` lists the running instances, each with its identifier, its version, when it started and when it last refreshed its record. An instance that ends without calling `stop()` stays in the list until its record has gone three minutes without a refresh and another instance refreshes, which removes it. The version comes from the new `version` configuration option, which defaults to the `version` in the `package.json` of the working directory. An instance with neither is listed with a `null` version. The administrative OpenAPI document describes the route (#518).
-- The new `Filby.STALE_INSTANCE_REAPED` event reports each record that an instance removes because it went three minutes without a refresh. A listener receives `{ instance }`, where `instance` is the removed record as `{ id, version, started, refreshed }`. The event is emitted once for each record, on the instance that removed it. It does not mean that the instance stopped, because an instance that only lost its connection is recorded again at its next refresh. The new `InstanceRecord` and `StaleInstanceReaped` types describe the payload (#518).
-- The new route `/changeset` reports the change set in force. With `projection` and `version` it answers for one projection. Without them it returns the newest change set in force across all projections. A client can use its id to read several projections that are consistent with one another. The optional `at` parameter is an ISO 8601 timestamp with a time zone offset and may be in the future. Without it the route uses the database's current time. The response is not cacheable, because a later backfill can change the answer for a past time. The OpenAPI document describes the route (#537).
-- A projection request without `fby_change_set_id` accepts `fby_at`, and redirects to the change set in force at that time instead of the current one. `fby_at` with `fby_change_set_id` produces a `400` (#537).
-- The new `filby.getChangeSetInForce({ projection, at })` method returns the change set in force at a time, for one projection or across all of them. `filby.getCurrentChangeSet(projection)` is unchanged (#537).
-- This release adds a Filby migration. A service that starts with `init({ migrate: false })` rejects until the migration has been applied.
+You can now read several projections at the same point in time, check which migrations a database has applied and see which versions of your service are running.
+
+### Upgrading from 1.0.2
+
+This release adds migration `030.create-fby-instance.sql`. By default, `filby.init()` applies it at startup. If you use `filby.init({ migrate: false })`, [apply the migration](REFERENCE.md#apply-migrations) before starting the service. If the service runs under a separate database role, it needs permission to read, insert, update and delete rows in `fby_instance` for instance reporting.
+
+### Reading data at a point in time
+
+- [`GET /changeset`](REFERENCE.md#change-set-in-force) on the projection API returns the latest change set in force across the service. Use its ID to read a consistent snapshot across several projections, or supply `projection` and `version` to query one projection. The optional `at` parameter accepts a past or future ISO 8601 timestamp with a time zone offset and defaults to the database’s current time. Clients must revalidate cached responses because a backdated change can alter the result (#537).
+- A projection request with `fby_at` redirects to the change set in force at that time. Supplying both `fby_at` and `fby_change_set_id` returns HTTP 400 (#537).
+- In JavaScript, call `filby.getChangeSetInForce()` for the current change set across the service. Pass `{ projection, at }` to specify a projection, a time or both. The method accepts a `Date` or an ISO 8601 timestamp. If no change set is in force, it resolves to `undefined` and the HTTP route returns 404. `filby.getCurrentChangeSet(projection)` is unchanged (#537).
+
+### Monitoring deployments
+
+- [`GET /migrations`](REFERENCE.md#applied-migrations) on the admin API lists applied migrations, newest first, including Filby’s own migrations and those that add no change set. Each entry identifies the migration by namespace and level and records when it ran. Filby includes the filename when the responding instance finds a unique match and a link when the directory also has a configured URL. Use `fby_page` and `fby_page_size` to page through the results (#490).
+- [`GET /instances`](REFERENCE.md#instances) lists each instance’s ID, application version, start time and last refresh. Set `version` explicitly or let Filby read it from `package.json` in the working directory. If neither supplies a version, the route reports `null` (#518).
+- Each instance refreshes its record every minute and removes it on `stop()`. If a record goes more than three minutes without a refresh, another instance can remove it and emit `Filby.STALE_INSTANCE_REAPED` with the removed record in `{ instance }`. An instance that temporarily lost its database connection can reappear on its next refresh. The `InstanceRecord` and `StaleInstanceReaped` types describe the event data (#518).
 
 ## 1.0.2
 

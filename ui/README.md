@@ -1,6 +1,6 @@
 [![NPM version](https://img.shields.io/npm/v/@filby/ui.svg?style=flat-square)](https://www.npmjs.com/package/@filby/ui)
 [![UI CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/ui-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/ui-ci.yml)
-[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=ui&style=flat-square)](https://codecov.io/gh/acuminous/filby)
+[![Coverage](https://img.shields.io/codecov/c/github/acuminous/filby?flag=ui&style=flat-square)](https://app.codecov.io/gh/acuminous/filby?flags%5B0%5D=ui)
 [![Node version](https://img.shields.io/node/v/@filby/ui.svg?style=flat-square)](https://www.npmjs.com/package/@filby/ui)
 [![TypeScript definitions](https://img.shields.io/npm/types/@filby/ui.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/ui/lib/index.d.ts)
 [![Licence](https://img.shields.io/npm/l/@filby/ui.svg?style=flat-square)](https://github.com/acuminous/filby/blob/main/ui/LICENSE.txt)
