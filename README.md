@@ -4,16 +4,16 @@ Filby is a suite of tools for managing reference data that changes over time, su
 
 Two typical uses are:
 
-- **A product information management (PIM) system**. Product catalogues and price lists are kept in your repository, published on a date and served to every channel. A hook sends each change to a CMS as soon as it is loaded into Filby, and schedules it for publication on its effective date.
-- **External reference data**. Data is decided and published by someone outside the organisation, such as tax rates, regulatory limits, bank holidays or a supplier's price list. It is often published only as a web page, a PDF or an announcement, with no feed to subscribe to. Load each change when it is announced, with the date it takes effect. Applications can then retrieve the values that apply on any given date.
+- *A product information management (PIM) system.* Product catalogues and price lists are kept in your repository, published on a date and served to every channel. A hook sends each change to a CMS as soon as it is loaded into Filby, and schedules it for publication on its effective date.
+- *External reference data.* Data is decided and published by someone outside the organisation, such as tax rates, regulatory limits, bank holidays or a supplier's price list. It is often published only as a web page, a PDF or an announcement, with no feed to subscribe to. Load each change when it is announced, with the date it takes effect. Applications can then retrieve the values that apply on any given date.
 
 ## Contents
 
 - [Benefits](#benefits)
-- [Project organisation](#project-organisation)
+- [Tools](#tools)
 - [Development](#development)
+- [Licence](#licence)
 - [Who is Filby?](#who-is-filby)
-- [License](#license)
 
 ## Benefits
 
@@ -23,40 +23,72 @@ Two typical uses are:
 - Serve different views of the same data. A product listing might need just the name and price, while a product page also needs specifications and accessories. Filby calls each view a projection. You can publish a new version alongside the old one and let each client switch when it is ready.
 - Review changes before release. Keep definitions and data in source control so a price change can go through the same review and tests as a code change. Use the same migration files in development, CI and production.
 
-## Project organisation
+## Tools
 
-Filby is developed in one repository, organised as an npm workspace. The framework and the UI are published to npm as separate packages, each with its own version and changelog. The tutorials and the example are kept beside them, so a change to the framework or the UI can update them in the same pull request.
+You can build and run a reference data service using the framework alone. Add Filby UI to explore the data your service publishes and a driver to manage releases through your source control system.
 
-| Directory | Contents |
-| --- | --- |
-| [`framework/`](framework) | The `@filby/framework` package |
-| [`ui/`](ui) | The `@filby/ui` package |
-| [`tutorials/`](tutorials) | Step by step guides |
-| [`examples/`](examples) | The holiday park service and its migrations |
+| Tool | Directory | Purpose |
+| --- | --- | --- |
+| [Framework](#framework) | [`framework/`](framework) | Build a service that manages and serves reference data. |
+| [User Interface](#user-interface) | [`ui/`](ui) | Explore reference data and manage releases. |
+| [Driver Interface](#driver-interface) | [`driver-interface/`](driver-interface) | Define how Filby UI connects to source control to manage releases through a GitOps workflow. |
+| [GitHub Driver](#github-driver) | [`github-driver/`](github-driver) | Connect Filby UI to GitHub. |
+| [In-Memory Driver](#in-memory-driver) | [`in-memory-driver/`](in-memory-driver) | Explore and test the GitOps workflow without a real repository. |
+| [Sandbox](#sandbox) | [`sandbox/`](sandbox) | Test Filby UI locally against simulated deployment scenarios and server failures. |
+| [Tutorials](#tutorials) | [`tutorials/`](tutorials) | Learn how to use Filby through step-by-step guides. |
+| [Examples](#examples) | [`examples/`](examples) | Explore a working reference data service and its migrations. |
 
 ### Framework
 
-[Filby Framework](framework/README.md) is a Node.js library and command line tool. You describe your reference data in migration files, and the framework loads it into PostgreSQL with the date and time each change takes effect. It then serves the data over HTTP as JSON or CSV, and notifies your application when new data is loaded or goes live.
+[Filby Framework](framework/README.md) is a Node.js library and command line tool. You describe changes to your reference data in migration files, and the framework loads them into PostgreSQL with the date and time each change takes effect. It then serves the data over HTTP as JSON or CSV, and can notify your application when new data is loaded or goes live.
 
-### UI
+### User Interface
 
-[Filby UI](ui/README.md) is a web application for any service built with the framework. Use it to see what is live, preview scheduled changes and trace a value back to the migration that supplied it. When it is connected to the repository that holds a service's migrations, its Releases page shows which changes each server has been given and whether the server has applied them, and a team can propose, approve and merge a release from it. The screenshots are from the holiday park example.
+[Filby UI](ui/README.md) is a web application for servers that expose the projection and admin APIs provided by the [framework](#framework). Use it to explore your reference data, monitor notifications and manage releases.
 
-![The Grades projection timeline in Filby UI, with a change set for each year's catalogue](docs/images/grades-timeline.jpg)
+- **Inspect projections** Explore the data feeds available to applications, inspect their structure and retrieve historical, current and scheduled data.
+- **Inspect entities** Examine the underlying records, see how individual values have changed over time and trace them back to the migrations that supplied them.
+- **Inspect enums** See the permitted values for a field and which fields share the same set of values.
+- **Monitor hooks** Check the delivery status of notifications to other applications and investigate failures.
+- **Manage releases** Connect Filby UI to the repository that holds your migrations to manage releases through a GitOps workflow. Configure deployment pipelines to promote changes between environments, for example from Staging to Production.
 
-*The timeline of the Grades projection. Each change set has the date it takes effect, and the one in force is marked live.*
+The following screenshots are from the [holiday park example](examples/holiday-park).
 
-![The Grades projection design in Filby UI, with its filter and a diagram of the entities it reads](docs/images/grades-design.jpg)
+<p align="center">
+  <img src="docs/images/grades-timeline.jpg" alt="Projection timeline showing the 2025, 2026 and 2027 caravan catalogues, with the 2026 catalogue marked live"><br>
+  <em>Projection timeline. See how a data feed changes over time, including previous, current and scheduled changes.</em>
+</p>
 
-*The design of the Grades projection: the filter it accepts, and the entities and fields it returns.*
+<p align="center">
+  <img src="docs/images/grades-design.jpg" alt="Projection design showing the relationship between caravan grades, models and required features"><br>
+  <em>Projection design. See how a data feed is assembled from related records. In this example, each caravan grade is linked to the features it requires and the models that qualify.</em>
+</p>
 
-![The Gold grade shown as JSON in Filby UI, beneath the request that returns it](docs/images/grades-json.jpg)
+<p align="center">
+  <img src="docs/images/grades-json.jpg" alt="JSON response showing caravan models that qualify for the Gold grade, with the corresponding HTTP request"><br>
+  <em>JSON view. Filter the data to see which caravan models qualify for the Gold grade. Copy the HTTP request to retrieve the same data from your application.</em>
+</p>
 
-*The Gold grade at change set 7, as JSON. The request above the response can be copied and run.*
+<p align="center">
+  <img src="docs/images/releases.jpg" alt="Releases page showing two changes available for release from Staging to Production and one deployed change"><br>
+  <em>Releases. Follow changes through a deployment pipeline. Here, two changes from Staging are available for release to Production and one has already been deployed.</em>
+</p>
 
-![The Releases page of the Production environment in Filby UI, with two available changes and one deployed](docs/images/releases.jpg)
+### Driver Interface
 
-*The Releases page for Production. Two changes approved on Staging are available to propose, and one is deployed.*
+A driver connects Filby UI to your source control system. Filby provides a [GitHub Driver](#github-driver). If you use a different source control system, you can write your own driver. The [Driver Interface](driver-interface/README.md) package provides the TypeScript definitions your driver must conform to and a suite of compliance tests to verify its behaviour.
+
+### GitHub Driver
+
+The [GitHub Driver](github-driver/README.md) connects Filby UI to a GitHub repository. Each server has its own branch. A release from Staging to Production, for example, is a pull request from the staging branch to the production branch. Users can propose, approve and merge releases directly from Filby UI using their own GitHub accounts. GitHub enforces the repository permissions and branch protection rules.
+
+### In-Memory Driver
+
+The [In-Memory Driver](in-memory-driver/README.md) lets you explore the GitOps workflow without a real repository or a source control account. It is also useful for testing changes to Filby during development. The driver stores users, drafts, changes and releases in memory. All changes are lost when the driver stops. The holiday park example and the [sandbox](#sandbox) both use this driver.
+
+### Sandbox
+
+The [Sandbox](sandbox/README.md) lets you test Filby UI locally in situations that can be difficult to reproduce with real servers. For example, you can simulate a partially deployed release, an unresponsive server or multiple instances of a service running different versions. Use the control page to switch between scenarios or change the state of individual servers. A JSON API lets you automate the same operations in tests. The sandbox requires neither a database nor a source control account.
 
 ### Tutorials
 
@@ -68,36 +100,76 @@ The tutorials are the quickest way to learn Filby. Each is a sequence of steps t
 
 ### Examples
 
-The [holiday park example](examples/holiday-park) is a working service with park data, a caravan catalogue, seasonal pricing and VAT rates. It shows how an application mounts Filby's HTTP handlers and responds to notifications. Filby UI includes a guided tour of it, and the second tutorial explores it in more depth.
+The [holiday park service](examples/holiday-park) is a working example with park information, a caravan catalogue, seasonal pricing and VAT rates. It shows how an application integrates with Filby Framework and responds to notifications. When you first open the example in Filby UI, you are offered a guided tour of the data and the features of the interface. You can repeat the tour at any time by selecting Tour. The [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) explores the example in more depth.
 
 ## Development
 
-Install dependencies from the repository root. The framework and holiday park tests use the PostgreSQL containers in Docker Compose.
+Filby is developed in a monorepo using [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces/). Each package has its own directory, dependencies and scripts. npm links the local packages together so that changes to one package can be developed and tested alongside the packages that depend on it. The framework, user interface, driver interface and GitHub driver are independently versioned, each with its own changelog and npm release process.
+
+You will need Node.js 22.15 or later and Docker with Compose. Install the dependencies for all workspaces from the repository root.
 
 ```bash
 npm ci
-npm run docker
-npm test
-npm test --workspace examples/holiday-park
-npm test --workspace ui
+```
+
+### Running the tests
+
+Start the PostgreSQL containers used by the framework and holiday park tests.
+
+```bash
+npm run docker -- --wait
+```
+
+Run the tests for all workspaces and check the code against the project's formatting and linting rules.
+
+```bash
+npm test --workspaces
 npm run lint
 ```
 
-To try the suite locally, run `npm run example:holiday-park` from the repository root. In another terminal, run `npm run example:ui` and open [Filby UI](http://localhost:4000). Follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
+### Running the holiday park example
 
-To work on the Releases page of Filby UI, run `npm run sandbox` and open the [control page](http://localhost:4101). The [sandbox](sandbox) runs Filby UI against stubs, and the control page puts them in states that real servers rarely reach, such as a server that has stopped answering. It needs no database.
+From the repository root, start the holiday park service.
+
+```bash
+npm run example:holiday-park
+```
+
+Leave the service running. In another terminal, also at the repository root, start Filby UI.
+
+```bash
+npm run example:ui
+```
+
+Open [Filby UI](http://localhost:4000) and follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
+
+### Running the sandbox
+
+From the repository root, start the [sandbox](#sandbox).
+
+```bash
+npm run sandbox
+```
+
+Open [Filby UI](http://localhost:4100) and the [control page](http://localhost:4101) in separate browser tabs.
 
 ## Licence
 
 [ISC](LICENSE.txt)
 
 ## Who is Filby?
-Filby is one of the Time Traveller’s dinner guests in H. G. Wells’s The Time Machine. Wells introduces him as “an argumentative person with red hair”. When his host proposes building a machine to travel through time, Filby laughs.  I like the irony in naming a framework that lets reference data travel through time after a man who laughed at the idea. Hence the name.
 
+In the opening chapter of H. G. Wells’s [*The Time Machine*](https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976), the Time Traveller invites his dinner guests to consider time as a fourth dimension.
+
+> *There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
+
+The party debates why, if we can move freely through space, we cannot also move backwards and forwards through time. The Time Traveller goes on to describe a machine that would make such a journey possible. One of his guests, Filby, introduced by Wells as “an argumentative person with red hair”, responds with laughter.
+
+I named the project after the man who thought time travel was impossible.
+<br>
+<br>
+<br>
 <p align="center">
-  <img src="docs/images/the-time-machine-cover.jpg" alt="Cover of The Time Machine by H. G. Wells, 1895" width="240">
+  <img src="docs/images/time-machine-sphinx.webp" alt="Pencil sketch of the winged sphinx from the 1895 cover of The Time Machine" width="200"><br>
+  <sub>Adapted from the public domain cover of H. G. Wells’s <i>The Time Machine</i> (1895), via <a href="https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg">Wikimedia Commons</a>.</sub>
 </p>
-<p align="center"><sub>Cover of <i>The Time Machine</i> by H. G. Wells, 1895. Public domain, via <a href="https://commons.wikimedia.org/wiki/File:Timemachinebook.jpg">Wikimedia Commons</a>.</sub></p>
-
-*There is no difference between Time and any of the three dimensions of Space except that our consciousness moves along it.*
-<p align="right"><a href="https://www.amazon.co.uk/Time-Machine-H-G-Wells/dp/1614271976">The Time Machine - H. G. Wells</a></p>
