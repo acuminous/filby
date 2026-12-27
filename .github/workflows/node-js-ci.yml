@@ -1,6 +1,29 @@
 name: Node.js CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'framework/**'
+      - 'examples/**'
+      - 'tutorials/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - 'codecov.yml'
+      - '.github/workflows/node-js-ci.yml'
+  pull_request:
+    paths:
+      - 'framework/**'
+      - 'examples/**'
+      - 'tutorials/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - 'codecov.yml'
+      - '.github/workflows/node-js-ci.yml'
 
 jobs:
   build:
