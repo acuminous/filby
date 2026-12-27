@@ -294,7 +294,7 @@ Methods that read the database return promises and run in their own transactions
 
 ### Lifecycle
 
-#### `new Filby`
+#### ƒ new Filby
 
 Validates the configuration and creates the connection pool. See [Configuration](#configuration).
 
@@ -302,7 +302,7 @@ Validates the configuration and creates the connection pool. See [Configuration]
 const filby = new Filby(config);
 ```
 
-#### `filby.init`
+#### ƒ init
 
 Connects to the database and applies Filby's migrations, followed by your application's migrations. It rejects if a migration fails or the checksum of one of Filby's own migrations has changed. It then records the instance among the [running instances](#instances).
 
@@ -312,7 +312,7 @@ await filby.init();
 
 Pass `{ migrate: false }` to check that Filby's migrations and those in your configured directories have already been applied. It rejects with the name of the first outstanding migration. Migrations recorded in the database without a matching file are ignored. See [Deploying](https://github.com/acuminous/filby/blob/main/framework/README.md#deploying).
 
-#### `filby.startNotifications`
+#### ƒ startNotifications
 
 Starts notification polling and, if `notifications.listen` is enabled, database listening. Does nothing if polling has already started.
 
@@ -320,7 +320,7 @@ Starts notification polling and, if `notifications.listen` is enabled, database 
 await filby.startNotifications();
 ```
 
-#### `filby.stopNotifications`
+#### ƒ stopNotifications
 
 Signals active handlers to stop, stops listening and polling, and waits for the current delivery attempt to be recorded.
 
@@ -328,7 +328,7 @@ Signals active handlers to stop, stops listening and polling, and waits for the 
 await filby.stopNotifications();
 ```
 
-#### `filby.stop`
+#### ƒ stop
 
 Stops notifications, removes the instance from the [running instances](#instances) and closes the connection pool.
 
@@ -338,7 +338,7 @@ await filby.stop();
 
 ### Notification handlers
 
-#### `filby.subscribe`
+#### ƒ subscribe
 
 Registers a handler for a named hook or a monitoring event. Hook handlers receive the notification and a context containing its cancellation signal.
 
@@ -348,7 +348,7 @@ filby.subscribe('hook-name', async (notification, { signal }) => {
 });
 ```
 
-If any handler fails, a retry invokes all handlers for the hook. Give handlers separate hooks if they need independent retries. Use [`getChangeLog`](#filbygetchangelog) or [`getCurrentChangeSet`](#filbygetcurrentchangeset) if a handler needs change set details.
+If any handler fails, a retry invokes all handlers for the hook. Give handlers separate hooks if they need independent retries. Use [`getChangeLog`](#ƒ-getchangelog) or [`getCurrentChangeSet`](#ƒ-getcurrentchangeset) if a handler needs change set details.
 
 | Monitoring event | When it fires |
 | ---------------- | ------------- |
@@ -380,7 +380,7 @@ filby.subscribe(
 
 Use [Notification status](#notification-status) to track overdue or exhausted notifications after a process exits during delivery. See [Hooks and notifications](https://github.com/acuminous/filby/blob/main/framework/README.md#hooks-and-notifications) for the setup example.
 
-#### `filby.unsubscribe`
+#### ƒ unsubscribe
 
 Removes the specified handler. Omit `handler` to remove every handler registered for `name`.
 
@@ -388,7 +388,7 @@ Removes the specified handler. Omit `handler` to remove every handler registered
 filby.unsubscribe(name, handler);
 ```
 
-#### `filby.unsubscribeAll`
+#### ƒ unsubscribeAll
 
 Removes all handlers from all hooks and monitoring events. Pass a `name` to remove just the handlers registered for that name.
 
@@ -398,7 +398,7 @@ filby.unsubscribeAll();
 
 ### Notification status
 
-#### `filby.getNotificationStatus`
+#### ƒ getNotificationStatus
 
 Returns polling activity and notification counts.
 
@@ -426,7 +426,7 @@ Exhausted and overdue notifications are counted separately. Notifications in pro
 
 Pass the projection object returned by `getProjection()` or `getProjections()` to methods that accept a `projection`.
 
-#### `filby.getProjections`
+#### ƒ getProjections
 
 Returns the live projections as `{ id, name, version, key }`, ordered by name then version.
 
@@ -434,7 +434,7 @@ Returns the live projections as `{ id, name, version, key }`, ordered by name th
 const projections = await filby.getProjections();
 ```
 
-#### `filby.getProjection`
+#### ƒ getProjection
 
 Returns the projection with the given name and version, or `undefined` if it does not exist.
 
@@ -442,7 +442,7 @@ Returns the projection with the given name and version, or `undefined` if it doe
 const projection = await filby.getProjection(name, version);
 ```
 
-#### `filby.getChangeLog`
+#### ƒ getChangeLog
 
 Returns change sets affecting the projection in ascending id order, including scheduled changes. Superseded change sets are omitted. Only ids greater than `since` are returned. `since` defaults to `0`.
 
@@ -463,7 +463,7 @@ Each entry returned by `getChangeLog()` contains:
 | entityTag | The change set's entity tag. |
 | reissuedFrom | The original change set id, when this is a re-issued change set. |
 
-This example mirrors snapshots by change set id. Pass the last id you successfully processed as `since` to resume from that point. Use [`getCurrentChangeSet()`](#filbygetcurrentchangeset) to decide which snapshot is in force.
+This example mirrors snapshots by change set id. Pass the last id you successfully processed as `since` to resume from that point. Use [`getCurrentChangeSet()`](#ƒ-getcurrentchangeset) to decide which snapshot is in force.
 
 ```js
 async function catchUp(projection, lastChangeSetId) {
@@ -480,7 +480,7 @@ async function catchUp(projection, lastChangeSetId) {
 }
 ```
 
-#### `filby.getCurrentChangeSet`
+#### ƒ getCurrentChangeSet
 
 Returns the live change set with the latest effective date up to the database's current time, or `undefined` if none is in force.
 
@@ -488,7 +488,7 @@ Returns the live change set with the latest effective date up to the database's 
 const changeSet = await filby.getCurrentChangeSet(projection);
 ```
 
-#### `filby.getChangeSetInForce`
+#### ƒ getChangeSetInForce
 
 Returns the live change set in force at a time, or `undefined` if none is in force. With `projection`, it is the projection's change set with the latest effective date up to that time. Without `projection`, it is the newest change set in force across all projections. Use its id to read [several projections that are consistent with one another](#change-set-in-force).
 
@@ -498,7 +498,7 @@ Returns the live change set in force at a time, or `undefined` if none is in for
 const changeSet = await filby.getChangeSetInForce({ projection, at });
 ```
 
-#### `filby.getChangeSet`
+#### ƒ getChangeSet
 
 Returns a change set by id, including a superseded one, or `undefined` if it does not exist.
 
@@ -508,7 +508,7 @@ const changeSet = await filby.getChangeSet(changeSetId);
 
 ### Reading data
 
-#### `filby.getAggregates`
+#### ƒ getAggregates
 
 Returns the entity's aggregate rows at the specified change set. Fields added by `ALTER_ENTITY` appear from their `since` id onwards. It rejects if the entity version or change set does not exist.
 
@@ -516,7 +516,7 @@ Returns the entity's aggregate rows at the specified change set. Fields added by
 const rows = await filby.getAggregates(changeSetId, entityName, entityVersion);
 ```
 
-#### `filby.getDocuments`
+#### ƒ getDocuments
 
 Returns the documents for a projection at a specific change set and the total number of matches before paging. Use the optional third argument to filter or page the results.
 
@@ -568,7 +568,7 @@ Values use node-pg's type conversions at every level, with two exceptions. The d
 
 For a projection declared with `dependencies` instead of a root entity, `getDocuments()` calls its custom SQL function and returns the rows without reshaping them. `pageOffset`, `pageSize` and `total` count those rows and follow the same paging rules. These projections have no parameters, so any key in `parameters` causes the method to reject. It also rejects if the SQL function does not exist.
 
-#### `filby.export`
+#### ƒ export
 
 Returns the projection's [bundle](#projection-bundle), the object that [filby export](#export-a-projection) writes to a file. `DATE` and `TIMESTAMP WITHOUT TIME ZONE` values are always strings, whatever `localDateTypes` is set to. It rejects if the projection has been dropped.
 
@@ -578,7 +578,7 @@ const bundle = await filby.export(projection);
 
 ### Serving HTTP requests
 
-#### `filby.fetchProjections`
+#### ƒ fetchProjections
 
 Serves projection discovery, change logs, the change set in force, documents and the generated OpenAPI document. Pass a standard `Request` to get a `Response`. See [Serving over HTTP](https://github.com/acuminous/filby/blob/main/framework/README.md#serving-over-http) for mounting and [HTTP API](#http-api) for status codes and headers.
 
@@ -586,7 +586,7 @@ Serves projection discovery, change logs, the change set in force, documents and
 const response = await filby.fetchProjections(request, { basePath: '/api' });
 ```
 
-#### `filby.fetchAdmin`
+#### ƒ fetchAdmin
 
 Serves the model your migrations declared, each entity's records, the delivery status of each hook, the migrations applied to the database and the running instances. Pass a standard `Request` to get a `Response`. See [Admin API](https://github.com/acuminous/filby/blob/main/framework/README.md#admin-api) for mounting and [Administrative routes](#administrative-routes) for its routes and responses.
 
@@ -596,7 +596,7 @@ const response = await filby.fetchAdmin(request, { basePath: '/admin' });
 
 ### Running SQL in a transaction
 
-#### `filby.withTransaction`
+#### ƒ withTransaction
 
 Runs SQL directly using a [node-pg](https://node-postgres.com/) client passed to the callback. Filby commits the transaction when the callback resolves and rolls it back if the callback rejects. This example uses the `Park` entity's aggregate function to count parks in each region at a change set.
 
@@ -966,7 +966,7 @@ With a key filter, the route lists only the change sets that hold a frame for a 
 
 #### Entity aggregates
 
-`/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` returns the entity's records as they stand at the change set, as a JSON array ordered by key. They are the records that [`getAggregates`](#filbygetaggregates) returns for the entity and change set. Each record has its fields under their canonical names, in declared order. A field that `ALTER_ENTITY` added is left out at change set ids below its `since`. A superseded change set is accepted, as `getAggregates` accepts it.
+`/entities/<name>/v<n>/aggregate?fby_change_set_id=<id>` returns the entity's records as they stand at the change set, as a JSON array ordered by key. They are the records that [`getAggregates`](#ƒ-getaggregates) returns for the entity and change set. Each record has its fields under their canonical names, in declared order. A field that `ALTER_ENTITY` added is left out at change set ids below its `since`. A superseded change set is accepted, as `getAggregates` accepts it.
 
 #### Entity deltas
 
@@ -1141,7 +1141,7 @@ The route is paged with `fby_page` and `fby_page_size`, which work as they do fo
 | started | When `filby.init()` first recorded the instance, as an ISO 8601 string in UTC. |
 | refreshed | When the instance last refreshed its record, as an ISO 8601 string in UTC. |
 
-An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves its record behind, and the list returns every record. A record that has gone three minutes without a refresh is removed at the next refresh by any running instance, so it leaves the list within about four minutes while another instance is running. Until then it is still listed with its version, and `refreshed` shows how long ago it was last updated. The instance that removes a record emits [`Filby.STALE_INSTANCE_REAPED`](#filbysubscribe) with it. When no instance is running, nothing removes the records. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
+An instance records itself when `filby.init()` completes and refreshes the record every minute. `filby.stop()` removes the record, so a stopped instance leaves the list at once. An instance that ends without calling `filby.stop()` leaves its record behind, and the list returns every record. A record that has gone three minutes without a refresh is removed at the next refresh by any running instance, so it leaves the list within about four minutes while another instance is running. Until then it is still listed with its version, and `refreshed` shows how long ago it was last updated. The instance that removes a record emits [`Filby.STALE_INSTANCE_REAPED`](#ƒ-subscribe) with it. When no instance is running, nothing removes the records. All of these times are measured by the database's clock, so the clocks of the instances do not need to agree.
 
 Filby stores and returns the version as text. It does not parse it or put the versions in order, so any scheme works. An entry carries no application name, so two different applications that share a database appear in one list.
 
@@ -1191,7 +1191,7 @@ npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
 | --projection | The projection, as &lt;name&gt;@&lt;version&gt;. |
 | --out | The bundle file to write. Missing directories are created. |
 
-Supply all three options. Both the CLI and the in-process [`filby.export(projection)`](#filbyexport) write `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as [strings](#date-types), including when `localDateTypes` is `'pg'`.
+Supply all three options. Both the CLI and the in-process [`filby.export(projection)`](#ƒ-export) write `DATE` and `TIMESTAMP WITHOUT TIME ZONE` as [strings](#date-types), including when `localDateTypes` is `'pg'`.
 
 A projection declared with `dependencies` is exported in the same way, using the rows its SQL function returns. Filby cannot describe those rows, so the bundle's schema describes each row as an object without listing its properties, and their dates remain strings in the bundle.
 
