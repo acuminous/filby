@@ -17,12 +17,19 @@ export function renew<T>(source: Shared<T>, scope: string) {
   const key = source.key(scope);
   const before = promises.get(key);
   const promise = source.load(scope);
-  promise.then(
+  return promise.then(
     (data) => {
       if (promises.get(key) !== before || !(key in resources.value)) return;
       promises.set(key, promise);
       put(key, { status: 'ready', data });
     },
+    () => {},
+  );
+}
+
+export function revisit<T>(source: Shared<T>, scope: string) {
+  return resources.value[source.key(scope)]?.status === 'ready' ? renew(source, scope) : source.get(scope).then(
+    () => {},
     () => {},
   );
 }

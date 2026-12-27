@@ -6,7 +6,7 @@ import { listEnums } from './api/enums';
 import { getStatus, listHooks } from './api/hooks';
 import { getChangeLog, listProjections } from './api/projections';
 import { type Resource, useResource } from './hooks';
-import { renew, shared, useShared } from './store';
+import { renew, revisit, shared, useShared } from './store';
 import type { EntityChangeSet, EntityDeclaration, EntitySummary, EnumDeclaration, HookDeclaration, ProjectionSummary } from './types';
 
 export type Lists = { projections: ProjectionSummary[]; entities: EntitySummary[]; enums: EnumDeclaration[]; hooks: HookDeclaration[] };
@@ -53,8 +53,12 @@ export function useStatus(server: string) {
   return useShared(status, server);
 }
 
+export function revisitStatus(server: string) {
+  return revisit(status, server);
+}
+
 export function renewStatus(server: string) {
-  renew(status, server);
+  return renew(status, server);
 }
 
 export function useEntities(server: string, everyVersion = false) {

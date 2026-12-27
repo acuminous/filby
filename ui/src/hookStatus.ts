@@ -9,7 +9,6 @@ export type HookReport = { state: HookState; lastAttempt: string | null; notific
 export type Reading = Pick<Status, 'polling' | 'readAt'>;
 
 const WORST_FIRST: HookState[] = ['gave-up', 'error', 'failing', 'overdue', 'scheduled', 'idle'];
-const LOGGED: HookState[] = ['gave-up', 'error', 'failing'];
 const LATE = 120_000;
 
 export function report(status: HookStatus | undefined, reading: Reading): HookReport {
@@ -28,10 +27,6 @@ export function forProjection(status: HookStatus | undefined, { name, version }:
 
 export function troubled(state: HookState): state is Trouble {
   return state !== 'scheduled' && state !== 'idle';
-}
-
-export function logged(state: HookState) {
-  return LOGGED.includes(state);
 }
 
 export function worst(states: HookState[]): Trouble | undefined {

@@ -106,7 +106,7 @@ function gated() {
 }
 
 async function refresh() {
-  const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: /^Refresh/ }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(false));
   fireEvent.click(button);
   await waitFor(() => expect(button.disabled).toBe(true));
@@ -382,7 +382,7 @@ describe('Package versions on the Releases page', () => {
         ['Change 20', MIGRATIONS_WARNING],
         ['Change 18', MIGRATIONS_WARNING],
       ]);
-      expect(document.querySelector('.version-error-row')?.previousElementSibling?.className).toBe('aside refresh');
+      expect(document.querySelector('.version-error-row')?.previousElementSibling?.className).toBe('aside');
       development.instances = undefined;
       await refresh();
       expect(pageErrors()).toEqual([]);
@@ -534,7 +534,7 @@ describe('Package versions on the Releases page', () => {
       const { alter, open: release } = gated();
       const { sent } = await open({ ...RUNNING, alter });
       await shown();
-      const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+      const button = screen.getByRole('button', { name: /^Refresh/ }) as HTMLButtonElement;
       await waitFor(() => expect(button.disabled).toBe(false));
       fireEvent.click(button);
       await waitFor(() => expect(button.disabled).toBe(true));
@@ -562,7 +562,7 @@ describe('Package versions on the Releases page', () => {
       };
       const { sent } = await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.5.0'] }, alter: slow as never });
       await shown();
-      const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+      const button = screen.getByRole('button', { name: /^Refresh/ }) as HTMLButtonElement;
       await waitFor(() => expect(button.disabled).toBe(false));
       armed = true;
       fireEvent.click(button);

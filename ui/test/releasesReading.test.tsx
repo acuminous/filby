@@ -34,9 +34,9 @@ function alerts() {
 async function refresh(sent: { path: string }[], server: string, route: string) {
   const count = () => requests(sent, server).filter((path) => path.startsWith(route)).length;
   const before = count();
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
   await waitFor(() => expect(count()).toBeGreaterThan(before));
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((screen.getByRole('button', { name: /^Refresh/ }) as HTMLButtonElement).disabled).toBe(false));
 }
 
 function failing(broken: { listing?: string; releases?: boolean }) {
@@ -153,7 +153,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     await waitFor(() => expect(driver().filter((path) => path.startsWith('waiting'))).toHaveLength(1));
     const before = driver();
     staging.down = 502;
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
     await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
     for (let retry = 0; retry < 3; retry++) {
       const { length } = staging.reads;

@@ -230,7 +230,7 @@ describe('Markers in the menu', () => {
       expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10']);
       expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('waiting'))).toHaveLength(1);
       await driver.proposeRelease({ session: await acting('ada'), server: 'parks-staging', upTo: 'change-17' });
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(() => expect(icon('Staging')).toEqual(NONE));
       expect(await entry('Staging', 'Releases')).toEqual(NONE);
       expect(requests(sent, 'parks-staging').filter((path) => path.startsWith('changes'))).toEqual(['changes?page=1&size=10', 'changes?page=1&size=10']);

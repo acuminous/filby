@@ -28,8 +28,6 @@ const FAILING_CELLS = ['Failing', 'Nov 28, 2026, 11:15 PM', 'Nov 28, 2026, 11:14
 const SCHEDULED_CELLS = [undefined, 'Jan 1, 2027, 12:00 AM', 'Jul 1, 2026, 1:00 AM', 'Pending'];
 const IDLE_CELLS = [undefined, '', 'Nov 28, 2026, 8:23 AM', 'OK'];
 
-const POLLED = 'Last polled Jul 1, 2026, 12:59:30 AM';
-const LOGS = 'See Filby Production server logs for more details.';
 
 const EVERY_STATUS = hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED }), delivery({ projection: PARKS_DETAILED, ...FAILING }), delivery({ projection: VAT_RATES, ...GAVE_UP })]);
 const ONE_STATUS = hookStatus(ONE, [delivery({ projection: PARKS_DETAILED, ...SCHEDULED })]);
@@ -66,10 +64,6 @@ function facts() {
 
 function hookRequests(requests: URL[]) {
   return requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/hooks/'));
-}
-
-function line() {
-  return screen.getByRole('main').querySelector('p.logs')?.textContent;
 }
 
 describe('Hook', () => {
@@ -178,25 +172,10 @@ describe('Hook', () => {
     expect((await notifications()).rows).toEqual([['Failed', '', 'Parks (Detailed) v3', '', 'Jul 1, 2026, 1:17 AM', 'Failed (10/10)Missing handler']]);
   });
 
-  it('says when the server last polled, and points to its logs while a delivery is failing', async () => {
-    stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], [EVERY]));
-    renderAt(EVERY_PATH);
-    await notifications();
-    expect(line()).toBe(`${POLLED}. ${LOGS}`);
-  });
-
-  it('points to the logs of the server while a delivery has failed', async () => {
-    stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...GAVE_UP })])], [EVERY]));
-    renderAt(EVERY_PATH);
-    await notifications();
-    expect(line()).toBe(`${POLLED}. ${LOGS}`);
-  });
-
-  it('does not mention the logs while every delivery is working', async () => {
+  it('marks no row while every delivery is working', async () => {
     stubApi(production([hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE }), delivery({ projection: PARKS_V2, ...SCHEDULED })])], [EVERY]));
     renderAt(EVERY_PATH);
     expect((await notifications()).rows.map(([mark]) => mark)).toEqual([undefined, undefined, undefined, undefined, undefined]);
-    expect(line()).toBe(POLLED);
   });
 
   it('shows a delivery to a projection that is no longer on the server, as text, so that the page shows the trouble the hooks index shows', async () => {
@@ -217,7 +196,6 @@ describe('Hook', () => {
     ]);
     const found = within(main().getByRole('region', { name: 'Notifications' }));
     expect(found.queryByRole('link', { name: 'Seasons' })).toBeNull();
-    expect(line()).toBe(`${POLLED}. ${LOGS}`);
   });
 
   it('reads the declaration with the name encoded as one path segment', async () => {
@@ -227,7 +205,7 @@ describe('Hook', () => {
     expect(hookRequests(requests)).toEqual(['/servers/production/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 
-  it('reads the status again each time it opens, so its rows and the last poll come from the same moment', async () => {
+  it('reads the status again each time it opens', async () => {
     let served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE })])], notifications: { instance: polling() } };
     const requests = stubApi({ ...production([], [EVERY]), '/servers/production/admin/status': () => ({ body: served }) });
     renderAt('/production/hooks');
@@ -235,7 +213,17 @@ describe('Hook', () => {
     served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], notifications: { instance: polling({ lastSuccessfulPollAt: '2026-07-01T01:00:20.000Z' }) } };
     fireEvent.click(main().getByRole('link', { name: 'httpbin/add-change-set/*' }));
     expect((await notifications()).rows[0]?.slice(0, 3)).toEqual(['Failing', '', 'Parks v1']);
-    expect(line()).toBe(`Last polled Jul 1, 2026, 1:00:20 AM. ${LOGS}`);
+    expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
+  });
+
+  it('reads the status again when Refresh is pressed', async () => {
+    let served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...IDLE })])], notifications: { instance: polling() } };
+    const requests = stubApi({ ...production([], [EVERY]), '/servers/production/admin/status': () => ({ body: served }) });
+    renderAt(EVERY_PATH);
+    expect((await notifications()).rows.map(([mark]) => mark)).not.toContain('Failing');
+    served = { hooks: [hookStatus(EVERY, [delivery({ projection: PARKS_V1, ...FAILING })])], notifications: { instance: polling() } };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(main().getByRole('img', { name: 'Failing' })).toBeTruthy());
     expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
   });
 
@@ -272,7 +260,6 @@ describe('Hook', () => {
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
     expect((await notifications()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
-    expect(main().queryByText(/server logs/)).toBeNull();
     expect(hookRequests(requests)).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 

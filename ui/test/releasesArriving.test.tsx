@@ -285,7 +285,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
         expect(notices()).toEqual([]);
         development.down = undefined;
-        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
         await waitFor(() => expect(notices()).toHaveLength(2));
       });
 
@@ -325,7 +325,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         if (!proposed.ok) throw new Error(proposed.refusal.message);
         await driver.approveRelease({ session: await acting('ada'), server: 'parks-staging', release: proposed.value.id });
         await driver.mergeRelease({ session: await acting('ben'), server: 'parks-staging', release: proposed.value.id });
-        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
         await waitFor(async () => expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
           ['Change 22', 'Blocked by deployment'],
           ['Change 21', 'Awaiting deployment'],
@@ -352,7 +352,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         const { staging } = await open({ ...setup, applied: { development: applied(15), staging: applied(15) } });
         await table();
         staging.down = 502;
-        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
         await waitFor(() => expect(texts(serverBar(), ':scope > span')).toEqual(['Staging', 'Migration level 15', 'Not responding']));
         expect((await statuses()).map(([title, status]) => [title, status])).toEqual([
           ['Change 19', 'Available'],

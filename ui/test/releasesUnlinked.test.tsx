@@ -153,7 +153,7 @@ describe('A release that was merged without a merge commit', () => {
       expect(sentence()).toBe(TEXT);
       const [proposal] = ((await driver.listReleases({ session: await acting('ada'), server: 'parks-staging', state: 'PROPOSED', page: { number: 1, size: 1 } })) as { value: { items: { id: string }[] } }).value.items;
       await driver.approveRelease({ session: await acting('ada'), server: 'parks-staging', release: proposal?.id ?? '' });
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
       await waitFor(async () => expect((await statuses())[0]?.[1]).toBe('Awaiting merge'));
       await act('Change 18', 'Merge');
       await waitFor(() => expect(bar()).toBeNull());

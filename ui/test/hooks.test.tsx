@@ -32,10 +32,6 @@ function production(status = STATUS, hooks = HOOKS, instance = polling()): Route
   return serverRoutes('production', { hooks, status, polling: instance });
 }
 
-function line() {
-  return screen.getByRole('main').querySelector('p.logs')?.textContent;
-}
-
 function main() {
   return within(screen.getByRole('main'));
 }
@@ -92,6 +88,21 @@ describe('Hooks', () => {
     expect((await table()).rows.map((row) => row.at(-1))).toEqual(['Failed (3/3)', 'Failing (2/3)']);
   });
 
+  it('reads the status again when Refresh is pressed, with no countdown for a server that has no source', async () => {
+    let served: HookStatus[] = [];
+    const quiet = hook({ name: 'a/quiet' });
+    const requests = stubApi({ ...production([], [quiet]), '/servers/production/admin/status': () => ({ body: { hooks: served, notifications: { instance: polling() } } }) });
+    renderAt('/production/hooks');
+    expect((await table()).rows.map(([warning]) => warning)).toEqual([undefined]);
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    expect(button.textContent).toBe('Refresh');
+    served = [hookStatus(quiet, [delivery({ pending: [pending({ attempts: 3, lastAttempted: '2026-07-01T00:59:00.000Z' })] })])];
+    fireEvent.click(button);
+    await waitFor(() => expect(main().getByRole('img', { name: 'Failing' })).toBeTruthy());
+    expect(requests.filter(({ pathname }) => pathname === '/servers/production/admin/status')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh');
+  });
+
   it('marks a hook as overdue in orange once its notification is more than two minutes late', async () => {
     const late = hook({ name: 'a/late' });
     const due = hook({ name: 'b/due' });
@@ -103,7 +114,6 @@ describe('Hooks', () => {
     ]);
     expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'overdue', '']);
     expect(main().getByRole('img', { name: 'Overdue' }).className).toBe('warning overdue');
-    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM');
   });
 
   it('marks a hook as an error in red when its notification was due at the last failed poll', async () => {
@@ -118,50 +128,13 @@ describe('Hooks', () => {
     ]);
     expect(Array.from(main().getAllByRole('row')).map((row) => row.className)).toEqual(['', 'error', '']);
     expect(main().getByRole('img', { name: 'Error' }).className).toBe('warning error');
-    expect(line()).toBe('Last polled Jul 1, 2026, 12:50 AM. See Filby Production server logs for more details.');
     expect(main().queryByText(/timeout/)).toBeNull();
   });
 
-  it('says when the server last polled, and points to its logs while a hook is failing', async () => {
-    stubApi(production([hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 1, lastAttempted: '2026-11-28T23:14:00.000Z' })] })])], [FAILING]));
-    renderAt('/production/hooks');
-    await table();
-    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM. See Filby Production server logs for more details.');
-  });
-
-  it('points to the logs of the server while a hook has failed', async () => {
-    stubApi(production([hookStatus(GAVE_UP, [delivery({ pending: [pending({ attempts: 10, exhausted: true })] })])], [GAVE_UP]));
-    renderAt('/production/hooks');
-    await table();
-    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM. See Filby Production server logs for more details.');
-  });
-
-  it('does not mention the logs while every hook is working', async () => {
+  it('marks no row while every hook is working', async () => {
     stubApi(production([hookStatus(IDLE, [delivery()]), hookStatus(SCHEDULED, [delivery({ pending: [pending()] })])], [IDLE, SCHEDULED]));
     renderAt('/production/hooks');
     expect((await table()).rows.map(([warning]) => warning)).toEqual([undefined, undefined]);
-    expect(line()).toBe('Last polled Jul 1, 2026, 12:59:30 AM');
-  });
-
-  it('says nothing about polling for an instance that is not polling', async () => {
-    stubApi(production([hookStatus(IDLE, [delivery()])], [IDLE], polling({ started: false, lastSuccessfulPollAt: null })));
-    renderAt('/production/hooks');
-    await table();
-    expect(line()).toBeUndefined();
-  });
-
-  it('says nothing about polling before the first poll', async () => {
-    stubApi(production([hookStatus(IDLE, [delivery()])], [IDLE], polling({ lastSuccessfulPollAt: null })));
-    renderAt('/production/hooks');
-    await table();
-    expect(line()).toBeUndefined();
-  });
-
-  it('points to the logs alone when a hook is failing on an instance that has not polled', async () => {
-    stubApi(production([hookStatus(FAILING, [delivery({ pending: [pending({ attempts: 1 })] })])], [FAILING], polling({ started: false, lastSuccessfulPollAt: null })));
-    renderAt('/production/hooks');
-    await table();
-    expect(line()).toBe('See Filby Production server logs for more details.');
   });
 
   it('counts a first attempt in progress as running and a later one as failing', async () => {
@@ -211,7 +184,6 @@ describe('Hooks', () => {
     stubApi({ ...production(), ...serverRoutes('staging', { hooks: [IDLE] }) });
     renderAt('/staging/hooks');
     expect((await table()).rows.map(([, , name]) => name)).toEqual(['httpbin/add-projection']);
-    expect(main().queryByText(/server logs/)).toBeNull();
   });
 
   it('links the name of each hook to its page, with the name encoded as one path segment', async () => {

@@ -98,7 +98,7 @@ async function closed() {
 }
 
 async function refresh() {
-  const button = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: /^Refresh/ }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(false));
   fireEvent.click(button);
 }

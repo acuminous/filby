@@ -3,7 +3,7 @@ import { Empty } from '../../components/Status';
 import { type HookReport, forProjection, report } from '../../hookStatus';
 import { hookPath } from '../../routes';
 import { useServer } from '../../server';
-import type { HookDeclaration, Polling, Reference, Status } from '../../types';
+import type { HookDeclaration, Reference, Status } from '../../types';
 
 export type Covering = { hook: HookDeclaration; report: HookReport };
 
@@ -13,7 +13,7 @@ export function covering(hooks: HookDeclaration[], status: Status, projection: R
     .map((hook) => ({ hook, report: report(forProjection(status.hooks.find(({ name }) => name === hook.name), projection), status) }));
 }
 
-export function Hooks({ server, hooks, polling }: { server: string; hooks: Covering[]; polling: Polling }) {
+export function Hooks({ hooks }: { hooks: Covering[] }) {
   const { id } = useServer();
   if (hooks.length === 0) return <Empty>No hooks</Empty>;
   const rows = hooks.map(({ hook, report }) => ({
@@ -31,5 +31,5 @@ export function Hooks({ server, hooks, polling }: { server: string; hooks: Cover
       </>
     ),
   }));
-  return <HookStatusTable server={server} columns={['Hook', 'Event', 'Projections']} rows={rows} polling={polling} />;
+  return <HookStatusTable columns={['Hook', 'Event', 'Projections']} rows={rows} />;
 }
