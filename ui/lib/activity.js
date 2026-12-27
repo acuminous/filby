@@ -2,7 +2,7 @@ import parseDuration from 'parse-duration';
 
 export const IDLE_HEADER = 'X-Filby-UI-Idle';
 
-const DEFAULT_IDLE_TIMEOUT = '10m';
+const DEFAULT_IDLE_TIMEOUT = '20m';
 const WRITES_PER_TIMEOUT = 10;
 const REMEMBERED = 1000;
 

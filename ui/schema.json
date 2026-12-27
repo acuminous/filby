@@ -133,10 +133,10 @@
       "type": "object",
       "properties": {
         "idleTimeout": {
-          "description": "How long a signed-in user may go without using Filby UI before they must sign in again, for example 10m or 1h. Pages that refresh by themselves do not count as use.",
+          "description": "How long a signed-in user may go without using Filby UI before they must sign in again, for example 20m or 1h. Pages that refresh by themselves do not count as use.",
           "type": "string",
           "format": "positive-human-duration",
-          "default": "10m"
+          "default": "20m"
         },
         "store": {
           "description": "Where to keep sessions so that several instances of Filby UI share them. Omit it to keep sessions in the memory of one instance. A store needs an encryption key in the FILBY_UI_SESSION_KEY environment variable.",

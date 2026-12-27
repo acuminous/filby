@@ -24,7 +24,7 @@ const servers = [
 ];
 
 function world(sessions?: { idleTimeout?: string; store?: SessionStore }, driver: StubDriver = stubDriver(interfaceVersion), clock = { now: START }) {
-  const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': driver }, ...(sessions && { sessions }) } as never, { now: () => clock.now, env: { [KEY_VARIABLE]: KEY } });
+  const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': driver }, sessions: { idleTimeout: '10m', ...sessions } } as never, { now: () => clock.now, env: { [KEY_VARIABLE]: KEY } });
   return { ui, driver, clock };
 }
 
@@ -42,7 +42,18 @@ async function user(ui: Ui, cookie: string, idle?: number) {
 }
 
 describe('a session that is not used', () => {
-  it('lasts ten minutes from the sign-in when the browser says nothing of how long the user has been idle', async () => {
+  it('lasts twenty minutes when the configuration gives no idle timeout', async () => {
+    const clock = { now: START };
+    const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never, { now: () => clock.now });
+    const cookie = await signedIn(ui);
+    clock.now = START + 20 * MINUTE - 1;
+    expect(await user(ui, cookie)).toEqual({ ok: true, value: ADA });
+    clock.now = START + 20 * MINUTE;
+    expect(await user(ui, cookie)).toEqual(NOT_SIGNED_IN);
+    await ui.close();
+  });
+
+  it('lasts for the idle timeout from the sign-in when the browser says nothing of how long the user has been idle', async () => {
     const { ui, clock } = world();
     const cookie = await signedIn(ui);
     clock.now = START + 10 * MINUTE - 1;
@@ -52,7 +63,7 @@ describe('a session that is not used', () => {
     await ui.close();
   });
 
-  it('ends after ten minutes when every request since was made by a page that refreshed by itself', async () => {
+  it('ends after the idle timeout when every request since was made by a page that refreshed by itself', async () => {
     const { ui, clock, driver } = world();
     const cookie = await signedIn(ui);
     for (let minute = 1; minute < 10; minute += 1) {
@@ -82,7 +93,7 @@ describe('a session that is not used', () => {
     await ui.close();
   });
 
-  it('ends after the idle timeout that the configuration gives', async () => {
+  it('ends after a longer idle timeout that the configuration gives', async () => {
     const { ui, clock } = world({ idleTimeout: '1h' });
     const cookie = await signedIn(ui);
     clock.now = START + 59 * MINUTE;
@@ -109,7 +120,7 @@ describe('a session that is not used', () => {
 });
 
 describe('a session that nobody returns to', () => {
-  it('is signed out at the driver by the instance that started it, within a minute of its ten idle minutes', async () => {
+  it('is signed out at the driver by the instance that started it, within a minute of the idle timeout', async () => {
     vi.useFakeTimers();
     try {
       const { ui, clock, driver } = world();
@@ -152,7 +163,7 @@ describe('a session that nobody returns to', () => {
 });
 
 describe('a session that the user keeps using', () => {
-  it('stays alive while the user acts within each ten minutes, whichever page the request came from', async () => {
+  it('stays alive while the user acts within each idle timeout, whichever page the request came from', async () => {
     const { ui, clock } = world();
     const cookie = await signedIn(ui);
     for (let minute = 9; minute <= 90; minute += 9) {
@@ -166,7 +177,7 @@ describe('a session that the user keeps using', () => {
     await ui.close();
   });
 
-  it('ends ten minutes after the user last acted, however often the page refreshed by itself since', async () => {
+  it('ends the idle timeout after the user last acted, however often the page refreshed by itself since', async () => {
     const { ui, clock } = world();
     const cookie = await signedIn(ui);
     clock.now = START + 8 * MINUTE;
@@ -227,7 +238,7 @@ describe('two instances of Filby UI that share a session store', () => {
     return { clock, driver, store, first: world({ store }, driver, clock).ui, second: world({ store }, driver, clock).ui };
   }
 
-  it('each keep alive a session that the user uses on the other, and both end it ten minutes after the last use', async () => {
+  it('each keep alive a session that the user uses on the other, and both end it the idle timeout after the last use', async () => {
     const { clock, first, second } = pair();
     const cookie = await signedIn(first);
     clock.now = START + 6 * MINUTE;
