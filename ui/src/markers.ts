@@ -99,7 +99,7 @@ export function useReleasesMarker(server: Server, user: string | null | undefine
 const dues = signal<Record<string, number>>({});
 
 export function useHookStatus(server: Server) {
-  const interval = server.driver ? server.releases?.refreshInterval : undefined;
+  const interval = server.hooks?.refreshInterval;
   const status = useStatus(server.id);
   const readAt = status.status === 'ready' ? status.data.readAt : undefined;
   const tried = useSignal(0);
@@ -133,7 +133,7 @@ export function useHookStatus(server: Server) {
 export function useStatusRefresh(server: Server) {
   const busy = useSignal(false);
   const now = useSignal(Date.now());
-  const due = server.driver && server.releases?.refreshInterval ? dues.value[server.id] : undefined;
+  const due = server.hooks?.refreshInterval ? dues.value[server.id] : undefined;
 
   useEffect(() => {
     if (due === undefined) return;

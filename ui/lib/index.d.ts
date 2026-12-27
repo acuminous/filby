@@ -53,9 +53,14 @@ export interface ReleasesOptions {
   pageSize?: number;
 }
 
+export interface HooksOptions {
+  refreshInterval?: string;
+}
+
 export interface UiOptions {
   servers: Array<UrlServer | FilbyServer>;
   drivers?: Record<string, SuppliedDriver>;
+  hooks?: HooksOptions;
   releases?: ReleasesOptions;
   timeFormat?: 'relative' | 'precise';
   basePath?: string;

@@ -238,7 +238,7 @@ describe('bin', () => {
     await launch(['--config', 'test/fixtures/servers.json'], {}, process.cwd(), async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
       expect(match, line).not.toBeNull();
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: SERVERS });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: SERVERS });
       expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);
     });
   });
@@ -252,6 +252,7 @@ describe('bin', () => {
       staging.length = 0;
 
       expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
+        hooks: { refreshInterval: 60000 },
         servers: [
           { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api` },
           { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference` },
@@ -311,7 +312,7 @@ describe('bin', () => {
     await launch(['--config', 'test/fixtures/servers.json'], REMOVED, process.cwd(), async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
       expect(match, line).not.toBeNull();
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: SERVERS });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: SERVERS });
     });
   });
 
@@ -325,7 +326,7 @@ describe('bin', () => {
       const server = { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: servers[0].tour, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
       const production = { id: 'park-db-production', name: 'Park DB (Production)', service: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
     });
   });
 });

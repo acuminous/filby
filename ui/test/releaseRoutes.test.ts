@@ -257,6 +257,22 @@ describe('the routes of the Releases page', () => {
     expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
   });
 
+  describe('the hooks option', () => {
+    const config = async (hooks?: unknown) => (await (await send(createUi({ dist: DIST, servers: [local], hooks } as never), '/config.json')).json()).hooks;
+
+    it('tells the browser to read the hook status every minute, whether or not a server has a source, unless the option says otherwise', async () => {
+      expect(await config()).toEqual({ refreshInterval: 60000 });
+      expect(await config({})).toEqual({ refreshInterval: 60000 });
+      expect(await config({ refreshInterval: '5m' })).toEqual({ refreshInterval: 300000 });
+      expect(await config({ refreshInterval: '0s' })).toEqual({ refreshInterval: 0 });
+    });
+
+    it('rejects an interval that is not a duration, and an option it does not know', () => {
+      expect(() => createUi({ dist: DIST, servers: [local], hooks: { refreshInterval: 'often' } } as never)).toThrow('Invalid config: /hooks/refreshInterval must match format "human-duration"');
+      expect(() => createUi({ dist: DIST, servers: [local], hooks: { retryInterval: '10s' } } as never)).toThrow("Invalid config: /hooks must NOT have additional property 'retryInterval'");
+    });
+  });
+
   describe('the releases option', () => {
     const config = async (releases?: unknown) => (await (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } }, releases } as never), '/config.json')).json()).releases;
 
@@ -282,7 +298,7 @@ describe('the routes of the Releases page', () => {
     });
 
     it('tells the browser nothing about releases when no server has a source', async () => {
-      expect(await (await send(createUi({ dist: DIST, servers: [local], releases: { retryInterval: '2s' } }), '/config.json')).json()).toEqual({ servers: [{ id: 'local', name: 'Local' }] });
+      expect(await (await send(createUi({ dist: DIST, servers: [local], releases: { retryInterval: '2s' } }), '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'local', name: 'Local' }] });
     });
 
     it('rejects a releases option that is not an object, or holds something it does not know', () => {

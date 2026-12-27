@@ -4,6 +4,10 @@ const DEFAULTS = { refreshInterval: '1m', retryInterval: '10s', retryTimeout: '1
 
 export const PAGE_SIZE_MAX = 100;
 
+export function createHooks({ refreshInterval = DEFAULTS.refreshInterval } = {}) {
+  return { refreshInterval: parseDuration(refreshInterval) };
+}
+
 export function createReleases(releases = {}) {
   const { pageSize, ...durations } = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, releases[key] ?? value]));
   return { ...Object.fromEntries(Object.entries(durations).map(([key, value]) => [key, parseDuration(value)])), pageSize };

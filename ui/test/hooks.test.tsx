@@ -88,7 +88,7 @@ describe('Hooks', () => {
     expect((await table()).rows.map((row) => row.at(-1))).toEqual(['Failed (3/3)', 'Failing (2/3)']);
   });
 
-  it('reads the status again when Refresh is pressed, with no countdown for a server that has no source', async () => {
+  it('reads the status again when Refresh is pressed', async () => {
     let served: HookStatus[] = [];
     const quiet = hook({ name: 'a/quiet' });
     const requests = stubApi({ ...production([], [quiet]), '/servers/production/admin/status': () => ({ body: { hooks: served, notifications: { instance: polling() } } }) });

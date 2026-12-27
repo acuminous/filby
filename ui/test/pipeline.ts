@@ -24,7 +24,7 @@ export type SeedChange = { id: string; title: string; comment: string; author: s
 export type SeedDraft = { id: string; server: string; title: string; comment: string; author: string; migrations: SeedMigration[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; link?: string; preparedAt: string; proposer?: string; proposedAt?: string; approver?: string; approvedAt?: string };
 export type SeedRelease = { id: string; server: string; upTo: string; proposer: string; proposedAt: string; approvals?: { approver: string; approvedAt: string }[]; squashed?: { merger: string; mergedAt: string }; name?: string; link?: string };
 export type Target = { applied: Applied[]; hooks: HookStatus[]; down?: number; statusDown?: number; reads: string[]; versions?: (string | null)[]; instances?: number | 'no connection' };
-export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; instances?: Partial<Record<'development' | 'staging', Target['instances']>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; access?: Partial<Record<UserName, Record<string, string[]>>> };
+export type Setup = { changes?: SeedChange[]; drafts?: SeedDraft[]; releases?: SeedRelease[]; applied?: Partial<Record<'development' | 'staging', Applied[]>>; versions?: Partial<Record<'development' | 'staging', (string | null)[]>>; instances?: Partial<Record<'development' | 'staging', Target['instances']>>; nobody?: Record<string, string[]>; hooks?: Partial<Record<'development' | 'staging', HookStatus[]>>; alter?: (driver: ReturnType<typeof createFilbyDriver>) => void; url?: string; user?: UserName; options?: Record<string, string | number>; hookOptions?: { refreshInterval: string }; access?: Partial<Record<UserName, Record<string, string[]>>> };
 
 export function migration(level: number, slug = 'change', namespace = 'default'): SeedMigration {
   const name = `${String(level).padStart(4, '0')}.${slug}.yaml`;
@@ -73,7 +73,7 @@ function filby(target: Target) {
 
 const UNSTATED = '0.0.0';
 
-export async function open({ changes = [], drafts = [], releases = [], applied: reported = {}, versions = {}, instances = {}, nobody = { 'parks-development': ['READ_CHANGES'], 'parks-staging': ['READ_CHANGES'] }, hooks = {}, alter, url = '/parks-staging/releases', user, options, access = {} }: Setup = {}) {
+export async function open({ changes = [], drafts = [], releases = [], applied: reported = {}, versions = {}, instances = {}, nobody = { 'parks-development': ['READ_CHANGES'], 'parks-staging': ['READ_CHANGES'] }, hooks = {}, alter, url = '/parks-staging/releases', user, options, hookOptions, access = {} }: Setup = {}) {
   const development: Target = { applied: reported.development ?? [], hooks: hooks.development ?? [], reads: [], versions: versions.development, instances: instances.development };
   const staging: Target = { applied: reported.staging ?? [], hooks: hooks.staging ?? [], reads: [], versions: versions.staging, instances: instances.staging };
   const settings = {
@@ -87,7 +87,7 @@ export async function open({ changes = [], drafts = [], releases = [], applied: 
   ];
   const driver = createFilbyDriver({ options: settings as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'parks-development', name: 'Development', source: { branch: 'main' } }, { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' }] });
   alter?.(driver);
-  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: driver }, ...(options && { releases: options }) } as never));
+  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: driver }, ...(options && { releases: options }), ...(hookOptions && { hooks: hookOptions }) } as never));
   if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
   renderAt(url);
   const acting = async (userName: UserName) => {
