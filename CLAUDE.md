@@ -139,7 +139,7 @@ State limitations plainly. Do not oversell the project or disparage alternatives
 
 ### Verify before finishing
 
-Read the relevant code, tests and existing documentation before asserting behaviour. Check commands, option names, defaults and examples against the implementation. Run `node --test framework/test/readme.test.js` to validate `yaml` migration examples in the framework README, reference and tutorials. Mark a deliberately partial block with a `# filby:skip-validation` comment. Check that contents and cross-references target the right headings, and consider existing links when renaming a heading. When documenting a proposed design, identify it as proposed.
+Read the relevant code, tests and existing documentation before asserting behaviour. Check commands, option names, defaults and examples against the implementation. Run `node --test framework/test/readme.test.js` to validate `yaml` migration examples in the framework README, reference and tutorials. Mark a deliberately partial block with a `# filby:skip-validation` comment. In `driver-interface`, `npm test` compares the Constants table and each operation signature in `REFERENCE.md` with `src/interface.ts`. It finds an operation by its `#### ƒ name` heading and the first `ts` block beneath it. Check that contents and cross-references target the right headings, and consider existing links when renaming a heading. When documenting a proposed design, identify it as proposed.
 
 Do not invent behaviour to make the explanation smoother. Flag material ambiguities or contradictions rather than silently resolving them. During a prose rewrite, preserve the intended technical meaning and raise any proposed behavioural changes separately.
 
