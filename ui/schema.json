@@ -1,74 +1,77 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Filby UI configuration",
-  "description": "The file that the Filby UI launcher reads with --config",
+  "description": "Configuration for the Filby UI launcher. Pass this file to filby-ui with --config.",
   "type": "object",
   "properties": {
     "$schema": {
-      "description": "Where this schema is, so that an editor can check and complete the file",
+      "description": "Path or URL of the Filby UI schema used by editors for validation and completion.",
       "type": "string"
     },
     "servers": {
-      "description": "Services in menu order",
+      "description": "Filby servers to connect to. The first server supplies the projections shown when you open Filby UI.",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "name": {
-            "description": "Display name and, with the environment, the source of the server id in UI links. It needs a character from a to z or 0 to 9",
+            "description": "Name of the service, for example Park DB. Use the same name for all its environments. The name and environment determine the server ID.",
             "type": "string",
             "pattern": "[A-Za-z0-9]"
           },
           "environment": {
-            "description": "The environment of this server, such as production. Servers that share a name are grouped under it in the menu",
+            "description": "Environment in which the service runs, for example Staging or Production. Give each environment of the same service a distinct name.",
             "type": "string",
             "pattern": "[A-Za-z0-9]"
           },
           "url": {
-            "description": "Address of the Filby application, starting with http:// or https://",
+            "description": "Base URL of the Filby service, including http:// or https://. Filby UI appends the projection and admin API paths.",
             "type": "string",
             "format": "web-address"
           },
           "apiPath": {
-            "description": "Where the application mounts fetchProjections",
+            "description": "Path to the projection API relative to the server URL.",
             "type": "string",
             "default": "/api"
           },
           "adminPath": {
-            "description": "Where the application mounts fetchAdmin",
+            "description": "Path to the admin API relative to the server URL.",
             "type": "string",
             "default": "/admin"
           },
           "headers": {
-            "description": "Headers sent with every request to the application",
+            "description": "HTTP headers to send with every API request to this server. Use FILBY_UI_<ID>_AUTHORIZATION for credentials.",
             "type": "object",
             "additionalProperties": { "type": "string" }
           },
           "tour": {
-            "description": "A guided tour of the server",
+            "description": "Guided tour offered when a user first opens this server in Filby UI.",
             "type": "object",
             "properties": {
               "steps": {
+                "description": "One or more steps in the order the user should follow them.",
                 "type": "array",
                 "minItems": 1,
                 "items": {
                   "type": "object",
                   "properties": {
                     "path": {
-                      "description": "The page the step is shown on, within the server",
+                      "description": "Page to open within this server, for example /projections. Omit the UI base path and server ID.",
                       "type": "string",
                       "pattern": "^/"
                     },
                     "target": {
-                      "description": "CSS selector of the element the step points at",
+                      "description": "CSS selector of the element to highlight on this page.",
                       "type": "string",
                       "minLength": 1
                     },
                     "title": {
+                      "description": "Heading for this step of the tour.",
                       "type": "string",
                       "minLength": 1
                     },
                     "text": {
+                      "description": "Instructions to display for this step, in plain text.",
                       "type": "string",
                       "minLength": 1
                     }
@@ -82,11 +85,11 @@
             "additionalProperties": false
           },
           "source": {
-            "description": "Where the server's changes are kept. The driver's own documentation lists the other keys",
+            "description": "Connect this server to source control to manage releases. Specify a driver and its settings for this server, such as the branch.",
             "type": "object",
             "properties": {
               "driver": {
-                "description": "The driver's package. It needs a character from a to z or 0 to 9",
+                "description": "npm package that connects Filby UI to source control, for example @filby/github-driver.",
                 "type": "string",
                 "pattern": "[A-Za-z0-9]"
               }
@@ -94,7 +97,7 @@
             "required": ["driver"]
           },
           "upstream": {
-            "description": "The environment that this server receives releases from, which is another server of the same name",
+            "description": "Environment of the same service that supplies releases to this server. For example, set this to Staging on the Production server. Omit it on the first server in a pipeline.",
             "type": "string",
             "pattern": "[A-Za-z0-9]"
           }
@@ -107,20 +110,20 @@
       }
     },
     "basePath": {
-      "description": "Mount path of the UI itself, for example /ui",
+      "description": "URL path where Filby UI is served, for example /ui. Defaults to the site root.",
       "type": "string"
     },
     "drivers": {
-      "description": "Options for each driver that a server's source names, keyed by the driver's name",
+      "description": "Options shared by all servers using a driver, keyed by the package name in source.driver.",
       "type": "object",
       "additionalProperties": { "type": "object" }
     },
     "hooks": {
-      "description": "How the hooks pages refresh",
+      "description": "Settings for monitoring hook notifications across all servers.",
       "type": "object",
       "properties": {
         "refreshInterval": {
-          "description": "How often Filby UI reads the status of a server's hooks again, as a duration such as 1m. 0s stops it reading by itself",
+          "description": "How often to refresh hook status, for example 30s or 5m. Set to 0s for manual refresh.",
           "type": "string",
           "format": "human-duration",
           "default": "1m"
@@ -129,29 +132,29 @@
       "additionalProperties": false
     },
     "releases": {
-      "description": "How the Releases pages read and refresh",
+      "description": "Settings for loading changes and monitoring deployments across all servers.",
       "type": "object",
       "properties": {
         "refreshInterval": {
-          "description": "How often a Releases page and its marker in the menu read again, as a duration such as 1m. 0s stops both refreshing by themselves",
+          "description": "How often to refresh release and deployment status, for example 30s or 5m. Set to 0s to disable periodic refresh. Retries still run.",
           "type": "string",
           "format": "human-duration",
           "default": "1m"
         },
         "retryInterval": {
-          "description": "How often a Releases page asks again after a failure, as a duration greater than zero such as 10s",
+          "description": "Delay between retries when Filby UI cannot read migrations from a server or changes from a driver. Use a positive duration such as 10s.",
           "type": "string",
           "format": "positive-human-duration",
           "default": "10s"
         },
         "retryTimeout": {
-          "description": "How long a Releases page keeps asking after a failure, as a duration greater than zero such as 1m",
+          "description": "How long to retry a failed migration or branch request at the retry interval. Use a positive duration such as 1m.",
           "type": "string",
           "format": "positive-human-duration",
           "default": "1m"
         },
         "pageSize": {
-          "description": "How many drafts or changes a Releases page asks the driver for at a time",
+          "description": "Number of drafts or changes to request from the driver at a time, from 5 to 100.",
           "type": "integer",
           "minimum": 5,
           "maximum": 100,
@@ -161,7 +164,7 @@
       "additionalProperties": false
     },
     "timeFormat": {
-      "description": "How the Releases pages and the hook tables show a time",
+      "description": "Show times on Releases and Hooks as relative times (for example, 3 hours ago) or precise dates and times.",
       "enum": ["relative", "precise"],
       "default": "relative"
     }
