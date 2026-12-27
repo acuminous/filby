@@ -144,7 +144,7 @@ Add a file to the `scenarios` directory and it appears on the control page. A sc
 | `faults` | The faults the driver starts with, by operation, as in `{ "getPackageVersion": { "kind": "FAIL" } }`. A fault is `FAIL` with an optional `message`, or `SLOW` with `milliseconds` |
 | `ui` | Options passed to Filby UI, such as `{ "releases": { "pageSize": 5 } }` |
 
-The `users`, `access`, `changes`, `drafts` and `releases` are the options and the seed of the in-memory driver, and its [README](https://github.com/acuminous/filby/tree/main/in-memory-driver#the-seed) describes them. They name a server by its identifier, which is its name in lower case, as in `staging`. The driver checks them when the scenario loads, and a scenario that is not valid is refused with the reason.
+The In-Memory Driver reference describes [users and access](../in-memory-driver/REFERENCE.md#users-and-access) and how to [seed the repository](../in-memory-driver/REFERENCE.md#seeding-the-repository) with changes, drafts and releases. In a sandbox scenario, put these fields at the top level and refer to each server by its ID, such as `staging`. The driver validates them when the scenario loads.
 
 Give every change and draft a `packageVersion`, and keep the versions from going down along a branch. Give a change that includes code a higher version than the change before it, because Filby UI tells whether a server runs the code by the version alone. A change with migrations only can keep the version. A server that has deployed everything reports the package version of its newest change. The driver refuses a scenario that leaves one out.
 
@@ -170,7 +170,7 @@ A migration that the scenario counts as applied is dated ten minutes after its c
 
 ### The driver
 
-The driver is the [in-memory driver](https://github.com/acuminous/filby/tree/main/in-memory-driver), created with its [controller](https://github.com/acuminous/filby/tree/main/in-memory-driver#controlling-the-driver). Filby UI is given the driver itself, in the same process, so it reads whatever the controller has changed. Users sign in with a user name and a password, and what they may do comes from the scenario.
+The sandbox creates an [In-Memory Driver](../in-memory-driver/README.md) and its [controller](../in-memory-driver/REFERENCE.md#controlling-the-driver). Filby UI uses the same driver instance, so it sees changes made through the controller on its next request. Users sign in with a username and password and have the permissions defined by the scenario.
 
 ### The Filby servers
 

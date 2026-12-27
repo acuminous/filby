@@ -6,15 +6,15 @@ import { Access, ChangeListing, ReleaseState, SignInMethod, SignInStatus } from 
 import { createFilbyDriver } from '../src/index.js';
 import { accepted, ids, page } from './support.js';
 
-const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
-const [file, seed, releases, ...rest] = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
-const options = file.drivers['@filby/in-memory-driver'];
+const reference = readFileSync(new URL('../../REFERENCE.md', import.meta.url), 'utf8');
+const [file, releases, ...rest] = [...reference.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
+const { seed, ...options } = file.drivers['@filby/in-memory-driver'];
 const servers: DriverServer[] = [
   { id: 'park-db-staging', name: 'Park DB (Staging)', source: {} },
   { id: 'park-db-production', name: 'Park DB (Production)', source: {}, upstream: 'park-db-staging' },
 ];
 
-describe('The examples in the README', () => {
+describe('The examples in the In-Memory Driver reference', () => {
   beforeEach(() => {
     mock.method(console, 'warn', () => {});
   });
@@ -23,7 +23,7 @@ describe('The examples in the README', () => {
     mock.restoreAll();
   });
 
-  it('are a configuration file for Filby UI, a seed and a release', () => {
+  it('are a Filby UI configuration with a seed and an optional release', () => {
     assert.deepEqual(rest, []);
     assert.deepEqual(Object.keys(file), ['servers', 'drivers']);
     assert.deepEqual(file.servers, [
@@ -35,7 +35,7 @@ describe('The examples in the README', () => {
     assert.deepEqual(Object.keys(releases), ['releases']);
   });
 
-  it('create a driver that behaves as the README says', async () => {
+  it('give Sarah read-only access and let Donna approve the release', async () => {
     const driver = createFilbyDriver({ options: { ...options, seed: { ...seed, ...releases } }, servers });
     assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
     assert.deepEqual(await driver.access({ server: 'park-db-staging' }), [Access.READ_CHANGES]);
@@ -53,7 +53,10 @@ describe('The examples in the README', () => {
     assert.equal(accepted(await driver.approveRelease({ session: donna.session, server: 'park-db-production', release: 'parks-to-production' })).state, ReleaseState.APPROVED);
   });
 
-  it('create a driver from the seed without the release', () => {
-    createFilbyDriver({ options: { ...options, seed }, servers });
+  it('make Parks available to Production before anyone proposes a release', async () => {
+    const driver = createFilbyDriver({ options: file.drivers['@filby/in-memory-driver'], servers });
+    const server = 'park-db-production';
+    assert.deepEqual(ids(accepted(await driver.listChanges({ server, listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
+    assert.deepEqual(accepted(await driver.listReleases({ server, page })).items, []);
   });
 });
