@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { CircleAlert, CircleUser, LogIn } from 'lucide-preact';
+import { CircleAlert, CircleUser, LogIn, LogOut } from 'lucide-preact';
 import { useLocation } from 'preact-iso';
 import { useEffect } from 'preact/hooks';
 
@@ -42,6 +42,7 @@ export function Account({ id, state, several }: { id: string; state: Ready & { u
         {user.link ? <a href={user.link}>{user.name}</a> : <span>{user.name}</span>}
         {several && <small>{capabilities.name}</small>}
         <button type="button" class="sign-out" onClick={leave}>
+          <LogOut size={14} aria-hidden="true" />
           {TEXT.signOut}
         </button>
       </div>

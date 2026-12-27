@@ -29,6 +29,7 @@ Filby UI now lets you review changes, promote them between environments and chec
 - Hook status now refreshes every minute across all servers while the tab is visible. Set `hooks.refreshInterval` to `0s` for manual refresh. The `releases` settings control refresh, retries and page size independently.
 - Hooks and Releases show relative times by default. Set `timeFormat` to `precise` to show dates and times.
 - You can now change the page size even when all results fit on one page.
+- The Tour button has moved from the foot of the menu to the top bar.
 
 ## 1.0.0
 

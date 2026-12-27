@@ -25,6 +25,10 @@ function menu() {
   return within(screen.getByRole('complementary'));
 }
 
+function topBar() {
+  return within(document.querySelector('.topbar') as HTMLElement);
+}
+
 async function offer() {
   return within(await screen.findByRole('region', { name: 'Tour' }));
 }
@@ -73,7 +77,7 @@ describe('Tour', () => {
       renderAt('/production/projections');
       await screen.findByRole('table');
       expect(screen.queryByRole('region', { name: 'Tour' })).toBeNull();
-      expect(menu().queryByRole('button', { name: 'Tour' })).toBeNull();
+      expect(topBar().queryByRole('button', { name: 'Tour' })).toBeNull();
     });
 
     it('makes no offer on a server without a tour when another server has one', async () => {
@@ -81,7 +85,7 @@ describe('Tour', () => {
       renderAt('/staging/projections');
       await screen.findByRole('table');
       expect(screen.queryByRole('region', { name: 'Tour' })).toBeNull();
-      expect(menu().queryByRole('button', { name: 'Tour' })).toBeNull();
+      expect(topBar().queryByRole('button', { name: 'Tour' })).toBeNull();
     });
 
     it('withdraws the offer when it is declined, and does not make it again', async () => {
@@ -112,7 +116,8 @@ describe('Tour', () => {
       toured();
       renderAt('/production/entities');
       fireEvent.click((await offer()).getByRole('button', { name: 'Not now' }));
-      fireEvent.click(menu().getByRole('button', { name: 'Tour' }));
+      expect(menu().queryByRole('button', { name: 'Tour' })).toBeNull();
+      fireEvent.click(topBar().getByRole('button', { name: 'Tour' }));
       expect(await at('Projections')).toMatchObject({ text: 'Each row is one projection.', progress: '1 of 4' });
       expect(location.pathname).toBe('/production/projections');
     });
@@ -214,7 +219,7 @@ describe('Tour', () => {
       await at('Change sets');
       fireEvent.keyDown(document.body, { key: 'Escape' });
       await waitFor(() => expect(document.querySelector('.driver-popover')).toBeNull());
-      fireEvent.click(menu().getByRole('button', { name: 'Tour' }));
+      fireEvent.click(topBar().getByRole('button', { name: 'Tour' }));
       expect(await at('Projections')).toMatchObject({ progress: '1 of 4' });
       expect(location.pathname).toBe('/production/projections');
     });
