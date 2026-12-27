@@ -25,6 +25,11 @@ The Sandbox runs Filby UI with the [In-Memory Driver](../in-memory-driver/README
   - [The driver](#the-driver)
   - [The Filby servers](#the-filby-servers)
 - [The JSON API](#the-json-api)
+  - [Adding changes and drafts](#adding-changes-and-drafts)
+  - [Acting as a user](#acting-as-a-user)
+  - [Simulating a driver fault](#simulating-a-driver-fault)
+  - [Controlling a server](#controlling-a-server)
+  - [Reading the state](#reading-the-state)
   - [Driving the sandbox from a browser test](#driving-the-sandbox-from-a-browser-test)
 - [Development](#development)
 - [Licence](#licence)
@@ -91,11 +96,11 @@ Each server has a panel showing the latest migration on its branch, the last mig
 
 | Control | What it does |
 | --- | --- |
-| Mode | Makes the server respond normally, refuse connections, return an HTTP error or send invalid JSON. Use For to limit an error or invalid response to a group of routes. |
+| Mode | Makes the server respond normally, refuse connections, return an HTTP error or send invalid JSON. Use the “For” menu to limit an error or invalid response to a group of routes. |
 | Applied up to | Applies migrations up to the selected level and removes any above it. Select the first of two migrations in a change to simulate a partial deployment. |
-| Versions | Sets the version each instance reports. Separate versions with commas, enter none for an instance that reports no version or leave the field blank for a server with no instances. |
+| Versions | Sets the version each instance reports. Separate versions with commas. Enter “none” for an instance that reports no version or leave the field blank for a server with no instances. |
 | Hook state | Simulates successful delivery, repeated failures or a hook giving up on a notification. |
-| Propose, Approve, Merge, Withdraw | Performs the selected action on a draft or release as the user chosen under Act as. |
+| Propose, Approve, Merge, Withdraw | Performs the selected action on a draft or release as the user selected under “Act as”. |
 | Squash release | Simulates merging a release without a merge commit. The server can apply its migrations, but Filby UI still lists the changes as available and warns about the release. |
 
 To promote a new change from Development to Staging, add it to Development and propose a release up to that change in the Staging panel. The proposer cannot approve their own release. Choose another user under *Act as*, approve the release and then merge it.
@@ -158,13 +163,13 @@ Add a JSON file to the [scenarios directory](scenarios) and reload the control p
 | --- | --- |
 | description | A sentence describing the scenario, shown on the control page and by the --help option. |
 | extends | The name of the scenario to build on. |
-| servers | Servers in pipeline order. Each has a name and an optional branch. Use from to name the server it receives releases from. |
+| servers | Servers in pipeline order. Each has a name and an optional branch. The “from” field names the upstream server. |
 | users | Users with a userName, name and password. |
 | access | Permissions for each user and for visitors. By default, signed-in users can perform all actions and visitors can read changes. |
 | changes, drafts, releases | The initial contents of the repository. |
 | state | The initial state of each simulated server, keyed by server ID. |
 | faults | Driver operations that should fail or respond slowly when the scenario loads. |
-| ui | Options passed to Filby UI, such as the number of changes to display per page. |
+| ui | Options passed to Filby UI, such as the number of changes to request at a time. |
 
 The In-Memory Driver reference describes [users and access](../in-memory-driver/REFERENCE.md#users-and-access) and how to [seed the repository](../in-memory-driver/REFERENCE.md#seeding-the-repository) with changes, drafts and releases. In a Sandbox scenario, put these fields at the top level and refer to each server by its ID, such as `staging`. The driver validates them when the scenario loads.
 
@@ -196,14 +201,14 @@ To use a real Filby server, give its entry in `servers` a `url`, for example `{ 
 | mode | "ANSWERING" | How the server responds to requests. Choose ANSWERING, SILENT, MALFORMED or a STATUS object with an HTTP status code. |
 | routes | {} | Overrides the server’s response mode for individual groups of routes. |
 
-For example, the following scenario applies migrations up to level 7 in the `default` namespace and all migrations in `prices`. Staging returns HTTP 500 when Filby UI requests its instances and responds normally to other requests. The Sandbox dates each applied migration ten minutes after the change reached the server.
+The Sandbox dates each applied migration ten minutes after the change reached the server. Use a number for a single namespace or specify a level for each namespace, for example `{ "default": 7, "prices": "ALL" }`. In the following scenario, Staging has applied migrations up to level 7. It returns HTTP 500 when Filby UI requests its instances and responds normally to other requests.
 
 ```json
 {
   "extends": "partially-deployed",
   "state": {
     "staging": {
-      "level": { "default": 7, "prices": "ALL" },
+      "level": 7,
       "routes": { "instances": { "kind": "STATUS", "status": 500 } }
     }
   }
@@ -242,67 +247,139 @@ You can limit `STATUS` and `MALFORMED` to one group of routes. The groups are `m
 
 ## The JSON API
 
-The control page works through a JSON API on the same port, so a script can do everything the page does. `GET /api/state` returns `{ "state": ... }`. Every other request is a `POST` with a JSON body and the content type `application/json`. It answers 200 with the new state, or 400 with `{ "error": "..." }` and changes nothing.
+The control page uses the JSON API at [http://localhost:4101](http://localhost:4101). A script or browser test can use the same API to load a scenario, change it and check the result. Send `POST` requests with a JSON object and the content type `application/json`. A successful request returns HTTP 200 with the updated `state`. Invalid input returns HTTP 400 with an `error` message and an unsupported content type returns HTTP 415.
 
-| Request | Body | What it does |
-|---------|------|--------------|
-| `POST /api/scenario` | `{ "name": "partially-deployed" }` | Loads a scenario |
-| `POST /api/reset` | `{}` | Loads the current scenario again |
-| `POST /api/driver/changes` | `{ "server": "development", "author": "rose", "title": "Pitch prices" }` | Makes a change arrive, and answers with its `id` |
-| `POST /api/driver/drafts` | The same | Makes a draft arrive, and answers with its `id` |
-| `POST /api/driver/actions` | `{ "user": "donna", "action": "approveRelease", "server": "staging", "release": "release-1" }` | Acts as a user, and answers with the driver's `result` |
-| `POST /api/driver/faults` | `{ "operation": "listChanges", "kind": "FAIL" }` | Sets or removes a fault |
-| `POST /api/servers/<id>/applied` | `{ "level": 7 }` | Applies migrations up to a level |
-| `POST /api/servers/<id>/versions` | `{ "versions": ["1.4.0", "1.5.0"] }` | Sets the version of each instance |
-| `POST /api/servers/<id>/hooks` | `{ "name": "booking-system/add-change-set/parks-v1", "state": "GAVE_UP" }` | Sets the state of a hook |
-| `POST /api/servers/<id>/mode` | `{ "kind": "SILENT" }` | Sets the mode |
+The server routes below use `staging` as the server ID. Replace it with the ID of the server you want to control.
 
-An arrival also takes a `comment`, a `link`, `code`, a `packageVersion` and `migrations`. `code` is true when the arrival alters anything other than migrations. Without a `packageVersion` it takes the highest of the drafts and changes on the server, raised by one patch version when the arrival has code. `migrations` is the number of migrations to add, from 0 to 20, or a list of migrations with a `namespace`, a `level` and a `name` each. Without it the arrival adds one.
+| Request | Example body | What it does |
+| --- | --- | --- |
+| GET /api/state | None | Returns the [current state](#reading-the-state). |
+| POST /api/scenario | { "name": "partially-deployed" } | Loads a scenario. |
+| POST /api/reset | {} | Restores the current scenario to its starting point. |
+| POST /api/driver/changes | [Change](#adding-changes-and-drafts) | Adds a change to a branch and returns its ID. |
+| POST /api/driver/drafts | [Draft](#adding-changes-and-drafts) | Adds a draft and returns its ID. |
+| POST /api/driver/actions | [Approval](#acting-as-a-user) | Performs an action as a user and returns the driver’s result. |
+| POST /api/driver/faults | [Fault](#simulating-a-driver-fault) | Sets or removes a fault. |
+| POST /api/servers/staging/applied | { "level": 8 } | Applies migrations up to the selected level. |
+| POST /api/servers/staging/versions | { "versions": ["1.4.0", "1.5.0"] } | Sets the version each instance reports. |
+| POST /api/servers/staging/hooks | [Hook](#controlling-a-server) | Changes the delivery state of a hook. |
+| POST /api/servers/staging/mode | { "kind": "SILENT" } | Changes how the server responds to requests. |
 
-An action is `proposeDraft`, `approveDraft`, `mergeDraft` or `withdrawDraft` with a `draft`, `proposeRelease` with `upTo`, which is the identifier of an available change, or `approveRelease`, `mergeRelease`, `withdrawRelease` or `squashRelease` with a `release`. The answer is 200 when the driver refuses, with the refusal in `result`, because a refusal is a state the page can show.
+### Adding changes and drafts
 
-A fault has a `kind` of `FAIL`, `SLOW` or `NONE`. `SLOW` takes `milliseconds`, and `FAIL` can take a `message`. `NONE` removes the fault from the operation, or from every operation when none is named.
-
-A `level` is a number, `"ALL"` or `"NONE"`. A number applies to the `default` namespace unless the body gives a `namespace`. `"ALL"` and `"NONE"` apply to every namespace unless it gives one. Migrations in other namespaces are left as they are.
-
-A mode has a `kind` of `ANSWERING`, `SILENT`, `STATUS` or `MALFORMED`, and `STATUS` takes a `status`. Give a `route` to set the mode for one group of routes. `ANSWERING` with a `route` removes that group's mode.
-
-The state names everything a request needs. This is part of it, for one server.
+To add a change to Development, send the following body to `POST /api/driver/changes`. To create a draft instead, send the same body to `POST /api/driver/drafts`. Both return the new `id` alongside `state`.
 
 ```json
 {
-  "scenario": { "name": "partially-deployed", "description": "..." },
-  "ui": "http://localhost:4100",
-  "users": [{ "userName": "rose", "name": "Rose Tyler", "password": "rose" }],
-  "faults": {},
-  "servers": [
-    {
-      "id": "staging",
-      "name": "Staging",
-      "branch": "staging",
-      "upstream": "development",
-      "releasesPage": "http://localhost:4100/park-db-staging/releases",
-      "levels": { "branch": { "default": 8 }, "server": { "default": 7 } },
-      "changes": [{ "id": "catalogue-2027", "packageVersion": "1.5.0", "status": "PARTIAL", "migrations": [{ "namespace": "default", "level": 7, "name": "0007.catalogue-grades-2027.yaml", "applied": true }] }],
-      "available": [],
-      "drafts": [],
-      "releases": [],
-      "stub": { "url": "http://127.0.0.1:4103", "port": 4103, "mode": { "kind": "ANSWERING" }, "routes": {}, "versions": ["1.5.0"], "hooks": [], "applied": [] }
-    }
-  ]
+  "server": "development",
+  "author": "rose",
+  "title": "Pitch prices"
 }
 ```
 
-It also lists the `scenarios` and the `operations` of the driver. The changes, drafts and releases are in the shape the driver interface gives them. Each change and draft has its `packageVersion`, where it has one. Each change on a branch also has a `status` of `DEPLOYED`, `PARTIAL`, `AWAITING` or `MERGED`, worked out from what the stub has applied and the versions it reports.
+By default the Sandbox adds one migration. Set `migrations` to a number from 0 to 20 or supply a list of migrations, each with a `namespace`, `level` and `name`. Set `code` to `true` if the change also includes code. A change with no migrations always counts as a code change. You can also provide a `comment`, a `link` and a `packageVersion`. If you omit the version, the Sandbox calculates it as described under [The control page](#the-control-page).
+
+### Acting as a user
+
+In the `awaiting-approval` scenario, Rose Tyler has proposed a release to Staging. To approve it as Donna Noble, send the following body to `POST /api/driver/actions`.
+
+```json
+{
+  "user": "donna",
+  "action": "approveRelease",
+  "server": "staging",
+  "release": "summer-to-staging"
+}
+```
+
+The action determines which identifier to supply. You can find the IDs in [the current state](#reading-the-state).
+
+| Action | Field | Value |
+| --- | --- | --- |
+| proposeDraft, approveDraft, mergeDraft, withdrawDraft | draft | ID of the draft. |
+| proposeRelease | upTo | ID of the most recent available change to include. |
+| approveRelease, mergeRelease, withdrawRelease, squashRelease | release | ID of the release. |
+
+Check `result.ok` even when the response is HTTP 200. For example, if you send the approval request as `rose` instead of `donna`, the driver refuses because Rose proposed the release. The Sandbox returns HTTP 200 with `result.ok` set to `false` and `result.refusal.reason` set to `NOT_PERMITTED`.
+
+### Simulating a driver fault
+
+Send the following body to `POST /api/driver/faults` to make the driver fail whenever Filby UI tries to list changes. You can include a `message` with `FAIL` or use `SLOW` with a delay in `milliseconds`. Set `kind` to `NONE` to restore the operation. Omit `operation` when restoring all operations.
+
+```json
+{
+  "operation": "listChanges",
+  "kind": "FAIL"
+}
+```
+
+### Controlling a server
+
+To repeat the deployment in [Starting the sandbox](#starting-the-sandbox), load `partially-deployed` and send `{ "level": 8 }` to `POST /api/servers/staging/applied`. A numeric `level` applies to the `default` namespace unless you specify a `namespace`. The values `"ALL"` and `"NONE"` apply to every namespace unless you specify one. Migrations outside the selected namespace are unchanged.
+
+To simulate the booking system hook giving up on a notification, send the following body to `POST /api/servers/staging/hooks`. Reload Filby UI to see the change.
+
+```json
+{
+  "name": "booking-system/add-change-set/parks-v1",
+  "state": "GAVE_UP"
+}
+```
+
+To change the [server’s response mode](#the-filby-servers), send `POST /api/servers/staging/mode` with a `kind` of `ANSWERING`, `SILENT`, `STATUS` or `MALFORMED`. For `STATUS`, include the HTTP status code in `status`. Use `route` to limit `STATUS` or `MALFORMED` to one group of routes. Send `ANSWERING` with the same `route` to remove that override.
+
+### Reading the state
+
+`GET /api/state` returns the scenario, users, driver operations and the state of each server. This extract shows Staging in `partially-deployed`. The branch contains both migrations for *Catalogue 2027*, but the server has applied only the first.
+
+```json
+{
+  "state": {
+    "scenario": { "name": "partially-deployed" },
+    "ui": "http://localhost:4100",
+    "servers": [
+      {
+        "id": "staging",
+        "name": "Staging",
+        "branch": "staging",
+        "upstream": "development",
+        "releasesPage": "http://localhost:4100/park-db-staging/releases",
+        "levels": { "branch": { "default": 8 }, "server": { "default": 7 } },
+        "changes": [
+          {
+            "id": "catalogue-2027",
+            "packageVersion": "1.5.0",
+            "status": "PARTIAL",
+            "migrations": [
+              { "namespace": "default", "level": 7, "name": "0007.catalogue-grades-2027.yaml", "applied": true },
+              { "namespace": "default", "level": 8, "name": "0008.catalogue-models-2027.yaml", "applied": false }
+            ]
+          }
+        ],
+        "available": [
+          { "id": "summer-offers", "title": "Summer offers" },
+          { "id": "pitch-prices", "title": "Pitch prices" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The full response also lists the available `scenarios`, active `faults` and each simulated server’s `stub` settings. Changes, drafts and releases follow the [Driver Interface](../driver-interface/REFERENCE.md). The Sandbox includes the `packageVersion` of each change and draft. For simulated servers it also assigns each change on a branch a `status` of `DEPLOYED`, `PARTIAL`, `AWAITING` or `MERGED` based on the applied migrations and reported versions.
 
 ### Driving the sandbox from a browser test
 
-A test loads a scenario, opens Filby UI, changes the state through the API and reads the result. Load the scenario before opening the page, for the reason given under [The control page](#the-control-page). This Playwright script makes Staging stop answering and checks the Releases page.
+This example requires Playwright with WebKit installed and the Sandbox running on its default ports. The script loads the scenario before opening Filby UI so the *Releases* page starts with the right changes. It checks that Staging has two changes pending, then makes the server stop responding. After selecting *Refresh*, it checks that Filby UI reports the problem.
 
 ```js
 import { webkit } from 'playwright';
 
-const post = (path, body) => fetch(`http://localhost:4101${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const post = (path, body) => fetch(`http://localhost:4101${path}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body)
+});
 
 await post('/api/scenario', { name: 'awaiting-deployment' });
 
@@ -317,17 +394,19 @@ await page.getByText('Not responding').waitFor();
 await browser.close();
 ```
 
-A test that needs its own sandbox imports `createSandbox` from `sandbox/lib/index.js`. It takes the `scenario`, the `ports` as `{ ui, control, stubs }`, where 0 asks for any free port, and a `directory` of scenarios. `start()` listens, `urls` gives the addresses and `stop()` closes everything.
+If a test needs its own Sandbox, import `createSandbox` from [sandbox/lib/index.js](lib/index.js). It accepts a `scenario` name, a `directory` of scenarios and `ports` in the form `{ ui, control, stubs }`. Set any port to 0 to request a free port. Call `await sandbox.start()`, read the addresses from `sandbox.urls` and call `await sandbox.stop()` when the test finishes.
 
 ## Development
+
+From the repository root, run the Sandbox tests and the repository’s lint checks.
 
 ```bash
 npm test --workspace sandbox
 npm run lint
 ```
 
-The control page is [`public/index.html`](https://github.com/acuminous/filby/blob/main/sandbox/public/index.html) with one script and one stylesheet. It has no build step and shares no code with Filby UI. The sandbox reads the three files each time they are requested, so a change to them shows when the page is reloaded.
+The [control page](public/index.html) has one script and one stylesheet. It has no build step and shares no code with Filby UI. The Sandbox reads the three files on each request, so reload the page to see your changes.
 
-## License
+## Licence
 
-ISC. See [LICENSE.txt](https://github.com/acuminous/filby/blob/main/sandbox/LICENSE.txt).
+[ISC](LICENSE.txt)
