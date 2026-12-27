@@ -1,3 +1,7 @@
+[![Node.js CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/in-memory-driver-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/in-memory-driver-ci.yml)
+[![Node.js 22.15 or later](https://img.shields.io/badge/node-%3E%3D22.15-brightgreen?style=flat-square)](https://nodejs.org/)
+[![Licence](https://img.shields.io/badge/licence-ISC-blue?style=flat-square)](https://github.com/acuminous/filby/blob/main/in-memory-driver/LICENSE.txt)
+
 # Filby in-memory driver
 
 Try the Releases page in Filby UI or test a release workflow without connecting to a repository. The driver stores users, drafts, changes and releases in memory. Restarting Filby UI restores the initial data and signs everyone out.
@@ -30,7 +34,7 @@ npm install
 npm run build --workspace in-memory-driver
 ```
 
-Save this configuration as `filby-ui.json`. It connects to two running services. Ada and Ben can manage releases, Cy can also read drafts, and visitors can only read changes. Add the [seed](#the-seed) under the driver’s options to start with sample data.
+Save this configuration as `filby-ui.json`. It connects to two running services. Ada and Ben can manage releases, Cy can only read, and visitors can read changes but not drafts. Add the [seed](#the-seed) under the driver’s options to start with sample data.
 
 ```json
 {

@@ -136,7 +136,7 @@ Filby UI keeps the token in server memory and renews it while you are signed in.
 
 ## Releasing changes
 
-1. Open a pull request against the first branch. Propose it for review in Filby UI, then have another reviewer approve it before merging.
+1. Open a draft pull request against the first branch. Propose it for review in Filby UI, then have another reviewer approve it before merging.
 2. On the next environment’s Releases page, propose the newest change you want to include. The driver opens a pull request containing that change and all earlier outstanding changes. Only one release can be open per environment.
 3. Review and merge the release. To cancel it, withdraw the proposal. The driver closes the pull request and removes the branch it created.
 

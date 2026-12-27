@@ -80,7 +80,7 @@ Each change on a later server names who proposed, approved and merged the releas
 
 #### Releases merged without a merge commit
 
-A release that was squashed or rebased on GitHub is merged, and the server's branch does not contain the commit its pull request was opened from. The driver marks such a release as unlinked. Filby UI then shows "Release #12 was merged without a merge commit" at the top of that server's table, with the number of the pull request, and an amber marker on the server in the menu. The server is shown as not having received the changes of that release, and they are still offered as available.
+A release that was squashed or rebased on GitHub is merged, and the server's branch does not contain the commit its pull request was opened from. The driver marks such a release as unlinked. Filby UI then shows a warning above that server's table that names the pull request, and an amber marker on the server in the menu. The server is shown as not having received the changes of that release, and they are still offered as available.
 
 To put it right from Filby UI, release the same changes again.
 

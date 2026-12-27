@@ -1,3 +1,7 @@
+[![Node.js CI](https://img.shields.io/github/actions/workflow/status/acuminous/filby/sandbox-ci.yml?branch=main&style=flat-square&label=build)](https://github.com/acuminous/filby/actions/workflows/sandbox-ci.yml)
+[![Node.js 22.15 or later](https://img.shields.io/badge/node-%3E%3D22.15-brightgreen?style=flat-square)](https://nodejs.org/)
+[![Licence](https://img.shields.io/badge/licence-ISC-blue?style=flat-square)](https://github.com/acuminous/filby/blob/main/sandbox/LICENSE.txt)
+
 # Filby sandbox
 
 Reproduce a partial deployment, an unresponsive server or a failed hook in Filby UI. The sandbox runs the UI, an in-memory driver and simulated Filby servers locally. Change their state from a control page or the JSON API. You need neither a database nor a GitHub account.
