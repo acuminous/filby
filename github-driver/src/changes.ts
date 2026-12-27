@@ -52,7 +52,7 @@ export function levelOf(name: string): number | undefined {
 
 export function createChanges(configuration: Configuration, github: GitHub, history: History) {
   const { repo } = history;
-  const { repository, folders } = configuration;
+  const { repository, folders, addresses } = configuration;
 
   function person(session: Session, account: Account): Promise<User> {
     return github.once(session, `user ${account.login}`, async () => {
@@ -124,12 +124,12 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
       const commit = await history.load(session, sha);
       if (!commit) throw new Error(`GitHub did not return the commit ${sha}`);
       const { title, comment, authored, approved, draft } = parseMessage(commit.message);
-      const described = { id: sha, title, comment, ...classify(await filesOf(session, sha), `https://github.com/${repository}/blob/${sha}`), authoredAt: commit.authoredAt };
+      const described = { id: sha, title, comment, ...classify(await filesOf(session, sha), `${addresses.site}/${repository}/blob/${sha}`), authoredAt: commit.authoredAt };
       if (authored !== undefined) {
-        const approver = approved === undefined ? undefined : fromTrailer(approved);
-        const number = pullNumber(draft, repository);
+        const approver = approved === undefined ? undefined : fromTrailer(approved, addresses);
+        const number = pullNumber(draft, repository, addresses);
         const approval = approver && number !== undefined ? (await approvals(session, number, false)).find((each) => each.approver.id === approver.id) : undefined;
-        return compact({ ...described, link: isLink(draft) ? draft : commit.link, author: fromTrailer(authored), approver, approvedAt: approval?.approvedAt });
+        return compact({ ...described, link: isLink(draft) ? draft : commit.link, author: fromTrailer(authored, addresses), approver, approvedAt: approval?.approvedAt });
       }
       const pull = await mergedPull(session, sha);
       if (!pull) return { ...described, link: commit.link, author: await committer(session, commit) };
@@ -223,7 +223,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     const added = await adding(session, top, file.path);
     if (!added) return undefined;
     const { migrations, author, authoredAt, approver, approvedAt, link } = await core(session, added.sha);
-    const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `https://github.com/${repository}/blob/${added.sha}/${encodeURI(file.path)}` };
+    const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `${addresses.site}/${repository}/blob/${added.sha}/${encodeURI(file.path)}` };
     const merge = await carrier(session, server.upstream === undefined ? undefined : { server, base: from }, added);
     return compact({ migration, author, authoredAt, approver, approvedAt, release: merge && (await released(session, merge, server.branch)), link });
   }

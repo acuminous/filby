@@ -1,4 +1,5 @@
 import type { User } from '@filby/driver-interface';
+import type { Addresses } from './addresses.js';
 
 export type MigrationsFolder = {
   folder: string;
@@ -8,6 +9,7 @@ export type MigrationsFolder = {
 export type FactoryOptions = {
   repository: string;
   clientId: string;
+  host?: string;
   migrations?: string | MigrationsFolder[];
   packageFile?: string;
 };
@@ -30,6 +32,7 @@ export type Server = {
 export type Configuration = {
   repository: string;
   clientId: string;
+  addresses: Addresses;
   folders: Folder[];
   packageFile: string;
   servers: Server[];

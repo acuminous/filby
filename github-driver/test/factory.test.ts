@@ -39,6 +39,13 @@ describe('The factory that Filby UI calls', () => {
     rejects({ ...options, packageFile: 7 }, servers, /packageFile must be a path/);
   });
 
+  it('accepts the host of a GitHub Enterprise installation, and refuses an address or anything else that is not a host name', () => {
+    create({ options: { ...options, host: 'github.example.com' }, servers });
+    create({ options: { ...options, host: ' GitHub.Example.com:8443 ' }, servers });
+    create({ options: { ...options, host: 'octocorp.ghe.com' }, servers });
+    for (const host of ['https://github.example.com', 'github.example.com/api/v3', 'github.example.com/', '', 7, 'git hub.example.com', '.example.com']) rejects({ ...options, host }, servers, /host must be the host name of your GitHub installation/);
+  });
+
   it('refuses anything that looks like a secret', () => {
     for (const key of ['clientSecret', 'token', 'privateKey', 'password']) rejects({ ...options, [key]: 'x' }, servers, new RegExp(`the options hold '${key}'\\. The driver needs no secret`));
   });
