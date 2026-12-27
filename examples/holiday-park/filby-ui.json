@@ -15,7 +15,7 @@
             "path": "/projections",
             "target": ".sidebar nav",
             "title": "A Filby service",
-            "text": "Park DB (Staging) is a running Filby service. The menu lists what it holds: projections, entities, enums and hooks."
+            "text": "Park DB (Staging) is a running Filby service. The menu lists what it holds: projections, entities, enums and hooks. Releases lists the changes made to it."
           },
           {
             "path": "/projections",
@@ -112,6 +112,56 @@
             "target": ".hook-page",
             "title": "Hooks",
             "text": "A hook tells another system that data has changed. This one sends a webhook when a change set that affects Parks (Minimal) v1 is loaded. The table shows the state of its notifications."
+          },
+          {
+            "path": "/releases",
+            "target": "table.releases",
+            "title": "Releases",
+            "text": "A change is a set of migrations or code merged into this server's branch in source control. The Releases page lists the changes, newest first."
+          },
+          {
+            "path": "/releases",
+            "target": ".server-bar",
+            "title": "What the server is running",
+            "text": "The service reports its migration level and package version. Filby UI compares them with the branch. Up to date means every change on the branch has been deployed."
+          },
+          {
+            "path": "/releases",
+            "target": "table.releases tbody tr:first-child",
+            "title": "Reading a status",
+            "text": "Each change says who wrote and approved it, and whether the service has deployed it."
+          },
+          {
+            "path": "/releases",
+            "signIn": "rose",
+            "title": "Sign in",
+            "text": "Drafts and the buttons that act on a change appear once you sign in. Sign in as rose with the password rose."
+          },
+          {
+            "path": "/releases",
+            "target": "table.releases tbody tr:nth-child(1) td.acts",
+            "title": "A draft",
+            "text": "A draft is a change that has not been merged yet. You wrote this one. Propose asks someone else to review it."
+          },
+          {
+            "path": "/releases",
+            "target": "table.releases tbody tr:nth-child(2) td.acts",
+            "title": "Awaiting approval",
+            "text": "Sarah proposed this draft. Anyone but its author can approve it. Once approved, it can be merged into the branch and deployed."
+          },
+          {
+            "path": "/releases",
+            "environment": "Production",
+            "target": "table.releases tbody tr:nth-child(1) td.acts",
+            "title": "Releasing to Production",
+            "text": "Production receives its changes from Staging. This change is on Staging and available for release. Propose starts a release of this change and every earlier one still available, for someone else to approve and merge."
+          },
+          {
+            "path": "/releases",
+            "environment": "Production",
+            "target": ".sidebar nav",
+            "title": "Something to act on",
+            "text": "A blue marker on a server in the menu means there is something you can act on there, such as a draft to approve or a change to release."
           },
           {
             "path": "/projections",

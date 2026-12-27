@@ -30,6 +30,7 @@ Filby UI now lets you review changes, promote them between environments and chec
 - Hooks and Releases show relative times by default. Set `timeFormat` to `precise` to show dates and times.
 - You can now change the page size even when all results fit on one page.
 - The Tour button has moved from the foot of the menu to the top bar.
+- A [tour step](REFERENCE.md#guided-tours) can now open a page on another environment and can wait for the reader to sign in as a named user. The holiday park tour now covers Releases.
 
 ## 1.0.0
 

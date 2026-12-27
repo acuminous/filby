@@ -683,7 +683,19 @@ describe('API', () => {
     const [{ tour }] = ui.servers;
     if (!tour) throw new Error('The first server of the example has no tour');
 
+    it('asks for a user and an environment the example has, on its Releases steps', () => {
+      const releases = tour.steps.filter((step: { path: string }) => step.path === '/releases');
+      const users = ui.drivers['@filby/in-memory-driver'].users.map(({ userName }: { userName: string }) => userName);
+      const environments = ui.servers.map(({ environment }: { environment: string }) => environment);
+      ok(releases.length > 0);
+      for (const { signIn, environment } of releases) {
+        ok(signIn === undefined || users.includes(signIn), `${signIn} is not a user`);
+        ok(environment === undefined || environments.includes(environment), `${environment} is not an environment`);
+      }
+    });
+
     for (const [index, step] of tour.steps.entries()) {
+      if (step.path === '/releases') continue;
       it(`step ${index + 1}, ${step.title}, opens something the service holds`, async () => {
         const [resource, changeSetId] = new URL(step.path, 'http://localhost').pathname.split('/change-sets/');
         const declaration = resource.replace(/\/(design|hooks)$/, '');

@@ -36,13 +36,14 @@ function Shell() {
   const servers = resource.status === 'ready' ? resource.data : [];
   const id = serverIn(path);
   const server = id === undefined ? servers[0] : servers.find((candidate) => candidate.id === id);
+  const guide = server?.tour ? server : servers.find(({ tour }) => tour?.steps.some((step) => step.server === server?.id));
   return (
     <div class="shell">
       <Menu servers={servers} viewed={server} section={releasesIn(path) ? 'releases' : kindIn(path)} />
       <SignInBanner servers={servers} />
       <div class="page">
         <header class="topbar">
-          {server?.tour && <TourButton server={server} />}
+          {guide && <TourButton server={guide} />}
           <Search server={server} />
         </header>
         <main>

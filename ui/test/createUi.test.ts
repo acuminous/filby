@@ -152,6 +152,26 @@ describe('createUi', () => {
       });
     });
 
+    it('tells the browser which server a step for another environment opens, and which user a step needs', async () => {
+      const toured = [...steps, { path: '/releases', signIn: 'rose', title: 'Sign in', text: 'Sign in as rose.' }, { path: '/releases', environment: 'Production', title: 'Production', text: 'Changes to Production.' }];
+      const servers = [
+        { name: 'Parks', environment: 'Staging', url: 'http://localhost:3000', tour: { steps: toured } },
+        { name: 'Parks', environment: 'Production', url: 'http://localhost:3001' },
+        { name: 'Prices', environment: 'Production', url: 'http://localhost:3002' },
+      ];
+      const response = await createUi({ dist: DIST, servers }).fetch(new Request('http://localhost/config.json'));
+      const [staging] = (await response.json()).servers;
+      expect(staging.tour.steps).toEqual([...steps, toured[2], { path: '/releases', server: 'parks-production', title: 'Production', text: 'Changes to Production.' }]);
+    });
+
+    it('rejects a step for an environment the service does not have', () => {
+      const servers = [
+        { name: 'Parks', environment: 'Staging', url: 'http://localhost:3000', tour: { steps: [{ ...steps[0], environment: 'Production' }] } },
+        { name: 'Prices', environment: 'Production', url: 'http://localhost:3002' },
+      ];
+      expect(() => createUi({ servers } as never)).toThrow("The tour of server 'Parks (Staging)' has a step for 'Production', which is not an environment of 'Parks'");
+    });
+
     it('rejects a property of a tour or of a step that the tour does not read', () => {
       const toured = (tour: unknown) => () => createUi({ servers: [{ name: 'Example', url: 'http://localhost:3000', tour }] } as never);
       expect(toured({ steps: [{ ...steps[0], onNextClick: 'alert(1)' }] })).toThrow("Invalid config: /servers/0/tour/steps/0 must NOT have additional property 'onNextClick'");
