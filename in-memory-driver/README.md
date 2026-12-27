@@ -37,7 +37,7 @@ npm install
 npm run build --workspace in-memory-driver
 ```
 
-Filby UI loads a driver that a server's `source` names in its configuration file, and reads the driver's options from the file's `drivers` key. This `filby-ui.json` has a pipeline of two servers. Changes enter at Staging and are released from there to Production. Ada and Ben can do everything, Cy can read and cannot act, and a visitor who has not signed in can read the changes and not the drafts.
+Filby UI loads a driver that a server's `source` names in its configuration file, and reads the driver's options from the file's `drivers` key. This `filby-ui.json` has a pipeline of two servers. Changes enter at Staging and are released from there to Production. Rose and Donna can do everything, Sarah can read and cannot act, and a visitor who has not signed in can read the changes and not the drafts.
 
 ```json
 {
@@ -49,9 +49,9 @@ Filby UI loads a driver that a server's `source` names in its configuration file
     "@filby/in-memory-driver": {
       "name": "In-Memory Stub",
       "users": [
-        { "userName": "ada", "name": "Ada Okafor", "password": "ada" },
-        { "userName": "ben", "name": "Ben Hughes", "password": "ben" },
-        { "userName": "cy", "name": "Cy Thomas", "password": "cy" }
+        { "userName": "rose", "name": "Rose Tyler", "password": "rose" },
+        { "userName": "donna", "name": "Donna Noble", "password": "donna" },
+        { "userName": "sarah", "name": "Sarah Jane Smith", "password": "sarah" }
       ],
       "access": {
         "nobody": {
@@ -59,15 +59,15 @@ Filby UI loads a driver that a server's `source` names in its configuration file
           "park-db-production": ["READ_CHANGES"]
         },
         "users": {
-          "ada": {
+          "rose": {
             "park-db-staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
             "park-db-production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
           },
-          "ben": {
+          "donna": {
             "park-db-staging": ["READ_DRAFTS", "PROPOSE_DRAFT", "APPROVE_DRAFT", "MERGE_DRAFT", "WITHDRAW_DRAFT"],
             "park-db-production": ["PROPOSE_RELEASE", "APPROVE_RELEASE", "MERGE_RELEASE", "WITHDRAW_RELEASE"]
           },
-          "cy": {
+          "sarah": {
             "park-db-staging": ["READ_DRAFTS"]
           }
         }
@@ -139,7 +139,7 @@ Filby UI shows the name of each server's branch on its Releases page. Give a ser
 | `MERGE_RELEASE` | Merging an approved release | A server with an upstream |
 | `WITHDRAW_RELEASE` | Withdrawing a proposed or an approved release | A server with an upstream |
 
-A visitor can be given the two reading members only. A signed-in user has whatever a visitor has on the server as well as their own, which is why Cy can read the changes on both servers in the example above.
+A visitor can be given the two reading members only. A signed-in user has whatever a visitor has on the server as well as their own, which is why Sarah can read the changes on both servers in the example above.
 
 The driver reports this access to Filby UI and holds every request to it. A request from a visitor for something a visitor cannot read is refused with `NOT_SIGNED_IN`, as is any attempt to propose, approve, merge or withdraw without signing in. A request from a signed-in user who lacks the member it needs is refused with `NOT_PERMITTED`.
 
@@ -154,8 +154,8 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "id": "vat-rates",
       "title": "Initial VAT rates",
       "comment": "The standard and reduced rates since 2011",
-      "author": "ada",
-      "approver": "ben",
+      "author": "rose",
+      "approver": "donna",
       "migrations": [{ "namespace": "default", "level": 1, "name": "0001.initial-vat-rates.yaml" }],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.4.0",
@@ -164,15 +164,15 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
         "park-db-production": "2026-11-04T09:00:00Z"
       },
       "releasedBy": {
-        "park-db-production": { "proposer": "ben", "approver": "ada" }
+        "park-db-production": { "proposer": "donna", "approver": "rose" }
       }
     },
     {
       "id": "parks",
       "title": "Parks",
       "comment": "The parks that open in 2027",
-      "author": "ben",
-      "approver": "ada",
+      "author": "donna",
+      "approver": "rose",
       "migrations": [{ "namespace": "default", "level": 2, "name": "0002.parks.yaml" }],
       "changeTypes": ["MIGRATIONS", "CODE"],
       "packageVersion": "1.5.0",
@@ -187,7 +187,7 @@ The seed is the `seed` key of the options. It holds what exists when the driver 
       "server": "park-db-staging",
       "title": "Park opening dates",
       "comment": "Opening and closing dates for the 2027 season",
-      "author": "ada",
+      "author": "rose",
       "migrations": [{ "namespace": "default", "level": 3, "name": "0003.park-opening-dates.yaml" }],
       "changeTypes": ["MIGRATIONS"],
       "packageVersion": "1.5.1",
@@ -228,7 +228,7 @@ List changes oldest first. A change has these keys as well as the ones above.
 
 A change that is on a server must also be on that server's upstream. A change that is on the upstream and not on the server is available to the server, and can be proposed in a release. In the seed above, Parks is available to Production.
 
-A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The date in `since` is the time the release was merged. The release was approved at that time too, and proposed when it was approved, unless the entry gives `approvedAt` and `proposedAt`. The approver merged it, unless the entry names another user as `merger`. In the seed above, Ben proposed the release that carried Initial VAT rates to Production and Ada approved it.
+A change reaches a server with an upstream only in a release, so `releasedBy` must have an entry for every such server in `since`, and for no other. The date in `since` is the time the release was merged. The release was approved at that time too, and proposed when it was approved, unless the entry gives `approvedAt` and `proposedAt`. The approver merged it, unless the entry names another user as `merger`. In the seed above, Donna proposed the release that carried Initial VAT rates to Production and Rose approved it.
 
 The driver reports these users wherever the interface asks who released a change. A change that a server has names the release to that server, as does the answer to where one of its migrations came from. A change that is available to a server names the release that carried it to the upstream. In a pipeline of three servers, a change that is on the second and available to the third therefore names who released it to the second. Parks names no release as an available change, because Staging is a first server and receives changes from drafts.
 
@@ -261,12 +261,12 @@ A release in the seed is one that has been proposed and is waiting to be approve
 | `name` | No | What Filby UI calls the release, such as `#12` |
 | `link` | No | An absolute URL for the release |
 
-Adding this to the seed above proposes Parks to Production, for Ben to approve. With `"approvals": [{ "approver": "ben", "approvedAt": "2026-12-02T10:00:00Z" }]` the release would be waiting to be merged. With `"squashed": { "merger": "ada", "mergedAt": "2026-12-02T11:00:00Z" }` as well, it would be merged and unlinked.
+Adding this to the seed above proposes Parks to Production, for Donna to approve. With `"approvals": [{ "approver": "donna", "approvedAt": "2026-12-02T10:00:00Z" }]` the release would be waiting to be merged. With `"squashed": { "merger": "rose", "mergedAt": "2026-12-02T11:00:00Z" }` as well, it would be merged and unlinked.
 
 ```json
 {
   "releases": [
-    { "id": "parks-to-production", "server": "park-db-production", "upTo": "parks", "proposer": "ada", "proposedAt": "2026-12-02T09:00:00Z" }
+    { "id": "parks-to-production", "server": "park-db-production", "upTo": "parks", "proposer": "rose", "proposedAt": "2026-12-02T09:00:00Z" }
   ]
 }
 ```
@@ -331,7 +331,7 @@ import { registerCases } from '@filby/driver-interface/node-test';
 import { createFixture } from '@filby/in-memory-driver/fixture';
 
 const fixture = createFixture(configuration, {
-  users: { one: 'ada', two: 'ben' },
+  users: { one: 'rose', two: 'donna' },
   servers: { first: 'staging', second: 'production' },
 });
 
@@ -344,7 +344,7 @@ A fixture starts with no seed. Its `draftArrives` and `changeArrives` add a draf
 
 A test or a demonstration sometimes needs the driver to change while Filby UI is using it, as a repository does when someone merges a pull request. `createControlledDriver` takes the same arguments as `createDriver`, and returns the driver with a controller. Give the driver to Filby UI and keep the controller. Filby UI reads whatever the controller has changed on its next request. The controller is for tests and demonstrations, and the [sandbox](https://github.com/acuminous/filby/tree/main/sandbox) is built on it.
 
-Filby UI asks a driver about a server by the server's identifier, so the configuration names each server by its identifier, as the options do. This example makes a change arrive on Staging, then releases it to Production. Ada proposes the release, Ben approves it and Ada merges it.
+Filby UI asks a driver about a server by the server's identifier, so the configuration names each server by its identifier, as the options do. This example makes a change arrive on Staging, then releases it to Production. Rose proposes the release, Donna approves it and Rose merges it.
 
 ```js
 import { createControlledDriver } from '@filby/in-memory-driver';
@@ -355,7 +355,7 @@ const { driver, controller } = createControlledDriver(configuration, seed);
 const ui = createUi({ servers, drivers: { '@filby/in-memory-driver': driver } });
 
 const id = controller.changeArrives('staging', {
-  author: 'ada',
+  author: 'rose',
   title: 'Pitch prices',
   comment: 'Prices for touring pitches in 2027',
   migrations: [{ namespace: 'default', level: 4, name: '0004.pitch-prices.yaml' }],
@@ -363,10 +363,10 @@ const id = controller.changeArrives('staging', {
   packageVersion: '1.5.1',
 });
 
-const proposed = await controller.as('ada').proposeRelease('production', id);
+const proposed = await controller.as('rose').proposeRelease('production', id);
 if (proposed.ok) {
-  await controller.as('ben').approveRelease('production', proposed.value.id);
-  await controller.as('ada').mergeRelease('production', proposed.value.id);
+  await controller.as('donna').approveRelease('production', proposed.value.id);
+  await controller.as('rose').mergeRelease('production', proposed.value.id);
 }
 ```
 

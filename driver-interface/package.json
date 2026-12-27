@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "REFERENCE.md"
   ],
   "publishConfig": {
     "access": "public"

@@ -42,15 +42,15 @@ describe('The examples in the README', () => {
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'park-db-production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
     const present = accepted(await driver.listChanges({ server: 'park-db-production', listing: ChangeListing.PRESENT, page })).items;
     assert.deepEqual(ids(present), ['vat-rates']);
-    assert.deepEqual(present[0]?.release, { proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-11-04T09:00:00Z', approvals: [{ approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-11-04T09:00:00Z' }], merger: { id: 'ada', name: 'Ada Okafor' } });
+    assert.deepEqual(present[0]?.release, { proposer: { id: 'donna', name: 'Donna Noble' }, proposedAt: '2026-11-04T09:00:00Z', approvals: [{ approver: { id: 'rose', name: 'Rose Tyler' }, approvedAt: '2026-11-04T09:00:00Z' }], merger: { id: 'rose', name: 'Rose Tyler' } });
 
-    const cy = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'cy', password: 'cy' }));
-    const ben = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'ben', password: 'ben' }));
-    if (cy.status !== SignInStatus.SIGNED_IN || ben.status !== SignInStatus.SIGNED_IN) assert.fail('Expected Cy and Ben to be signed in');
-    assert.deepEqual(await driver.access({ session: cy.session, server: 'park-db-staging' }), [Access.READ_CHANGES, Access.READ_DRAFTS]);
-    assert.deepEqual(await driver.access({ session: cy.session, server: 'park-db-production' }), [Access.READ_CHANGES]);
-    assert.deepEqual(ids(accepted(await driver.listDrafts({ session: cy.session, server: 'park-db-staging', page })).items), ['park-opening-dates']);
-    assert.equal(accepted(await driver.approveRelease({ session: ben.session, server: 'park-db-production', release: 'parks-to-production' })).state, ReleaseState.APPROVED);
+    const sarah = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'sarah', password: 'sarah' }));
+    const donna = accepted(await driver.signIn({ method: SignInMethod.PASSWORD, userName: 'donna', password: 'donna' }));
+    if (sarah.status !== SignInStatus.SIGNED_IN || donna.status !== SignInStatus.SIGNED_IN) assert.fail('Expected Sarah and Donna to be signed in');
+    assert.deepEqual(await driver.access({ session: sarah.session, server: 'park-db-staging' }), [Access.READ_CHANGES, Access.READ_DRAFTS]);
+    assert.deepEqual(await driver.access({ session: sarah.session, server: 'park-db-production' }), [Access.READ_CHANGES]);
+    assert.deepEqual(ids(accepted(await driver.listDrafts({ session: sarah.session, server: 'park-db-staging', page })).items), ['park-opening-dates']);
+    assert.equal(accepted(await driver.approveRelease({ session: donna.session, server: 'park-db-production', release: 'parks-to-production' })).state, ReleaseState.APPROVED);
   });
 
   it('create a driver from the seed without the release', () => {
