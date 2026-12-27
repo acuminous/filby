@@ -18,16 +18,16 @@ The [holiday park example](../examples/holiday-park) comes preconfigured with tw
 | Donna Noble | donna | donna |
 | Sarah Jane Smith | sarah | sarah |
 
-Try releasing two changes from Staging to Production.
+Donna Noble has proposed releasing two changes from Staging to Production. She cannot approve her own proposal.
 
-1. Sign in as Rose Tyler and open *Releases* under Production.
-2. Choose *Propose* beside *Shorten the webhook timeout*. Notice that the release also includes *Add examples to the OpenAPI document*. Confirm the proposal.
-3. Sign out and sign back in as Donna Noble. Rose cannot approve her own proposal.
-4. Approve the release, then merge it. Check that both changes now appear on the Production branch.
+1. Sign in as Rose Tyler and open *Releases* under *Production*. Both changes show *Awaiting approval*.
+2. Choose *Approve* beside *Shorten the webhook timeout*. The dialogue also lists *Add examples to the OpenAPI document*.
+3. Review both changes and choose *Approve* again to confirm.
+4. Sign out and sign back in as Donna Noble. Choose *Merge* and confirm the merge. Check that both changes now appear on the Production branch.
 
 <p align="center">
-  <img src="../docs/images/releases.jpg" alt="Rose Tyler signed in to Park DB. The Production Releases page shows two available changes, each with a Propose button."><br>
-  <em>The Production Releases page before Rose proposes the release. Two changes are available from Staging.</em>
+  <img src="../docs/images/releases.jpg" alt="Rose Tyler viewing the Production Releases page. Two changes proposed by Donna Noble are awaiting approval."><br>
+  <em>Rose can approve or reject Donna’s proposal. Her decision applies to both changes.</em>
 </p>
 
 Staging and Production have separate simulated branches but share the same running holiday park service. Merging a release updates the simulated repository without deploying code or applying migrations. Filby UI can show a change as deployed immediately if the service already runs that version. Restart Filby UI to restore the example to its original state.

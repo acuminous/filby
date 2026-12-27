@@ -192,15 +192,22 @@ A hook lets a service respond to an event, such as a new catalogue being loaded 
 The *Releases* page compares the changes on an environment’s branch with the migrations and application versions reported by its server. The first environment in a pipeline shows open drafts. Each subsequent environment shows changes available for release from its upstream environment.
 
 <p align="center">
-  <img src="../docs/images/releases.jpg" alt="Rose Tyler viewing Production releases for Park DB. Two changes are available from Staging and one is deployed."><br>
-  <em>Production releases. Two changes are available from Staging. Seasons by year has already been deployed.</em>
+  <img src="../docs/images/releases.jpg" alt="Rose Tyler viewing Production releases for Park DB. Donna Noble’s proposal has Approve and Reject buttons."><br>
+  <em>Production releases. Two changes from Staging are awaiting approval. Seasons by year has already been deployed.</em>
 </p>
 
-To propose a release, select the most recent change you want to include. The release also includes every earlier change still available to that environment. In the example, choosing *Propose* beside *Shorten the webhook timeout* also includes *Add examples to the OpenAPI document*. Review the changes in the confirmation dialogue before submitting the proposal.
+In the holiday park example, Donna Noble has already proposed a release to Production. Sign in as Rose Tyler and choose *Approve* beside *Shorten the webhook timeout*. Review both changes in the confirmation dialogue and choose *Approve* again.
 
 <p align="center">
-  <img src="../docs/images/release-proposal.jpg" alt="Propose a release to Production dialogue listing Shorten the webhook timeout and Add examples to the OpenAPI document, with Cancel and Propose buttons."><br>
-  <em>Release proposal. Rose can review both changes before proposing the release to Production.</em>
+  <img src="../docs/images/release-approval.jpg" alt="Approve the release to Production dialogue listing Shorten the webhook timeout and Add examples to the OpenAPI document."><br>
+  <em>Release approval. Once Rose approves the release, Donna can merge it.</em>
+</p>
+
+Only one release can be open for a server at a time. To try proposing a release yourself, choose *Reject* instead of *Approve* and confirm the rejection. Both changes return to *Available*, each with a *Propose* button. Choose *Propose* beside the most recent change you want to include. The release also includes every earlier change still available to that environment.
+
+<p align="center">
+  <img src="../docs/images/release-proposal.jpg" alt="Propose a release to Production dialogue listing Shorten the webhook timeout and Add examples to the OpenAPI document."><br>
+  <em>Release proposal. Selecting “Shorten the webhook timeout” also includes the earlier change, “Add examples to the OpenAPI document”.</em>
 </p>
 
 Once the release has been approved and merged, your deployment pipeline deploys the service and Filby Framework applies its migrations. Filby UI shows the deployment status as the server reports progress. In the holiday park example, the two simulated branches share a single running service, so merging a release changes the repository without deploying anything. To follow a release through separate deployments, see [Manage Filby releases with GitHub](https://github.com/acuminous/filby/blob/main/tutorials/04-manage-releases-with-github.md).

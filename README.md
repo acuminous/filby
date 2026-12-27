@@ -70,8 +70,8 @@ The following screenshots are from the [holiday park example](examples/holiday-p
 </p>
 
 <p align="center">
-  <img src="docs/images/releases.jpg" alt="Releases page showing two changes available for release from Staging to Production and one deployed change"><br>
-  <em>Releases. Follow changes through a deployment pipeline. Here, two changes from Staging are available for release to Production and one has already been deployed.</em>
+  <img src="docs/images/releases.jpg" alt="Production Releases page showing two changes awaiting approval and one deployed change"><br>
+  <em>Releases. Follow changes through a deployment pipeline. Here, Donna Noble’s proposal to release two changes from Staging to Production is awaiting approval.</em>
 </p>
 
 ### Driver Interface

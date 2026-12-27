@@ -7,24 +7,25 @@ import { createFilbyDriver } from '../src/index.js';
 import { accepted } from './support.js';
 
 const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
-const [file, folders, ...rest] = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
+const [file, folders, enterprise, ...rest] = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1] as string));
 
 function serversOf(configured: { name: string; environment: string; source: { driver: string; branch: string }; upstream?: string }[]): DriverServer[] {
   return configured.map(({ name, environment, source: { driver, ...source }, upstream }) => ({ id: environment.toLowerCase(), name: `${name} (${environment})`, source, ...(upstream && { upstream: upstream.toLowerCase() }) }));
 }
 
 describe('The examples in the README', () => {
-  it('are a configuration file for Filby UI and the options for several migrations folders', () => {
+  it('show the Filby UI configuration, multiple migration folders and a GitHub Enterprise host', () => {
     assert.deepEqual(rest, []);
     assert.deepEqual(Object.keys(file), ['servers', 'drivers']);
     assert.deepEqual(Object.keys(file.drivers), ['@filby/github-driver']);
     assert.deepEqual(Object.keys(folders), ['repository', 'clientId', 'migrations', 'packageFile']);
+    assert.deepEqual(enterprise.drivers['@filby/github-driver'], { ...file.drivers['@filby/github-driver'], host: 'github.example.com' });
     for (const server of file.servers) assert.equal(server.source.driver, '@filby/github-driver');
   });
 
   it('create a driver for the pipeline the README describes', async () => {
     const servers = serversOf(file.servers);
-    for (const options of [file.drivers['@filby/github-driver'], folders]) {
+    for (const options of [file.drivers['@filby/github-driver'], folders, enterprise.drivers['@filby/github-driver']]) {
       const driver = createFilbyDriver({ options, servers });
       assert.deepEqual(await driver.capabilities(), { name: 'GitHub', signIn: SignInMethod.DEVICE, mergesOnApproval: false });
       assert.deepEqual(
@@ -40,7 +41,7 @@ describe('The examples in the README', () => {
   });
 
   it('name every option the driver reads', () => {
-    for (const option of ['repository', 'clientId', 'migrations', 'packageFile']) assert.match(readme, new RegExp(`\\| ${option} \\|`));
+    for (const option of ['repository', 'clientId', 'host', 'migrations', 'packageFile']) assert.match(readme, new RegExp(`\\| ${option} \\|`));
   });
 
   it('allow squash for drafts and require merge commits on the branches that receive releases', () => {

@@ -188,15 +188,29 @@ Merging updates the branch. Your deployment process updates the running service 
 
 ### GitHub Enterprise
 
-The driver uses GitHub.com unless you set the `host` option. For GitHub Enterprise Server, set it to the host name of your installation, such as `github.example.com`. For GitHub Enterprise Cloud with data residency, set it to your `ghe.com` host, such as `octocorp.ghe.com`. The driver then signs users in at that host, calls its REST and GraphQL APIs and links to its commits and pull requests. Register the GitHub App on the same installation and enable Device Flow.
+Add `host` to the [driver options](#driver-options) in `filby-ui.json`. For GitHub Enterprise Server, use the host name of your installation, including the port if required. For GitHub Enterprise Cloud with data residency, use the `ghe.com` host name alone, such as `octocorp.ghe.com`. Omit `https://` and any path. If you leave out `host`, the driver uses GitHub.com.
 
-The driver has not been tested with GitHub Enterprise. Pull requests to fix any problems are welcome.
+```json
+{
+  "drivers": {
+    "@filby/github-driver": {
+      "repository": "example/reference-data",
+      "clientId": "Iv23xxxxxxxxxxxxxxxx",
+      "host": "github.example.com"
+    }
+  }
+}
+```
+
+Register the GitHub App on the same host as your repository and enable [Device Flow](#authenticating-with-github). The driver uses `host` to build the sign-in, REST and GraphQL URLs and links to commits, files, pull requests and user profiles.
+
+We expect the driver to work with both editions. Automated tests check the URLs it generates. We have no GitHub Enterprise installation to test against, so neither edition is officially supported. We welcome pull requests from anyone who can test their changes on GitHub Enterprise.
 
 ### Sessions and sign-out
 
 The driver keeps pending sign-ins and active sessions in the memory of the Filby UI instance that started them. If you run several instances, configure session affinity from the first sign-in request, before Filby UI sets the session cookie. Restarting an instance ends its sessions. Users of that instance must sign in again.
 
-The driver renews expiring access tokens as needed. Choosing *Sign out* clears the Filby UI session cookie and discards the session and its tokens. The tokens remain valid on GitHub until they expire or are revoked. To withdraw the app's access, [revoke its authorisation in your GitHub account settings](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps).
+The driver renews expiring access tokens as needed. Choosing *Sign out* clears the Filby UI session cookie and discards the session and its tokens. The tokens remain valid on GitHub until they expire or are revoked. By default, access tokens expire after eight hours and refresh tokens after six months. GitHub’s standard revocation endpoint requires the app’s client secret, which the driver does not hold. The alternative, [`POST /credentials/revoke`](https://docs.github.com/en/rest/credentials/revoke), is intended for exposed credentials and could trigger a warning email and a security log entry each time you sign out. To withdraw the app's access, [revoke its authorisation in your GitHub account settings](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps).
 
 ## Troubleshooting
 
