@@ -127,7 +127,7 @@
           },
           {
             "path": "/releases",
-            "target": "table.releases tbody tr:first-child",
+            "target": "table.releases tbody tr:last-child",
             "title": "Reading a status",
             "text": "Each change says who wrote and approved it, and whether the service has deployed it."
           },

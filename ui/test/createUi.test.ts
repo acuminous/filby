@@ -1,6 +1,8 @@
+import { interfaceVersion } from '@filby/driver-interface';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stubDriver } from './stubDriver';
 import { createUi } from '../lib/index.js';
 import { rewritePrefix } from '../lib/servers.js';
 import { type Call, type Seen, type Server, application, close, instance, listen } from './upstream.js';
@@ -155,11 +157,11 @@ describe('createUi', () => {
     it('tells the browser which server a step for another environment opens, and which user a step needs', async () => {
       const toured = [...steps, { path: '/releases', signIn: 'rose', title: 'Sign in', text: 'Sign in as rose.' }, { path: '/releases', environment: 'Production', title: 'Production', text: 'Changes to Production.' }];
       const servers = [
-        { name: 'Parks', environment: 'Staging', url: 'http://localhost:3000', tour: { steps: toured } },
+        { name: 'Parks', environment: 'Staging', url: 'http://localhost:3000', source: { driver: '@example/repository' }, tour: { steps: toured } },
         { name: 'Parks', environment: 'Production', url: 'http://localhost:3001' },
         { name: 'Prices', environment: 'Production', url: 'http://localhost:3002' },
       ];
-      const response = await createUi({ dist: DIST, servers }).fetch(new Request('http://localhost/config.json'));
+      const response = await createUi({ dist: DIST, servers, drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never).fetch(new Request('http://localhost/config.json'));
       const [staging] = (await response.json()).servers;
       expect(staging.tour.steps).toEqual([...steps, toured[2], { path: '/releases', server: 'parks-production', title: 'Production', text: 'Changes to Production.' }]);
     });
@@ -170,6 +172,11 @@ describe('createUi', () => {
         { name: 'Prices', environment: 'Production', url: 'http://localhost:3002' },
       ];
       expect(() => createUi({ servers } as never)).toThrow("The tour of server 'Parks (Staging)' has a step for 'Production', which is not an environment of 'Parks'");
+    });
+
+    it('rejects a step that signs in on a server with no source', () => {
+      const servers = [{ name: 'Parks', url: 'http://localhost:3000', tour: { steps: [{ ...steps[0], signIn: 'rose' }] } }];
+      expect(() => createUi({ servers } as never)).toThrow("The tour of server 'Parks' has a step that signs in, and the server has no source to sign in to");
     });
 
     it('rejects a property of a tour or of a step that the tour does not read', () => {

@@ -23,6 +23,7 @@ export function createServers(servers) {
 }
 
 function placeStep({ environment, ...step }, server, list) {
+  if (step.signIn !== undefined && server.source === undefined) throw new Error(`The tour of server '${server.name}' has a step that signs in, and the server has no source to sign in to`);
   if (environment === undefined) return step;
   const found = list.find((each) => each.service === server.service && each.environment === environment);
   if (!found) throw new Error(`The tour of server '${server.name}' has a step for '${environment}', which is not an environment of '${server.service}'`);
