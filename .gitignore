@@ -12,3 +12,5 @@ in-memory-driver/dist
 in-memory-driver/build
 github-driver/dist
 github-driver/build
+pg-session-store/dist
+pg-session-store/build

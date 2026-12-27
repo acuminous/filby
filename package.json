@@ -9,6 +9,7 @@
     "driver-interface",
     "in-memory-driver",
     "github-driver",
+    "pg-session-store",
     "sandbox",
     "examples/holiday-park"
   ],

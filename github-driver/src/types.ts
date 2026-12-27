@@ -1,4 +1,4 @@
-import type { User } from '@filby/driver-interface';
+import type { SessionStore, User } from '@filby/driver-interface';
 import type { Addresses } from './addresses.js';
 
 export type MigrationsFolder = {
@@ -17,6 +17,7 @@ export type FactoryOptions = {
 export type Environment = {
   now?: () => number;
   clientSecret?: string;
+  sessionStore?: SessionStore;
 };
 
 export type Folder = {
@@ -39,6 +40,7 @@ export type Configuration = {
   servers: Server[];
   now: () => number;
   clientSecret?: string;
+  sessionStore: SessionStore;
 };
 
 export type Tokens = {
@@ -76,6 +78,7 @@ export type Session = {
   user: User;
   tokens: Tokens;
   ended: boolean;
+  seenAt: number;
   refreshing?: Promise<boolean>;
   cache: Map<string, { etag: string; reply: Reply<unknown> }>;
   inflight: Map<string, Promise<Reply<unknown>>>;

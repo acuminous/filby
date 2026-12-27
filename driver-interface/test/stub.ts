@@ -59,7 +59,10 @@ export type Fault =
   | 'everyMergedReleaseUnlinked'
   | 'unlinkedNotReported'
   | 'unlinkedChangesArrive'
-  | 'unlinkedForEver';
+  | 'unlinkedForEver'
+  | 'instancesKeepSessionsApart'
+  | 'instancesKeepSignInsApart'
+  | 'everyInstanceRenews';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -69,6 +72,7 @@ export type StubOptions = {
   releases?: boolean;
   mergesOnApproval?: boolean;
   unlinked?: boolean;
+  shared?: boolean;
   fault?: Fault;
 };
 
@@ -96,11 +100,15 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, shared = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
-  let attempts = new Set<string>();
+  let attempts = new Map<string, number>();
+  let homes = new Map<string, number>();
+  let due = new Set<string>();
+  let renewed = 0;
+  let instance = 0;
   let drafts: StoredDraft[] = [];
   let releases: StoredRelease[] = [];
   let squashed = new Set<string>();
@@ -119,7 +127,34 @@ export function createStub(options: StubOptions = {}): Fixture {
   const newestFirst = <Item>(items: Item[]) => (fault === 'listsOldestFirst' ? [...items] : [...items].reverse());
 
   function user(session: string | undefined) {
-    return session === undefined ? undefined : sessions.get(session);
+    if (session === undefined || !sessions.has(session)) return undefined;
+    if (fault === 'instancesKeepSessionsApart' && homes.get(session) !== instance) return undefined;
+    const renewal = fault === 'everyInstanceRenews' ? `${session} on ${instance}` : `${session} on 0`;
+    if (due.delete(renewal)) renewed += 1;
+    return sessions.get(session);
+  }
+
+  function started(attempt: string) {
+    return attempts.has(attempt) && (fault !== 'instancesKeepSignInsApart' || attempts.get(attempt) === instance);
+  }
+
+  function elsewhere(first: Driver): Driver {
+    const entries = Object.entries(first).map(([name, member]) => {
+      if (typeof member !== 'function') return [name, member];
+      const call = member as (request: unknown) => unknown;
+      return [
+        name,
+        (request: unknown) => {
+          instance = 1;
+          try {
+            return call(request);
+          } finally {
+            instance = 0;
+          }
+        },
+      ];
+    });
+    return Object.fromEntries(entries) as Driver;
   }
 
   function reader(session: string | undefined, needed: Access) {
@@ -217,6 +252,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   function signedIn(person: User): SignInStep {
     const session = next('session');
     sessions.set(session, publicUser(person));
+    homes.set(session, instance);
     return { status: SignInStatus.SIGNED_IN, session, user: publicUser(person) };
   }
 
@@ -235,13 +271,13 @@ export function createStub(options: StubOptions = {}): Fixture {
         return answer(signedIn(person));
       }
       const attempt = next('attempt');
-      attempts.add(attempt);
+      attempts.set(attempt, instance);
       if (request.method === SignInMethod.DEVICE) return answer({ status: SignInStatus.AWAITING_CODE, attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
       return answer({ status: SignInStatus.AWAITING_RETURN, attempt, link: `https://changes.example.com/authorise?return=${encodeURIComponent(request.returnTo)}` });
     },
 
     async continueSignIn(request) {
-      if (!attempts.has(request.attempt)) return refusal(RefusalReason.NOT_FOUND, 'That sign-in was never started or has expired');
+      if (!started(request.attempt)) return refusal(RefusalReason.NOT_FOUND, 'That sign-in was never started or has expired');
       if (signIn === SignInMethod.DEVICE) return answer({ status: SignInStatus.AWAITING_CODE, attempt: request.attempt, code: 'ABCD-1234', link: 'https://changes.example.com/device', expiresAt: now(), retryAfterSeconds: 5 });
       const person = Object.values(people).find((each) => each.id === request.returned?.user);
       if (!person) return refusal(RefusalReason.CREDENTIALS_REJECTED, 'The sign-in was not completed');
@@ -250,7 +286,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async signOut({ session }) {
-      if (fault !== 'signOutKeepsSession') sessions.delete(session);
+      if (fault !== 'signOutKeepsSession' && (fault !== 'instancesKeepSessionsApart' || homes.get(session) === instance)) sessions.delete(session);
     },
 
     async whoAmI({ session }) {
@@ -450,7 +486,10 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     async reset() {
       sessions = new Map();
-      attempts = new Set();
+      attempts = new Map();
+      homes = new Map();
+      due = new Set();
+      renewed = 0;
       drafts = [];
       releases = [];
       squashed = new Set();
@@ -477,6 +516,16 @@ export function createStub(options: StubOptions = {}): Fixture {
       (present[servers.first] as StoredChange[]).push({ ...arrived(arrival), id, link: `https://changes.example.com/changes/${id}`, since: now() });
       return id;
     },
+
+    ...(shared
+      ? {
+          otherInstance: () => elsewhere(driver),
+          async accessExpires() {
+            due = new Set([...sessions.keys()].flatMap((session) => [`${session} on 0`, `${session} on 1`]));
+          },
+          renewals: async () => renewed,
+        }
+      : {}),
 
     ...(unlinkedSupported
       ? {

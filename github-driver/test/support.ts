@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import type { Arrival, Driver, DriverServer, Fixture, FixtureUser, Refusal, Result } from '@filby/driver-interface';
-import { ChangeType, SignInMethod, SignInStatus } from '@filby/driver-interface';
+import type { Arrival, Driver, DriverServer, Fixture, FixtureUser, Refusal, Result, SessionStore } from '@filby/driver-interface';
+import { ChangeType, createMemorySessionStore, SignInMethod, SignInStatus } from '@filby/driver-interface';
 import type { FactoryOptions } from '../src/index.js';
 import { createDriver } from '../src/index.js';
 import type { FakeAddresses, FakeGitHub } from './fake-github.js';
@@ -19,6 +19,8 @@ export type World = {
   github: FakeGitHub;
   driver: Driver;
   clock: { now: number };
+  store: SessionStore;
+  another(): Driver;
   restart(options?: Partial<FactoryOptions>, given?: DriverServer[], clientSecret?: string): Driver;
   signIn(user: string): Promise<string>;
 };
@@ -29,12 +31,17 @@ export function createWorld(options: Partial<FactoryOptions> = {}, given: Driver
   github.addUser('ben', { login: 'ben-example', id: 1002, name: 'Ben Example' });
   github.addUser('cy', { login: 'cy-example', id: 1003, name: null });
   const clock = { now: Date.parse('2026-12-01T09:00:00Z') };
-  const create = (extra: Partial<FactoryOptions> = options, to: DriverServer[] = given, clientSecret?: string) => createDriver({ repository: github.repository, clientId: CLIENT_ID, ...extra }, to, { now: () => clock.now, ...(clientSecret !== undefined && { clientSecret }) });
+  let secret: string | undefined;
+  const create = (extra: Partial<FactoryOptions> = options, to: DriverServer[] = given, clientSecret: string | undefined = secret) => createDriver({ repository: github.repository, clientId: CLIENT_ID, ...extra }, to, { now: () => clock.now, sessionStore: world.store, ...(clientSecret !== undefined && { clientSecret }) });
   const world: World = {
     github,
     clock,
-    driver: create(),
+    store: createMemorySessionStore(),
+    driver: undefined as never,
+    another: () => create(),
     restart(extra, to, clientSecret) {
+      secret = clientSecret;
+      world.store = createMemorySessionStore();
       world.driver = create(extra, to, clientSecret);
       return world.driver;
     },
@@ -47,6 +54,7 @@ export function createWorld(options: Partial<FactoryOptions> = {}, given: Driver
       return finished.session;
     },
   };
+  world.driver = create();
   return world;
 }
 
@@ -61,6 +69,7 @@ export function changesOf({ title, migrations, changeTypes, packageVersion }: Ar
 export function createFixture(): Fixture {
   const world = createWorld({ migrations: Object.entries(folders).map(([namespace, folder]) => ({ folder, namespace })), packageFile: 'migrations/application.json' });
   const users: Record<FixtureUser, string> = { one: 'ada', two: 'ben' };
+  let other: Driver | undefined;
   return {
     get driver() {
       return world.driver;
@@ -69,7 +78,16 @@ export function createFixture(): Fixture {
     async reset() {
       world.github.reset();
       world.restart();
+      other = undefined;
     },
+    otherInstance() {
+      other ??= world.another();
+      return other;
+    },
+    async accessExpires() {
+      world.clock.now += 8 * 3_600_000;
+    },
+    renewals: async () => world.github.made(/access_token refresh_token/),
     signIn: (user: FixtureUser) => world.signIn(users[user]),
     async draftArrives(arrival: Arrival) {
       return String(world.github.open({ base: 'development', user: users[arrival.author], title: arrival.title, body: arrival.comment, draft: true, changes: changesOf(arrival) }));

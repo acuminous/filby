@@ -1,3 +1,4 @@
+import { idleSeconds } from '../activity';
 import { basePath } from '../base';
 import type { Page } from '../types';
 
@@ -19,13 +20,13 @@ export function apiUrl(server: string, path: string) {
 }
 
 export async function get(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' }, ...(signal && { signal }) });
+  const response = await fetch(url, { headers: { Accept: 'application/json', 'X-Filby-UI-Idle': String(idleSeconds()) }, ...(signal && { signal }) });
   if (response.ok) return response;
   throw new ApiError(response.status, await errorMessage(response));
 }
 
 export async function post(url: string, body: unknown = {}, signal?: AbortSignal) {
-  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal && { signal }) });
+  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Filby-UI-Idle': String(idleSeconds()) }, body: JSON.stringify(body), ...(signal && { signal }) });
   if (response.ok) return response;
   throw new ApiError(response.status, await errorMessage(response));
 }

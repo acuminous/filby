@@ -3,7 +3,7 @@ import Ajv from 'ajv';
 
 import fileSchema from '../schema.json' with { type: 'json' };
 
-const { servers } = fileSchema.properties;
+const { servers, sessions } = fileSchema.properties;
 
 const optionsSchema = {
   ...fileSchema,
@@ -11,6 +11,7 @@ const optionsSchema = {
     ...fileSchema.properties,
     servers: { ...servers, items: { ...servers.items, properties: { ...servers.items.properties, filby: {} }, required: ['name'] } },
     drivers: { type: 'object' },
+    sessions: { ...sessions, properties: { ...sessions.properties, store: {} } },
     dist: { type: 'string' },
   },
 };

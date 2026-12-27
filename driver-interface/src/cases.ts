@@ -189,6 +189,11 @@ async function agrees<Value>(attempts: { hint: boolean | undefined; act: () => P
   return allowed ? accepted(await allowed.act()) : undefined;
 }
 
+function another(fixture: Fixture): Driver {
+  assert.ok(fixture.otherInstance, 'A fixture for a driver that shares sessions between instances must supply otherInstance()');
+  return fixture.otherInstance();
+}
+
 export const cases: Case[] = [
   {
     name: 'The driver states the version of the interface it was built against',
@@ -1447,6 +1452,71 @@ export const cases: Case[] = [
       assert.deepEqual(ids(present), [newest, middle, oldest]);
       assert.deepEqual(await changes(second, ChangeListing.AVAILABLE), []);
       for (const change of present) releasedBy(change.release, { proposer: userOne, approver: userTwo, merger: mergesOnApproval ? userTwo : userOne });
+    },
+  },
+  {
+    name: 'A session that one instance starts is honoured by another instance that shares its session store',
+    applies: always,
+    needs: [],
+    extras: ['otherInstance'],
+    async run(fixture) {
+      const { driver, first, one, two, userOne, userTwo } = await start(fixture);
+      const other = another(fixture);
+      isUser(accepted(await other.whoAmI({ session: one })), userOne);
+      isUser(accepted(await other.whoAmI({ session: two })), userTwo);
+      assert.deepEqual(await other.access({ session: one, server: first }), await driver.access({ session: one, server: first }));
+      accepted(await other.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page: { number: 1, size: 2 } }));
+    },
+  },
+  {
+    name: 'Signing out on one instance ends the session on another instance that shares its session store',
+    applies: always,
+    needs: [],
+    extras: ['otherInstance'],
+    async run(fixture) {
+      const { driver, one, two, userOne } = await start(fixture);
+      const other = another(fixture);
+      isUser(accepted(await other.whoAmI({ session: one })), userOne);
+      await driver.signOut({ session: one });
+      refused(await other.whoAmI({ session: one }), RefusalReason.NOT_SIGNED_IN);
+      await other.signOut({ session: two });
+      refused(await driver.whoAmI({ session: two }), RefusalReason.NOT_SIGNED_IN);
+    },
+  },
+  {
+    name: 'A device sign-in that one instance starts is continued by another instance that shares its session store',
+    applies: (capabilities) => capabilities.signIn === SignInMethod.DEVICE,
+    needs: [],
+    extras: ['otherInstance'],
+    async run(fixture) {
+      await fixture.reset();
+      const step = accepted(await fixture.driver.signIn({ method: SignInMethod.DEVICE }));
+      if (step.status !== SignInStatus.AWAITING_CODE) assert.fail(`Expected to be awaiting a code but the status was ${step.status}`);
+      const next = accepted(await another(fixture).continueSignIn({ attempt: step.attempt }));
+      if (next.status !== SignInStatus.AWAITING_CODE) assert.fail(`Expected to be awaiting a code still but the status was ${next.status}`);
+      assert.equal(next.attempt, step.attempt);
+      assert.equal(next.code, step.code);
+    },
+  },
+  {
+    name: 'Two instances that find access due for renewal at the same moment ask for one renewal, and both carry on',
+    applies: always,
+    needs: [],
+    extras: ['otherInstance', 'accessExpires', 'renewals'],
+    async run(fixture) {
+      const { driver, first, one } = await start(fixture);
+      const other = another(fixture);
+      assert.ok(fixture.accessExpires && fixture.renewals, 'A fixture for a driver that renews access must supply accessExpires() and renewals()');
+      const page = { number: 1, size: 2 };
+      accepted(await driver.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page }));
+      const before = await fixture.renewals();
+      await fixture.accessExpires();
+      const answers = await Promise.all([driver, other].map((each) => each.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page })));
+      for (const each of answers) accepted(each);
+      assert.equal((await fixture.renewals()) - before, 1);
+      accepted(await driver.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page }));
+      accepted(await other.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page }));
+      assert.equal((await fixture.renewals()) - before, 1);
     },
   },
 ];

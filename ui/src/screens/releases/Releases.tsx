@@ -5,6 +5,7 @@ import { ArrowUp, Check, CircleAlert, LogIn, Server as ServerIcon, TriangleAlert
 
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
+import { getUser } from '../../api/drivers';
 import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getUnlinked, getVersions } from '../../api/releases';
 import { Paging } from '../../components/Paging';
 import { Refresh } from '../../components/Refresh';
@@ -20,7 +21,7 @@ import { useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
 import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, type Unlinked, arrive, isArriving, standingOf, summarise } from '../../releases';
 import { useServer } from '../../server';
-import { requestSignIn, useDrivers } from '../../session';
+import { requestSignIn, setUser, useDrivers } from '../../session';
 import { lowestVersion, versionRange } from '../../versions';
 import { SIGN_IN_TEXT } from '../../signInText';
 import type { ReleaseTimings, Server } from '../../types';
@@ -51,7 +52,7 @@ type Answer = { status: 'answered'; applied: Applied[]; version: Version } | Sil
 
 type Reading = { branches: Branches | undefined; branch: Branch; access: Access[]; confirmed: Applied[] | undefined; upstream: Applied[] | undefined; upstreamVersion: Version | undefined; version: Version | undefined; server: { status: 'answered'; at: number } | { status: 'silent'; since: number; error: ApiError } | { status: 'failed'; error: ApiError } };
 
-type Source = { server: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
+type Source = { server: string; driver: string; upstream: string | undefined; signedIn: boolean; held: Signal<Held | undefined>; asking: Set<string>; moved: { count: number }; timings: ReleaseTimings };
 
 type Asking = { action: Action; opener: HTMLElement; listed?: Listing; versions: Versions; error?: string; busy: boolean; spent?: boolean };
 
@@ -92,7 +93,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const settling = useSignal(false);
   const asking = useRef(new Set<string>()).current;
   const moved = useRef({ count: 0 }).current;
-  const source = { server: server.id, upstream: server.upstream, signedIn: user !== undefined, held, asking, moved, timings };
+  const source = { server: server.id, driver, upstream: server.upstream, signedIn: user !== undefined, held, asking, moved, timings };
   const packagesOf = (running: Version | undefined): Packages | undefined => (held.value ? { versions: held.value.versions, running: running?.lowest } : undefined);
   const delayOf = (reading: Reading) => ({ answered: retrying(reading.branch) ? timings.retryInterval : timings.refreshInterval || undefined, silent: timings.retryInterval, failed: undefined })[reading.server.status];
   const { data, busy, now, seconds, refresh } = useRefreshing((previous, asked, wanted) => read(source, previous, asked, wanted), `${server.id}/${user ?? ''}`, delayOf);
@@ -547,8 +548,9 @@ async function read(source: Source, previous: Reading | undefined, asked: boolea
 }
 
 async function readDriver(source: Source, previous: Reading | undefined, asked: boolean, wanted: () => boolean) {
-  const { server, signedIn, timings } = source;
-  const [branches, branch, upstream, access] = await Promise.all([readBranches(server), readBranch(source, signedIn, timings.pageSize, wanted, { before: failureOf(previous?.branch), asked }), readUpstream(source), signedIn ? getAccess(server).catch(() => previous?.access ?? []) : []]);
+  const { server, driver, signedIn, timings } = source;
+  const [branches, branch, upstream, access, user] = await Promise.all([readBranches(server), readBranch(source, signedIn, timings.pageSize, wanted, { before: failureOf(previous?.branch), asked }), readUpstream(source), signedIn ? getAccess(server).catch(() => previous?.access ?? []) : [], signedIn ? getUser(driver).catch(() => undefined) : undefined]);
+  if (user === null && wanted()) setUser(driver, null);
   return { branches, branch, upstream: upstream.applied, upstreamVersion: upstream.version, access };
 }
 

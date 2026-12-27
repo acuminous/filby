@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { cases, missingExtras, unmetNeeds } from '@filby/driver-interface';
-import { inapplicable, needsACodeThatNobodyEntered, needsADraftBeforeAnyChange, needsAReleaseToAServerWithNothing, recorded, standIn } from './split.js';
+import { inapplicable, needsACodeThatNobodyEntered, needsADraftBeforeAnyChange, needsAReleaseToAServerWithNothing, needsTwoInstances, recorded, standIn } from './split.js';
 import { createFixture } from './support.js';
 
 const fixture = createFixture();
@@ -19,16 +19,16 @@ describe('The GitHub driver, against a stand-in for GitHub where a recording can
 describe('The compliance cases', () => {
   it('each run from a recording, run against the stand-in or do not apply to the driver', async () => {
     const capabilities = await fixture.driver.capabilities();
-    assert.equal(cases.length, 71);
+    assert.equal(cases.length, 75);
     assert.deepEqual(
       cases.filter((each) => !each.applies(capabilities)).map(({ name }) => name),
       inapplicable,
     );
     assert.deepEqual([...recorded.map(({ each }) => each.name), ...standIn, ...inapplicable].sort(), cases.map(({ name }) => name).sort());
-    assert.deepEqual([recorded.length, standIn.length, inapplicable.length], [49, 15, 7]);
+    assert.deepEqual([recorded.length, standIn.length, inapplicable.length], [49, 19, 7]);
   });
 
-  it('run against the stand-in only where GitHub cannot hold what the case asks for', () => {
-    assert.deepEqual([needsACodeThatNobodyEntered.length, needsADraftBeforeAnyChange.length, needsAReleaseToAServerWithNothing.length], [1, 4, 10]);
+  it('run against the stand-in only where GitHub cannot hold what the case asks for, or where two instances share a session store', () => {
+    assert.deepEqual([needsACodeThatNobodyEntered.length, needsADraftBeforeAnyChange.length, needsAReleaseToAServerWithNothing.length, needsTwoInstances.length], [1, 4, 10, 4]);
   });
 });

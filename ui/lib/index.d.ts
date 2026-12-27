@@ -1,4 +1,4 @@
-import type { Driver, DriverFactory } from '@filby/driver-interface';
+import type { Driver, DriverFactory, SessionStore, SessionStoreFactory } from '@filby/driver-interface';
 
 export interface FilbyHandlers {
   fetchProjections(request: Request, options?: { basePath?: string }): Promise<Response>;
@@ -53,6 +53,13 @@ export interface ReleasesOptions {
   pageSize?: number;
 }
 
+export type SuppliedSessionStore = SessionStore | SessionStoreFactory<never> | { factory: SessionStoreFactory<never>; options?: unknown };
+
+export interface SessionsOptions {
+  idleTimeout?: string;
+  store?: SuppliedSessionStore;
+}
+
 export interface HooksOptions {
   refreshInterval?: string;
 }
@@ -60,6 +67,7 @@ export interface HooksOptions {
 export interface UiOptions {
   servers: Array<UrlServer | FilbyServer>;
   drivers?: Record<string, SuppliedDriver>;
+  sessions?: SessionsOptions;
   hooks?: HooksOptions;
   releases?: ReleasesOptions;
   timeFormat?: 'relative' | 'precise';
@@ -69,6 +77,12 @@ export interface UiOptions {
 
 export interface Ui {
   fetch(request: Request): Promise<Response>;
+  close(): Promise<void>;
 }
 
-export function createUi(options: UiOptions): Ui;
+export interface UiEnvironment {
+  env?: Record<string, string | undefined>;
+  now?: () => number;
+}
+
+export function createUi(options: UiOptions, environment?: UiEnvironment): Ui;

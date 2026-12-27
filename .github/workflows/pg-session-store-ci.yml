@@ -1,0 +1,57 @@
+name: PostgreSQL Session Store CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pg-session-store/**'
+      - 'driver-interface/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - '.github/workflows/pg-session-store-ci.yml'
+  pull_request:
+    paths:
+      - 'pg-session-store/**'
+      - 'driver-interface/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'biome.json'
+      - '.github/workflows/pg-session-store-ci.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      fby_test:
+        image: postgres:16-alpine
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: fby_test
+          POSTGRES_USER: fby_test
+          POSTGRES_PASSWORD: fby_test
+    strategy:
+      matrix:
+        node-version: [22.15.0, 22.x, 24.x, 26.x]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run coverage --workspace pg-session-store
+      - run: sed -i 's|^SF:|SF:pg-session-store/|' pg-session-store/coverage/lcov.info
+      - uses: codecov/codecov-action@v7
+        if: matrix.node-version == '24.x'
+        with:
+          files: pg-session-store/coverage/lcov.info
+          flags: pg-session-store
+          use_oidc: true

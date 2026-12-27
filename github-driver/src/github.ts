@@ -1,8 +1,10 @@
+import { heldIn, sessionKey, sessionRecord } from './sessions.js';
 import type { Configuration, Reply, Session, Tokens } from './types.js';
 
 const REFRESH_MARGIN = 60_000;
 const CACHE_LIMIT = 2000;
 const PERMISSIONS_FOR = 30_000;
+const EXCHANGE_ATTEMPTS = 3;
 
 export const AT_ONCE = 8;
 
@@ -81,7 +83,7 @@ async function post<Answer>(url: string, fields: Record<string, string>): Promis
   return answer as Answer;
 }
 
-export function createGitHub({ clientId, clientSecret, repository, addresses, now }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now'>) {
+export function createGitHub({ clientId, clientSecret, repository, addresses, now, sessionStore }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now' | 'sessionStore'>) {
   const { rest } = addresses;
 
   function nextOf(link: string | null): string | undefined {
@@ -99,13 +101,31 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
     };
   }
 
-  async function exchange(session: Session): Promise<boolean> {
-    const { refreshToken, refreshExpiresAt } = session.tokens;
-    if (refreshToken === undefined || (refreshExpiresAt !== undefined && now() >= refreshExpiresAt)) return false;
+  async function swap({ refreshToken, refreshExpiresAt }: Tokens): Promise<Tokens | undefined> {
+    if (refreshToken === undefined || (refreshExpiresAt !== undefined && now() >= refreshExpiresAt)) return undefined;
     const answer = await post<TokenAnswer>(addresses.token, { client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken });
-    if (answer.access_token === undefined) return false;
-    session.tokens = toTokens(answer);
-    return true;
+    return answer.access_token === undefined ? undefined : toTokens(answer);
+  }
+
+  async function exchange(session: Session): Promise<boolean> {
+    const stale = session.tokens.accessToken;
+    for (let attempt = 0; attempt < EXCHANGE_ATTEMPTS; attempt += 1) {
+      const outcome = await sessionStore.exclusively(sessionKey(session.id), async (held) => {
+        const { user, tokens } = heldIn(held.record);
+        if (tokens.accessToken !== stale) return tokens;
+        const renewed = await swap(tokens);
+        if (renewed) await held.set(sessionRecord({ user, tokens: renewed }));
+        else await held.delete();
+        return renewed;
+      });
+      const tokens = outcome.held ? outcome.value : outcome.record && heldIn(outcome.record).tokens;
+      if (!tokens) return false;
+      if (tokens.accessToken !== stale) {
+        session.tokens = tokens;
+        return true;
+      }
+    }
+    throw new Error('The session could not be refreshed, because another instance of Filby UI began to refresh it and did not finish');
   }
 
   function renew(session: Session): Promise<boolean> {
@@ -124,8 +144,9 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
     return session.tokens.accessToken;
   }
 
-  function end(session: Session): never {
+  async function end(session: Session): Promise<never> {
     session.ended = true;
+    await sessionStore.delete(sessionKey(session.id));
     throw new SignedOut();
   }
 
