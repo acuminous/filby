@@ -2,6 +2,7 @@ name: In-Memory Driver CI
 
 on:
   push:
+    branches: [main]
     paths:
       - 'in-memory-driver/**'
       - 'driver-interface/**'

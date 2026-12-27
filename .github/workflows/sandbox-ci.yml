@@ -2,6 +2,7 @@ name: Sandbox CI
 
 on:
   push:
+    branches: [main]
     paths:
       - 'sandbox/**'
       - 'in-memory-driver/**'

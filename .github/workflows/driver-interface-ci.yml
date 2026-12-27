@@ -2,6 +2,7 @@ name: Driver Interface CI
 
 on:
   push:
+    branches: [main]
     paths:
       - 'driver-interface/**'
       - 'package.json'
