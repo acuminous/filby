@@ -15,7 +15,7 @@ export type Environment = {
 
 export type PgSessionStore = SessionStore & { close(): Promise<void> };
 
-type Row = { value: string; expires_at: Date | null };
+type Row = { value: string; expires_at: Date | null; used_at: Date | null };
 
 const DEFAULT_TABLE = 'filby_ui_session';
 const LOCK_NOT_AVAILABLE = '55P03';
@@ -39,12 +39,12 @@ function configure(options: unknown): { table: string; connection: pg.PoolConfig
   return { table, connection: { ...(host !== undefined && { host }), ...(port !== undefined && { port }), ...(database !== undefined && { database }), ...(user !== undefined && { user }) } };
 }
 
-function toRecord({ value, expires_at }: Row): SessionRecord {
-  return { value, ...(expires_at !== null && { expiresAt: expires_at.toISOString() }) };
+function toRecord({ value, expires_at, used_at }: Row): SessionRecord {
+  return { value, ...(expires_at !== null && { expiresAt: expires_at.toISOString() }), ...(used_at !== null && { usedAt: used_at.toISOString() }) };
 }
 
-function expiryOf({ expiresAt }: SessionRecord): Date | null {
-  return expiresAt === undefined ? null : new Date(expiresAt);
+function toDate(time: string | undefined): Date | null {
+  return time === undefined ? null : new Date(time);
 }
 
 export function createSessionStore(options: FactoryOptions = {}, environment: Environment = {}): PgSessionStore {
@@ -57,8 +57,9 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
     try {
       await client.query('SELECT pg_advisory_lock(hashtext($1))', [table]);
       try {
-        await client.query(`CREATE TABLE IF NOT EXISTS ${table} (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at TIMESTAMPTZ)`);
+        await client.query(`CREATE TABLE IF NOT EXISTS ${table} (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at TIMESTAMPTZ, used_at TIMESTAMPTZ)`);
         await client.query(`CREATE INDEX IF NOT EXISTS ${table}_expires_at ON ${table} (expires_at)`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${table}_used_at ON ${table} (used_at)`);
       } finally {
         await client.query('SELECT pg_advisory_unlock(hashtext($1))', [table]);
       }
@@ -77,18 +78,18 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
 
   async function get(key: string): Promise<SessionRecord | undefined> {
     await ready();
-    const { rows } = await pool.query<Row>(`SELECT value, expires_at FROM ${table} WHERE key = $1`, [key]);
+    const { rows } = await pool.query<Row>(`SELECT value, expires_at, used_at FROM ${table} WHERE key = $1`, [key]);
     return rows[0] && toRecord(rows[0]);
   }
 
   async function left(key: string): Promise<SessionRecord | undefined> {
-    const { rows } = await pool.query<Row>(`SELECT value, expires_at FROM ${table} WHERE key = $1 FOR SHARE`, [key]);
+    const { rows } = await pool.query<Row>(`SELECT value, expires_at, used_at FROM ${table} WHERE key = $1 FOR SHARE`, [key]);
     return rows[0] && toRecord(rows[0]);
   }
 
   async function hold(client: pg.PoolClient, key: string): Promise<Row | undefined | 'HELD'> {
     try {
-      const { rows } = await client.query<Row>(`SELECT value, expires_at FROM ${table} WHERE key = $1 FOR UPDATE NOWAIT`, [key]);
+      const { rows } = await client.query<Row>(`SELECT value, expires_at, used_at FROM ${table} WHERE key = $1 FOR UPDATE NOWAIT`, [key]);
       return rows[0];
     } catch (error) {
       if ((error as { code?: string }).code === LOCK_NOT_AVAILABLE) return 'HELD';
@@ -117,7 +118,7 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
       const value = await work({
         record: toRecord(row),
         async set(next) {
-          await client.query(`UPDATE ${table} SET value = $2, expires_at = $3 WHERE key = $1`, [key, next.value, expiryOf(next)]);
+          await client.query(`UPDATE ${table} SET value = $2, expires_at = $3, used_at = $4 WHERE key = $1`, [key, next.value, toDate(next.expiresAt), toDate(next.usedAt)]);
         },
         async delete() {
           await client.query(`DELETE FROM ${table} WHERE key = $1`, [key]);
@@ -141,7 +142,7 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
 
     async set(key, record) {
       await ready();
-      await pool.query(`INSERT INTO ${table} (key, value, expires_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at`, [key, record.value, expiryOf(record)]);
+      await pool.query(`INSERT INTO ${table} (key, value, expires_at, used_at) VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, used_at = EXCLUDED.used_at`, [key, record.value, toDate(record.expiresAt), toDate(record.usedAt)]);
     },
 
     async delete(key) {
@@ -149,9 +150,9 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
       await pool.query(`DELETE FROM ${table} WHERE key = $1`, [key]);
     },
 
-    async deleteExpired(before) {
+    async deleteLapsed({ expiredBefore, unusedBefore }) {
       await ready();
-      await pool.query(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)`, [new Date(before)]);
+      await pool.query(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE expires_at < $1 OR used_at < $2 FOR UPDATE SKIP LOCKED)`, [toDate(expiredBefore), toDate(unusedBefore)]);
     },
 
     async close() {

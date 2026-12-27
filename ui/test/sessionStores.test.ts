@@ -27,8 +27,8 @@ function recording() {
   return { inner, written, store: { ...inner, set } };
 }
 
-function stores(inner: SessionStore | undefined, env: Record<string, string> = { [KEY_VARIABLE]: KEY }, clock = { now: START }) {
-  return createSessionStores(inner, { env, now: () => clock.now });
+function stores(inner: SessionStore | undefined, env: Record<string, string> = { [KEY_VARIABLE]: KEY }, clock = { now: START }, idleTimeout?: string) {
+  return createSessionStores({ store: inner, idleTimeout }, { env, now: () => clock.now });
 }
 
 describe('the session stores that Filby UI gives to drivers', () => {
@@ -152,6 +152,46 @@ describe('the session stores that Filby UI gives to drivers', () => {
       expect(await wrapped.get('lasting')).toEqual({ value: 'two' });
     });
 
+    it('treats a record as absent once the idle timeout has passed since it was last used, though the store still holds it', async () => {
+      const clock = { now: START };
+      const wrapped = open(createMemorySessionStore(), { [KEY_VARIABLE]: KEY }, clock, '5m').for('driver/example');
+      await wrapped.set('a', { value: 'one', usedAt: new Date(START).toISOString(), expiresAt: new Date(START + 3_600_000).toISOString() });
+      clock.now = START + 299_999;
+      expect(await wrapped.get('a')).toMatchObject({ value: 'one' });
+      clock.now = START + 300_000;
+      expect(await wrapped.get('a')).toBeUndefined();
+      expect(await wrapped.exclusively('a', async () => expect.unreachable())).toEqual({ held: false });
+    });
+
+    it('measures the time since a record was last used against the idle timeout in force now, whatever it was when the record was written', async () => {
+      const inner = createMemorySessionStore();
+      const clock = { now: START };
+      const record = { value: 'one', usedAt: new Date(START).toISOString() };
+      await open(inner, { [KEY_VARIABLE]: KEY }, clock, '20m').for('driver/example').set('a', record);
+      clock.now = START + 600_000;
+      expect(await open(inner, { [KEY_VARIABLE]: KEY }, clock, '20m').for('driver/example').get('a')).toEqual(record);
+      expect(await open(inner, { [KEY_VARIABLE]: KEY }, clock, '5m').for('driver/example').get('a')).toBeUndefined();
+      clock.now = START + 1_800_000;
+      expect(await open(inner, { [KEY_VARIABLE]: KEY }, clock, '20m').for('driver/example').get('a')).toBeUndefined();
+      expect(await open(inner, { [KEY_VARIABLE]: KEY }, clock, '1h').for('driver/example').get('a')).toEqual(record);
+    });
+
+    it('tells the store to remove what was last used longer ago than the idle timeout, and what has expired', async () => {
+      vi.useFakeTimers();
+      const clock = { now: START };
+      const opened = open(undefined, {}, clock, '5m');
+      const wrapped = opened.for('driver/example');
+      await wrapped.set('unused', { value: 'one', usedAt: new Date(START - 270_000).toISOString() });
+      await wrapped.set('used', { value: 'two', usedAt: new Date(START).toISOString() });
+      await wrapped.set('expired', { value: 'three', expiresAt: new Date(START + 30_000).toISOString(), usedAt: new Date(START + 30_000).toISOString() });
+      clock.now = START + 60_000;
+      await vi.advanceTimersByTimeAsync(60_000);
+      clock.now = START;
+      expect(await wrapped.get('unused')).toBeUndefined();
+      expect(await wrapped.get('expired')).toBeUndefined();
+      expect(await wrapped.get('used')).toMatchObject({ value: 'two' });
+    });
+
     it('does not give a caller that waited for a record one that expired meanwhile', async () => {
       const clock = { now: START };
       const wrapped = open(undefined, {}, clock).for('driver/example');
@@ -169,7 +209,7 @@ describe('the session stores that Filby UI gives to drivers', () => {
       vi.useFakeTimers();
       const clock = { now: START };
       const inner = { ...createMemorySessionStore(), close: vi.fn(async () => {}) };
-      const removed = vi.spyOn(inner, 'deleteExpired');
+      const removed = vi.spyOn(inner, 'deleteLapsed');
       const opened = stores(inner, { [KEY_VARIABLE]: KEY }, clock);
       const wrapped = opened.for('driver/example');
       await wrapped.set('a', { value: 'one', expiresAt: new Date(START + 30_000).toISOString() });
@@ -177,7 +217,7 @@ describe('the session stores that Filby UI gives to drivers', () => {
       expect(SWEEP_INTERVAL).toBe(60_000);
       clock.now = START + 60_000;
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(removed.mock.calls).toEqual([['2026-12-01T08:01:00.000Z']]);
+      expect(removed.mock.calls).toEqual([[{ expiredBefore: '2026-12-01T08:01:00.000Z', unusedBefore: '2026-12-01T07:41:00.000Z' }]]);
       expect(await wrapped.get('b')).toMatchObject({ value: 'two' });
       clock.now = START;
       expect(await wrapped.get('a')).toBeUndefined();
@@ -207,7 +247,7 @@ describe('the session stores that Filby UI gives to drivers', () => {
       vi.useFakeTimers();
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       const inner = createMemorySessionStore();
-      inner.deleteExpired = async () => {
+      inner.deleteLapsed = async () => {
         throw new Error('The database is down');
       };
       const opened = stores(inner);
@@ -235,7 +275,7 @@ export function createFilbySessionStore({ options }) {
     set: async (key, record) => void records.set(key, record),
     delete: async (key) => void records.delete(key),
     exclusively: async () => ({ held: false }),
-    deleteExpired: async () => {},
+    deleteLapsed: async () => {},
   };
 }
 `;

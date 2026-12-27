@@ -19,10 +19,10 @@ export function createUi(options = {}, environment = {}) {
   const { servers, drivers, sessions, hooks, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
-  const stores = createSessionStores(sessions?.store, environment);
+  const stores = createSessionStores(sessions, environment);
   const loaded = createDrivers(list, drivers, stores);
   const timings = createReleases(releases);
-  const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize, createActivity(stores, sessions, environment.now));
+  const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize, createActivity(stores, environment.now));
   stores.onSweep(driverRoutes.expire);
   const files = createFiles(dist, base);
   const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings }), ...(timeFormat !== 'relative' && { timeFormat }) });

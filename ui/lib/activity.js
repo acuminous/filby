@@ -1,15 +1,13 @@
-import parseDuration from 'parse-duration';
-
 export const IDLE_HEADER = 'X-Filby-UI-Idle';
 
-const DEFAULT_IDLE_TIMEOUT = '20m';
 const WRITES_PER_TIMEOUT = 10;
 const REMEMBERED = 1000;
 
-export function createActivity(stores, { idleTimeout = DEFAULT_IDLE_TIMEOUT } = {}, now = Date.now) {
-  const limit = parseDuration(idleTimeout);
+export function createActivity(stores, now = Date.now) {
+  const limit = stores.idleLimit;
   const step = limit / WRITES_PER_TIMEOUT;
   const tracked = new Map();
+  const isOver = (used) => used + limit <= now();
 
   function of(id) {
     if (!tracked.has(id)) tracked.set(id, track(stores.for(`activity/${id}`)));
@@ -19,38 +17,38 @@ export function createActivity(stores, { idleTimeout = DEFAULT_IDLE_TIMEOUT } = 
   function track(store) {
     const written = new Map();
 
-    async function write(session, expiry) {
-      await store.set(session, { value: '', expiresAt: new Date(expiry).toISOString() });
-      remember(session, expiry);
+    async function write(session, used) {
+      await store.set(session, { value: '', usedAt: new Date(used).toISOString() });
+      remember(session, used);
     }
 
-    function remember(session, expiry) {
-      if (written.size >= REMEMBERED) for (const [key, held] of written) if (held <= now()) written.delete(key);
-      written.set(session, expiry);
+    function remember(session, used) {
+      if (written.size >= REMEMBERED) for (const [key, held] of written) if (isOver(held)) written.delete(key);
+      written.set(session, used);
     }
 
     return {
-      begin: (session) => write(session, now() + limit),
+      begin: (session) => write(session, now()),
 
       async live(session) {
         return (await store.get(session)) !== undefined;
       },
 
       async touch(session, idle) {
-        const expiry = now() - idle + limit;
+        const used = now() - idle;
         const last = written.get(session);
-        if (expiry <= now() || (last !== undefined && expiry - last < step)) return;
+        if (isOver(used) || (last !== undefined && used - last < step)) return;
         const record = await store.get(session);
         if (!record) return void written.delete(session);
-        const held = Date.parse(record.expiresAt);
-        if (expiry - held >= step) await write(session, expiry);
+        const held = Date.parse(record.usedAt);
+        if (used - held >= step) await write(session, used);
         else remember(session, held);
       },
 
       async lapsed() {
         const gone = [];
-        for (const [session, expiry] of written) {
-          if (expiry > now()) continue;
+        for (const [session, used] of written) {
+          if (!isOver(used)) continue;
           written.delete(session);
           if (!(await store.get(session))) gone.push(session);
         }

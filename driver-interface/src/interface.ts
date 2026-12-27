@@ -251,6 +251,12 @@ export type DriverServer = {
 export type SessionRecord = {
   value: string;
   expiresAt?: string;
+  usedAt?: string;
+};
+
+export type SessionCutOffs = {
+  expiredBefore?: string;
+  unusedBefore?: string;
 };
 
 export type HeldSessionRecord = {
@@ -266,7 +272,7 @@ export type SessionStore = {
   set(key: string, record: SessionRecord): Promise<void>;
   delete(key: string): Promise<void>;
   exclusively<Value>(key: string, work: (held: HeldSessionRecord) => Promise<Value>): Promise<Exclusive<Value>>;
-  deleteExpired(before: string): Promise<void>;
+  deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
 };
 
 export type SessionStoreSetup<Options = unknown> = {

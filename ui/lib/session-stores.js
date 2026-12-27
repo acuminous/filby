@@ -1,28 +1,34 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
 import { createMemorySessionStore } from '@filby/driver-interface';
+import parseDuration from 'parse-duration';
 
 export const KEY_VARIABLE = 'FILBY_UI_SESSION_KEY';
 export const PREVIOUS_KEY_VARIABLE = 'FILBY_UI_SESSION_KEY_PREVIOUS';
 export const SWEEP_INTERVAL = 60000;
+export const DEFAULT_IDLE_TIMEOUT = '20m';
 
-const OPERATIONS = ['get', 'set', 'delete', 'exclusively', 'deleteExpired'];
+const OPERATIONS = ['get', 'set', 'delete', 'exclusively', 'deleteLapsed'];
 const VERSION = '1';
 const GONE = Symbol('gone');
 
-export function createSessionStores(supplied, { env = process.env, now = Date.now } = {}) {
+export function createSessionStores(sessions, { env = process.env, now = Date.now } = {}) {
+  const { store: supplied, idleTimeout = DEFAULT_IDLE_TIMEOUT } = sessions ?? {};
+  const idleLimit = parseDuration(idleTimeout);
+  const at = (time) => new Date(time).toISOString();
   const keys = supplied === undefined ? undefined : readKeys(env);
   const inner = supplied === undefined ? createMemorySessionStore() : build(supplied);
   const swept = [];
   const sweep = async () => {
-    await inner.deleteExpired(new Date(now()).toISOString()).catch((err) => console.error('The session store could not remove its expired records', err));
+    await inner.deleteLapsed({ expiredBefore: at(now()), unusedBefore: at(now() - idleLimit) }).catch((err) => console.error('The session store could not remove its expired records', err));
     for (const each of swept) await each().catch((err) => console.error('The sessions that ended could not be signed out', err));
   };
   const timer = setInterval(sweep, SWEEP_INTERVAL);
   timer.unref();
   return {
+    idleLimit,
     onSweep: (each) => swept.push(each),
-    for: (name) => expiring(keys ? encrypting(inner, keys, name) : prefixed(inner, name), now),
+    for: (name) => expiring(keys ? encrypting(inner, keys, name) : prefixed(inner, name), now, idleLimit),
     async close() {
       clearInterval(timer);
       if (typeof inner.close === 'function') await inner.close();
@@ -86,7 +92,7 @@ function prefixed(inner, name) {
     set: (key, record) => inner.set(place(key), record),
     delete: (key) => inner.delete(place(key)),
     exclusively: (key, work) => inner.exclusively(place(key), work),
-    deleteExpired: (before) => inner.deleteExpired(before),
+    deleteLapsed: (cutOffs) => inner.deleteLapsed(cutOffs),
   };
 }
 
@@ -122,12 +128,13 @@ function encrypting(inner, keys, name) {
       const record = open(placed, outcome.record);
       return { held: false, ...(record && { record }) };
     },
-    deleteExpired: (before) => inner.deleteExpired(before),
+    deleteLapsed: (cutOffs) => inner.deleteLapsed(cutOffs),
   };
 }
 
-function expiring(inner, now) {
-  const lasting = (record) => (record && (record.expiresAt === undefined || Date.parse(record.expiresAt) > now()) ? record : undefined);
+function expiring(inner, now, idleLimit) {
+  const isLive = ({ expiresAt, usedAt }) => (expiresAt === undefined || Date.parse(expiresAt) > now()) && (usedAt === undefined || Date.parse(usedAt) + idleLimit > now());
+  const lasting = (record) => (record && isLive(record) ? record : undefined);
   return {
     async get(key) {
       return lasting(await inner.get(key));
@@ -144,6 +151,6 @@ function expiring(inner, now) {
       const record = lasting(outcome.record);
       return { held: false, ...(record && { record }) };
     },
-    deleteExpired: (before) => inner.deleteExpired(before),
+    deleteLapsed: (cutOffs) => inner.deleteLapsed(cutOffs),
   };
 }

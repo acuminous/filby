@@ -230,6 +230,93 @@ describe('a session that the user keeps using', () => {
   });
 });
 
+describe('a session that outlives a restart of Filby UI', () => {
+  function restarting(idleTimeout: string) {
+    const inner = createMemorySessionStore();
+    const used: (string | undefined)[] = [];
+    const store: SessionStore = {
+      ...inner,
+      set(key, record) {
+        if (key.startsWith('activity/')) used.push(record.usedAt);
+        return inner.set(key, record);
+      },
+    };
+    const driver = stubDriver(interfaceVersion);
+    const clock = { now: START };
+    const start = (timeout: string) => world({ store, idleTimeout: timeout }, driver, clock).ui;
+    return { clock, driver, used, start, ui: start(idleTimeout) };
+  }
+
+  it('is refused at once, and signed out at the driver, when it has been idle for longer than a shorter idle timeout that the restart brought', async () => {
+    const { clock, driver, start, ui } = restarting('20m');
+    const cookie = await signedIn(ui);
+    clock.now = START + 6 * MINUTE;
+    expect(await user(ui, cookie)).toEqual({ ok: true, value: ADA });
+    await ui.close();
+    const restarted = start('5m');
+    driver.calls.length = 0;
+    expect(await user(restarted, cookie, 0)).toEqual(NOT_SIGNED_IN);
+    expect(driver.calls).toEqual([
+      { operation: 'signOut', request: { session: 'session 1;=' } },
+      { operation: 'whoAmI', request: {} },
+    ]);
+    await restarted.close();
+  });
+
+  it('carries on under a shorter idle timeout while it has been idle for less than that', async () => {
+    const { clock, start, ui } = restarting('20m');
+    const cookie = await signedIn(ui);
+    clock.now = START + 4 * MINUTE;
+    await ui.close();
+    const restarted = start('5m');
+    expect(await user(restarted, cookie)).toEqual({ ok: true, value: ADA });
+    clock.now = START + 5 * MINUTE;
+    expect(await user(restarted, cookie)).toEqual(NOT_SIGNED_IN);
+    await restarted.close();
+  });
+
+  it('follows a longer idle timeout that the restart brought while the store still holds its record', async () => {
+    const { clock, start, ui } = restarting('5m');
+    const cookie = await signedIn(ui);
+    clock.now = START + 6 * MINUTE;
+    await ui.close();
+    const restarted = start('20m');
+    expect(await user(restarted, cookie)).toEqual({ ok: true, value: ADA });
+    clock.now = START + 20 * MINUTE;
+    expect(await user(restarted, cookie)).toEqual(NOT_SIGNED_IN);
+    await restarted.close();
+  });
+
+  it('is not revived by a longer idle timeout once its record has been removed', async () => {
+    vi.useFakeTimers();
+    try {
+      const { clock, start, ui } = restarting('5m');
+      const cookie = await signedIn(ui);
+      clock.now = START + 6 * MINUTE;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await ui.close();
+      const restarted = start('20m');
+      expect(await user(restarted, cookie, 0)).toEqual(NOT_SIGNED_IN);
+      await restarted.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the time it was last used, which requests that a page makes by itself do not move', async () => {
+    const { clock, used, ui } = restarting('10m');
+    const cookie = await signedIn(ui);
+    for (let minute = 1; minute < 10; minute += 1) {
+      clock.now = START + minute * MINUTE;
+      expect(await user(ui, cookie, minute * 60)).toEqual({ ok: true, value: ADA });
+    }
+    expect(used).toEqual(['2026-12-01T09:00:00.000Z']);
+    expect(await user(ui, cookie, 120)).toEqual({ ok: true, value: ADA });
+    expect(used).toEqual(['2026-12-01T09:00:00.000Z', '2026-12-01T09:07:00.000Z']);
+    await ui.close();
+  });
+});
+
 describe('two instances of Filby UI that share a session store', () => {
   function pair() {
     const store = createMemorySessionStore();

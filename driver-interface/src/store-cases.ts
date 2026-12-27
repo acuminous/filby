@@ -29,23 +29,27 @@ async function holding(store: SessionStore, key: string, work: (record: SessionR
 
 export const storeCases: StoreCase[] = [
   {
-    name: 'A record is read by its key with the value and the expiry it was given',
+    name: 'A record is read by its key with the value, the expiry and the time of last use it was given',
     async run(fixture) {
       const store = await fixture.create();
       await store.set('a', { value: 'one', expiresAt: LATER });
       await store.set('b', { value: 'two' });
+      await store.set('c', { value: 'three', usedAt: EARLIER });
+      await store.set('d', { value: 'four', expiresAt: LATER, usedAt: EARLIER });
       assert.deepEqual(await store.get('a'), { value: 'one', expiresAt: LATER });
       assert.deepEqual(await store.get('b'), { value: 'two' });
-      assert.equal(await store.get('c'), undefined);
+      assert.deepEqual(await store.get('c'), { value: 'three', usedAt: EARLIER });
+      assert.deepEqual(await store.get('d'), { value: 'four', expiresAt: LATER, usedAt: EARLIER });
+      assert.equal(await store.get('e'), undefined);
     },
   },
   {
     name: 'Setting a key again replaces its record',
     async run(fixture) {
       const store = await fixture.create();
-      await store.set('a', { value: 'one', expiresAt: EARLIER });
-      await store.set('a', { value: 'two', expiresAt: LATER });
-      assert.deepEqual(await store.get('a'), { value: 'two', expiresAt: LATER });
+      await store.set('a', { value: 'one', expiresAt: EARLIER, usedAt: EARLIER });
+      await store.set('a', { value: 'two', expiresAt: LATER, usedAt: LATER });
+      assert.deepEqual(await store.get('a'), { value: 'two', expiresAt: LATER, usedAt: LATER });
       await store.set('a', { value: 'three' });
       assert.deepEqual(await store.get('a'), { value: 'three' });
     },
@@ -69,27 +73,63 @@ export const storeCases: StoreCase[] = [
       await store.set('early', { value: 'one', expiresAt: EARLIER });
       await store.set('late', { value: 'two', expiresAt: LATER });
       await store.set('lasting', { value: 'three' });
-      await store.deleteExpired(EARLIER);
+      await store.set('used early', { value: 'four', usedAt: EARLIER });
+      await store.deleteLapsed({ expiredBefore: EARLIER });
       assert.deepEqual(await store.get('early'), { value: 'one', expiresAt: EARLIER });
-      await store.deleteExpired(LATER);
-      await store.deleteExpired(LATER);
+      await store.deleteLapsed({ expiredBefore: LATER });
+      await store.deleteLapsed({ expiredBefore: LATER });
       assert.equal(await store.get('early'), undefined);
       assert.deepEqual(await store.get('late'), { value: 'two', expiresAt: LATER });
       assert.deepEqual(await store.get('lasting'), { value: 'three' });
+      assert.deepEqual(await store.get('used early'), { value: 'four', usedAt: EARLIER });
     },
   },
   {
-    name: 'Work that holds a record is given it, and may replace its value and its expiry',
+    name: 'Removing what was last used before a time removes those records and keeps the rest, and may be repeated',
     async run(fixture) {
       const store = await fixture.create();
-      await store.set('a', { value: 'one', expiresAt: EARLIER });
+      await store.set('early', { value: 'one', usedAt: EARLIER });
+      await store.set('late', { value: 'two', usedAt: LATER });
+      await store.set('lasting', { value: 'three' });
+      await store.set('expires early', { value: 'four', expiresAt: EARLIER });
+      await store.deleteLapsed({ unusedBefore: EARLIER });
+      assert.deepEqual(await store.get('early'), { value: 'one', usedAt: EARLIER });
+      await store.deleteLapsed({ unusedBefore: LATER });
+      await store.deleteLapsed({ unusedBefore: LATER });
+      assert.equal(await store.get('early'), undefined);
+      assert.deepEqual(await store.get('late'), { value: 'two', usedAt: LATER });
+      assert.deepEqual(await store.get('lasting'), { value: 'three' });
+      assert.deepEqual(await store.get('expires early'), { value: 'four', expiresAt: EARLIER });
+    },
+  },
+  {
+    name: 'Removing by both times removes a record that either one catches, and nothing when neither time is given',
+    async run(fixture) {
+      const store = await fixture.create();
+      await store.set('expired', { value: 'one', expiresAt: EARLIER, usedAt: LATER });
+      await store.set('unused', { value: 'two', expiresAt: LATER, usedAt: EARLIER });
+      await store.set('neither', { value: 'three', expiresAt: LATER, usedAt: LATER });
+      await store.deleteLapsed({});
+      assert.deepEqual(await store.get('expired'), { value: 'one', expiresAt: EARLIER, usedAt: LATER });
+      assert.deepEqual(await store.get('unused'), { value: 'two', expiresAt: LATER, usedAt: EARLIER });
+      await store.deleteLapsed({ expiredBefore: LATER, unusedBefore: LATER });
+      assert.equal(await store.get('expired'), undefined);
+      assert.equal(await store.get('unused'), undefined);
+      assert.deepEqual(await store.get('neither'), { value: 'three', expiresAt: LATER, usedAt: LATER });
+    },
+  },
+  {
+    name: 'Work that holds a record is given it, and may replace its value, its expiry and its time of last use',
+    async run(fixture) {
+      const store = await fixture.create();
+      await store.set('a', { value: 'one', expiresAt: EARLIER, usedAt: EARLIER });
       const outcome = await store.exclusively('a', async (held) => {
-        assert.deepEqual(held.record, { value: 'one', expiresAt: EARLIER });
-        await held.set({ value: 'two', expiresAt: LATER });
+        assert.deepEqual(held.record, { value: 'one', expiresAt: EARLIER, usedAt: EARLIER });
+        await held.set({ value: 'two', expiresAt: LATER, usedAt: LATER });
         return 'done';
       });
       assert.deepEqual(outcome, { held: true, value: 'done' });
-      assert.deepEqual(await store.get('a'), { value: 'two', expiresAt: LATER });
+      assert.deepEqual(await store.get('a'), { value: 'two', expiresAt: LATER, usedAt: LATER });
     },
   },
   {

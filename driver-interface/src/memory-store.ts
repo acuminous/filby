@@ -1,5 +1,9 @@
 import type { SessionRecord, SessionStore } from './interface.js';
 
+function isBefore(time: string | undefined, cutOff: string | undefined): boolean {
+  return time !== undefined && cutOff !== undefined && Date.parse(time) < Date.parse(cutOff);
+}
+
 export function createMemorySessionStore(): SessionStore {
   const records = new Map<string, SessionRecord>();
   const holders = new Map<string, Promise<void>>();
@@ -62,9 +66,9 @@ export function createMemorySessionStore(): SessionStore {
       return { held: true, value: await working };
     },
 
-    async deleteExpired(before) {
-      const limit = Date.parse(before);
-      for (const [key, { expiresAt }] of records) if (expiresAt !== undefined && Date.parse(expiresAt) < limit && !holders.has(key)) records.delete(key);
+    async deleteLapsed({ expiredBefore, unusedBefore }) {
+      const lapsed = ({ expiresAt, usedAt }: SessionRecord) => isBefore(expiresAt, expiredBefore) || isBefore(usedAt, unusedBefore);
+      for (const [key, record] of records) if (lapsed(record) && !holders.has(key)) records.delete(key);
     },
   };
 }
