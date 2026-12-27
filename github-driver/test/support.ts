@@ -19,7 +19,7 @@ export type World = {
   github: FakeGitHub;
   driver: Driver;
   clock: { now: number };
-  restart(options?: Partial<FactoryOptions>, given?: DriverServer[]): Driver;
+  restart(options?: Partial<FactoryOptions>, given?: DriverServer[], clientSecret?: string): Driver;
   signIn(user: string): Promise<string>;
 };
 
@@ -29,13 +29,13 @@ export function createWorld(options: Partial<FactoryOptions> = {}, given: Driver
   github.addUser('ben', { login: 'ben-example', id: 1002, name: 'Ben Example' });
   github.addUser('cy', { login: 'cy-example', id: 1003, name: null });
   const clock = { now: Date.parse('2026-12-01T09:00:00Z') };
-  const create = (extra: Partial<FactoryOptions> = options, to: DriverServer[] = given) => createDriver({ repository: github.repository, clientId: CLIENT_ID, ...extra }, to, { now: () => clock.now });
+  const create = (extra: Partial<FactoryOptions> = options, to: DriverServer[] = given, clientSecret?: string) => createDriver({ repository: github.repository, clientId: CLIENT_ID, ...extra }, to, { now: () => clock.now, ...(clientSecret !== undefined && { clientSecret }) });
   const world: World = {
     github,
     clock,
     driver: create(),
-    restart(extra, to) {
-      world.driver = create(extra, to);
+    restart(extra, to, clientSecret) {
+      world.driver = create(extra, to, clientSecret);
       return world.driver;
     },
     async signIn(user) {

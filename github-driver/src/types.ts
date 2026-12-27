@@ -16,6 +16,7 @@ export type FactoryOptions = {
 
 export type Environment = {
   now?: () => number;
+  clientSecret?: string;
 };
 
 export type Folder = {
@@ -37,6 +38,7 @@ export type Configuration = {
   packageFile: string;
   servers: Server[];
   now: () => number;
+  clientSecret?: string;
 };
 
 export type Tokens = {
