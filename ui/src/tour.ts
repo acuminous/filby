@@ -65,8 +65,10 @@ export async function startTour(server: Server, route: (url: string) => void) {
       if (!typing()) show(shown - 1);
     },
     overlayClickBehavior: 'none',
-    onHighlighted: () => {
+    onHighlighted: (element) => {
       moving = false;
+      element?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      tour.refresh();
     },
     onDestroyed: () => {
       unwatch();
