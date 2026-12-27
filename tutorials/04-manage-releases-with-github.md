@@ -66,8 +66,9 @@ Register the app once for the team. Installing it gives the app access to the te
 4. Under *Webhook*, clear *Active*. The driver reads changes from GitHub when Filby UI refreshes.
 5. Under *Repository permissions*, give *Contents* and *Pull requests* read and write access. GitHub selects read-only access to *Metadata* automatically. Leave the other permissions at *No access*.
 6. Limit installation to *Only on this account* and choose *Create GitHub App*.
-7. Copy the *Client ID* from the app’s settings. You’ll use it in step 5. The numeric *App ID* serves a different purpose.
-8. Choose *Install App*, select the account and choose *Only select repositories*. Select the test repository and install the app.
+7. Copy the *Client ID* from the app’s settings. Filby UI needs it to sign users in. The numeric *App ID* serves a different purpose.
+8. The client secret is optional. To [revoke a user’s tokens when they sign out](../github-driver/README.md#sessions-and-sign-out), open *Credentials* in the app’s settings menu. Next to *Client secrets*, choose *Generate a new client secret*. Copy the secret before leaving the page.
+9. Choose *Install App*, select the account and choose *Only select repositories*. Select the test repository and install the app.
 
 ## 5. Configure Filby UI
 
@@ -79,10 +80,16 @@ npm install @filby/ui @filby/github-driver
 
 Copy the [three-environment configuration](../github-driver/README.md#configuring-filby-ui) into `filby-ui.json` in that directory. Replace the three URLs with your test server URLs, `example/reference-data` with your repository’s owner and name, and `Iv23xxxxxxxxxxxxxxxx` with your app’s Client ID. Keep the branch and environment names as shown. If necessary, adjust the [driver options](../github-driver/README.md#driver-options) and [server credentials](../ui/README.md#credentials-for-a-server).
 
-Start Filby UI from the directory containing the file.
+If you generated a client secret, create a `.env` file alongside `filby-ui.json`. Add the following line, replacing `your-client-secret` with the secret you copied from GitHub. The driver rejects client secrets in `filby-ui.json`. Keep `.env` out of source control.
+
+```dotenv
+FILBY_GITHUB_CLIENT_SECRET="your-client-secret"
+```
+
+Start Filby UI from the directory containing `filby-ui.json`. If you haven’t created a `.env` file, omit `--env .env`.
 
 ```bash
-npx filby-ui --config filby-ui.json
+npx filby-ui --config filby-ui.json --env .env
 ```
 
 ## 6. Sign in
