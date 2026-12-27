@@ -12,6 +12,7 @@ export type DriverSession = { id: string; state: DriverState };
 
 const states = signal<Record<string, DriverState>>({});
 const requested = signal<string | undefined>(undefined);
+const closed = signal(false);
 const started = new Set<string>();
 
 export function useDrivers(servers: Server[]): DriverSession[] {
@@ -25,6 +26,19 @@ export function useDrivers(servers: Server[]): DriverSession[] {
 export function setUser(id: string, user: User | null) {
   const state = states.value[id];
   if (state?.status === 'ready') put(id, { ...state, user });
+  if (!user) closed.value = false;
+}
+
+export function closeSignIn() {
+  closed.value = true;
+}
+
+export function openSignIn() {
+  closed.value = false;
+}
+
+export function signInClosed() {
+  return closed.value;
 }
 
 export function userOf(id: string | undefined): User | null | undefined {
@@ -33,6 +47,7 @@ export function userOf(id: string | undefined): User | null | undefined {
 }
 
 export function requestSignIn(id: string) {
+  closed.value = false;
   requested.value = id;
 }
 
@@ -48,6 +63,7 @@ export function reset() {
   started.clear();
   states.value = {};
   requested.value = undefined;
+  closed.value = false;
 }
 
 function load(id: string) {

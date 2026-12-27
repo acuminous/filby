@@ -83,6 +83,16 @@ describe('A tour with a step that needs a user', () => {
     expect(location.pathname).toBe('/parks-staging/hooks');
   });
 
+  it('brings back a sign-in banner that the visitor had closed', async () => {
+    open();
+    await start();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Sign in' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull());
+    await press('Next', 'Sign in');
+    await waitFor(() => expect(document.querySelector('.driver-active-element')).toBe(document.querySelector('.sign-in-banner')));
+    expect(document.querySelector('.sign-in-banner')).toBeTruthy();
+  });
+
   it('skips the sign-in step in both directions once that user is signed in', async () => {
     open();
     await signIn();

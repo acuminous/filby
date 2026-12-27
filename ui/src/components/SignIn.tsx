@@ -1,13 +1,13 @@
 import { useSignal } from '@preact/signals';
-import { CircleAlert, CircleUser, LogIn, LogOut } from 'lucide-preact';
+import { CircleAlert, CircleUser, LogIn, LogOut, X } from 'lucide-preact';
 import { useLocation } from 'preact-iso';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 
 import { type Answer, type AwaitingCode, type Capabilities, type Step, continueSignIn, signIn, signOut } from '../api/drivers';
 import { basePath } from '../base';
 import { toApiError } from '../hooks';
-import { homePath } from '../routes';
-import { type DriverSession, clearSignInRequest, setUser, signInRequested, useDrivers } from '../session';
+import { homePath, releasesIn } from '../routes';
+import { type DriverSession, clearSignInRequest, closeSignIn, openSignIn, setUser, signInClosed, signInRequested, useDrivers } from '../session';
 import { SIGN_IN_TEXT as TEXT } from '../signInText';
 import type { Server } from '../types';
 import { CopyButton } from './CopyButton';
@@ -18,13 +18,35 @@ type Problem = { message: string; link?: string };
 
 type Ready = Extract<DriverSession['state'], { status: 'ready' }>;
 
+function usePrompts(servers: Server[]) {
+  return useDrivers(servers).filter(({ state }) => state.status === 'error' || (state.status === 'ready' && !state.user));
+}
+
 export function SignInBanner({ servers }: { servers: Server[] }) {
-  const prompts = useDrivers(servers).filter(({ state }) => state.status === 'error' || (state.status === 'ready' && !state.user));
-  if (prompts.length === 0) return null;
+  const prompts = usePrompts(servers);
+  const { path } = useLocation();
+  const releases = releasesIn(path);
+  useLayoutEffect(() => {
+    if (releases) openSignIn();
+  }, [releases, path]);
+  if (prompts.length === 0 || signInClosed()) return null;
   return (
     <section class="sign-in-banner" aria-label={TEXT.banner}>
       {prompts.map(({ id, state }) => (state.status === 'ready' ? <Prompt key={id} id={id} capabilities={state.capabilities} /> : state.status === 'error' && <Trouble key={id} problem={{ message: state.error.message }} />))}
+      <button type="button" class="close" aria-label={TEXT.close} onClick={closeSignIn}>
+        <X size={16} aria-hidden="true" />
+      </button>
     </section>
+  );
+}
+
+export function SignInAgain({ servers }: { servers: Server[] }) {
+  if (usePrompts(servers).length === 0 || !signInClosed()) return null;
+  return (
+    <button type="button" class="sign-in" onClick={openSignIn}>
+      <LogIn size={18} aria-hidden="true" />
+      {TEXT.banner}
+    </button>
   );
 }
 

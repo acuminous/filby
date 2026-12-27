@@ -3,7 +3,7 @@ import type { DriveStep, Driver } from 'driver.js';
 
 import type { User } from './api/drivers';
 import { basePath } from './base';
-import { userOf } from './session';
+import { openSignIn, userOf } from './session';
 import type { Server, TourStep } from './types';
 
 const WAIT = 5000;
@@ -45,6 +45,7 @@ export async function startTour(server: Server, route: (url: string) => void) {
     const step = steps[at] as TourStep;
     shown = at;
     moving = true;
+    if (step.signIn !== undefined) openSignIn();
     const address = `${basePath()}/${encodeURIComponent(step.server ?? server.id)}${step.path}`;
     if (`${location.pathname}${location.search}` !== address) route(address);
     tour.isActive() ? tour.moveTo(at) : tour.drive(at);
