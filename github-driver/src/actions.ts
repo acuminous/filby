@@ -3,6 +3,7 @@ import { RefusalReason } from '@filby/driver-interface';
 import type { ApiPull, Changes } from './changes.js';
 import type { GitHub, GraphAnswer } from './github.js';
 import type { History } from './history.js';
+import { toTrailer } from './message.js';
 import { refPath } from './history.js';
 import type { Pulls } from './pulls.js';
 import type { Refused } from './results.js';
@@ -67,8 +68,8 @@ export function createActions(configuration: Configuration, github: GitHub, hist
     return found ? answer(await pulls.release(session, server, await history.labels(session, history.upstreamOf(server)), found)) : noRelease(server, id);
   }
 
-  function trailer(key: string, name: string, { id, login }: Account): string {
-    return `${key}: ${name} <${id}+${login}@users.noreply.github.com>`;
+  function trailer(key: string, name: string, account: Account): string {
+    return toTrailer(key, name, account, configuration.addresses);
   }
 
   async function messageOf(session: Session, found: ApiPull): Promise<string> {
@@ -150,7 +151,7 @@ export function createActions(configuration: Configuration, github: GitHub, hist
     if (open) return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server.branch} is awaiting approval or merge`, open.html_url);
     const change = await chosen(session, server, upTo);
     if (!change) return refuse(RefusalReason.NOT_FOUND, `There is no change ${upTo} available to ${server.branch}`);
-    const link = `https://github.com/${repository}/commit/${upTo}`;
+    const link = `${configuration.addresses.site}/${repository}/commit/${upTo}`;
     const branch = `${RELEASE_BRANCH}${server.branch.replace(/[^\w.-]+/g, '-')}-${upTo.slice(0, 12)}`;
     const created = await github.write(session, 'POST', `${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: upTo });
     if (created.status !== 201 && !(created.status === 422 && /already exists/i.test(wordsOf(created.body)))) return declined(created, 'create a branch for the release', link);

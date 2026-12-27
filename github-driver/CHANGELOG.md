@@ -8,6 +8,7 @@ The first release of `@filby/github-driver` connects Filby UI to a GitHub.com re
 - Open pull requests against the first branch appear as drafts in Filby UI. Proposing a draft marks it ready for review. Withdrawing it returns it to draft status. Merging an approved draft squashes it into a single change.
 - Proposing a release creates a temporary branch at the selected change and opens a pull request into the destination branch. Approval and merging are separate steps. The driver preserves the original commits when it merges a release and deletes the temporary branch after a merge or withdrawal.
 - Filby UI picks up changes made directly on GitHub when it refreshes. The driver reports who proposed, approved and merged a release, identifies the change that introduced a migration and reads the package version at each change.
+- The driver uses GitHub.com by default. Set `host` to use [GitHub Enterprise](README.md#github-enterprise), which is untested.
 
 ### Repository and session requirements
 

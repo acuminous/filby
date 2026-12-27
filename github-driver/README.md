@@ -30,7 +30,7 @@ Before you start, read the [Driver Interface guide](https://github.com/acuminous
 ## Prerequisites
 
 - Node.js 22.15 or later and [Filby UI](https://github.com/acuminous/filby/tree/main/ui).
-- A repository on GitHub.com containing your service and its migrations, with a branch for each environment.
+- A repository on GitHub.com or [GitHub Enterprise](#github-enterprise) containing your service and its migrations, with a branch for each environment.
 - A GitHub App installed on that repository. If you cannot register and install an app or configure the branch rules, ask the account or organisation administrator to help with the setup.
 
 ## Installing
@@ -129,6 +129,7 @@ If you [embed Filby UI](https://github.com/acuminous/filby/tree/main/ui#embeddin
 | --- | --- | --- |
 | repository | Required | GitHub repository in the form owner/name. |
 | clientId | Required | Client ID of the GitHub App. The App ID is a separate identifier. |
+| host | github.com | Host name of a [GitHub Enterprise](#github-enterprise) installation. |
 | migrations | migrations | Folder containing migrations, or a list of folders and their namespaces. |
 | packageFile | package.json | File containing the version of the deployed application. |
 
@@ -185,9 +186,11 @@ Merging updates the branch. Your deployment process updates the running service 
 
 ## Operational considerations
 
-### GitHub Enterprise Server
+### GitHub Enterprise
 
-The driver supports GitHub.com. Its sign-in URLs, API endpoints and links to commits and pull requests use `github.com` and `api.github.com`. The host is fixed, so you cannot point the driver at a GitHub Enterprise Server installation.
+The driver uses GitHub.com unless you set the `host` option. For GitHub Enterprise Server, set it to the host name of your installation, such as `github.example.com`. For GitHub Enterprise Cloud with data residency, set it to your `ghe.com` host, such as `octocorp.ghe.com`. The driver then signs users in at that host, calls its REST and GraphQL APIs and links to its commits and pull requests. Register the GitHub App on the same installation and enable Device Flow.
+
+The driver has not been tested with GitHub Enterprise. Pull requests to fix any problems are welcome.
 
 ### Sessions and sign-out
 

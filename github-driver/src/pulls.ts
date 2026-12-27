@@ -106,7 +106,7 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
   }
 
   async function author(session: Session, account: Account | null): Promise<User> {
-    return account ? changes.person(session, account) : { id: 'ghost', name: 'ghost', link: 'https://github.com/ghost' };
+    return account ? changes.person(session, account) : { id: 'ghost', name: 'ghost', link: `${configuration.addresses.site}/ghost` };
   }
 
   async function proposal(session: Session, found: ApiPull): Promise<{ proposer: User; proposedAt: string }> {
@@ -138,7 +138,7 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
   async function draft(session: Session, found: ApiPull, given?: Reviews): Promise<Draft> {
     const [files, approvals, standing] = await Promise.all([github.all<ApiFile>(session, `${repo}/pulls/${found.number}/files?per_page=100`), found.draft ? [] : changes.approvals(session, found.number), held(session, found, given)]);
     if (files.status !== 200) throw unexpected(files, `the files of the pull request ${found.number}`);
-    const blobs = `https://github.com/${found.head.repo?.full_name ?? configuration.repository}/blob/${found.head.sha}`;
+    const blobs = `${configuration.addresses.site}/${found.head.repo?.full_name ?? configuration.repository}/blob/${found.head.sha}`;
     const state = found.draft ? DraftState.DRAFT : standing?.approved ? DraftState.APPROVED : DraftState.PROPOSED;
     const approval = state === DraftState.APPROVED ? approvals[0] : undefined;
     const hints: Hints = await draftHints(session, found, standing);

@@ -1,8 +1,5 @@
 import type { Configuration, Reply, Session, Tokens } from './types.js';
 
-const API = 'https://api.github.com';
-const DEVICE_CODE_URL = 'https://github.com/login/device/code';
-const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const REFRESH_MARGIN = 60_000;
 const CACHE_LIMIT = 2000;
 const PERMISSIONS_FOR = 30_000;
@@ -56,12 +53,6 @@ export function unexpected(reply: Reply<unknown>, what: string): Error {
   return new Error(`GitHub answered ${reply.status} when reading ${what}${typeof message === 'string' ? `: ${message}` : ''}`);
 }
 
-function nextOf(link: string | null): string | undefined {
-  const next = link?.split(',').find((part) => /rel="next"/.test(part));
-  const url = next?.match(/<([^>]+)>/)?.[1];
-  return url?.startsWith(API) ? url.slice(API.length) : undefined;
-}
-
 function headersFor(token: string, etag?: string): Record<string, string> {
   return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'filby-github-driver', ...(etag && { 'If-None-Match': etag }) };
 }
@@ -77,6 +68,7 @@ export type Permissions = {
 };
 
 type Sent = {
+  url?: string;
   method?: string;
   etag?: string;
   body?: unknown;
@@ -89,7 +81,15 @@ async function post<Answer>(url: string, fields: Record<string, string>): Promis
   return answer as Answer;
 }
 
-export function createGitHub({ clientId, repository, now }: Pick<Configuration, 'clientId' | 'repository' | 'now'>) {
+export function createGitHub({ clientId, repository, addresses, now }: Pick<Configuration, 'clientId' | 'repository' | 'addresses' | 'now'>) {
+  const { rest } = addresses;
+
+  function nextOf(link: string | null): string | undefined {
+    const next = link?.split(',').find((part) => /rel="next"/.test(part));
+    const url = next?.match(/<([^>]+)>/)?.[1];
+    return url?.startsWith(rest) ? url.slice(rest.length) : undefined;
+  }
+
   function toTokens(answer: TokenAnswer): Tokens {
     return {
       accessToken: answer.access_token as string,
@@ -102,7 +102,7 @@ export function createGitHub({ clientId, repository, now }: Pick<Configuration, 
   async function exchange(session: Session): Promise<boolean> {
     const { refreshToken, refreshExpiresAt } = session.tokens;
     if (refreshToken === undefined || (refreshExpiresAt !== undefined && now() >= refreshExpiresAt)) return false;
-    const answer = await post<TokenAnswer>(TOKEN_URL, { client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken });
+    const answer = await post<TokenAnswer>(addresses.token, { client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken });
     if (answer.access_token === undefined) return false;
     session.tokens = toTokens(answer);
     return true;
@@ -140,13 +140,13 @@ export function createGitHub({ clientId, repository, now }: Pick<Configuration, 
     if (session.cache.size > CACHE_LIMIT) session.cache.delete(session.cache.keys().next().value as string);
   }
 
-  async function request(session: Session, path: string, { method = 'GET', etag, body }: Sent, retry = true): Promise<Response> {
+  async function request(session: Session, path: string, { url = `${rest}${path}`, method = 'GET', etag, body }: Sent, retry = true): Promise<Response> {
     const used = await token(session);
-    const response = await fetch(`${API}${path}`, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+    const response = await fetch(url, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
     if (response.status === 401) {
       if (!retry) return end(session);
       if (session.tokens.accessToken === used && !(await renew(session))) return end(session);
-      return request(session, path, { method, etag, body }, false);
+      return request(session, path, { url, method, etag, body }, false);
     }
     if (limited(response)) {
       const reset = Number(response.headers.get('x-ratelimit-reset'));
@@ -166,13 +166,13 @@ export function createGitHub({ clientId, repository, now }: Pick<Configuration, 
     return reply;
   }
 
-  async function write<Body>(session: Session, method: string, path: string, body?: unknown): Promise<Reply<Body>> {
-    const response = await request(session, path, { method, body });
+  async function write<Body>(session: Session, method: string, path: string, body?: unknown, url?: string): Promise<Reply<Body>> {
+    const response = await request(session, path, { url, method, body });
     return { status: response.status, body: (await response.json().catch(() => undefined)) as Body };
   }
 
   async function graphql<Data>(session: Session, query: string, variables: Record<string, unknown>): Promise<GraphAnswer<Data>> {
-    const reply = await write<GraphAnswer<Data>>(session, 'POST', '/graphql', { query, variables });
+    const reply = await write<GraphAnswer<Data>>(session, 'POST', '/graphql', { query, variables }, addresses.graphql);
     if (reply.status !== 200 || typeof reply.body !== 'object' || reply.body === null) throw unexpected(reply, 'a pull request');
     return reply.body;
   }
@@ -218,7 +218,7 @@ export function createGitHub({ clientId, repository, now }: Pick<Configuration, 
   }
 
   async function fetchUser(tokens: Tokens): Promise<Reply<unknown>> {
-    const response = await fetch(`${API}/user`, { headers: headersFor(tokens.accessToken) });
+    const response = await fetch(`${rest}/user`, { headers: headersFor(tokens.accessToken) });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   }
 
@@ -231,7 +231,7 @@ export function createGitHub({ clientId, repository, now }: Pick<Configuration, 
     permissions,
     toTokens,
     fetchUser,
-    startDevice: () => post<DeviceAnswer>(DEVICE_CODE_URL, { client_id: clientId }),
-    pollDevice: (deviceCode: string) => post<TokenAnswer>(TOKEN_URL, { client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+    startDevice: () => post<DeviceAnswer>(addresses.deviceCode, { client_id: clientId }),
+    pollDevice: (deviceCode: string) => post<TokenAnswer>(addresses.token, { client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
   };
 }

@@ -56,7 +56,7 @@ export function createOperations(configuration: Configuration): Driver {
   const actions = createActions(configuration, github, history, changes, pulls);
   const sessions = new Map<string, Session>();
   const attempts = new Map<string, Attempt>();
-  const repositoryLink = `https://github.com/${repository}`;
+  const repositoryLink = `${configuration.addresses.site}/${repository}`;
 
   function sessionOf(id: string | undefined): Session | undefined {
     const session = id === undefined ? undefined : sessions.get(id);

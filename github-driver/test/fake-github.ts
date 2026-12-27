@@ -52,6 +52,7 @@ type FakeEvent = {
 
 type FakePull = {
   number: number;
+  ghost?: boolean;
   title: string;
   body: string | null;
   draft: boolean;
@@ -119,8 +120,13 @@ export type PullRequest = {
 
 export type FakeGitHub = ReturnType<typeof createFakeGitHub>;
 
-const API = 'https://api.github.com';
-const SITE = 'https://github.com';
+export type FakeAddresses = {
+  site: string;
+  api: string;
+  graphql: string;
+};
+
+const GITHUB: FakeAddresses = { site: 'https://github.com', api: 'https://api.github.com', graphql: 'https://api.github.com/graphql' };
 const REPOSITORY_ID = 1000;
 const START = Date.parse('2026-11-01T09:00:00Z');
 const notFound: Answer = [404, { message: 'Not Found', documentation_url: 'https://docs.github.com/rest', status: '404' }];
@@ -128,7 +134,11 @@ const upgrade: Answer = [403, { message: 'Upgrade to GitHub Pro or make this rep
 
 export const CLIENT_ID = 'Iv23xxxxxxxxxxxxxxxx';
 
-export function createFakeGitHub(repository = 'example/reference-data') {
+export function createFakeGitHub(repository = 'example/reference-data', { site: SITE, api: API, graphql: GRAPHQL }: FakeAddresses = GITHUB) {
+  const NOREPLY = `users.noreply.${new URL(SITE).hostname}`;
+  const BASE = new URL(API).pathname.replace(/\/$/, '');
+  const graphOnApi = GRAPHQL === `${API}/graphql`;
+  const anyPath = new RegExp(`^${BASE}/`);
   const [owner = '', name = ''] = repository.split('/');
   const users = new Map<string, FakeUser>();
   const access = new Map<string, 'none' | 'read' | 'write'>();
@@ -144,6 +154,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   let limited = false;
   let mergeCommits = true;
   let hidingMerges = false;
+  let refusingBranches = false;
   let failing: number | undefined;
   let answering = 0;
   let busiest = 0;
@@ -216,7 +227,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     const order = next();
     const sha = createHash('sha1').update(`${randomUUID()} ${order}`).digest('hex');
     const before = commits.get(parents[0] ?? '')?.tree ?? new Map();
-    const identity = gitAuthor ?? { name: user?.name ?? user?.login ?? 'Nobody', email: user ? `${user.id}+${user.login}@users.noreply.github.com` : 'nobody@example.com' };
+    const identity = gitAuthor ?? { name: user?.name ?? user?.login ?? 'Nobody', email: user ? `${user.id}+${user.login}@${NOREPLY}` : 'nobody@example.com' };
     commits.set(sha, { sha, order, parents, message, ...(user && { author: user }), gitAuthor: identity, date: tick(), files: diff(before, tree), tree });
     return sha;
   }
@@ -260,7 +271,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
       state: pull.state,
       locked: false,
       title: pull.title,
-      user: account(pull.user),
+      user: pull.ghost ? null : account(pull.user),
       body: pull.body,
       created_at: pull.created_at,
       updated_at: pull.updated_at,
@@ -439,7 +450,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   }
 
   function api(uri: string, headers: Record<string, string | undefined>): Answer {
-    const url = new URL(`${API}${uri}`);
+    const url = new URL(`${new URL(API).origin}${uri}`);
     const token = headers.authorization?.replace(/^Bearer /, '');
     const conditional = headers['if-none-match'] !== undefined;
     const log = (answer: Answer): Answer => {
@@ -478,7 +489,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     if (uri === '/login/device/code') {
       const device: Device = { deviceCode: `device-${next()}`, userCode: `WDJB-${String(next()).padStart(4, '0')}`, state: 'pending', slowDown: false };
       devices.push(device);
-      return log([200, { device_code: device.deviceCode, user_code: device.userCode, verification_uri: 'https://github.com/login/device', expires_in: 899, interval: 5 }]);
+      return log([200, { device_code: device.deviceCode, user_code: device.userCode, verification_uri: `${SITE}/login/device`, expires_in: 899, interval: 5 }]);
     }
     if (fields.get('grant_type') === 'refresh_token') {
       const held = grants.find(({ refresh }) => refresh === fields.get('refresh_token'));
@@ -517,6 +528,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     limited = false;
     mergeCommits = true;
     hidingMerges = false;
+    refusingBranches = false;
     failing = undefined;
     ticks = 0;
   }
@@ -686,6 +698,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     if (method === 'POST' && route === '/pulls') return openPull(key, sent);
     if (method === 'POST' && route === '/git/refs') {
       const name = String(sent.ref).replace(/^refs\/heads\//, '');
+      if (refusingBranches) return [403, { message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest/git/refs#create-a-reference', status: '403' }];
       if (branches.has(name)) return [422, { message: 'Reference already exists', documentation_url: 'https://docs.github.com/rest/git/refs#create-a-reference', status: '422' }];
       if (!commits.has(String(sent.sha))) return [422, { message: 'Object does not exist', documentation_url: 'https://docs.github.com/rest/git/refs#create-a-reference', status: '422' }];
       branches.set(name, String(sent.sha));
@@ -699,7 +712,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     throw new Error(`The fake GitHub has no route for ${method} ${route}, asked by ${user.login}`);
   }
 
-  function write(method: string, uri: string, headers: Record<string, string | undefined>, sent: Sent): Answer {
+  function write(method: string, uri: string, headers: Record<string, string | undefined>, sent: Sent, graph = graphOnApi && uri === '/graphql'): Answer {
     const token = headers.authorization?.replace(/^Bearer /, '');
     const log = (answer: Answer): Answer => {
       requests.push({ method, path: uri, status: answer[0], conditional: false, ...(token !== undefined && { token }), body: sent });
@@ -710,7 +723,7 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     if (!held) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
     if (limited) return log([403, { message: 'You have exceeded a secondary rate limit.', documentation_url: 'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api' }, { 'retry-after': '60' }]);
     const user = userOf(held.user);
-    if (uri === '/graphql') return log(graphql(user, held.user, sent));
+    if (graph) return log(graphql(user, held.user, sent));
     const prefix = `/repos/${repository}`;
     if (!uri.startsWith(`${prefix}/`)) return log(notFound);
     return log(writeRoute(user, held.user, method, uri.slice(prefix.length), sent));
@@ -734,24 +747,34 @@ export function createFakeGitHub(repository = 'example/reference-data') {
   }
 
   nock.disableNetConnect();
-  nock(API)
+  nock(new URL(API).origin)
     .persist()
-    .get(/.*/)
+    .get(anyPath)
     .reply(async function (uri) {
       const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
       answering += 1;
       busiest = Math.max(busiest, answering);
       await new Promise((resolve) => setImmediate(resolve));
       answering -= 1;
-      return api(uri, headers) as [number, nock.Body, Record<string, string>?];
+      return api(uri.slice(BASE.length), headers) as [number, nock.Body, Record<string, string>?];
     });
   for (const method of ['post', 'put', 'patch', 'delete'] as const) {
-    nock(API)
+    nock(new URL(API).origin)
       .persist()
-      [method](/.*/)
+      [method](anyPath)
       .reply(function (uri, body) {
         const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
-        return write(method.toUpperCase(), uri, headers, (typeof body === 'object' && body !== null ? body : {}) as Sent) as [number, nock.Body, Record<string, string>?];
+        return write(method.toUpperCase(), uri.slice(BASE.length), headers, (typeof body === 'object' && body !== null ? body : {}) as Sent) as [number, nock.Body, Record<string, string>?];
+      });
+  }
+  if (!graphOnApi) {
+    const { origin, pathname } = new URL(GRAPHQL);
+    nock(origin)
+      .persist()
+      .post(pathname)
+      .reply(function (_uri, body) {
+        const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
+        return write('POST', '/graphql', headers, (typeof body === 'object' && body !== null ? body : {}) as Sent, true) as [number, nock.Body, Record<string, string>?];
       });
   }
   nock(SITE)
@@ -808,6 +831,9 @@ export function createFakeGitHub(repository = 'example/reference-data') {
     },
     allowMergeCommits(on: boolean) {
       mergeCommits = on;
+    },
+    refuseBranches(on: boolean) {
+      refusingBranches = on;
     },
     hideMerges(on: boolean) {
       hidingMerges = on;

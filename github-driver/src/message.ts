@@ -1,4 +1,5 @@
 import type { User } from '@filby/driver-interface';
+import type { Addresses } from './addresses.js';
 
 export type Message = {
   title: string;
@@ -29,16 +30,24 @@ export function parseMessage(message: string): Message {
   return { title: first.trim(), comment: paragraphs.join('\n\n').trim(), ...found };
 }
 
-export function fromTrailer(value: string): User {
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function toTrailer(key: string, name: string, { id, login }: { id: number; login: string }, { noreply }: Addresses): string {
+  return `${key}: ${name} <${id}+${login}@${noreply}>`;
+}
+
+export function fromTrailer(value: string, { site, noreply }: Addresses): User {
   const [, name = '', address] = value.match(/^(.*?)\s*<([^>]+)>$/) ?? [];
   if (address === undefined) return { id: value, name: value };
-  const [, id, login] = address.match(/^(\d+)\+(.+)@users\.noreply\.github\.com$/) ?? [];
-  if (id !== undefined && login !== undefined) return { id, name: name || login, link: `https://github.com/${login}` };
+  const [, id, login] = address.match(new RegExp(`^(\\d+)\\+(.+)@${escaped(noreply)}$`)) ?? [];
+  if (id !== undefined && login !== undefined) return { id, name: name || login, link: `${site}/${login}` };
   return { id: address, name: name || address };
 }
 
-export function pullNumber(link: string | undefined, repository: string): number | undefined {
-  const [, number] = link?.match(new RegExp(`^https://github\\.com/${repository.replace(/[.]/g, '\\.')}/pull/(\\d+)$`, 'i')) ?? [];
+export function pullNumber(link: string | undefined, repository: string, { site }: Addresses): number | undefined {
+  const [, number] = link?.match(new RegExp(`^${escaped(`${site}/${repository}`)}/pull/(\\d+)$`, 'i')) ?? [];
   return number === undefined ? undefined : Number(number);
 }
 

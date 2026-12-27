@@ -1,7 +1,8 @@
 import type { DriverServer } from '@filby/driver-interface';
+import { addressesFor, DEFAULT_HOST } from './addresses.js';
 import type { Configuration, Environment, FactoryOptions, Folder, Server } from './types.js';
 
-const known = ['repository', 'clientId', 'migrations', 'packageFile'];
+const known = ['repository', 'clientId', 'host', 'migrations', 'packageFile'];
 const secrets = /secret|token|private|password/i;
 
 function invalid(message: string): never {
@@ -21,6 +22,13 @@ function toPath(value: unknown, what: string): string {
   const path = value.trim().replace(/^\.?\/+/, '').replace(/\/+$/, '');
   if (path === '' || path === '.' || path.split('/').includes('..')) invalid(`${what} must be a path within the repository, and '${value}' is not`);
   return path;
+}
+
+function toHost(host: unknown): string {
+  if (host === undefined) return DEFAULT_HOST;
+  const name = isText(host) ? host.trim().toLowerCase() : '';
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d+)?$/.test(name)) invalid("host must be the host name of your GitHub installation, such as 'github.example.com', with no 'https://' and no path");
+  return name;
 }
 
 function toFolders(migrations: unknown): Folder[] {
@@ -62,12 +70,13 @@ export function configure(options: unknown, servers: DriverServer[], environment
     if (secrets.test(key)) invalid(`the options hold '${key}'. The driver needs no secret, and must not be given one in a configuration file`);
     if (!known.includes(key)) invalid(`the options hold '${key}', which the driver does not read`);
   }
-  const { repository, clientId, migrations, packageFile } = options as FactoryOptions;
+  const { repository, clientId, host, migrations, packageFile } = options as FactoryOptions;
   if (!isText(repository) || !/^[\w.-]+\/[\w.-]+$/.test(repository.trim())) invalid("repository must name a GitHub repository as 'owner/name'");
   if (!isText(clientId)) invalid('clientId must be the client id of your GitHub App');
   return {
     repository: repository.trim(),
     clientId: clientId.trim(),
+    addresses: addressesFor(toHost(host)),
     folders: toFolders(migrations),
     packageFile: packageFile === undefined ? 'package.json' : toPath(packageFile, 'packageFile'),
     servers: toServers(servers),

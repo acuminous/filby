@@ -3,7 +3,7 @@ import type { Arrival, Driver, DriverServer, Fixture, FixtureUser, Refusal, Resu
 import { ChangeType, SignInMethod, SignInStatus } from '@filby/driver-interface';
 import type { FactoryOptions } from '../src/index.js';
 import { createDriver } from '../src/index.js';
-import type { FakeGitHub } from './fake-github.js';
+import type { FakeAddresses, FakeGitHub } from './fake-github.js';
 import { CLIENT_ID, createFakeGitHub } from './fake-github.js';
 
 export const servers: DriverServer[] = [
@@ -23,8 +23,8 @@ export type World = {
   signIn(user: string): Promise<string>;
 };
 
-export function createWorld(options: Partial<FactoryOptions> = {}, given: DriverServer[] = servers): World {
-  const github = createFakeGitHub();
+export function createWorld(options: Partial<FactoryOptions> = {}, given: DriverServer[] = servers, addresses?: FakeAddresses): World {
+  const github = createFakeGitHub(undefined, addresses);
   github.addUser('ada', { login: 'ada-example', id: 1001, name: 'Ada Example' });
   github.addUser('ben', { login: 'ben-example', id: 1002, name: 'Ben Example' });
   github.addUser('cy', { login: 'cy-example', id: 1003, name: null });
