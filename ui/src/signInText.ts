@@ -12,4 +12,5 @@ export const SIGN_IN_TEXT = {
   help: 'Help',
   signedIn: 'Signed in',
   signOut: 'Sign out',
+  close: 'Close',
 };

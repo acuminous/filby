@@ -9,7 +9,7 @@ import type { Marker as ReleasesMarker } from '../releases';
 import { KINDS, type Kind, LABELS, homePath, indexPath, releasesPath } from '../routes';
 import { useDrivers } from '../session';
 import type { Server } from '../types';
-import { Account, useAccounts } from './SignIn';
+import { Account, SignInAgain, useAccounts } from './SignIn';
 
 const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: RadioTower };
 
@@ -44,13 +44,12 @@ export function Menu({ servers, viewed, section }: Props) {
           );
         })}
       </nav>
-      {accounts.length > 0 && (
-        <div class="foot">
-          {accounts.map(({ id, state }) => (
-            <Account key={id} id={id} state={state} several={accounts.length > 1} />
-          ))}
-        </div>
-      )}
+      <div class="foot">
+        {accounts.map(({ id, state }) => (
+          <Account key={id} id={id} state={state} several={accounts.length > 1} />
+        ))}
+        <SignInAgain servers={servers} />
+      </div>
     </aside>
   );
 }

@@ -65,6 +65,72 @@ describe('Signing in', () => {
       expect(menu().queryByText(ADA.name)).toBeNull();
     });
 
+    describe('closed by a visitor', () => {
+      const close = async () => fireEvent.click(within(await screen.findByRole('region', { name: 'Sign in' })).getByRole('button', { name: 'Close' }));
+      const go = async (environment: string, link: RegExp, path: string) => {
+        if (!menu().queryByRole('list', { name: environment })) fireEvent.click(menu().getByRole('button', { name: new RegExp(`^${environment}`) }));
+        fireEvent.click(await within(await menu().findByRole('list', { name: environment })).findByRole('link', { name: link }));
+        await waitFor(() => expect(location.pathname).toBe(path));
+      };
+      const gone = () => waitFor(() => expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull());
+
+      it('stays away on the next page, and the menu offers Sign in, which brings it back without starting a sign-in', async () => {
+        const { driver } = open('PASSWORD', '/parks-production/entities');
+        await screen.findByRole('button', { name: SIGN_IN });
+        expect(menu().queryByRole('button', { name: 'Sign in' })).toBeNull();
+        await close();
+        await gone();
+        await go('Production', /Hooks/, '/parks-production/hooks');
+        expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull();
+        fireEvent.click(menu().getByRole('button', { name: 'Sign in' }));
+        expect(banner().getByRole('button', { name: SIGN_IN })).toBeTruthy();
+        expect(banner().queryByLabelText('User name')).toBeNull();
+        expect(menu().queryByRole('button', { name: 'Sign in' })).toBeNull();
+        expect(calls(driver, 'signIn')).toEqual([]);
+      });
+
+      it('comes back on a Releases page, and can be closed there until the next Releases page is opened', async () => {
+        open('PASSWORD', '/parks-production/entities');
+        await close();
+        await gone();
+        await go('Production', /Releases/, '/parks-production/releases');
+        expect(await screen.findByRole('button', { name: SIGN_IN })).toBeTruthy();
+        await close();
+        await gone();
+        await go('Staging', /Releases/, '/parks-staging/releases');
+        expect(await screen.findByRole('button', { name: SIGN_IN })).toBeTruthy();
+      });
+
+      it('is remembered nowhere in the browser, so that loading the page again shows it', async () => {
+        open('PASSWORD', '/parks-production/entities');
+        await close();
+        await gone();
+        expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, '']);
+      });
+
+      it('ends a sign-in that had been started', async () => {
+        open('PASSWORD', '/parks-production/entities');
+        fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
+        type('User name', ADA.id);
+        await close();
+        await gone();
+        fireEvent.click(menu().getByRole('button', { name: 'Sign in' }));
+        expect(banner().getByRole('button', { name: SIGN_IN })).toBeTruthy();
+        expect(banner().queryByLabelText('User name')).toBeNull();
+      });
+
+      it('comes back when a user who had closed it signs out', async () => {
+        open('PASSWORD', '/parks-production/entities');
+        await close();
+        await gone();
+        fireEvent.click(menu().getByRole('button', { name: 'Sign in' }));
+        await signInWith(PASSWORD);
+        fireEvent.click(await menu().findByRole('button', { name: 'Sign out' }));
+        expect(await screen.findByRole('button', { name: SIGN_IN })).toBeTruthy();
+        expect(menu().queryByRole('button', { name: 'Sign in' })).toBeNull();
+      });
+    });
+
     it('is absent, and nothing is asked of a driver, when no server has a source', async () => {
       const requests = stubApi({ ...serverRoutes('production'), ...serverRoutes('staging') });
       renderAt('/production/entities');
@@ -115,7 +181,7 @@ describe('Signing in', () => {
       browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': failing } }));
       renderAt('/parks-production/entities');
       expect((await screen.findByRole('alert')).textContent).toBe("The driver '@example/repository' failed");
-      expect(banner().queryByRole('button')).toBeNull();
+      expect(banner().getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Close']);
     });
   });
 
