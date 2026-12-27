@@ -290,4 +290,4 @@ Press Ctrl+C in the terminal running the service. If you started PostgreSQL with
 docker stop filby-vat-db
 ```
 
-Next, [explore the holiday park service](02-explore-the-holiday-park.md) to see how one projection can combine several entities. The [framework guide](../framework/README.md#guide) covers migration syntax and the API in more detail.
+Next, [explore the holiday park service](03-explore-the-holiday-park.md) to see how one projection can combine several entities. The [framework guide](../framework/README.md#guide) covers migration syntax and the API in more detail.

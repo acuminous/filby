@@ -94,14 +94,14 @@ The [Sandbox](sandbox/README.md) lets you test Filby UI locally in situations th
 
 You can follow the first three tutorials on your own machine. For the fourth, you’ll need a test repository on GitHub and a colleague to review your changes.
 
-1. [Build a VAT rates service](tutorials/01-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
-2. [Explore the holiday park service](tutorials/02-explore-the-holiday-park.md). Use Filby UI to inspect projections that combine several entities, preview a catalogue release and see how clients can adopt a new projection version.
-3. [Upgrade from 0.14.0 to 1.0.0](tutorials/03-upgrade-from-0.14.md). Update your application and test the migrations against a copy of the existing database and an empty database.
+1. [Upgrade from 0.14.0 to 1.0.0](tutorials/01-upgrade-from-0.14.md). Update your application and test the migrations against a copy of the existing database and an empty database.
+2. [Build a VAT rates service](tutorials/02-build-a-vat-rates-service.md). Load VAT rates from CSV, add and remove a temporary rate, then look it up for a ticket sold before it expired.
+3. [Explore the holiday park service](tutorials/03-explore-the-holiday-park.md). Use Filby UI to inspect projections that combine several entities, preview a catalogue release and see how clients can adopt a new projection version.
 4. [Manage Filby releases with GitHub](tutorials/04-manage-releases-with-github.md). Connect Filby UI to GitHub and take a migration from a draft pull request through Development, Staging and Production.
 
 ### Examples
 
-The [holiday park service](examples/holiday-park) is a working example with park information, a caravan catalogue, seasonal pricing and VAT rates. It shows how an application integrates with Filby Framework and responds to notifications. When you first open the example in Filby UI, you are offered a guided tour of the data and the features of the interface. You can repeat the tour at any time by selecting Tour. The [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) explores the example in more depth.
+The [holiday park service](examples/holiday-park) is a working example with park information, a caravan catalogue, seasonal pricing and VAT rates. It shows how an application integrates with Filby Framework and responds to notifications. When you first open the example in Filby UI, you are offered a guided tour of the data and the features of the interface. You can repeat the tour at any time by selecting Tour. The [holiday park tutorial](tutorials/03-explore-the-holiday-park.md) explores the example in more depth.
 
 ## Development
 
@@ -142,7 +142,7 @@ Leave the service running. In another terminal, also at the repository root, sta
 npm run example:ui
 ```
 
-Open [Filby UI](http://localhost:4000) and follow the [holiday park tutorial](tutorials/02-explore-the-holiday-park.md) to explore the data.
+Open [Filby UI](http://localhost:4000) and follow the [holiday park tutorial](tutorials/03-explore-the-holiday-park.md) to explore the data.
 
 ### Running the sandbox
 
