@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { forProjection, logged, report, troubled, worst, worstFirst, worstOf } from '../src/hookStatus';
+import { forProjection, report, troubled, worst, worstFirst, worstOf } from '../src/hookStatus';
 import { delivery, hook, hookStatus, pending, polling } from './fixtures';
 
 const DUE = '2026-07-01T01:00:00.000Z';
@@ -162,10 +162,9 @@ describe('worst', () => {
 });
 
 describe('troubled', () => {
-  it('is true for every state that is marked, and only an overdue hook is left out of the logs', () => {
+  it('is true for every state that is marked', () => {
     const states = ['gave-up', 'error', 'failing', 'overdue', 'scheduled', 'idle'] as const;
     expect(states.filter(troubled)).toEqual(['gave-up', 'error', 'failing', 'overdue']);
-    expect(states.filter(logged)).toEqual(['gave-up', 'error', 'failing']);
   });
 });
 

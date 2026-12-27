@@ -99,11 +99,10 @@ describe('Projection hooks', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull());
   });
 
-  it('says when the server last polled, points to its logs and replaces the number on the tab with a warning triangle while a hook is failing', async () => {
+  it('replaces the number on the tab with a warning triangle while a hook is failing', async () => {
     stubApi(production());
     renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
     await table();
-    expect(main().getByText(/server logs/).textContent).toBe('Last polled Jul 1, 2026, 12:59:30 AM. See Filby Production server logs for more details.');
     expect(hooksTab()).toEqual({ count: undefined, warning: 'A hook needs attention' });
   });
 
@@ -114,7 +113,6 @@ describe('Projection hooks', () => {
       [undefined, '', 'httpbin/add-change-set/*', 'ADD_CHANGE_SET', '*', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
       [undefined, '', 'httpbin/add-projection', 'ADD_PROJECTION', '*', '', 'Nov 28, 2026, 8:23 AM', 'OK'],
     ]);
-    expect(main().queryByText(/server logs/)).toBeNull();
     expect(hooksTab()).toEqual({ count: '2', warning: undefined });
   });
 
@@ -153,7 +151,6 @@ describe('Projection hooks', () => {
     renderAt('/production/projections/Parks%20(Detailed)/v3/hooks');
     expect(await main().findByText('No hooks')).toBeTruthy();
     expect(main().queryByRole('table')).toBeNull();
-    expect(main().queryByText(/server logs/)).toBeNull();
     expect(hooksTab()).toEqual({ count: '0', warning: undefined });
   });
 

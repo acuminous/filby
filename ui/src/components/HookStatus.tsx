@@ -1,22 +1,20 @@
 import type { ComponentChildren } from 'preact';
 
-import { type HookReport, type Trouble, logged, troubled, worstFirst } from '../hookStatus';
-import type { Polling } from '../types';
+import { type HookReport, type Trouble, troubled, worstFirst } from '../hookStatus';
 import { IndexTable } from './IndexTable';
-import { Moment, Time } from './Time';
+import { Moment } from './Time';
 import { Warning } from './Warning';
 
 export type HookStatusRow = { key: string; cells: ComponentChildren; report: HookReport };
 
-type Props = { server: string; columns: string[]; rows: HookStatusRow[]; polling: Polling };
+type Props = { columns: string[]; rows: HookStatusRow[] };
 
 const MARKS: Record<Trouble, string> = { 'gave-up': 'Failed', error: 'Error', failing: 'Failing', overdue: 'Overdue' };
 
-export function HookStatusTable({ server, columns, rows, polling }: Props) {
+export function HookStatusTable({ columns, rows }: Props) {
   const ordered = worstFirst(rows.map((row) => ({ ...row, state: row.report.state })));
   return (
-    <>
-      <IndexTable columns={['', ...columns, 'Scheduled', 'Last attempt', 'Status']}>
+    <IndexTable columns={['', ...columns, 'Scheduled', 'Last attempt', 'Status']}>
         {ordered.map(({ key, cells, report, state }) => (
           <tr key={key} class={troubled(state) ? state : undefined}>
             <td class="mark">{troubled(state) && <Warning kind={state} label={MARKS[state]} />}</td>
@@ -29,8 +27,6 @@ export function HookStatusTable({ server, columns, rows, polling }: Props) {
           </tr>
         ))}
       </IndexTable>
-      <Polled server={server} polling={polling} errors={ordered.some(({ state }) => logged(state))} />
-    </>
   );
 }
 
@@ -53,20 +49,4 @@ function Delivery({ state, notification, subscribers, maxAttempts }: HookReport)
     );
   }
   return <>{notification.status === 'CLAIMED' ? 'Running' : 'Pending'}</>;
-}
-
-function Polled({ server, polling: { started, lastSuccessfulPollAt }, errors }: { server: string; polling: Polling; errors: boolean }) {
-  const polled = started ? lastSuccessfulPollAt : null;
-  if (!polled && !errors) return null;
-  return (
-    <p class="logs">
-      {polled && (
-        <>
-          Last polled <Time iso={polled} />
-          {errors && '. '}
-        </>
-      )}
-      {errors && `See Filby ${server} server logs for more details.`}
-    </p>
-  );
 }

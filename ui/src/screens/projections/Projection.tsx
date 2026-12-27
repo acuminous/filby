@@ -89,7 +89,7 @@ function Page({ server, name, version, tab }: PageProps) {
         <>
           {delivery.status === 'loading' && <Loading />}
           {delivery.status === 'error' && <ErrorMessage error={delivery.error} />}
-          {hooks && delivery.status === 'ready' && <Hooks server={server.name} hooks={hooks} polling={delivery.data[1].polling} />}
+          {hooks && delivery.status === 'ready' && <Hooks hooks={hooks} />}
         </>
       )}
     </>

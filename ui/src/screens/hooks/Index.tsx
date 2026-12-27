@@ -51,7 +51,7 @@ function Hooks({ server, hooks, status }: { server: Server; hooks: HookDeclarati
   const ordered = worstFirst(rows.map((row) => ({ ...row, state: row.report.state })));
   return (
     <>
-      <HookStatusTable server={server.name} columns={['Hook', 'Event', 'Projections']} rows={listing.paged(ordered)} polling={status.polling} />
+      <HookStatusTable columns={['Hook', 'Event', 'Projections']} rows={listing.paged(ordered)} />
       {listing.pager(rows.length)}
     </>
   );

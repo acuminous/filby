@@ -81,7 +81,7 @@ function Declaration({ server, declaration, status, projections }: Props) {
       </dl>
       <section aria-labelledby="notifications">
         <h2 id="notifications">Notifications</h2>
-        <HookStatusTable server={server.name} columns={['Projection']} rows={rows} polling={status.polling} />
+        <HookStatusTable columns={['Projection']} rows={rows} />
       </section>
     </div>
   );

@@ -828,12 +828,6 @@ table.index .detail {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.logs {
-  margin-top: 0.625rem;
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-}
-
 .history {
   position: relative;
   margin-top: 0.5rem;
