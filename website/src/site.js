@@ -17,17 +17,17 @@ export const PAGES = [
     description: 'Schedule catalogue changes in advance, keep systems consistent, tailor data feeds and keep an audit trail, all from a single source.',
   },
   {
-    path: '/how-it-works/',
-    title: 'How Filby works',
-    heading: 'From one change to every system',
-    menu: 'How it works',
-    description: 'How Filby takes an approved change from GitHub, stores every version in PostgreSQL and serves it to your systems over HTTP as JSON or CSV.',
-  },
-  {
     path: '/how-it-compares/',
     title: 'How Filby compares with PIM, CMS and CDP software',
     heading: 'Closest to a PIM. At home beside your CMS, CRM and CDP.',
     menu: 'How it compares',
     description: 'How Filby compares with PIM, CMS, CRM and CDP software, when to use it alongside them and when a regular PIM suits you better.',
+  },
+  {
+    path: '/how-it-works/',
+    title: 'How Filby works',
+    heading: 'From one change to every system',
+    menu: 'How it works',
+    description: 'How Filby takes an approved change from GitHub, stores every version in PostgreSQL and serves it to your systems over HTTP as JSON or CSV.',
   },
 ];

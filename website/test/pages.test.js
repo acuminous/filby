@@ -18,6 +18,6 @@ describe('pages', () => {
 
   it('leads from each page to the next, and from the last to GitHub', () => {
     const next = PAGES.map(({ path }) => page(path).match(/<a class="next"[^>]*href="([^"]+)"/)?.[1]);
-    assert.deepEqual(next, ['/what-it-solves/', '/how-it-works/', '/how-it-compares/', GITHUB]);
+    assert.deepEqual(next, ['/what-it-solves/', '/how-it-compares/', '/how-it-works/', GITHUB]);
   });
 });
