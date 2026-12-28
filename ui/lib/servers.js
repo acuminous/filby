@@ -8,7 +8,7 @@ const REWRITTEN = ['Location', 'Link'];
 const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
 const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const AUTHORIZATION = /^FILBY_UI_.+_AUTHORIZATION$/;
-const DEFAULT_REQUEST_TIMEOUT = '10s';
+const DEFAULT_REQUEST_TIMEOUT = '30s';
 
 export function createServers(servers, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
   const within = createFetch(parseDuration(requestTimeout));
