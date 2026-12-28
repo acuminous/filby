@@ -510,6 +510,7 @@ describe('createUi', () => {
       expect((await answering).status).toBe(502);
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(asked).toBe(2);
+      (server as http.Server).closeAllConnections();
       await close(server);
       await slow.close();
     });
