@@ -88,6 +88,18 @@ describe('Acting on a draft', () => {
     refused(await world.driver.approveDraft({ session: sessions.ada, server: 'development', draft }), RefusalReason.WRONG_STATE);
   });
 
+  it('refuses another user an approval of a draft that is already approved, without asking GitHub for one', async () => {
+    const draft = prepared('ben', false);
+    accepted(await world.driver.approveDraft({ session: sessions.ada, server: 'development', draft }));
+    assert.deepEqual(accepted(await world.driver.getDraft({ session: sessions.cy, server: 'development', draft })).hints, { mayApprove: false, mayMerge: true });
+    github.forget();
+    const refusal = refused(await world.driver.approveDraft({ session: sessions.cy, server: 'development', draft }), RefusalReason.WRONG_STATE);
+    assert.equal(refusal.message, 'The draft has already been approved');
+    assert.equal(refusal.link, `https://github.com/${github.repository}/pull/${draft}`);
+    assert.equal(github.made(/\/reviews$/), 0);
+    assert.equal(github.pull(Number(draft)).reviews.length, 1);
+  });
+
   it('answers an approval that GitHub accepts and does not count with a draft that is still proposed', async () => {
     const draft = prepared('ben', false);
     github.push(Number(draft), { author: 'cy', message: 'A correction', changes: { 'src/index.js': '// corrected' } });

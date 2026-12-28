@@ -117,8 +117,10 @@ export function createActions(configuration: Configuration, github: GitHub, hist
     if (failure !== undefined) console.warn(`GitHub did not delete the branch ${branch} of ${repository}, which a release no longer needs: ${failure}`);
   }
 
-  async function approve(session: Session, found: ApiPull, what: string): Promise<Refused | undefined> {
-    if ((await pulls.review(session, found.number)).approvedByViewer) return refuse(RefusalReason.WRONG_STATE, `${session.user.name} has already approved the ${what}`, found.html_url);
+  async function approve(session: Session, found: ApiPull, what: 'draft' | 'release'): Promise<Refused | undefined> {
+    const { approved, approvedByViewer } = await pulls.review(session, found.number);
+    if (approvedByViewer) return refuse(RefusalReason.WRONG_STATE, `${session.user.name} has already approved the ${what}`, found.html_url);
+    if (approved && what === 'draft') return refuse(RefusalReason.WRONG_STATE, 'The draft has already been approved', found.html_url);
     const reply = await github.write(session, 'POST', `${repo}/pulls/${found.number}/reviews`, { event: 'APPROVE', commit_id: found.head.sha });
     return reply.status === 200 ? undefined : declined(reply, `approve the ${what}`, found.html_url);
   }
