@@ -1,4 +1,4 @@
-import { createFetch } from './http.js';
+import { createFetch, twice } from './http.js';
 import { heldIn, sessionKey, sessionRecord } from './sessions.js';
 import type { Configuration, Reply, Session, Tokens } from './types.js';
 
@@ -93,6 +93,7 @@ type Sent = {
 export function createGitHub({ clientId, clientSecret, repository, addresses, now, sessionStore, requestTimeout }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now' | 'sessionStore' | 'requestTimeout'>) {
   const { rest } = addresses;
   const fetch = createFetch(requestTimeout);
+  const read = twice(fetch);
 
   async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
     const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
@@ -180,7 +181,7 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
 
   async function request(session: Session, path: string, { url = `${rest}${path}`, method = 'GET', etag, body }: Sent, retry = true): Promise<Response> {
     const used = await token(session);
-    const response = await fetch(url, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+    const response = await (method === 'GET' ? read : fetch)(url, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
     if (response.status === 401) {
       if (!retry) return end(session);
       if (session.tokens.accessToken === used && !(await renew(session))) return end(session);
@@ -256,7 +257,7 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
   }
 
   async function fetchUser(tokens: Tokens): Promise<Reply<unknown>> {
-    const response = await fetch(`${rest}/user`, { headers: headersFor(tokens.accessToken) });
+    const response = await read(`${rest}/user`, { headers: headersFor(tokens.accessToken) });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   }
 

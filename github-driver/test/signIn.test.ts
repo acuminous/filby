@@ -122,7 +122,7 @@ describe('Signing in to GitHub with a code', () => {
     world.restart(undefined, undefined, CLIENT_SECRET);
     const step = await start();
     github.enterCode(step.code, 'ada');
-    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }], 2);
     await assert.rejects(world.driver.continueSignIn({ attempt: step.attempt }), /^Error: GitHub answered 500 when asked who signed in$/);
     assert.deepEqual(github.tokens('ada'), []);
     assert.equal(github.requests().at(-1)?.method, 'DELETE');
@@ -144,14 +144,14 @@ describe('Signing in to GitHub with a code', () => {
   it('reports the failure of a sign-in whose token it cannot revoke, having no client secret or no answer from GitHub', async () => {
     const step = await start();
     github.enterCode(step.code, 'ada');
-    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }], 2);
     await assert.rejects(world.driver.continueSignIn({ attempt: step.attempt }), /GitHub answered 500 when asked who signed in/);
     assert.equal(github.tokens('ada').length, 1);
     assert.ok(github.requests().every(({ method }) => method !== 'DELETE'));
     world.restart(undefined, undefined, CLIENT_SECRET);
     const again = await start();
     github.enterCode(again.code, 'ben');
-    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }], 2);
     github.answerNext(/^DELETE \/applications\//, [500, { message: 'Server Error' }]);
     await assert.rejects(world.driver.continueSignIn({ attempt: again.attempt }), /GitHub answered 500 when asked who signed in/);
   });
