@@ -347,6 +347,31 @@ describe('Acting on a release', () => {
     refused(await world.driver.proposeRelease({ session: sessions.ada, server: 'development', upTo: three }), RefusalReason.NOT_FOUND);
   });
 
+  it('withdraws the release it proposed, deletes its branch and refuses when an earlier release turns out to be open', async () => {
+    const other = github.open({ base: 'staging', user: 'ben', title: 'Release to staging', head: two });
+    const hidden = /^GET .*\/pulls\?state=open&base=staging/;
+    github.answerNext(hidden, [200, []]);
+    github.forget();
+    const refusal = refused(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: three }), RefusalReason.PROPOSAL_OPEN);
+    const branch = `filby-release-staging-${three.slice(0, 12)}`;
+    assert.equal(refusal.message, 'Another release to staging is awaiting approval or merge');
+    assert.equal(refusal.link, `https://github.com/${github.repository}/pull/${other}`);
+    assert.deepEqual(
+      written().map(({ method, path, body }) => `${method} ${path} ${body?.state ?? ''}`.trim()),
+      ['POST /git/refs', 'POST /pulls', `PATCH /pulls/${other + 1} closed`, `DELETE /git/refs/heads/${branch}`],
+    );
+    assert.equal(github.pull(other + 1).state, 'closed');
+    assert.equal(github.pull(other).state, 'open');
+    assert.equal(github.head(branch), undefined);
+    assert.deepEqual(ids(await releases(ReleaseState.PROPOSED)), [String(other)]);
+
+    github.answerNext(hidden, [200, []]);
+    github.answerNext(/^PATCH .*\/pulls\/\d+$/, [403, { message: 'Resource not accessible by integration' }]);
+    const stuck = refused(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: three }), RefusalReason.NOT_PERMITTED);
+    assert.equal(stuck.message, 'GitHub would not withdraw the release it proposed while another was open: Resource not accessible by integration');
+    assert.equal(stuck.link, `https://github.com/${github.repository}/pull/${other + 2}`);
+  });
+
   it('refuses a change that is not available to the server without writing anything', async () => {
     github.forget();
     for (const upTo of [one, 'f'.repeat(40), 'development', '']) refused(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo }), RefusalReason.NOT_FOUND);

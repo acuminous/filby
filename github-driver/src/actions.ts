@@ -190,7 +190,12 @@ export function createActions(configuration: Configuration, github: GitHub, hist
       if (created.status === 201) await removeBranch(session, branch);
       return declined(opened, 'open a pull request for the release', link);
     }
-    return toRelease(session, server, String(opened.body.number));
+    const earlier = await pulls.earlierRelease(session, server, opened.body.number);
+    if (!earlier) return toRelease(session, server, String(opened.body.number));
+    const closed = await github.write(session, 'PATCH', `${repo}/pulls/${opened.body.number}`, { state: 'closed' });
+    if (closed.status !== 200) return declined(closed, 'withdraw the release it proposed while another was open', opened.body.html_url);
+    await removeBranch(session, branch);
+    return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server.branch} is awaiting approval or merge`, earlier.html_url);
   }
 
   async function openRelease(session: Session, server: Server, id: string): Promise<Result<ApiPull>> {
