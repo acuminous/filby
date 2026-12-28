@@ -68,6 +68,21 @@ describe('A change that the controller makes arrive', () => {
     assert.throws(() => controller.draftArrives('Staging', arriving({ migrations: [{ namespace: 'default', level: -1, name: 'x.yaml' }] })), { message: 'The arrival is not valid: migrations[0].level must be a whole number' });
     assert.equal(controller.state().servers[0]?.changes.length, 4);
   });
+
+  it('is refused when it adds a migration that a change or a draft already adds', () => {
+    const { controller } = controlled();
+    const at = (namespace: string, level: number) => arriving({ migrations: [{ namespace, level, name: 'again.yaml' }] });
+    assert.throws(() => controller.changeArrives('Staging', at('default', 1)), { message: 'The arrival is not valid: migrations[0] adds the migration default 1, which the change vat-rates already adds' });
+    assert.throws(() => controller.draftArrives('Staging', at('prices', 1)), { message: 'The arrival is not valid: migrations[0] adds the migration prices 1, which the change parks already adds' });
+    assert.throws(() => controller.changeArrives('Staging', at('default', 5)), { message: 'The arrival is not valid: migrations[0] adds the migration default 5, which the draft summer-offers already adds' });
+    const twice = arriving({ migrations: [{ namespace: 'default', level: 6, name: '0006.a.yaml' }, { namespace: 'default', level: 6, name: '0006.b.yaml' }] });
+    assert.throws(() => controller.draftArrives('Staging', twice), { message: 'The arrival is not valid: migrations[1] adds the migration default 6, which the arrival already adds' });
+    const draft = controller.draftArrives('Staging', arriving());
+    assert.throws(() => controller.changeArrives('Staging', arriving()), { message: `The arrival is not valid: migrations[0] adds the migration default 6, which the draft ${draft} already adds` });
+    const change = controller.changeArrives('Staging', at('prices', 2));
+    assert.throws(() => controller.draftArrives('Staging', at('prices', 2)), { message: `The arrival is not valid: migrations[0] adds the migration prices 2, which the change ${change} already adds` });
+    controller.changeArrives('Staging', at('prices', 6));
+  });
 });
 
 describe('A draft that the controller makes arrive', () => {
@@ -201,7 +216,7 @@ describe('Resetting through the controller', () => {
     const before = controller.state();
     const session = await signIn(driver, 'ada');
     controller.changeArrives('Staging', arriving());
-    controller.draftArrives('Staging', arriving({ title: 'A draft' }));
+    controller.draftArrives('Staging', arriving({ title: 'A draft', migrations: [{ namespace: 'default', level: 7, name: '0007.a-draft.yaml' }] }));
     await controller.as('ben').approveRelease('Production', 'release-to-production');
     controller.fail('listChanges');
     controller.reset();

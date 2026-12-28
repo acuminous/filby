@@ -58,13 +58,15 @@ export function createControl(sandbox) {
 }
 
 async function parse(request) {
-  let text = '';
+  const chunks = [];
+  let size = 0;
   for await (const chunk of request) {
-    text += chunk;
-    if (text.length > MAX_BODY) return undefined;
+    size += chunk.length;
+    if (size > MAX_BODY) return undefined;
+    chunks.push(chunk);
   }
   try {
-    const body = JSON.parse(text || '{}');
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     return typeof body === 'object' && body !== null && !Array.isArray(body) ? body : undefined;
   } catch {
     return undefined;

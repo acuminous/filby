@@ -41,6 +41,10 @@ const badConfigurations: [string, Configuration, RegExp][] = [
   ['has a server that names an unknown upstream', configurationWith((configuration) => configuration.servers.push({ name: 'Live', upstream: 'Preview' })), /the upstream of Live is Preview, which is not a server listed before it/],
   ['has a server listed before its upstream', configurationWith((configuration) => configuration.servers.reverse()), /the upstream of Production is Staging, which is not a server listed before it/],
   ['has a server that is its own upstream', configurationWith((configuration) => configuration.servers.push({ name: 'Live', upstream: 'Live' })), /the upstream of Live is Live, which is not a server listed before it/],
+  ['holds a key that it does not know', configurationWith((configuration) => Object.assign(configuration, { acess: {} })), /the configuration holds acess, which is not one of name, users, servers, access/],
+  ['has a user with a key that it does not know', configurationWith((configuration) => Object.assign(configuration.users[0] ?? {}, { pasword: 'secret' })), /users\[0\] holds pasword, which is not one of userName, name, password/],
+  ['has a server with a key that it does not know', configurationWith((configuration) => Object.assign(configuration.servers[1] ?? {}, { from: 'Staging' })), /servers\[1\] holds from, which is not one of name, upstream, branch/],
+  ['has access with a key that it does not know', configurationWith((configuration) => Object.assign(configuration.access ?? {}, { everybody: {} })), /access holds everybody, which is not one of nobody, users/],
   ['gives access to an unknown user', configurationWith((configuration) => Object.assign(configuration.access?.users ?? {}, { dee: {} })), /access\.users names dee, who is not a user/],
   ['gives a user access to an unknown server', configurationWith((configuration) => Object.assign(configuration.access?.users?.ada ?? {}, { Live: [] })), /access\.users\.ada names Live, which is not a server/],
   ['gives nobody access to an unknown server', configurationWith((configuration) => Object.assign(configuration.access?.nobody ?? {}, { Live: [] })), /access\.nobody names Live, which is not a server/],
@@ -55,6 +59,16 @@ const badConfigurations: [string, Configuration, RegExp][] = [
 const badSeeds: [string, Seed, RegExp][] = [
   ['is not an object', [] as unknown as Seed, /seed must be an object/],
   ['has changes that are not a list', { changes: {} } as unknown as Seed, /changes must be a list/],
+  ['holds a key that it does not know', { change: [] } as unknown as Seed, /the seed holds change, which is not one of changes, drafts, releases/],
+  ['has a change with a key that it does not know', seedWith((seed) => Object.assign(seed.changes[0] ?? {}, { aprover: 'ben' })), /changes\[0\] holds aprover, which is not one of id, title, comment, author, migrations, changeTypes, packageVersion, link, approver, since, releasedBy/],
+  ['has a migration with a key that it does not know', seedWith((seed) => Object.assign(seed.changes[0]?.migrations[0] ?? {}, { file: '0001.a.yaml' })), /changes\[0\]\.migrations\[0\] holds file, which is not one of namespace, level, name, link/],
+  ['has a change whose release has a key that it does not know', seedWith((seed) => Object.assign(seed.changes[0]?.releasedBy?.Production ?? {}, { mergedAt: '2026-11-03T09:00:00.000Z' })), /changes\[0\]\.releasedBy\.Production holds mergedAt, which is not one of proposer, proposedAt, approver, approvedAt, merger/],
+  ['has a draft with a key that it does not know', seedWith((seed) => Object.assign(seed.drafts[0] ?? {}, { since: {} })), /drafts\[0\] holds since, which is not one of id, server, title, comment, author, migrations, changeTypes, packageVersion, link, preparedAt, proposer, proposedAt, approver, approvedAt/],
+  ['has a release with a key that it does not know', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { approver: 'ben' })), /releases\[0\] holds approver, which is not one of id, server, upTo, proposer, proposedAt, approvals, squashed, name, link/],
+  ['has a release with an approval that has a key it does not know', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { approvals: [{ approver: 'ben', approvedAt: '2026-12-07T09:00:00.000Z', by: 'ben' }] })), /releases\[0\]\.approvals\[0\] holds by, which is not one of approver, approvedAt/],
+  ['has a squashed release with a key that it does not know', seedWith((seed) => Object.assign(seed.releases[0] ?? {}, { squashed: { merger: 'ben', mergedAt: '2026-12-08T09:00:00.000Z', approver: 'ben' } })), /releases\[0\]\.squashed holds approver, which is not one of merger, mergedAt/],
+  ['has a draft that adds a migration a change adds', seedWith((seed) => Object.assign(seed.drafts[0] ?? {}, { migrations: [{ namespace: 'default', level: 3, name: '0003.again.yaml' }] })), /drafts\[0\] adds the migration default 3, which changes\[3\] already adds/],
+  ['has two drafts that add one migration', seedWith((seed) => Object.assign(seed.drafts[1] ?? {}, { migrations: [{ namespace: 'default', level: 4, name: '0004.again.yaml' }] })), /drafts\[1\] adds the migration default 4, which drafts\[0\] already adds/],
   ['has two changes with one identifier', seedWith((seed) => seed.changes.push({ ...catalogue, migrations: [] })), /more than one change or draft has the id catalogue/],
   ['has a draft with the identifier of a change', seedWith((seed) => seed.drafts.push({ ...openingDates, id: 'parks', migrations: [] })), /more than one change or draft has the id parks/],
   ['has two drafts with one identifier', seedWith((seed) => seed.drafts.push({ ...openingDates })), /more than one change or draft has the id opening-dates/],
@@ -80,6 +94,7 @@ const badSeeds: [string, Seed, RegExp][] = [
   ['has a change that is on no server', seedWith((seed) => Object.assign(seed.changes[0] ?? {}, { since: {} })), /changes\[0\]\.since must give the date the change reached at least one server/],
   ['has a change on an unknown server', seedWith((seed) => Object.assign(seed.changes[0]?.since ?? {}, { Live: '2026-11-04T09:00:00.000Z' })), /changes\[0\]\.since names Live, which is not a server/],
   ['has a change with a date that is not a date', seedWith((seed) => Object.assign(seed.changes[0]?.since ?? {}, { Production: 'yesterday' })), /changes\[0\]\.since\.Production must be an ISO 8601 date and time/],
+  ...['1', '-90', 'Dec 1 2026', '2026-11-01', '2026-11-01T09:00Z', '2026-11-01T09:00:00', '2026-11-01 09:00:00Z', '2026-02-30T09:00:00Z', '2026-11-01T24:00:00Z', '2026-11-01T09:00:00+0100'].map((written): [string, Seed, RegExp] => [`has a change dated ${written}, which is not an ISO 8601 date and time`, seedWith((seed) => Object.assign(seed.changes[0]?.since ?? {}, { Staging: written })), /changes\[0\]\.since\.Staging must be an ISO 8601 date and time/]),
   ['has a change on a server and not on its upstream', seedWith((seed) => Object.assign(seed.changes[3] ?? {}, { since: { Production: '2026-12-06T09:00:00.000Z' } })), /changes\[3\] is on Production and not on Staging, its upstream/],
   ['has a change on a later server that does not say who released it', seedWith((seed) => Reflect.deleteProperty(seed.changes[0] ?? {}, 'releasedBy')), /changes\[0\]\.releasedBy must name who proposed and who approved the release that carried the change to Production/],
   ['has a change released to a first server', seedWith((seed) => Object.assign(seed.changes[0]?.releasedBy ?? {}, { Staging: { proposer: 'ada', approver: 'ben' } })), /changes\[0\]\.releasedBy names Staging, which is not a server that the change reached by a release/],
@@ -152,6 +167,12 @@ describe('Creating a driver', () => {
     createDriver(valid, seeded(), quiet);
     createDriver(everything, undefined, quiet);
     createDriver({ users: [], servers: [] }, {}, quiet);
+  });
+
+  it('accepts a date and time in ISO 8601, with or without a fraction of a second, in UTC or at an offset', () => {
+    for (const written of ['2026-11-01T09:00:00Z', '2026-11-01T09:00:00.000Z', '2026-11-01T09:00:00.123456Z', '2026-11-01T10:00:00+01:00', '2026-11-01T03:30:00.000-05:30']) {
+      createDriver(valid, seedWith((seed) => Object.assign(seed.changes[0]?.since ?? {}, { Staging: written })), quiet);
+    }
   });
 
   it('does not warn when it refuses a configuration', () => {

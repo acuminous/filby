@@ -141,8 +141,8 @@ describe('The sandbox', () => {
     it('with one migration unless it says otherwise, or with the migrations it lists', async () => {
       const one = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'One' });
       assert.deepEqual(of(one.state, 'development').changes[0].migrations.map(({ level, name }) => ({ level, name })), [{ level: 10, name: '0010.one.yaml' }]);
-      const none = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'None', migrations: 0 });
-      assert.deepEqual({ migrations: of(none.state, 'development').changes[0].migrations, status: of(none.state, 'development').changes[0].status }, { migrations: [], status: 'MERGED' });
+      const none = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'None', migrations: 0, code: true });
+      assert.deepEqual({ migrations: of(none.state, 'development').changes[0].migrations, changeTypes: of(none.state, 'development').changes[0].changeTypes, status: of(none.state, 'development').changes[0].status }, { migrations: [], changeTypes: ['CODE'], status: 'AWAITING' });
       const listed = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Listed', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }] });
       assert.deepEqual(of(listed.state, 'development').levels, { branch: { default: 10, prices: 1 }, server: { default: 8 } });
     });
@@ -159,7 +159,7 @@ describe('The sandbox', () => {
       assert.equal(of(draft.state, 'development').drafts[0].packageVersion, '1.7.0');
       const code = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code', code: true });
       assert.equal(of(code.state, 'development').changes[0].packageVersion, '1.7.1');
-      const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code only', migrations: 0 });
+      const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code only', migrations: 0, code: true });
       assert.equal(of(only.state, 'development').changes[0].packageVersion, '1.7.2');
       assert.deepEqual((await ui(`/servers/park-db-staging/package-versions?change=${versioned.id}&change=${plain.id}`)).body.value.items, [
         { id: versioned.id, version: '1.6.0' },
@@ -178,6 +178,28 @@ describe('The sandbox', () => {
       await refused('/api/driver/changes', { server: 'development', author: 'rose' }, 'An arrival needs a title');
       await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Many', migrations: 21 }, 'The migrations of an arrival are a list, or a number of them from 0 to 20');
       await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Blank', packageVersion: ' ' }, 'The arrival is not valid: packageVersion must be a string that is not blank');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Again', migrations: [{ namespace: 'default', level: 9, name: '0009.again.yaml' }] }, 'The arrival is not valid: migrations[0] adds the migration default 9, which the change late-availability already adds');
+    });
+
+    it('unless it has no migrations and no code', async () => {
+      const before = of((await request('/api/state')).body.state, 'development');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations or code');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0, code: false }, 'An arrival needs migrations or code');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: [] }, 'An arrival needs migrations or code');
+      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations or code');
+      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: [], packageVersion: '9.0.0' }, 'An arrival needs migrations or code');
+      const after = of((await request('/api/state')).body.state, 'development');
+      assert.deepEqual({ changes: ids(after.changes), drafts: ids(after.drafts) }, { changes: ids(before.changes), drafts: ids(before.drafts) });
+    });
+
+    it('with the package version after the newest by semantic version, where a pre-release is older than its release', async () => {
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Released', migrations: 0, code: true, packageVersion: '1.10.0' });
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Candidate', migrations: 0, code: true, packageVersion: '1.10.0-rc.1' });
+      await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Named', migrations: 0, code: true, packageVersion: 'nightly' });
+      const plain = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Plain' });
+      assert.equal(of(plain.state, 'development').changes[0].packageVersion, '1.10.0');
+      const code = await accepted('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Code', code: true });
+      assert.equal(of(code.state, 'development').drafts[0].packageVersion, '1.10.1');
     });
   });
 
@@ -343,6 +365,18 @@ describe('The sandbox', () => {
       await refused('/api/servers/staging/versions', { versions: '1.5.0' }, 'The versions must be a list with a string or null for each instance');
     });
 
+    it('which decides whether a change with code is deployed, by semantic version', async () => {
+      const { id } = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Code', migrations: 0, code: true, packageVersion: '1.10.0' });
+      const statusWith = async (versions) => of((await accepted('/api/servers/development/versions', { versions })).state, 'development').changes.find((change) => change.id === id).status;
+      assert.equal(await statusWith(['1.10.0']), 'DEPLOYED');
+      assert.equal(await statusWith(['1.10.0-rc.1']), 'AWAITING');
+      assert.equal(await statusWith(['1.9.9']), 'AWAITING');
+      assert.equal(await statusWith(['1.10.1', '1.10.0+build.7', null]), 'DEPLOYED');
+      assert.equal(await statusWith(['1.10.1', '1.9.0']), 'AWAITING');
+      assert.equal(await statusWith(['1.10.1', 'nightly']), 'MERGED');
+      assert.equal(await statusWith([null]), 'MERGED');
+    });
+
     it('as the state of a hook', async () => {
       const name = 'booking-system/add-change-set/parks-v1';
       const { state } = await accepted('/api/servers/production/hooks', { name, state: 'GAVE_UP' });
@@ -430,6 +464,23 @@ describe('The sandbox', () => {
       assert.equal((await request('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
     });
 
+    it('and reads a body as UTF-8, whichever bytes each chunk ends on', async () => {
+      const { port } = new URL(sandbox.urls.control);
+      const body = Buffer.from(JSON.stringify({ name: 'café' }));
+      const split = body.indexOf(0xc3) + 1;
+      const answer = await sent({ port, path: '/api/scenario', method: 'POST', headers: { 'Content-Type': 'application/json' } }, [body.subarray(0, split), body.subarray(split)]);
+      assert.deepEqual(answer, { status: 400, body: { error: "A scenario is named in lower case letters, digits and hyphens, and 'café' is not" } });
+    });
+
+    it('and refuses a body of more than 65536 bytes, however many characters it holds', async () => {
+      const body = (length) => JSON.stringify({ title: 'é'.repeat(length) });
+      const reset = (text) => request('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
+      assert.equal(Buffer.byteLength(body(32762)), 65536);
+      assert.equal((await reset(body(32762))).status, 200);
+      assert.deepEqual(await reset(body(32763)).then(({ status, body: answer }) => ({ status, answer })), { status: 400, answer: { error: 'The body of this request must be a JSON object' } });
+      assert.equal((await request('/api/state')).status, 200);
+    });
+
     it('and answers 400 for a request it cannot read, and carries on', async () => {
       const { port } = new URL(sandbox.urls.control);
       assert.equal(await statusOf({ port, path: '//' }), 400);
@@ -483,6 +534,32 @@ describe('Starting the sandbox', () => {
     assert.deepEqual((await (await fetch(`${sandbox.urls.ui}/servers/park-db-test/admin/instances`)).json()).map(({ version }) => version), ['1.0.0']);
   });
 
+  it('closes every Filby UI it replaces, and the last one when it stops', async (context) => {
+    const sweeps = new Set();
+    const { setInterval: set, clearInterval: clear } = globalThis;
+    context.mock.method(globalThis, 'setInterval', (work, delay, ...rest) => {
+      const timer = set(work, delay, ...rest);
+      if (delay === 60000) sweeps.add(timer);
+      return timer;
+    });
+    context.mock.method(globalThis, 'clearInterval', (timer) => {
+      sweeps.delete(timer);
+      clear(timer);
+    });
+    const sandbox = await createSandbox({ ports: EPHEMERAL }).start();
+    context.after(() => sandbox.stop());
+    assert.equal(sweeps.size, 1);
+    await sandbox.loadScenario('awaiting-merge');
+    assert.equal(sweeps.size, 1);
+    await sandbox.reset();
+    assert.equal(sweeps.size, 1);
+    await assert.rejects(sandbox.loadScenario('missing'));
+    assert.equal(sweeps.size, 1);
+    assert.equal((await fetch(`${sandbox.urls.ui}/config.json`)).status, 200);
+    await sandbox.stop();
+    assert.equal(sweeps.size, 0);
+  });
+
   it('is refused for a scenario that does not exist', async () => {
     await assert.rejects(createSandbox({ scenario: 'missing', ports: EPHEMERAL }).start(), { message: "There is no scenario named 'missing'" });
   });
@@ -496,6 +573,18 @@ function statusOf(options) {
     })
       .on('error', reject)
       .end(options.method === 'POST' ? '{}' : undefined);
+  });
+}
+
+function sent(options, chunks) {
+  return new Promise((resolve, reject) => {
+    const outgoing = send({ host: '127.0.0.1', ...options }, (response) => {
+      const received = [];
+      response.on('data', (chunk) => received.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode, body: JSON.parse(Buffer.concat(received).toString('utf8')) }));
+    }).on('error', reject);
+    const [first, ...rest] = chunks;
+    outgoing.write(first, () => setTimeout(() => outgoing.end(Buffer.concat(rest)), 50));
   });
 }
 

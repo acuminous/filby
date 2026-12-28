@@ -98,5 +98,16 @@ describe('The factory that Filby UI calls', () => {
     assert.throws(create({ ...options, seed: { drafts: [{ ...options.seed?.drafts?.[0], server: 'production' }] } }), /drafts\[0\]\.server is production, and drafts belong to a server with no upstream/);
     assert.throws(create(options, [servers[1] as DriverServer]), /access\.users\.ada names production, which is not a server/);
     assert.throws(create(options, [servers[0] as DriverServer, { id: 'staging', name: 'Staging', source: { branch: 7 } }]), /servers\[0\]\.branch must be a string that is not blank/);
+    assert.throws(create({ ...options, acess: options.access }), /The configuration of the in-memory driver is not valid: the configuration holds acess, which is not one of name, users, servers, access/);
+    assert.throws(create({ ...options, seed: { change: [] } }), /The seed of the in-memory driver is not valid: the seed holds change, which is not one of changes, drafts, releases/);
+  });
+
+  it('rejects servers whose upstreams lead back to themselves', () => {
+    const { seed, access, ...plain } = options;
+    const server = (id: string, upstream: string): DriverServer => ({ id, name: id, source: {}, upstream });
+    const create = (to: DriverServer[]) => () => createFilbyDriver({ options: plain, servers: to });
+    assert.throws(create([server('staging', 'staging')]), { message: 'The configuration of the in-memory driver is not valid: staging is its own upstream' });
+    assert.throws(create([server('production', 'staging'), server('staging', 'production')]), { message: 'The configuration of the in-memory driver is not valid: production is its own upstream, through staging' });
+    assert.throws(create([{ id: 'development', name: 'development', source: {}, upstream: 'test' }, server('test', 'staging'), server('staging', 'production'), server('production', 'test')]), { message: 'The configuration of the in-memory driver is not valid: test is its own upstream, through staging and production' });
   });
 });
