@@ -2074,6 +2074,37 @@ table.index.releases.plain.acting th:nth-child(3) {
   width: 9rem;
 }
 
+table.index.releases.plain {
+  min-width: 41rem;
+}
+
+table.index.releases.plain.acting {
+  min-width: 48rem;
+}
+
+@media (max-width: 85.125rem) {
+  table.index.releases.acting:not(.plain) {
+    min-width: 62.875rem;
+  }
+
+  table.index.releases.acting:not(.plain) th:nth-child(2) {
+    width: 22.0625rem;
+  }
+
+  table.index.releases.acting:not(.plain) th:nth-child(3) {
+    width: 17.625rem;
+  }
+
+  table.index.releases.acting:not(.plain) th:nth-child(4) {
+    width: 7.1875rem;
+  }
+
+  table.index.releases.acting:not(.plain) th:nth-child(4),
+  table.index.releases.acting:not(.plain) td.acts {
+    padding-left: 0;
+  }
+}
+
 table.index.releases .who,
 table.index.releases .step .lead {
   overflow: hidden;
