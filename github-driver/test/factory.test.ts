@@ -31,6 +31,7 @@ describe('The factory that Filby UI calls', () => {
     rejects({ ...options, repository: 'https://github.com/example/reference-data' }, servers, /repository must name/);
     rejects({ repository: options.repository }, servers, /clientId must be the client id of your GitHub App/);
     rejects({ ...options, branch: 'main' }, servers, /the options hold 'branch', which the driver does not read/);
+    for (const requestTimeout of ['soon', '0s', '-5s', 30, '']) rejects({ ...options, requestTimeout }, servers, /requestTimeout must be a positive duration, such as '30s'/);
     rejects({ ...options, migrations: [] }, servers, /migrations must be a folder, or a list of folders/);
     rejects({ ...options, migrations: '../elsewhere' }, servers, /must be a path within the repository/);
     rejects({ ...options, migrations: [{ folder: 'a' }, { folder: 'b' }] }, servers, /two migrations folders have the namespace 'default'/);

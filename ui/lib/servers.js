@@ -1,3 +1,6 @@
+import parseDuration from 'parse-duration';
+
+import { createFetch } from './http.js';
 import { FRAMING } from './headers.js';
 
 const PASSTHROUGH = ['Content-Type', 'ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count'];
@@ -5,9 +8,11 @@ const REWRITTEN = ['Location', 'Link'];
 const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
 const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const AUTHORIZATION = /^FILBY_UI_.+_AUTHORIZATION$/;
+const DEFAULT_REQUEST_TIMEOUT = '10s';
 
-export function createServers(servers) {
-  const list = servers.map(createServer);
+export function createServers(servers, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
+  const within = createFetch(parseDuration(requestTimeout));
+  const list = servers.map((server) => createServer(server, within));
   for (const [index, server] of list.entries()) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
     if (earlier) throw new Error(`Servers '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
@@ -34,12 +39,12 @@ export function rewritePrefix(value, origin, from, to) {
   return value.replace(new RegExp(`(^|<)(?:${escapeRegExp(origin)})?${escapeRegExp(from)}(?=[/?>]|$)`, 'g'), (_, lead) => `${lead}${to}`);
 }
 
-function createServer(server) {
+function createServer(server, within) {
   const { name: service, environment, url, filby, tour, source, upstream } = server;
   const name = fullName(server);
   if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
   if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
-  const { send, urls } = filby === undefined ? remote({ ...server, name }) : local(filby);
+  const { send, urls } = filby === undefined ? remote({ ...server, name }, within) : local(filby);
   return { id: toId(name), name, service, environment, apiUrl: urls?.api, tour, source, upstream, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
@@ -55,7 +60,7 @@ export function toId(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: given }) {
+function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: given }, within) {
   const headers = credentialed(name, given);
   const { origin, pathname } = new URL(url);
   const base = trim(pathname);
@@ -63,8 +68,8 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: gi
   const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
   const send = async (request, kind, prefix, rest) => {
     const condition = request.headers.get('If-None-Match');
-    const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual' };
-    const response = await fetch(`${urls[kind]}${rest}`, init).catch(() => undefined);
+    const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual', signal: request.signal };
+    const response = await within(`${urls[kind]}${rest}`, init).catch(() => undefined);
     return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
   return { send, urls };

@@ -1,9 +1,11 @@
 import type { DriverServer } from '@filby/driver-interface';
 import { createMemorySessionStore } from '@filby/driver-interface';
+import parseDuration from 'parse-duration';
 import { addressesFor, DEFAULT_HOST } from './addresses.js';
 import type { Configuration, Environment, FactoryOptions, Folder, Server } from './types.js';
 
-const known = ['repository', 'clientId', 'host', 'migrations', 'packageFile'];
+const known = ['repository', 'clientId', 'host', 'migrations', 'packageFile', 'requestTimeout'];
+const DEFAULT_REQUEST_TIMEOUT = '30s';
 const secrets = /secret|token|private|password/i;
 
 function invalid(message: string): never {
@@ -30,6 +32,12 @@ function toHost(host: unknown): string {
   const name = isText(host) ? host.trim().toLowerCase() : '';
   if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d+)?$/.test(name)) invalid("host must be the host name of your GitHub installation, such as 'github.example.com', with no 'https://' and no path");
   return name;
+}
+
+function toTimeout(requestTimeout: unknown): number {
+  const timeout = typeof requestTimeout === 'string' ? parseDuration(requestTimeout) : null;
+  if (timeout === null || !(timeout > 0)) invalid("requestTimeout must be a positive duration, such as '30s'");
+  return timeout;
 }
 
 function toFolders(migrations: unknown): Folder[] {
@@ -71,7 +79,7 @@ export function configure(options: unknown, servers: DriverServer[], environment
     if (secrets.test(key)) invalid(`the options hold '${key}'. A secret must not be given in a configuration file. The driver reads the client secret of the GitHub App from the environment variable FILBY_GITHUB_CLIENT_SECRET`);
     if (!known.includes(key)) invalid(`the options hold '${key}', which the driver does not read`);
   }
-  const { repository, clientId, host, migrations, packageFile } = options as FactoryOptions;
+  const { repository, clientId, host, migrations, packageFile, requestTimeout = DEFAULT_REQUEST_TIMEOUT } = options as FactoryOptions;
   if (!isText(repository) || !/^[\w.-]+\/[\w.-]+$/.test(repository.trim())) invalid("repository must name a GitHub repository as 'owner/name'");
   if (!isText(clientId)) invalid('clientId must be the client id of your GitHub App');
   return {
@@ -84,5 +92,6 @@ export function configure(options: unknown, servers: DriverServer[], environment
     now: environment.now ?? Date.now,
     ...(isText(environment.clientSecret) && { clientSecret: environment.clientSecret.trim() }),
     sessionStore: environment.sessionStore ?? createMemorySessionStore(),
+    requestTimeout: toTimeout(requestTimeout),
   };
 }

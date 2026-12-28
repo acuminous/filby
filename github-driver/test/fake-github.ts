@@ -157,6 +157,7 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
   let hidingMerges = false;
   let refusingBranches = false;
   let failing: number | undefined;
+  let stalled: Promise<void> | undefined;
   let answering = 0;
   let busiest = 0;
 
@@ -759,6 +760,7 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     .persist()
     .get(anyPath)
     .reply(async function (uri) {
+      await stalled;
       const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
       answering += 1;
       busiest = Math.max(busiest, answering);
@@ -770,7 +772,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     nock(new URL(API).origin)
       .persist()
       [method](anyPath)
-      .reply(function (uri, body) {
+      .reply(async function (uri, body) {
+      await stalled;
         const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
         return write(method.toUpperCase(), uri.slice(BASE.length), headers, (typeof body === 'object' && body !== null ? body : {}) as Sent) as [number, nock.Body, Record<string, string>?];
       });
@@ -780,7 +783,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     nock(origin)
       .persist()
       .post(pathname)
-      .reply(function (_uri, body) {
+      .reply(async function (_uri, body) {
+      await stalled;
         const headers = { ...this.req.headers } as unknown as Record<string, string | undefined>;
         return write('POST', '/graphql', headers, (typeof body === 'object' && body !== null ? body : {}) as Sent, true) as [number, nock.Body, Record<string, string>?];
       });
@@ -788,7 +792,10 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
   nock(SITE)
     .persist()
     .post(/^\/login\//)
-    .reply((uri, body) => site(uri, typeof body === 'string' ? body : new URLSearchParams(body as Record<string, string>).toString()) as [number, nock.Body, Record<string, string>?]);
+    .reply(async (uri, body) => {
+      await stalled;
+      return site(uri, typeof body === 'string' ? body : new URLSearchParams(body as Record<string, string>).toString()) as [number, nock.Body, Record<string, string>?];
+    });
 
   return {
     repository,
@@ -848,6 +855,12 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     },
     pull: (number: number) => pullOf(number),
     written: () => requests.filter(({ method, path }) => method !== 'GET' && !path.startsWith('/login/')),
+    stall() {
+      stalled = new Promise(() => {});
+      return () => {
+        stalled = undefined;
+      };
+    },
     fail(status: number | undefined) {
       failing = status;
     },
