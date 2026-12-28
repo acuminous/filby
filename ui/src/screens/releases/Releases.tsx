@@ -6,7 +6,7 @@ import { ArrowUp, Check, CircleAlert, LogIn, Server as ServerIcon, TriangleAlert
 import { ApiError } from '../../api/http';
 import type { Answer as Listed } from '../../api/drivers';
 import { getUser } from '../../api/drivers';
-import { type Access, type Branches, type Change, type Draft, MalformedError, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getUnlinked, getVersions } from '../../api/releases';
+import { type Access, type Branches, type Change, type Draft, MalformedError, type Paged, type Refusal, UnansweredError, act, getAccess, getApplied, getAvailable, getBranches, getChanges, getDrafts, getProposal, getUnlinked, getVersions } from '../../api/releases';
 import { Paging } from '../../components/Paging';
 import { Refresh } from '../../components/Refresh';
 import { Empty, ErrorMessage, Loading } from '../../components/Status';
@@ -17,7 +17,7 @@ import { toApiError } from '../../hooks';
 import { useListing } from '../../listing';
 import { nudge, publish, withdraw } from '../../markers';
 import { type Versions, mergeVersions, readPackageVersions, unreadVersions } from '../../packageVersions';
-import { useServers } from '../../model';
+import { noteApplied, useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
 import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, type Unlinked, arrive, isArriving, standingOf, summarise } from '../../releases';
 import { useServer } from '../../server';
@@ -35,6 +35,7 @@ const VERSIONS_AT_ONCE = 4;
 const LISTING_PAGES_MAX = 100;
 const WEB_ADDRESS = /^https?:\/\//i;
 const RESTARTING = [0, 502, 503, 504];
+const UNSEEN = ['NOT_SIGNED_IN', 'NOT_PERMITTED'];
 
 type Coming = Arriving & { ended: boolean; unlinked?: Unlinked };
 
@@ -44,7 +45,7 @@ type Failure = { error: ApiError; since: number; ended: boolean };
 
 type Branch = { status: 'unread' } | { status: 'read'; trouble?: ApiError; failure?: Failure } | { status: 'signed-out' } | { status: 'refused'; refusal: Refusal } | { status: 'error'; error: ApiError };
 
-type Version = { status: 'read' | 'error'; range: string | undefined; lowest: string | undefined };
+type Version = { status: 'read' | 'error' | 'unversioned'; range: string | undefined; lowest: string | undefined };
 
 type Silent = { status: 'silent'; error: ApiError; applied?: Applied[] };
 
@@ -73,7 +74,7 @@ function calledOf({ name, environment }: Server) {
 
 export function Releases() {
   const server = useServer();
-  const [session] = useDrivers([server]);
+  const [session] = useDrivers([server], server.id);
   const servers = useServers();
   const upstream = servers.status === 'ready' ? servers.data.find(({ id }) => id === server.upstream) : undefined;
   const from = upstream && calledOf(upstream);
@@ -128,6 +129,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const silent = waiting !== undefined;
   const failed = data.server.status === 'failed' ? data.server : undefined;
   const troubled = silent || data.version?.status === 'error';
+  const unversioned = !failed && data.version?.status === 'unversioned';
   const failure = failureOf(branch);
   const button = <Refresh busy={busy} seconds={seconds} onClick={refresh} />;
   const listed = branch.status === 'read' && held.value !== undefined;
@@ -141,7 +143,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   const packagesFor = (versions: Versions): Packages => ({ versions: mergeVersions(held.value?.versions ?? NOTHING.versions, versions), running: upstreamVersion?.lowest });
   const rowsOf = ({ action, listed, versions }: Asking) => listed && carriedBy(arrive(listed.coming, listed.summary, listed.upstream, packagesFor(versions)), action.target);
   const carried = async ({ target }: Action, wanted: () => boolean): Promise<Listing> => {
-    const every = 'draft' in target ? undefined : sorted(await readEvery(listingOf(source), timings.pageSize, wanted));
+    const every = 'draft' in target ? undefined : sorted(await readEvery(listingOf(source), wanted));
     const { coming: current } = held.value ?? NOTHING;
     const listed = { coming: every ? { ...every, proposal: current.proposal } : current, summary, upstream: data.upstream };
     if (carriedBy(arrive(listed.coming, listed.summary, listed.upstream), target).length === 0) throw new ApiError(0, 'The changes could not be read');
@@ -211,7 +213,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
   };
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Releases" />
       <header class="page-header">
         <div>
           <h1>Releases</h1>
@@ -219,11 +221,11 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
         <div class="aside">{button}</div>
         <VersionError servers={unread} />
       </header>
-      <section class={failed ? 'server-bar failed' : troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
+      <section class={failed || unversioned ? 'server-bar failed' : troubled ? 'server-bar troubled' : 'server-bar'} aria-label="Server">
         <ServerIcon size={14} aria-hidden="true" />
         <span class="who">{calledOf(server)}</span>
-        {!failed && summary.server && <Levels levels={summary.server} />}
-        {!failed && version?.range && <PackageVersion version={version.range} />}
+        {!failed && !unversioned && summary.server && <Levels levels={summary.server} />}
+        {!failed && !unversioned && version?.range && <PackageVersion version={version.range} />}
         {failed ? (
           <span class="pending" role="alert">
             <CircleAlert size={14} aria-hidden="true" />
@@ -233,6 +235,10 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           <span class="pending silent">
             <TriangleAlert size={14} aria-hidden="true" />
             {troubleOf(waiting.error)}
+          </span>
+        ) : unversioned ? (
+          <span class="pending" role="img" aria-label="No package version">
+            <CircleAlert size={14} aria-hidden="true" />
           </span>
         ) : listed && <Pending summary={summary} />}
       </section>
@@ -259,7 +265,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           </p>
         </section>
       )}
-      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
+      {listed && rows.length > 0 && <Changes rows={rows} more={more} known={confirmed !== undefined && !unversioned} standing={!unversioned} now={now} user={user} from={from} first={first} actions={actions} settling={settling.value || !tabled} onAsk={ask} onMore={older} />}
       {trouble.value && <ErrorMessage error={trouble.value} />}
       {branch.status === 'read' && branch.trouble && <ErrorMessage error={branch.trouble} />}
       {dialogue && (
@@ -276,8 +282,8 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
           line={
             <>
               <BranchLine branches={branches} />
-              {summary.server && <Levels levels={summary.server} />}
-              {version?.range && <PackageVersion version={version.range} />}
+              {!unversioned && summary.server && <Levels levels={summary.server} />}
+              {!unversioned && version?.range && <PackageVersion version={version.range} />}
             </>
           }
           notes={dialogue.action.verb !== 'withdraw' && <VersionError servers={unread} />}
@@ -294,7 +300,7 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
 function Frame({ server, error, aside }: { server: Server; error?: ApiError; aside?: ComponentChildren }) {
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Releases" />
       <header class="page-header">
         <div>
           <h1>Releases</h1>
@@ -354,7 +360,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   );
 }
 
-function Changes({ rows, more, known, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
+function Changes({ rows, more, known, standing, now, user, from, first, actions, settling, onAsk, onMore }: { rows: Row[]; more: boolean; known: boolean; standing: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Map<string, Action[]>; settling: boolean; onAsk: Ask; onMore: () => Promise<void> }) {
   const { page, size, turn, resize } = useListing(PAGE_SIZE);
   const fetching = useSignal(false);
   const tinted = useSignal<Tint | undefined>(undefined);
@@ -363,13 +369,20 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
   };
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const shown = Math.min(page, pages);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const go = async (to: number) => {
     if (to > pages && more) {
       fetching.value = true;
       await onMore();
       fetching.value = false;
     }
-    turn(to);
+    if (mounted.current) turn(to);
   };
   const filled = useRef(-1);
   useEffect(() => {
@@ -383,18 +396,18 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
   return (
     <>
       <div class="panel scrolls">
-        <table class={actions.size > 0 ? 'index releases acting' : 'index releases'}>
+        <table class={`index releases${actions.size > 0 ? ' acting' : ''}${standing ? '' : ' plain'}`}>
           <thead>
             <tr>
               <th>Change</th>
               <th>Author</th>
-              <th>Status</th>
+              {standing && <th>Status</th>}
               <th />
             </tr>
           </thead>
           <tbody>
             {rows.slice((shown - 1) * size, shown * size).map((row) => (
-              <ChangeRow key={row.key} row={row} known={known} now={now} user={user} from={from} first={first} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
+              <ChangeRow key={row.key} row={row} known={known} standing={standing} now={now} user={user} from={from} first={first} actions={actions.get(row.key) ?? []} settling={settling} chosen={tinted.value?.carries.includes(row.key) === true} onAsk={onAsk} onTint={(verb, carries) => (tinted.value = { key: row.key, verb, carries })} onUntint={(verb) => untint(row.key, verb)} />
             ))}
           </tbody>
         </table>
@@ -404,7 +417,7 @@ function Changes({ rows, more, known, now, user, from, first, actions, settling,
   );
 }
 
-function ChangeRow({ row, known, now, user, from, first, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
+function ChangeRow({ row, known, standing, now, user, from, first, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; standing: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
   const { change, status, at } = row;
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
@@ -426,17 +439,19 @@ function ChangeRow({ row, known, now, user, from, first, actions, settling, chos
             </div>
           )}
         </td>
-        <td class="standing">
-          {status && (known || isArriving(status)) && (
-            <>
-              <div>
-                {STATUS_LABELS[status]}
-                {status === 'PARTIAL' && <span class="unapplied" aria-hidden="true" />}
-              </div>
-              <When row={row} at={at} now={now} user={user} />
-            </>
-          )}
-        </td>
+        {standing && (
+          <td class="standing">
+            {status && (known || isArriving(status)) && (
+              <>
+                <div>
+                  {STATUS_LABELS[status]}
+                  {status === 'PARTIAL' && <span class="unapplied" aria-hidden="true" />}
+                </div>
+                <When row={row} at={at} now={now} user={user} />
+              </>
+            )}
+          </td>
+        )}
         <td class="acts">
           {actions.map((action) => (
             <ActButton key={action.verb} action={action} disabled={settling} onAsk={onAsk} onTint={onTint} onUntint={onUntint} />
@@ -445,7 +460,7 @@ function ChangeRow({ row, known, now, user, from, first, actions, settling, chos
       </tr>
       {warned && (
         <tr class={chosen ? 'notices chosen' : 'notices'}>
-          <td colSpan={4}>
+          <td colSpan={standing ? 4 : 3}>
             <ChangeNotices row={row} from={from} />
           </td>
         </tr>
@@ -537,6 +552,7 @@ async function read(source: Source, previous: Reading | undefined, asked: boolea
   const fresh = previous?.server.status === 'answered' && (!refreshInterval || Date.now() - previous.server.at < refreshInterval);
   if (!asked && fresh && retrying(previous.branch)) return { ...previous, ...(await readDriver(source, previous, asked, wanted)) };
   const answer = await readServer(source.server, source.timings.retryInterval);
+  if (answer.status === 'answered') noteApplied(source.server, answer.applied);
   if (answer.status === 'answered') return { ...(await readDriver(source, previous, asked, wanted)), confirmed: answer.applied, version: answer.version.status === 'error' ? { ...answer.version, range: previous?.version?.range, lowest: previous?.version?.lowest } : answer.version, server: { status: 'answered', at: Date.now() } };
   if (previous?.server.status === 'failed') return { ...previous, server: { status: 'failed', error: answer.error } };
   const kept = previous && previous.branch.status !== 'unread' ? previous : undefined;
@@ -578,7 +594,7 @@ async function readApplied(server: string, timeout: number): Promise<{ status: '
 async function readVersion(server: string, timeout: number): Promise<Version | Silent> {
   try {
     const versions = (await getVersions(server, timeout)) ?? [];
-    return { status: 'read', range: versionRange(versions), lowest: lowestVersion(versions) };
+    return { status: versions.includes(null) ? 'unversioned' : 'read', range: versionRange(versions), lowest: lowestVersion(versions) };
   } catch (err) {
     const error = toApiError(err);
     return isSilence(error) ? { status: 'silent', error } : UNREAD;
@@ -667,26 +683,26 @@ async function readVersions({ server, held, asking, timings }: Source) {
 async function readPage(server: string, number: number, size: number) {
   const answer = await getChanges(server, number, size);
   if (!answer.ok) throw new RefusedError(answer.refusal);
-  return answer.value.items;
+  return answer.value;
 }
 
 async function readNewer(server: string, size: number, held: Held): Promise<Held> {
   const known = new Set(held.changes.map(({ id }) => id));
   const arrived: Change[] = [];
   for (let number = 1; ; number++) {
-    const items = await readPage(server, number, size);
+    const { items, more } = await readPage(server, number, size);
     const met = items.findIndex(({ id }) => known.has(id));
     arrived.push(...unheld(arrived, met < 0 ? items : items.slice(0, met)));
     if (met >= 0) return { ...held, changes: [...arrived, ...held.changes] };
-    if (items.length < size) return { ...held, changes: arrived, ended: true };
+    if (!more) return { ...held, changes: arrived, ended: true };
   }
 }
 
 async function readOlder(server: string, size: number, held: Held): Promise<Held> {
   for (let number = Math.floor(held.changes.length / size) + 1; ; number++) {
-    const items = await readPage(server, number, size);
+    const { items, more } = await readPage(server, number, size);
     const older = unheld(held.changes, items);
-    const ended = items.length < size;
+    const ended = !more;
     if (older.length > 0 || ended) return { ...held, changes: [...held.changes, ...older], ended };
   }
 }
@@ -695,7 +711,7 @@ async function readFurther(source: Source, held: Held): Promise<Held> {
   const { server, timings } = source;
   if (held.coming.ended) return readOlder(server, timings.pageSize, held);
   const { drafts, available, proposal } = held.coming;
-  const further = await readListed(listingOf(source), timings.pageSize, Math.floor((drafts.length + available.length) / timings.pageSize) + 1, [...drafts, ...available]);
+  const further = await readListed(listingOf(source), Math.floor((drafts.length + available.length) / timings.pageSize) + 1, [...drafts, ...available]);
   return { ...held, coming: { ...sorted(further.items), proposal, unlinked: held.coming.unlinked, ended: further.ended } };
 }
 
@@ -704,18 +720,18 @@ async function acted(server: string, { verb, target }: Action) {
     const answer = await act(server, verb, target);
     return answer.ok ? undefined : { message: answer.refusal.message, unanswered: false };
   } catch (err) {
-    return { message: toApiError(err).message, unanswered: err instanceof UnansweredError };
+    return { message: toApiError(err).message, unanswered: err instanceof UnansweredError || !(err instanceof ApiError) };
   }
 }
 
-async function readEvery(list: (page: number) => Promise<Listed<{ items: (Draft | Change)[] }>>, size: number, wanted: () => boolean) {
+async function readEvery(list: (page: number) => Promise<Listed<Paged<Draft | Change>>>, wanted: () => boolean) {
   const items: (Draft | Change)[] = [];
   for (let number = 1; wanted(); number++) {
     if (number > LISTING_PAGES_MAX) throw new ApiError(0, 'The changes could not all be read');
     const answer = await list(number);
     if (!answer.ok) throw new RefusedError(answer.refusal);
     items.push(...unheld(items, answer.value.items));
-    if (answer.value.items.length < size) break;
+    if (!answer.value.more) break;
   }
   return items;
 }
@@ -724,12 +740,13 @@ async function readComing(source: Source, before: Coming | undefined): Promise<C
   const { server, upstream, timings } = source;
   const count = (before?.drafts.length ?? 0) + (before?.available.length ?? 0);
   const pages = before?.ended ? Math.floor(count / timings.pageSize) + 1 : Math.max(1, Math.ceil(count / timings.pageSize));
-  const [proposal, unlinked, { items, ended }] = await Promise.all([upstream === undefined ? undefined : readProposal(server), upstream === undefined ? undefined : readUnlinked(server, before?.unlinked), readListed(listingOf(source), timings.pageSize, 1, [], pages)]);
+  const [proposal, unlinked, { items, ended }] = await Promise.all([upstream === undefined ? undefined : readProposal(server), upstream === undefined ? undefined : readUnlinked(server, before?.unlinked), readListed(listingOf(source), 1, [], pages)]);
   return { ...sorted(items), proposal, unlinked, ended };
 }
 
 async function readProposal(server: string) {
   const answer = await getProposal(server);
+  if (!answer.ok && !UNSEEN.includes(answer.refusal.reason)) throw new RefusedError(answer.refusal);
   return answer.ok ? answer.value.proposal : undefined;
 }
 
@@ -742,18 +759,18 @@ async function readUnlinked(server: string, kept: Unlinked | undefined) {
   }
 }
 
-function listingOf({ server, upstream, timings }: Source): (page: number) => Promise<Listed<{ items: (Draft | Change)[] }>> {
+function listingOf({ server, upstream, timings }: Source): (page: number) => Promise<Listed<Paged<Draft | Change>>> {
   return (page) => (upstream === undefined ? getDrafts(server, page, timings.pageSize) : getAvailable(server, page, timings.pageSize));
 }
 
-async function readListed(list: (page: number) => Promise<Listed<{ items: (Draft | Change)[] }>>, size: number, first: number, held: (Draft | Change)[], last = first) {
+async function readListed(list: (page: number) => Promise<Listed<Paged<Draft | Change>>>, first: number, held: (Draft | Change)[], last = first) {
   const items = [...held];
   for (let number = first; number <= last; number++) {
     const answer = await list(number);
-    if (!answer.ok && number > 1) throw new RefusedError(answer.refusal);
+    if (!answer.ok && (number > 1 || !UNSEEN.includes(answer.refusal.reason))) throw new RefusedError(answer.refusal);
     if (!answer.ok) return { items: [], ended: true };
     items.push(...unheld(items, answer.value.items));
-    if (answer.value.items.length < size) return { items, ended: true };
+    if (!answer.value.more) return { items, ended: true };
   }
   return { items, ended: false };
 }

@@ -16,7 +16,7 @@ export function HooksIndex() {
   const resource = both(useLists(server.id), useStatus(server.id));
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Hooks" />
       <PageHeader name="Hooks">
         <StatusRefresh server={server} />
       </PageHeader>

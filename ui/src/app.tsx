@@ -1,3 +1,5 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useErrorBoundary } from 'preact/hooks';
 import { LocationProvider, Route, Router, useLocation } from 'preact-iso';
 
 import { ApiError } from './api/http';
@@ -7,6 +9,7 @@ import { SignInBanner } from './components/SignIn';
 import { TourButton, TourOffer } from './components/Tour';
 import { Empty, ErrorMessage, Loading } from './components/Status';
 import { timeZone } from './format';
+import { toApiError } from './hooks';
 import { useServers } from './model';
 import { kindIn, pattern, releasesIn, serverIn } from './routes';
 import { EntityData } from './screens/entities/Data';
@@ -53,7 +56,9 @@ function Shell() {
           {resource.status === 'ready' && servers.length > 0 && !server && <NotFound />}
           {server && (
             <ServerContext.Provider value={server}>
-              <Pages />
+              <Guard>
+                <Pages />
+              </Guard>
             </ServerContext.Provider>
           )}
         </main>
@@ -62,6 +67,15 @@ function Shell() {
       {server && <TourOffer server={server} />}
     </div>
   );
+}
+
+function Guard({ children }: { children: ComponentChildren }) {
+  const { url } = useLocation();
+  const [error, reset] = useErrorBoundary();
+  useEffect(() => {
+    if (error) reset();
+  }, [url]);
+  return error ? <ErrorMessage error={toApiError(error)} /> : children;
 }
 
 function Pages() {

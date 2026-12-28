@@ -423,7 +423,8 @@ code,
 }
 
 .search .results a:hover,
-.search .results a:focus-visible {
+.search .results a:focus-visible,
+.search .results a.active {
   background: var(--color-base-200);
 }
 
@@ -1861,6 +1862,11 @@ table.documents .nest .panel {
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }
 
+.btn.refresh.failed {
+  border-color: color-mix(in oklab, var(--color-error) 45%, transparent);
+  color: var(--color-error);
+}
+
 .btn.refresh .turning {
   animation: turning 1s linear infinite;
 }
@@ -2058,6 +2064,14 @@ table.index.releases.acting th:nth-child(4) {
   width: 9rem;
 }
 
+table.index.releases.plain th:nth-child(3) {
+  width: 2rem;
+}
+
+table.index.releases.plain.acting th:nth-child(3) {
+  width: 9rem;
+}
+
 table.index.releases .who,
 table.index.releases .step .lead {
   overflow: hidden;
@@ -2098,26 +2112,21 @@ dialog.confirm a.name svg {
   vertical-align: -0.0625rem;
 }
 
-table.index.releases .name + .level,
-table.index.releases .level + .level,
-table.index.releases .name + .version,
-table.index.releases .level + .version,
-dialog.confirm .name + .level,
-dialog.confirm li .level + .level,
-dialog.confirm .name + .version,
-dialog.confirm li .level + .version {
-  margin-left: 0.5rem;
-  border-color: var(--color-base-300);
-  background: transparent;
-  vertical-align: 0.0625rem;
-  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+table.index.releases .tags,
+dialog.confirm li .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.1875rem;
 }
 
-table.index.releases .level + .level,
-table.index.releases .level + .version,
-dialog.confirm li .level + .level,
-dialog.confirm li .level + .version {
-  margin-left: 0.25rem;
+table.index.releases .tags .level,
+table.index.releases .tags .version,
+dialog.confirm li .tags .level,
+dialog.confirm li .tags .version {
+  border-color: var(--color-base-300);
+  background: transparent;
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
 }
 
 table.index.releases .comment {

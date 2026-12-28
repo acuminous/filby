@@ -53,7 +53,7 @@ function gated() {
 }
 
 function tags(found: Element | null | undefined) {
-  return texts(found as Element, ':scope > .name, :scope > .level, :scope > .version');
+  return texts(found as Element, ':scope > .name, :scope > .tags > .level, :scope > .tags > .version');
 }
 
 async function pageTags(title: string) {

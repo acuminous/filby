@@ -5,12 +5,12 @@ import { CopyButton } from './CopyButton';
 
 export type Format = 'json' | 'csv';
 
-type Props = { request?: string; body: string; format: Format; filename: string };
+type Props = { request?: string; body: string; rows: unknown[]; format: Format; filename: string };
 
 const TYPES: Record<Format, string> = { json: 'application/json', csv: 'text/csv' };
 
-export function ResponseBody({ request, body, format, filename }: Props) {
-  const shown = useMemo(() => (format === 'json' ? JSON.stringify(JSON.parse(body), null, 2) : body), [body, format]);
+export function ResponseBody({ request, body, rows, format, filename }: Props) {
+  const shown = useMemo(() => (format === 'json' ? JSON.stringify(rows, null, 2) : body), [body, rows, format]);
   const download = `Download ${format.toUpperCase()}`;
   return (
     <>

@@ -2,7 +2,7 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 
 import { type Change, type Waiting, getApplied, getNewestChanges, getUnlinked, getVersions, getWaiting } from './api/releases';
-import { renewStatus, useStatus } from './model';
+import { noteApplied, renewStatus, statusFailed, useStatus } from './model';
 import { type Versions, mergeVersions, readPackageVersions } from './packageVersions';
 import { type Applied, type Marker, type Standing, type Unanswered, markerOf, standingOf, summarise } from './releases';
 import type { ReleaseTimings, Server } from './types';
@@ -150,7 +150,7 @@ export function useStatusRefresh(server: Server) {
       busy.value = false;
     });
   };
-  return { busy: busy.value, seconds: due === undefined ? undefined : Math.max(0, Math.ceil((due - now.value) / TICK)), refresh };
+  return { busy: busy.value, failed: statusFailed(server.id), seconds: due === undefined ? undefined : Math.max(0, Math.ceil((due - now.value) / TICK)), refresh };
 }
 
 async function readWaiting(server: string, kept: Waiting | undefined) {
@@ -171,11 +171,12 @@ async function readUnlinked(server: string, kept: boolean) {
   }
 }
 
-async function readBranch(server: string, { pageSize, retryInterval }: ReleaseTimings): Promise<Branch | Unread | undefined> {
+async function readBranch(server: string, { retryInterval }: ReleaseTimings): Promise<Branch | Unread | undefined> {
   try {
     const [changes, applied] = await Promise.all([getNewestChanges(server), getApplied(server, retryInterval).catch(() => undefined)]);
     if (!applied) return 'silent';
-    return changes.ok ? { changes: changes.value.items, applied, ended: changes.value.items.length < pageSize } : undefined;
+    noteApplied(server, applied);
+    return changes.ok ? { changes: changes.value.items, applied, ended: !changes.value.more } : undefined;
   } catch {
     return 'failed';
   }

@@ -247,6 +247,18 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(posted().filter(({ path }) => path.startsWith('/servers/'))).toEqual([]);
     });
 
+    it('keeps the buttons, and leaves the level and the version of the server out of the dialogue, for a server with an instance that reports no version', async () => {
+      const { posted } = await open({ ...OFFER, user: 'ada', versions: { staging: ['1.5.0', null] } });
+      await waitFor(() => expect(document.querySelector('.server-bar.failed')).not.toBeNull());
+      expect(await buttons()).toEqual([['Change 19', 'Propose'], ['Change 18', 'Propose'], ['Change 17', 'Propose'], ['Change 15']]);
+      const dialogue = await ask('Change 18', 'Propose');
+      expect(texts(dialogue.querySelector('.branches') as HTMLElement, ':scope > span')).toEqual(['main', 'parks-staging']);
+      expect(listed(dialogue).map(([title]) => title)).toEqual(['Change 18', 'Change 17']);
+      confirm(dialogue, 'Propose');
+      await closed();
+      expect(posted().at(-1)).toEqual({ method: 'POST', path: '/servers/parks-staging/propose-release', body: { upTo: 'change-18' } });
+    });
+
     it('says under the branches that the version of the server could not be retrieved, as the page does', async () => {
       const { staging } = await open({ ...OFFER, user: 'ada', url: '/parks-staging/projections' });
       staging.instances = 500;
@@ -800,6 +812,31 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect([cancel?.disabled, propose?.disabled]).toEqual([false, true]);
       confirm(dialogue, 'Cancel');
       await closed();
+    });
+
+    it('treats a request that fails before it is answered as it treats one that goes unanswered', async () => {
+      const { sent } = await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      answering('/propose-release', () => Promise.reject(new TypeError('Load failed')));
+      confirm(dialogue, 'Propose');
+      const failure = await within(dialogue).findByRole('alert');
+      expect([failure.className, text(failure)]).toEqual(['notice error', 'Load failed']);
+      const [cancel, propose] = within(dialogue).getAllByRole('button') as HTMLButtonElement[];
+      expect([cancel?.disabled, propose?.disabled]).toEqual([false, true]);
+      const before = sent.length;
+      confirm(dialogue, 'Cancel');
+      await closed();
+      await until(() => ['/servers/parks-staging/waiting', '/servers/parks-staging/proposal'].every((path) => sent.slice(before).some((each) => each.path === path)));
+    });
+
+    it('leaves Confirm enabled when the server answers with an error, because nothing was done', async () => {
+      await open({ ...OFFER, user: 'ada' });
+      const dialogue = await ask('Change 18', 'Propose');
+      answering('/propose-release', async () => new Response(JSON.stringify({ error: 'The driver failed' }), { status: 502, headers: { 'Content-Type': 'application/json' } }));
+      confirm(dialogue, 'Propose');
+      const failure = await within(dialogue).findByRole('alert');
+      expect(text(failure)).toBe('The driver failed');
+      expect((within(dialogue).getByRole('button', { name: 'Propose' }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('reads the page and the markers of the other servers again when a dialogue that showed an error is closed', async () => {

@@ -69,7 +69,7 @@ describe('the routes of the Releases page', () => {
   });
 
   describe('/servers/<id>/changes', () => {
-    it('gives one page of the changes on the branch of the server, newest first, in one request to the driver and with no total', async () => {
+    it('gives one page of the changes on the branch of the server, newest first, in one request to the driver, with whether there are more and with no total', async () => {
       const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { 'parks-staging': new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
       const driver = createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { 'parks-staging': ['READ_CHANGES'] } }, seed: { changes } }, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }] });
       const listed = vi.spyOn(driver, 'listChanges');
@@ -78,7 +78,8 @@ describe('the routes of the Releases page', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       const answer = await response.json();
-      expect(Object.keys(answer.value)).toEqual(['items']);
+      expect(Object.keys(answer.value)).toEqual(['items', 'more']);
+      expect(answer.value.more).toBe(true);
       expect(answer.value.items.map(({ id }: { id: string }) => id)).toEqual(Array.from({ length: 10 }, (_, index) => `change-${35 - index}`));
       expect(listed.mock.calls.map(([request]) => request)).toEqual([{ server: 'parks-staging', listing: 'PRESENT', page: { number: 2, size: 10 } }]);
     });
@@ -115,6 +116,7 @@ describe('the routes of the Releases page', () => {
             release: { proposer: { id: 'cy', name: 'Cy Thomas' }, proposedAt: '2026-12-03T09:00:00.000Z', approvals: [{ approver: { id: 'ada', name: 'Ada Okafor' }, approvedAt: '2026-12-03T09:00:00.000Z' }], merger: { id: 'ada', name: 'Ada Okafor' } },
           },
           ],
+          more: false,
         },
       });
     });

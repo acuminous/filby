@@ -216,6 +216,13 @@ describe('Releases', () => {
   });
 
   describe('above the table', () => {
+    it('names the page, then the server, in the title of the browser tab', async () => {
+      await open();
+      await table();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.title).toBe('Releases · Parks Staging · Filby');
+    });
+
     it('names the server in the breadcrumb above the title', async () => {
       await open();
       await table();
@@ -311,6 +318,15 @@ describe('Releases', () => {
       expect(texts(await row('Winter offers'), '.level')).toEqual(['Migration level 15']);
       expect(texts(await row('Update dependencies'), '.level')).toEqual([]);
       expect((await row('Winter offers')).querySelector('.level .lucide-database')).toBeTruthy();
+    });
+
+    it('puts the tags of a change on a row of their own, beneath the title and above the comment', async () => {
+      await open({ versions: ['1.5.0'] });
+      const cell = (await row('New parks and their prices')).querySelector('td.change') as HTMLElement;
+      expect([...cell.children].map((child) => child.className)).toEqual(['name', 'tags', 'detail comment', 'files']);
+      await waitFor(() => expect(texts(cell.querySelector('.tags') as HTMLElement, ':scope > span')).toEqual(['Migration level 16–17', 'Package version 0.0.0']));
+      expect(cell.querySelector('.name .level, .name .version')).toBeNull();
+      expect([...((await row('Winter offers')).querySelector('td.change') as HTMLElement).children].map((child) => child.className)).toEqual(['name', 'tags', 'files']);
     });
 
     it('shows the comment beneath the title, and each migration beneath that, linked to its file', async () => {
@@ -1134,14 +1150,41 @@ describe('Releases', () => {
       await bar(['Staging', 'Migration level 15', 'Package version 1.9.0 – 1.10.0', '1 change pending']);
     });
 
-    it('leaves out an instance that reports no version', async () => {
-      await open({ versions: [null, '1.5.0'] });
-      await bar(['Staging', 'Migration level 15', 'Package version 1.5.0', '1 change pending']);
+    describe.each([
+      ['one of its instances reports no version', [null, '1.5.0']],
+      ['none of its instances reports a version', [null, null]],
+    ] as [string, (string | null)[]][])('a server that is misconfigured, because %s', (_, versions) => {
+      it('has a red server bar that names the server, with no level, no version and no count of pending changes', async () => {
+        await open({ versions });
+        await bar(['Staging', '']);
+        expect(serverBar().className).toBe('server-bar failed');
+        expect(serverBar().querySelector('.level, .version')).toBeNull();
+        const sign = serverBar().querySelector('.pending') as HTMLElement;
+        expect([sign.getAttribute('role'), sign.getAttribute('aria-label'), sign.querySelector('.lucide-circle-alert')?.getAttribute('aria-hidden')]).toEqual(['img', 'No package version', 'true']);
+      });
+
+      it('says nothing in words, and goes on refreshing', async () => {
+        await open({ versions });
+        await bar(['Staging', '']);
+        expect(versionError()).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(countdown()).toBe('60s');
+      });
+
+      it('lists the changes without the Status column, and keeps the level of the branch', async () => {
+        await open({ versions });
+        await bar(['Staging', '']);
+        expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', '']);
+        expect((await table()).className).toBe('index releases plain');
+        expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
+        expect((await rows()).map((each) => each.children.length)).toEqual([3, 3, 3, 3]);
+        expect(document.querySelector('td.standing, .unapplied')).toBeNull();
+        expect(texts(branches(), ':scope > .level')).toEqual(['Migration level 17']);
+      });
     });
 
     it.each([
       ['no instances', { versions: [] }],
-      ['instances with no version', { versions: [null, null] }],
       ['a framework without the route', { versions: ['1.5.0'], instances: 404 }],
     ] as [string, Setup][])('has no version tag and no error for a server that reports %s, and goes on refreshing', async (_, setup) => {
       await open(setup);

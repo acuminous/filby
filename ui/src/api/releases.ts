@@ -9,6 +9,8 @@ export type { Access, Change, Draft, Refusal, Waiting };
 
 export type Branches = { branch: string; upstream?: string };
 
+export type Paged<Item> = { items: Item[]; more: boolean };
+
 const APPLIED_PAGE_SIZE = 1000;
 const ACTION_TIMEOUT = 30000;
 
@@ -21,11 +23,11 @@ export function getBranches(server: string) {
 }
 
 export function getChanges(server: string, page: number, size: number) {
-  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, `/changes?page=${page}&size=${size}`));
+  return getJson<Answer<Paged<Change>>>(serverUrl(server, `/changes?page=${page}&size=${size}`));
 }
 
 export function getNewestChanges(server: string) {
-  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, '/changes'));
+  return getJson<Answer<Paged<Change>>>(serverUrl(server, '/changes'));
 }
 
 export function getPackageVersions(server: string, changes: string[], timeout: number) {
@@ -33,11 +35,11 @@ export function getPackageVersions(server: string, changes: string[], timeout: n
 }
 
 export function getDrafts(server: string, page: number, size: number) {
-  return getJson<Answer<{ items: Draft[] }>>(serverUrl(server, `/drafts?page=${page}&size=${size}`));
+  return getJson<Answer<Paged<Draft>>>(serverUrl(server, `/drafts?page=${page}&size=${size}`));
 }
 
 export function getAvailable(server: string, page: number, size: number) {
-  return getJson<Answer<{ items: Change[] }>>(serverUrl(server, `/available?page=${page}&size=${size}`));
+  return getJson<Answer<Paged<Change>>>(serverUrl(server, `/available?page=${page}&size=${size}`));
 }
 
 export function getProposal(server: string) {
