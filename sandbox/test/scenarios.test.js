@@ -266,6 +266,8 @@ describe('A scenario', () => {
     await write('bad-ui', { extends: 'base', ui: { releases: { pageSize: 1 } } });
     await write('bad-url', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'ftp://example.com' }, { name: 'Live', from: 'Test (EU)' }] });
     await write('nothing-applied', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [{ namespace: 'prices', level: 1, name: '0001.prices.sql' }], since: { 'test-eu': '-1d' } }] });
+    await write('no-unit', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [], changeTypes: ['CODE'], since: { 'test-eu': '-90' } }] });
+    await write('unknown-unit', { extends: 'base', drafts: [{ ...CHANGE, id: 'draft', migrations: [], changeTypes: ['CODE'], server: 'test-eu', preparedAt: '-2w' }] });
     await write('broken', '{');
   });
 
@@ -325,6 +327,8 @@ describe('A scenario', () => {
     await refused('no-servers', "The scenario 'no-servers' names no servers");
     await refused('no-users', "The scenario 'no-users' names no users");
     await refused('bad-upstream', "The scenario 'bad-upstream' has the server 'Live' receiving releases from 'Test', which is not one of its servers");
+    await refused('no-unit', "The scenario 'no-unit' gives the time '-90', which is not a number of seconds, minutes, hours or days, such as -90s, -90m, -90h or -90d");
+    await refused('unknown-unit', "The scenario 'unknown-unit' gives the time '-2w', which is not a number of seconds, minutes, hours or days, such as -90s, -90m, -90h or -90d");
   });
 
   describe('in a sandbox', () => {

@@ -9,6 +9,9 @@ const members: string[] = Object.values(Access);
 const readMembers: string[] = [Access.READ_CHANGES, Access.READ_DRAFTS];
 const draftMembers: string[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
 const releaseMembers: string[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const describedKeys = ['title', 'comment', 'author', 'migrations', 'changeTypes', 'packageVersion', 'link'];
+const migrationKeys = ['namespace', 'level', 'name', 'link'];
 
 function failing(prefix: string): Fail {
   return (message) => {
@@ -25,7 +28,9 @@ function isText(value: unknown): value is string {
 }
 
 function isDate(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  if (typeof value !== 'string' || !DATE_TIME.test(value) || Number.isNaN(Date.parse(value))) return false;
+  const written = value.slice(0, 19);
+  return new Date(`${written}Z`).toISOString().slice(0, 19) === written;
 }
 
 function isLink(value: unknown) {
@@ -56,6 +61,10 @@ function link(value: unknown, path: string, fail: Fail) {
   if (value !== undefined && !isLink(value)) fail(`${path} must be an absolute URL`);
 }
 
+function only(record: Loose, what: string, known: string[], fail: Fail) {
+  for (const key of Object.keys(record)) if (!known.includes(key)) fail(`${what} holds ${key}, which is not one of ${known.join(', ')}`);
+}
+
 function own(record: Loose, key: string): unknown {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
@@ -82,7 +91,7 @@ function validateServerAccess(value: unknown, path: string, servers: Map<string,
   }
 }
 
-function described(item: Loose, path: string, fail: Fail, user: (value: unknown, path: string) => string) {
+function described(item: Loose, path: string, fail: Fail, user: (value: unknown, path: string) => string, strict = false) {
   const at = (key: string) => (path ? `${path}.${key}` : key);
   text(item.title, at('title'), fail);
   if (typeof item.comment !== 'string') fail(`${at('comment')} must be a string`);
@@ -92,6 +101,7 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
   const migrations = list(item.migrations, at('migrations'), fail).map((each, index) => {
     const place = `${at('migrations')}[${index}]`;
     const migration = object(each, place, fail);
+    if (strict) only(migration, place, migrationKeys, fail);
     const namespace = text(migration.namespace, `${place}.namespace`, fail);
     if (!Number.isInteger(migration.level) || (migration.level as number) < 0) fail(`${place}.level must be a whole number`);
     text(migration.name, `${place}.name`, fail);
@@ -106,24 +116,32 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
   return { author, migrations };
 }
 
-export function validateArriving(configuration: Configuration, arriving: unknown): asserts arriving is Arriving {
+export function validateArriving(configuration: Configuration, arriving: unknown, added: Map<string, string>): asserts arriving is Arriving {
   const fail = failing('The arrival is not valid: ');
   const users = new Set(configuration.users.map((user) => user.userName));
   const arrival = object(arriving, 'the arrival', fail);
-  described(arrival, '', fail, (value, path) => {
+  const { migrations } = described(arrival, '', fail, (value, path) => {
     if (typeof value !== 'string' || !users.has(value)) return fail(`${path} is ${String(value)}, who is not a user`);
     return value;
   });
+  const seen = new Map(added);
+  for (const [index, migration] of migrations.entries()) {
+    const earlier = seen.get(migration);
+    if (earlier) fail(`migrations[${index}] adds the migration ${migration}, which ${earlier} already adds`);
+    seen.set(migration, 'the arrival');
+  }
 }
 
 export function validateConfiguration(configuration: unknown): asserts configuration is Configuration {
   const fail = failing('The configuration of the in-memory driver is not valid: ');
   if (!isObject(configuration)) return fail('the configuration must be an object');
+  only(configuration, 'the configuration', ['name', 'users', 'servers', 'access'], fail);
   if (configuration.name !== undefined) text(configuration.name, 'name', fail);
 
   const users = new Set<string>();
   for (const [index, each] of list(configuration.users, 'users', fail).entries()) {
     const user = object(each, `users[${index}]`, fail);
+    only(user, `users[${index}]`, ['userName', 'name', 'password'], fail);
     const userName = text(user.userName, `users[${index}].userName`, fail);
     text(user.name, `users[${index}].name`, fail);
     text(user.password, `users[${index}].password`, fail);
@@ -134,6 +152,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
   const servers = new Map<string, { name: string; upstream?: string }>();
   for (const [index, each] of list(configuration.servers, 'servers', fail).entries()) {
     const server = object(each, `servers[${index}]`, fail);
+    only(server, `servers[${index}]`, ['name', 'upstream', 'branch'], fail);
     const name = text(server.name, `servers[${index}].name`, fail);
     if (servers.has(name)) fail(`more than one server is named ${name}`);
     if (server.branch !== undefined) text(server.branch, `servers[${index}].branch`, fail);
@@ -148,6 +167,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
 
   if (configuration.access === undefined) return;
   const access = object(configuration.access, 'access', fail);
+  only(access, 'access', ['nobody', 'users'], fail);
   if (access.nobody !== undefined) validateServerAccess(access.nobody, 'access.nobody', servers, fail, true);
   if (access.users === undefined) return;
   for (const [userName, held] of Object.entries(object(access.users, 'access.users', fail))) {
@@ -159,6 +179,7 @@ export function validateConfiguration(configuration: unknown): asserts configura
 export function validateSeed(configuration: Configuration, seed: unknown): void {
   const fail: Fail = failing('The seed of the in-memory driver is not valid: ');
   if (!isObject(seed)) fail('the seed must be an object');
+  only(seed, 'the seed', ['changes', 'drafts', 'releases'], fail);
 
   const users = new Set(configuration.users.map((user) => user.userName));
   const servers = new Map(configuration.servers.map((server) => [server.name, server]));
@@ -188,8 +209,9 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
   for (const [index, each] of list(seed.changes ?? [], 'changes', fail).entries()) {
     const path = `changes[${index}]`;
     const change = object(each, path, fail);
+    only(change, path, ['id', ...describedKeys, 'approver', 'since', 'releasedBy'], fail);
     const id = identifier(change, path, ids, 'change or draft');
-    const { author, migrations } = described(change, path, fail, user);
+    const { author, migrations } = described(change, path, fail, user, true);
     if (change.approver !== undefined && user(change.approver, `${path}.approver`) === author) fail(`${path}.approver is ${author}, who authored it`);
     for (const migration of migrations) {
       const earlier = added.get(migration);
@@ -215,6 +237,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
       if (servers.get(name)?.upstream === undefined) continue;
       if (own(releasedBy, name) === undefined) fail(`${path}.releasedBy must name who proposed and who approved the release that carried the change to ${name}`);
       const by = object(own(releasedBy, name), `${path}.releasedBy.${name}`, fail);
+      only(by, `${path}.releasedBy.${name}`, ['proposer', 'proposedAt', 'approver', 'approvedAt', 'merger'], fail);
       const proposer = user(by.proposer, `${path}.releasedBy.${name}.proposer`);
       if (user(by.approver, `${path}.releasedBy.${name}.approver`) === proposer) fail(`${path}.releasedBy.${name}.approver is ${proposer}, who proposed the release`);
       if (by.merger !== undefined) user(by.merger, `${path}.releasedBy.${name}.merger`);
@@ -230,9 +253,15 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
   for (const [index, each] of list(seed.drafts ?? [], 'drafts', fail).entries()) {
     const path = `drafts[${index}]`;
     const draft = object(each, path, fail);
+    only(draft, path, ['id', 'server', ...describedKeys, 'preparedAt', 'proposer', 'proposedAt', 'approver', 'approvedAt'], fail);
     identifier(draft, path, ids, 'change or draft');
     if (server(draft.server, `${path}.server`).upstream !== undefined) fail(`${path}.server is ${String(draft.server)}, and drafts belong to a server with no upstream`);
-    const { author } = described(draft, path, fail, user);
+    const { author, migrations } = described(draft, path, fail, user, true);
+    for (const migration of migrations) {
+      const earlier = added.get(migration);
+      if (earlier) fail(`${path} adds the migration ${migration}, which ${earlier} already adds`);
+      added.set(migration, path);
+    }
     date(draft.preparedAt, `${path}.preparedAt`, fail);
     if ((draft.proposer === undefined) !== (draft.proposedAt === undefined)) fail(`${path} must have both proposer and proposedAt, or neither`);
     if ((draft.approver === undefined) !== (draft.approvedAt === undefined)) fail(`${path} must have both approver and approvedAt, or neither`);
@@ -250,6 +279,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
   for (const [index, each] of list(seed.releases ?? [], 'releases', fail).entries()) {
     const path = `releases[${index}]`;
     const release = object(each, path, fail);
+    only(release, path, ['id', 'server', 'upTo', 'proposer', 'proposedAt', 'approvals', 'squashed', 'name', 'link'], fail);
     identifier(release, path, releases, 'release');
     const { name, upstream } = server(release.server, `${path}.server`);
     if (upstream === undefined) fail(`${path}.server is ${name}, which has no upstream to receive a release from`);
@@ -259,6 +289,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     for (const [place, each] of list(release.approvals ?? [], `${path}.approvals`, fail).entries()) {
       const at = `${path}.approvals[${place}]`;
       const approval = object(each, at, fail);
+      only(approval, at, ['approver', 'approvedAt'], fail);
       const approver = user(approval.approver, `${at}.approver`);
       if (approver === proposer) fail(`${at}.approver is ${proposer}, who proposed the release`);
       if (approvers.has(approver)) fail(`${at}.approver is ${approver}, who has already approved the release`);
@@ -271,6 +302,7 @@ export function validateSeed(configuration: Configuration, seed: unknown): void 
     if (release.name !== undefined) text(release.name, `${path}.name`, fail);
     if (release.squashed !== undefined) {
       const squashed = object(release.squashed, `${path}.squashed`, fail);
+      only(squashed, `${path}.squashed`, ['merger', 'mergedAt'], fail);
       user(squashed.merger, `${path}.squashed.merger`);
       if (Date.parse(date(squashed.mergedAt, `${path}.squashed.mergedAt`, fail)) < latest) fail(`${path}.squashed.mergedAt is before ${approvers.size === 0 ? 'the release was proposed' : 'the release was approved'}`);
     } else {

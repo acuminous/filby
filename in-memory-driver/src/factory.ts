@@ -4,13 +4,15 @@ import type { Configuration, FactoryOptions, ServerConfiguration } from './types
 
 function upstreamFirst(servers: DriverServer[]): ServerConfiguration[] {
   const ordered: ServerConfiguration[] = [];
-  const place = ({ id, upstream, source }: DriverServer) => {
+  const place = ({ id, upstream, source }: DriverServer, below: string[] = []) => {
     if (ordered.some((server) => server.name === id)) return;
+    const between = below.slice(below.indexOf(id) + 1);
+    if (below.includes(id)) throw new Error(`The configuration of the in-memory driver is not valid: ${id} is its own upstream${between.length > 0 ? `, through ${between.join(' and ')}` : ''}`);
     const before = servers.find((server) => server.id === upstream);
-    if (before) place(before);
+    if (before) place(before, [...below, id]);
     ordered.push({ name: id, ...(upstream !== undefined && { upstream }), ...(source.branch !== undefined && { branch: source.branch as string }) });
   };
-  servers.forEach(place);
+  for (const server of servers) place(server);
   return ordered;
 }
 

@@ -113,6 +113,12 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
     if (upstream !== undefined) throw new Error(`Nothing arrives on ${server}, which receives its changes in releases from ${upstream}`);
   }
 
+  function added() {
+    const changes = servers.flatMap(({ name }) => store.present(name)).flatMap(({ change }) => change.migrations.map(({ namespace, level }): [string, string] => [`${namespace} ${level}`, `the change ${change.id}`]));
+    const drafts = store.drafts.flatMap((draft) => draft.migrations.map(({ namespace, level }): [string, string] => [`${namespace} ${level}`, `the draft ${draft.id}`]));
+    return new Map([...changes, ...drafts]);
+  }
+
   function squash(server: string, id: string, merger: User): Result<Release> {
     const release = store.releases.find((each) => each.server === server && each.id === id);
     if (!release) return { ok: false, refusal: { reason: RefusalReason.NOT_FOUND, message: `There is no release ${id} to ${server}` } };
@@ -135,13 +141,13 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
 
     changeArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, added());
       return store.changeArrives(server, arriving);
     },
 
     draftArrives(server, arriving) {
       placed(server);
-      validateArriving(configuration, arriving);
+      validateArriving(configuration, arriving, added());
       return store.draftArrives(server, arriving);
     },
 
