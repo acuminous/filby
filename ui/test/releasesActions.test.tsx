@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { timeFormat } from '../src/times';
 import { type Setup, applied, change, draft, menu, migration, open, pager, released, row, rows, statuses, table, text, texts, titles } from './pipeline';
 
 const WARNING = 'Not yet deployed to Development';
@@ -121,6 +122,14 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(found.length).toBeGreaterThan(0);
       expect(found.every((each) => each.parentElement?.className === 'standing' && each.parentElement.lastElementChild === each)).toBe(true);
       expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', 'Status']);
+    });
+
+    it('leaves every time as it was when a button beneath the status is pressed', async () => {
+      await open({ ...DRAFTS, user: 'ada' });
+      const cell = (await button('Draft 1', 'Approve')).closest('td') as HTMLElement;
+      expect(cell.querySelector('.moment')).not.toBeNull();
+      await ask('Draft 1', 'Approve');
+      expect([timeFormat.value, 'held' in cell.dataset]).toEqual(['relative', false]);
     });
 
     it('puts the buttons beneath the author where the table has no Status column', async () => {

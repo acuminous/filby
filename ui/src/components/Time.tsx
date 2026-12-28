@@ -5,6 +5,7 @@ let held: HTMLElement | undefined;
 
 function cellOf(target: EventTarget | null) {
   const element = target instanceof Element ? target : undefined;
+  if (element?.closest('a, button:not(.moment)')) return undefined;
   const cell = element?.closest('td') ?? element?.closest('.moment');
   return cell instanceof HTMLElement && (cell.matches('.moment') || cell.querySelector('.moment')) ? cell : undefined;
 }
