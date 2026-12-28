@@ -7,6 +7,13 @@ export type FactoryOptions = {
   database?: string;
   user?: string;
   table?: string;
+  pool?: PoolOptions;
+};
+
+export type PoolOptions = {
+  max?: number;
+  idleTimeoutMillis?: number;
+  connectionTimeoutMillis?: number;
 };
 
 export type Environment = {
@@ -19,11 +26,23 @@ type Row = { value: string; expires_at: Date | null; used_at: Date | null };
 
 const DEFAULT_TABLE = 'filby_ui_session';
 const LOCK_NOT_AVAILABLE = '55P03';
-const known = ['host', 'port', 'database', 'user', 'table'];
+const known = ['host', 'port', 'database', 'user', 'table', 'pool'];
+const pooling: Record<keyof PoolOptions, number> = { max: 1, idleTimeoutMillis: 0, connectionTimeoutMillis: 0 };
 const secrets = /secret|token|private|password|connectionstring/i;
 
 function invalid(message: string): never {
   throw new Error(`The configuration of the PostgreSQL session store is not valid: ${message}`);
+}
+
+function sized(pool: unknown): PoolOptions {
+  if (pool === undefined) return {};
+  if (typeof pool !== 'object' || pool === null || Array.isArray(pool)) invalid('pool must be an object');
+  for (const [name, value] of Object.entries(pool)) {
+    const least = pooling[name as keyof PoolOptions];
+    if (!Object.hasOwn(pooling, name)) invalid(`pool holds '${name}', which the store does not read`);
+    if (!Number.isInteger(value) || value < least) invalid(`pool.${name} must be a whole number, ${least} or more`);
+  }
+  return pool;
 }
 
 function configure(options: unknown): { table: string; connection: pg.PoolConfig } {
@@ -32,11 +51,11 @@ function configure(options: unknown): { table: string; connection: pg.PoolConfig
     if (secrets.test(key)) invalid(`the options hold '${key}'. Give the password in the PGPASSWORD environment variable, and not in a configuration file`);
     if (!known.includes(key)) invalid(`the options hold '${key}', which the store does not read`);
   }
-  const { host, port, database, user, table = DEFAULT_TABLE } = options as FactoryOptions;
+  const { host, port, database, user, table = DEFAULT_TABLE, pool } = options as FactoryOptions;
   for (const [name, value] of Object.entries({ host, database, user })) if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) invalid(`${name} must be text`);
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) invalid('port must be a whole number from 1 to 65535');
   if (typeof table !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(table)) invalid('table must be a name in lower case letters, digits and underscores that does not start with a digit');
-  return { table, connection: { ...(host !== undefined && { host }), ...(port !== undefined && { port }), ...(database !== undefined && { database }), ...(user !== undefined && { user }) } };
+  return { table, connection: { ...(host !== undefined && { host }), ...(port !== undefined && { port }), ...(database !== undefined && { database }), ...(user !== undefined && { user }), ...sized(pool) } };
 }
 
 function toRecord({ value, expires_at, used_at }: Row): SessionRecord {
