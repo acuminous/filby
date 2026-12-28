@@ -65,6 +65,8 @@ describe('The changes on the first server', () => {
     assert.deepEqual(await changed({ 'migrations/0011.a.json': null }), { types: [ChangeType.MIGRATION_EDITS], migrations: [] });
     assert.deepEqual(await changed({ 'migrations/0012.b.yml': null, 'migrations/0012.c.yml': '- b' }), { types: [ChangeType.MIGRATION_EDITS], migrations: [] });
     assert.deepEqual(await changed({ 'prices/migrations/0001.prices.sql': null, 'src/0001.prices.sql': 'select 1' }), { types: [ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'src/0001.prices.sql': null, 'src/prices.sql': 'select 1' }), { types: [ChangeType.CODE], migrations: [] });
+    assert.deepEqual(await changed({ 'src/prices.sql': null, 'prices/migrations/0002.prices.sql': 'select 1' }), { types: [ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: [] });
     assert.deepEqual(await changed({ 'migrations/0001.parks.yaml': '- parks once more', 'migrations/0013.lodges.yaml': '- lodges', 'src/index.js': '// lodges' }), { types: [ChangeType.MIGRATIONS, ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: ['default 13 0013.lodges.yaml'] });
   });
 

@@ -85,7 +85,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
       return place;
     };
     for (const file of files) {
-      if (file.previous_filename !== undefined) held(file.previous_filename);
+      if (file.previous_filename !== undefined && !held(file.previous_filename)) code = true;
       const place = placed(file.filename);
       const level = place && levelOf(place.name);
       if (!place) code = true;
