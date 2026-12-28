@@ -11,7 +11,7 @@ describe('home', () => {
     const words = text(html);
     assert.ok(words.includes('Filby is an open source PIM with a neat trick up its sleeve. It lets you publish next season’s product catalogue today, without replacing this season’s or losing last season’s.'));
     assert.ok(words.includes('Your website can show customers what’s on offer next summer. Your reservations team can check what’s included this weekend. Your analytics team can compare prices and product ranges year on year.'));
-    assert.deepEqual(headings(html, 2), ['Queue future changes. Review past ones.', 'Reviewed, transparent and traceable', 'Test internally, go live with confidence', 'Frequently asked questions']);
+    assert.deepEqual(headings(html, 2), ['Queue future changes. Review past ones.', 'Control every change', 'Test every release', 'Frequently asked questions']);
   });
 
   it('answers the eight questions', () => {
