@@ -1156,24 +1156,24 @@ describe('Releases', () => {
     ] as [string, (string | null)[]][])('a server that is misconfigured, because %s', (_, versions) => {
       it('has a red server bar that names the server, with no level, no version and no count of pending changes', async () => {
         await open({ versions });
-        await bar(['Staging', '']);
+        await bar(['Staging', 'No package version']);
         expect(serverBar().className).toBe('server-bar failed');
         expect(serverBar().querySelector('.level, .version')).toBeNull();
         const sign = serverBar().querySelector('.pending') as HTMLElement;
-        expect([sign.getAttribute('role'), sign.getAttribute('aria-label'), sign.querySelector('.lucide-circle-alert')?.getAttribute('aria-hidden')]).toEqual(['img', 'No package version', 'true']);
+        expect([sign.getAttribute('role'), sign.textContent, sign.querySelector('.lucide-circle-alert')?.getAttribute('aria-hidden')]).toEqual(['alert', 'No package version', 'true']);
       });
 
-      it('says nothing in words, and goes on refreshing', async () => {
+      it('says so in the server bar alone, and goes on refreshing', async () => {
         await open({ versions });
-        await bar(['Staging', '']);
+        await bar(['Staging', 'No package version']);
         expect(versionError()).toBeNull();
-        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getAllByRole('alert').map((each) => each.textContent)).toEqual(['No package version']);
         expect(countdown()).toBe('60s');
       });
 
       it('lists the changes without the Status column, and keeps the level of the branch', async () => {
         await open({ versions });
-        await bar(['Staging', '']);
+        await bar(['Staging', 'No package version']);
         expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', '']);
         expect((await table()).className).toBe('index releases plain');
         expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
