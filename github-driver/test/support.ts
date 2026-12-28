@@ -67,8 +67,8 @@ export function fileOf({ namespace, name }: Arrival['migrations'][number]): stri
 export function changesOf({ title, migrations, changeTypes, packageVersion }: Arrival, existing?: string): Record<string, string> {
   const files = migrations.map((migration) => [fileOf(migration), `- ${title}`]);
   const code = changeTypes.includes(ChangeType.CODE) ? [['src/index.js', `// ${title}`]] : [];
-  if (changeTypes.includes(ChangeType.MIGRATION_EDITS) && existing === undefined) throw new Error('An arrival that edits migrations needs an earlier change that added one');
-  const edits = changeTypes.includes(ChangeType.MIGRATION_EDITS) ? [[existing, `- ${title}`]] : [];
+  if (changeTypes.includes(ChangeType.OTHER) && existing === undefined) throw new Error('An arrival that edits migrations needs an earlier change that added one');
+  const edits = changeTypes.includes(ChangeType.OTHER) ? [[existing, `- ${title}`]] : [];
   return Object.fromEntries([...files, ...code, ...edits, ['migrations/application.json', JSON.stringify({ version: packageVersion })]]);
 }
 

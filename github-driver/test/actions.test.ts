@@ -202,7 +202,7 @@ describe('Acting on a draft', () => {
     github.answerNext(/^GET .*\/commits\?sha=[0-9a-f]{40}&/, [500, { message: 'Server Error' }], 2);
     github.answerNext(new RegExp(`^GET .*/pulls/${next}/files`), [500, { message: 'Server Error' }], 2);
     const blind = accepted(await world.driver.mergeDraft({ session: sessions.cy, server: 'development', draft: next }));
-    assert.deepEqual([blind.id, blind.title, blind.migrations, blind.changeTypes, blind.link, blind.author, blind.approver], [github.head('development'), 'Lodges', [], [], link(next), ada, ben]);
+    assert.deepEqual([blind.id, blind.title, blind.migrations, blind.changeTypes, blind.link, blind.author, blind.approver], [github.head('development'), 'Lodges', [], [ChangeType.OTHER], link(next), ada, ben]);
     assert.equal(warned.mock.callCount(), 2);
   });
 

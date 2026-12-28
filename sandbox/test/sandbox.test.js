@@ -167,15 +167,15 @@ describe('The sandbox', () => {
       ]);
     });
 
-    it('that edits migrations already on the branch, alone or with migrations and code, which changes no package version', async () => {
+    it('with other changes, alone or with migrations and code, which changes no package version', async () => {
       const before = of((await request('/api/state')).body.state, 'development').changes[0].packageVersion;
-      const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Edits only', migrations: 0, edits: true });
-      const [edited] = of(only.state, 'development').changes;
-      assert.deepEqual({ migrations: edited.migrations, changeTypes: edited.changeTypes, status: edited.status, packageVersion: edited.packageVersion }, { migrations: [], changeTypes: ['MIGRATION_EDITS'], status: 'MERGED', packageVersion: before });
-      const all = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Everything', code: true, edits: true });
-      assert.deepEqual(of(all.state, 'development').changes[0].changeTypes, ['MIGRATIONS', 'CODE', 'MIGRATION_EDITS']);
-      const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'rose', title: 'A draft of edits', migrations: [], edits: true });
-      assert.deepEqual(of(draft.state, 'development').drafts[0].changeTypes, ['MIGRATION_EDITS']);
+      const only = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Other only', migrations: 0, other: true });
+      const [alone] = of(only.state, 'development').changes;
+      assert.deepEqual({ migrations: alone.migrations, changeTypes: alone.changeTypes, status: alone.status, packageVersion: alone.packageVersion }, { migrations: [], changeTypes: ['OTHER'], status: 'MERGED', packageVersion: before });
+      const all = await accepted('/api/driver/changes', { server: 'development', author: 'rose', title: 'Everything', code: true, other: true });
+      assert.deepEqual(of(all.state, 'development').changes[0].changeTypes, ['MIGRATIONS', 'CODE', 'OTHER']);
+      const draft = await accepted('/api/driver/drafts', { server: 'development', author: 'rose', title: 'A draft of other changes', migrations: [], other: true });
+      assert.deepEqual(of(draft.state, 'development').drafts[0].changeTypes, ['OTHER']);
     });
 
     it('as a draft', async () => {
@@ -192,13 +192,13 @@ describe('The sandbox', () => {
       await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Again', migrations: [{ namespace: 'default', level: 9, name: '0009.again.yaml' }] }, 'The arrival is not valid: migrations[0] adds the migration default 9, which the change late-availability already adds');
     });
 
-    it('unless it has no migrations, no code and no edits to migrations', async () => {
+    it('unless it has no migrations, no code and no other changes', async () => {
       const before = of((await request('/api/state')).body.state, 'development');
-      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations, code or edits to migrations');
-      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0, code: false, edits: false }, 'An arrival needs migrations, code or edits to migrations');
-      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: [] }, 'An arrival needs migrations, code or edits to migrations');
-      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations, code or edits to migrations');
-      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: [], packageVersion: '9.0.0' }, 'An arrival needs migrations, code or edits to migrations');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations, code or other changes');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0, code: false, other: false }, 'An arrival needs migrations, code or other changes');
+      await refused('/api/driver/changes', { server: 'development', author: 'rose', title: 'Nothing', migrations: [] }, 'An arrival needs migrations, code or other changes');
+      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: 0 }, 'An arrival needs migrations, code or other changes');
+      await refused('/api/driver/drafts', { server: 'development', author: 'rose', title: 'Nothing', migrations: [], packageVersion: '9.0.0' }, 'An arrival needs migrations, code or other changes');
       const after = of((await request('/api/state')).body.state, 'development');
       assert.deepEqual({ changes: ids(after.changes), drafts: ids(after.drafts) }, { changes: ids(before.changes), drafts: ids(before.drafts) });
     });

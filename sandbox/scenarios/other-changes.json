@@ -1,5 +1,5 @@
 {
-  "description": "Two changes and a draft edit migrations that are already on the branch. One of the changes has reached Staging and is available to Production, and the other adds a migration as well",
+  "description": "Two changes and a draft make other changes, such as edits to migrations that are already on the branch. One of the changes has reached Staging and is available to Production, and the other adds a migration as well",
   "extends": "up-to-date",
   "changes": [
     {
@@ -9,7 +9,7 @@
       "author": "donna",
       "approver": "rose",
       "migrations": [],
-      "changeTypes": ["MIGRATION_EDITS"],
+      "changeTypes": ["OTHER"],
       "packageVersion": "1.4.0",
       "since": {"development": "-2d", "staging": "-1d"},
       "releasedBy": {"staging": {"proposer": "rose", "proposedAt": "-26h", "approver": "donna", "approvedAt": "-25h", "merger": "sarah"}}
@@ -21,7 +21,7 @@
       "author": "rose",
       "approver": "donna",
       "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
-      "changeTypes": ["MIGRATIONS", "MIGRATION_EDITS"],
+      "changeTypes": ["MIGRATIONS", "OTHER"],
       "packageVersion": "1.4.0",
       "since": {"development": "-3h"}
     }
@@ -34,7 +34,7 @@
       "comment": "Removes a stray space from a park name in the parks migration",
       "author": "sarah",
       "migrations": [],
-      "changeTypes": ["MIGRATION_EDITS"],
+      "changeTypes": ["OTHER"],
       "packageVersion": "1.4.0",
       "preparedAt": "-40m"
     }

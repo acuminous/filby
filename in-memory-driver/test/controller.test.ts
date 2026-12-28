@@ -52,11 +52,11 @@ describe('A change that the controller makes arrive', () => {
 
   it('can only edit migrations that earlier changes added', async () => {
     const { driver, controller } = controlled();
-    const id = controller.changeArrives('Staging', arriving({ migrations: [], changeTypes: ['MIGRATION_EDITS'] }));
-    const both = controller.changeArrives('Staging', arriving({ changeTypes: ['MIGRATION_EDITS', 'CODE', 'MIGRATIONS'] }));
+    const id = controller.changeArrives('Staging', arriving({ migrations: [], changeTypes: ['OTHER'] }));
+    const both = controller.changeArrives('Staging', arriving({ changeTypes: ['OTHER', 'CODE', 'MIGRATIONS'] }));
     const [newest, older] = accepted(await driver.listChanges({ session: await signIn(driver, 'ada'), server: 'Staging', listing: ChangeListing.PRESENT, page })).items;
-    assert.deepEqual({ id: older?.id, migrations: older?.migrations, changeTypes: older?.changeTypes }, { id, migrations: [], changeTypes: ['MIGRATION_EDITS'] });
-    assert.deepEqual({ id: newest?.id, changeTypes: newest?.changeTypes }, { id: both, changeTypes: ['MIGRATIONS', 'CODE', 'MIGRATION_EDITS'] });
+    assert.deepEqual({ id: older?.id, migrations: older?.migrations, changeTypes: older?.changeTypes }, { id, migrations: [], changeTypes: ['OTHER'] });
+    assert.deepEqual({ id: newest?.id, changeTypes: newest?.changeTypes }, { id: both, changeTypes: ['MIGRATIONS', 'CODE', 'OTHER'] });
   });
 
   it('is refused when it has no change type', () => {

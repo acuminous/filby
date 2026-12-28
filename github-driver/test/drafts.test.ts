@@ -45,7 +45,7 @@ describe('The drafts for the first server', () => {
       title: 'Parks',
       comment: 'Adds the parks.',
       migrations: [{ namespace: 'default', level: 2, name: '0002.parks.yaml', link: second?.migrations[0]?.link }],
-      changeTypes: [ChangeType.MIGRATIONS, ChangeType.MIGRATION_EDITS],
+      changeTypes: [ChangeType.MIGRATIONS, ChangeType.OTHER],
       link: `${repository}/pull/${older}`,
       state: DraftState.DRAFT,
       author: ben,
@@ -56,6 +56,12 @@ describe('The drafts for the first server', () => {
     assert.ok(!second?.migrations[0]?.link?.includes(head as string));
     assert.equal(first?.comment, '');
     assert.deepEqual(first?.changeTypes, [ChangeType.MIGRATIONS, ChangeType.CODE]);
+  });
+
+  it('have the type for other changes when the pull request changes no file', async () => {
+    github.open({ base: 'development', user: 'ben', title: 'Nothing', draft: true, changes: {} });
+    const [draft] = await drafts();
+    assert.deepEqual([draft?.migrations, draft?.changeTypes], [[], [ChangeType.OTHER]]);
   });
 
   it('are proposed once the pull request is ready for review, by the user who marked it ready', async () => {
