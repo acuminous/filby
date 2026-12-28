@@ -195,8 +195,8 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
       .catch((err) => console.error(`The driver '${entry.name}' could not sign out a session that ended`, err));
   }
 
-  async function expire() {
-    for (const entry of drivers.list) for (const session of await activity.of(entry.id).lapsed()) await ended(entry, session);
+  async function expire(removed) {
+    for (const entry of drivers.list) for (const session of activity.of(entry.id).lapsed(removed)) await ended(entry, session);
   }
 
   async function touch(request) {

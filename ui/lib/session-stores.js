@@ -10,6 +10,7 @@ export const DEFAULT_IDLE_TIMEOUT = '20m';
 
 const OPERATIONS = ['get', 'set', 'delete', 'exclusively', 'deleteLapsed'];
 const VERSION = '1';
+const TAG_LENGTH = 16;
 const GONE = Symbol('gone');
 
 export function createSessionStores(sessions, { env = process.env, now = Date.now } = {}) {
@@ -19,16 +20,22 @@ export function createSessionStores(sessions, { env = process.env, now = Date.no
   const keys = supplied === undefined ? undefined : readKeys(env);
   const inner = supplied === undefined ? createMemorySessionStore() : build(supplied);
   const swept = [];
-  const sweep = async () => {
-    await inner.deleteLapsed({ expiredBefore: at(now()), unusedBefore: at(now() - idleLimit) }).catch((err) => console.error('The session store could not remove its expired records', err));
-    for (const each of swept) await each().catch((err) => console.error('The sessions that ended could not be signed out', err));
+  const read = keys ? (_, placed, record) => unseal(keys, placed, record) : (name, placed, record) => ({ key: placed.slice(name.length + 1), record });
+  const remove = async (cutOffs) => {
+    const deleted = await inner.deleteLapsed(cutOffs);
+    if (!Array.isArray(deleted)) throw new Error('The session store did not return the records it removed');
+    const under = (name) => deleted.flatMap(({ key, record }) => (key.startsWith(`${name}:`) ? (read(name, key, record) ?? []) : []));
+    for (const each of swept) await each(under).catch((err) => console.error('The sessions that ended could not be signed out', err));
+    return under;
   };
+  const lapsed = (name) => async (cutOffs) => (await remove(cutOffs))(name);
+  const sweep = () => remove({ expiredBefore: at(now()), unusedBefore: at(now() - idleLimit) }).catch((err) => console.error('The session store could not remove its expired records', err));
   const timer = setInterval(sweep, SWEEP_INTERVAL);
   timer.unref();
   return {
     idleLimit,
     onSweep: (each) => swept.push(each),
-    for: (name) => expiring(keys ? encrypting(inner, keys, name) : prefixed(inner, name), now, idleLimit),
+    for: (name) => expiring(keys ? encrypting(inner, keys, name, lapsed(name)) : prefixed(inner, name, lapsed(name)), now, idleLimit),
     async ready() {
       if (typeof inner.prepare === 'function') await inner.prepare();
     },
@@ -79,7 +86,7 @@ function decrypt(keys, place, text) {
   if (version !== VERSION || sealed === undefined || rest.length > 0) return undefined;
   for (const key of keys) {
     try {
-      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
+      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'), { authTagLength: TAG_LENGTH });
       decipher.setAAD(Buffer.from(place));
       decipher.setAuthTag(Buffer.from(tag, 'base64url'));
       return Buffer.concat([decipher.update(Buffer.from(sealed, 'base64url')), decipher.final()]).toString('utf8');
@@ -88,25 +95,36 @@ function decrypt(keys, place, text) {
   return undefined;
 }
 
-function prefixed(inner, name) {
+function seal(key, placed, original, record) {
+  return { ...record, value: encrypt(key, placed, JSON.stringify([original, record.value])) };
+}
+
+function unseal(keys, placed, record) {
+  const text = record && decrypt(keys, placed, record.value);
+  if (text === undefined) return undefined;
+  try {
+    const [key, value] = JSON.parse(text);
+    return typeof key === 'string' && typeof value === 'string' ? { key, record: { ...record, value } } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function prefixed(inner, name, deleteLapsed) {
   const place = (key) => `${name}:${key}`;
   return {
     get: (key) => inner.get(place(key)),
     set: (key, record) => inner.set(place(key), record),
     delete: (key) => inner.delete(place(key)),
     exclusively: (key, work) => inner.exclusively(place(key), work),
-    deleteLapsed: (cutOffs) => inner.deleteLapsed(cutOffs),
+    deleteLapsed,
   };
 }
 
-function encrypting(inner, keys, name) {
+function encrypting(inner, keys, name, deleteLapsed) {
   const [current] = keys;
   const place = (key) => `${name}:${createHash('sha256').update(key).digest('hex')}`;
-  const seal = (placed, record) => ({ ...record, value: encrypt(current, placed, record.value) });
-  const open = (placed, record) => {
-    const value = record && decrypt(keys, placed, record.value);
-    return value === undefined ? undefined : { ...record, value };
-  };
+  const open = (placed, record) => unseal(keys, placed, record)?.record;
   return {
     async get(key) {
       const placed = place(key);
@@ -114,7 +132,7 @@ function encrypting(inner, keys, name) {
     },
     set(key, record) {
       const placed = place(key);
-      return inner.set(placed, seal(placed, record));
+      return inner.set(placed, seal(current, placed, key, record));
     },
     delete: (key) => inner.delete(place(key)),
     async exclusively(key, work) {
@@ -125,13 +143,13 @@ function encrypting(inner, keys, name) {
           await held.delete();
           return GONE;
         }
-        return work({ record, set: (next) => held.set(seal(placed, next)), delete: () => held.delete() });
+        return work({ record, set: (next) => held.set(seal(current, placed, key, next)), delete: () => held.delete() });
       });
       if (outcome.held) return outcome.value === GONE ? { held: false } : outcome;
       const record = open(placed, outcome.record);
       return { held: false, ...(record && { record }) };
     },
-    deleteLapsed: (cutOffs) => inner.deleteLapsed(cutOffs),
+    deleteLapsed,
   };
 }
 

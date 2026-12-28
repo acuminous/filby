@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { type SessionRecord, type SessionStore, createMemorySessionStore, interfaceVersion } from '@filby/driver-interface';
+import { type DriverSetup, type SessionRecord, type SessionStore, createMemorySessionStore, interfaceVersion } from '@filby/driver-interface';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createUi } from '../lib/index.js';
@@ -23,7 +23,34 @@ const servers = [
   { name: 'Local', filby: instance() },
 ];
 
-function world(sessions?: { idleTimeout?: string; store?: SessionStore }, driver: StubDriver = stubDriver(interfaceVersion), clock = { now: START }) {
+function keeping() {
+  const driver = stubDriver(interfaceVersion);
+  const stores: SessionStore[] = [];
+  const sessions = new Set<string>();
+  const drivers = ({ sessionStore }: DriverSetup): StubDriver => {
+    const store = sessionStore as SessionStore;
+    stores.push(store);
+    return {
+      ...driver,
+      async signIn(request) {
+        const result = await driver.signIn(request);
+        if (result.ok && result.value.status === 'SIGNED_IN') {
+          sessions.add(result.value.session);
+          await store.set(result.value.session, { value: `the tokens of ${result.value.session}` });
+        }
+        return result;
+      },
+      async signOut(request) {
+        await driver.signOut(request);
+        await store.delete(request.session);
+      },
+    };
+  };
+  const records = async () => (await Promise.all([...sessions].map((session) => stores.at(-1)?.get(session)))).filter((record) => record !== undefined);
+  return { driver, drivers, records };
+}
+
+function world<Supplied extends StubDriver | ((setup: DriverSetup) => StubDriver) = StubDriver>(sessions?: { idleTimeout?: string; store?: SessionStore }, driver = stubDriver(interfaceVersion) as Supplied, clock = { now: START }) {
   const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': driver }, sessions: { idleTimeout: '10m', ...sessions } } as never, { now: () => clock.now, env: { [KEY_VARIABLE]: KEY } });
   return { ui, driver, clock };
 }
@@ -120,22 +147,141 @@ describe('a session that is not used', () => {
 });
 
 describe('a session that nobody returns to', () => {
-  it('is signed out at the driver by the instance that started it, within a minute of the idle timeout', async () => {
+  it('is signed out at the driver within a minute of the idle timeout', async () => {
     vi.useFakeTimers();
     try {
       const { ui, clock, driver } = world();
       await signedIn(ui);
       driver.calls.length = 0;
-      clock.now = START + 10 * MINUTE - 1;
+      clock.now = START + 10 * MINUTE;
       await vi.advanceTimersByTimeAsync(MINUTE);
       expect(driver.calls).toEqual([]);
-      clock.now = START + 10 * MINUTE;
+      clock.now = START + 10 * MINUTE + 1;
       await vi.advanceTimersByTimeAsync(MINUTE);
       expect(driver.calls).toEqual([{ operation: 'signOut', request: { session: 'session 1;=' } }]);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
       expect(driver.calls).toHaveLength(1);
       await ui.close();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  for (const [title, sessions] of [
+    ['with a session store configured', () => ({ store: createMemorySessionStore() })],
+    ['with no session store configured', () => undefined],
+  ] as const) {
+    it(`is signed out once, and leaves no record of itself, ${title}`, async () => {
+      vi.useFakeTimers();
+      try {
+        const { driver, drivers, records } = keeping();
+        const { ui, clock } = world(sessions(), drivers);
+        await signedIn(ui);
+        expect(await records()).toEqual([{ value: 'the tokens of session 1;=' }]);
+        driver.calls.length = 0;
+        clock.now = START + 10 * MINUTE + 1;
+        await vi.advanceTimersByTimeAsync(5 * MINUTE);
+        expect(driver.calls).toEqual([{ operation: 'signOut', request: { session: 'session 1;=' } }]);
+        expect(await records()).toEqual([]);
+        await ui.close();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
+
+  it('is signed out once by another instance, which leaves no record of it, when the instance that started it has closed', async () => {
+    vi.useFakeTimers();
+    try {
+      const inner = createMemorySessionStore();
+      const placed = new Set<string>();
+      const store = watched(inner, (key) => placed.add(key));
+      const { driver, drivers, records } = keeping();
+      const clock = { now: START };
+      const first = world({ store }, drivers, clock).ui;
+      await signedIn(first);
+      await first.close();
+      expect(placed.size).toBe(2);
+      const second = world({ store }, drivers, clock).ui;
+      driver.calls.length = 0;
+      clock.now = START + 60 * MINUTE;
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(driver.calls).toEqual([{ operation: 'signOut', request: { session: 'session 1;=' } }]);
+      expect(await records()).toEqual([]);
+      expect(await Promise.all([...placed].map((key) => inner.get(key)))).toEqual([undefined, undefined]);
+      await second.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is signed out by another instance when the user last used it some time after signing in', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createMemorySessionStore();
+      const { driver, drivers, records } = keeping();
+      const clock = { now: START };
+      const first = world({ store }, drivers, clock).ui;
+      const cookie = await signedIn(first);
+      clock.now = START + 5 * MINUTE;
+      expect(await user(first, cookie, 0)).toEqual({ ok: true, value: ADA });
+      await first.close();
+      const second = world({ store }, drivers, clock).ui;
+      driver.calls.length = 0;
+      clock.now = START + 14 * MINUTE;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(driver.calls).toEqual([]);
+      clock.now = START + 15 * MINUTE + 1;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(driver.calls).toEqual([{ operation: 'signOut', request: { session: 'session 1;=' } }]);
+      expect(await records()).toEqual([]);
+      await second.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is signed out once when two instances look for sessions that have ended at the same moment', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createMemorySessionStore();
+      const { driver, drivers, records } = keeping();
+      const clock = { now: START };
+      const [first, second] = [world({ store }, drivers, clock).ui, world({ store }, drivers, clock).ui];
+      await signedIn(first);
+      driver.calls.length = 0;
+      clock.now = START + 10 * MINUTE + 1;
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(driver.calls).toEqual([{ operation: 'signOut', request: { session: 'session 1;=' } }]);
+      expect(await records()).toEqual([]);
+      await Promise.all([first.close(), second.close()]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is signed out though the driver could not sign out another that ended with it, and the cause is logged', async () => {
+    vi.useFakeTimers();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { driver, drivers } = keeping();
+      const { ui, clock } = world(undefined, drivers);
+      await signedIn(ui);
+      await signedIn(ui);
+      const { signOut } = driver;
+      driver.signOut = async (request) => {
+        await signOut(request);
+        if (request.session === 'session 1;=') throw new Error('The repository is down');
+      };
+      driver.calls.length = 0;
+      clock.now = START + 10 * MINUTE + 1;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(driver.calls.map(({ request }) => request)).toEqual(expect.arrayContaining([{ session: 'session 1;=' }, { session: 'session 2;=' }]));
+      expect(driver.calls).toHaveLength(2);
+      expect(logged).toHaveBeenCalledTimes(1);
+      await ui.close();
+    } finally {
+      logged.mockRestore();
       vi.useRealTimers();
     }
   });

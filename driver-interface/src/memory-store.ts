@@ -1,4 +1,4 @@
-import type { SessionRecord, SessionStore } from './interface.js';
+import type { DeletedSessionRecord, SessionRecord, SessionStore } from './interface.js';
 
 function isBefore(time: string | undefined, cutOff: string | undefined): boolean {
   return time !== undefined && cutOff !== undefined && Date.parse(time) < Date.parse(cutOff);
@@ -68,7 +68,13 @@ export function createMemorySessionStore(): SessionStore {
 
     async deleteLapsed({ expiredBefore, unusedBefore }) {
       const lapsed = ({ expiresAt, usedAt }: SessionRecord) => isBefore(expiresAt, expiredBefore) || isBefore(usedAt, unusedBefore);
-      for (const [key, record] of records) if (lapsed(record) && !holders.has(key)) records.delete(key);
+      const deleted: DeletedSessionRecord[] = [];
+      for (const [key, record] of records) {
+        if (!lapsed(record) || holders.has(key)) continue;
+        records.delete(key);
+        deleted.push({ key, record: { ...record } });
+      }
+      return deleted;
     },
   };
 }
