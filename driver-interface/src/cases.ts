@@ -107,6 +107,7 @@ async function everything<Item>(read: (page: PageRequest) => Promise<Result<Page
     assert.ok(page.items.length <= size, `Expected at most ${size} items in a page but was given ${page.items.length}`);
     assert.equal(typeof page.more, 'boolean', `Expected more to be true or false but was given ${page.more}`);
     assert.ok(page.items.length > 0 || !page.more, 'Expected a page that says there are more items to have items');
+    assert.ok(number < 50, `Expected the listing to end but page ${number} said there were more`);
     items.push(...page.items);
     number += 1;
     more = page.more;
@@ -1532,6 +1533,7 @@ export const cases: Case[] = [
       const approved = accepted(await driver.approveDraft({ session: two, server: first, draft: id }));
       if (!('state' in approved)) assert.fail('Expected the draft, approved and not merged, but was given a change');
       refused(await driver.approveDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
+      refused(await driver.approveDraft({ session: one, server: first, draft: id }), RefusalReason.WRONG_STATE);
       const draft = only(await drafts());
       assert.equal(draft.state, DraftState.APPROVED);
       isUser(draft.approver, userTwo);

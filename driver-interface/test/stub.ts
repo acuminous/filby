@@ -64,8 +64,10 @@ export type Fault =
   | 'instancesKeepSignInsApart'
   | 'everyInstanceRenews'
   | 'approvesApprovedDraft'
+  | 'anotherUserApprovesApprovedDraft'
   | 'userApprovesReleaseTwice'
-  | 'datesWithoutZone';
+  | 'datesWithoutZone'
+  | 'ignoresPageNumberAndAlwaysSaysMore';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -182,9 +184,9 @@ export function createStub(options: StubOptions = {}): Fixture {
 
   function page<Item>(items: Item[], request: PageRequest): Page<Item> {
     const size = fault === 'ignoresPageSize' ? items.length : request.size;
-    const start = fault === 'ignoresPageNumber' ? 0 : (request.number - 1) * size;
+    const start = fault === 'ignoresPageNumber' || fault === 'ignoresPageNumberAndAlwaysSaysMore' ? 0 : (request.number - 1) * size;
     const listed = items.slice(start, start + size);
-    return { items: listed, more: fault !== 'neverSaysMore' && start + size < items.length };
+    return { items: listed, more: fault === 'ignoresPageNumberAndAlwaysSaysMore' ? listed.length > 0 : fault !== 'neverSaysMore' && start + size < items.length };
   }
 
   function available(server: string): StoredChange[] {
@@ -358,7 +360,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
-      if (draft.state !== DraftState.PROPOSED && !(fault === 'approvesApprovedDraft' && draft.state === DraftState.APPROVED)) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
+      if (draft.state !== DraftState.PROPOSED && !(draft.state === DraftState.APPROVED && (fault === 'approvesApprovedDraft' || (fault === 'anotherUserApprovesApprovedDraft' && draft.approver?.id !== user(session)?.id)))) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
       if (fault !== 'authorApprovesDraft' && draft.author.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The author of a draft cannot approve it');
       const approved: StoredDraft = { ...draft, state: DraftState.APPROVED, approver: acting.value, approvedAt: now() };
       if (fault === 'approvalNotMerged') return answer(draftFor(replaceDraft(approved), session));
