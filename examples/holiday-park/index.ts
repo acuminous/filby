@@ -1,3 +1,5 @@
+import { Server } from 'node:http';
+
 import { serve } from '@hono/node-server';
 
 import config from './config';
@@ -18,7 +20,7 @@ const app: AppProcess = process;
     app.exitCode = 1;
     return;
   }
-  const server = serve({ fetch: application.app.fetch, port: config.server.port });
+  const server = serve({ fetch: application.app.fetch, port: config.server.port }) as Server;
 
   app.on('SIGINT', (event) => app.emit('APPLICATION_STOP', event));
   app.on('SIGTERM', (event) => app.emit('APPLICATION_STOP', event));
@@ -29,6 +31,7 @@ const app: AppProcess = process;
     });
     console.log(`Caught ${event}. Stopping...`);
     try {
+      setTimeout(() => server.closeAllConnections(), config.server.closeTimeout).unref();
       await new Promise((resolve) => server.close(resolve));
       await application.stop();
       console.log('Server has stopped');
