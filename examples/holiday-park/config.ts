@@ -5,14 +5,18 @@ import { Config } from '@filby/framework';
 export type ApplicationConfig = {
   server: {
     port: number;
+    closeTimeout: number;
   };
   filby: Config;
   webhooks: Record<string, string>;
 };
 
+const webhook = process.env.WEBHOOK_URL ?? 'https://httpbin.org/status/200';
+
 const config: ApplicationConfig = {
   server: {
-    port: 3000,
+    port: Number(process.env.PORT ?? 3000),
+    closeTimeout: 2000,
   },
   filby: {
     database: {
@@ -36,9 +40,9 @@ const config: ApplicationConfig = {
     },
   },
   webhooks: {
-    'httpbin/add-projection': 'https://httpbin.org/status/200',
-    'httpbin/add-change-set/parks-minimal-v1': 'https://httpbin.org/status/200',
-    'httpbin/add-change-set/*': 'https://httpbin.org/status/200',
+    'httpbin/add-projection': webhook,
+    'httpbin/add-change-set/parks-minimal-v1': webhook,
+    'httpbin/add-change-set/*': webhook,
   },
 };
 

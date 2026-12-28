@@ -21,7 +21,7 @@
     "lint": "biome ci .",
     "types": "npm run types --workspace framework",
     "test": "npm test --workspace framework",
-    "test:all": "docker compose up --detach --wait && npm test --workspace examples/holiday-park && npm test --workspace framework",
+    "test:all": "docker compose up --detach --wait && npm test --workspaces",
     "coverage": "npm run coverage --workspace framework",
     "db:create": "node scripts/database.js create",
     "db:drop": "node scripts/database.js drop",

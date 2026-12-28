@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: fby_test
       POSTGRES_PASSWORD: fby_test
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: pg_isready -h 127.0.0.1 -U fby_test
       interval: 1s
@@ -21,7 +21,7 @@ services:
       POSTGRES_USER: fby_example
       POSTGRES_PASSWORD: fby_example
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: pg_isready -h 127.0.0.1 -U fby_example
       interval: 1s

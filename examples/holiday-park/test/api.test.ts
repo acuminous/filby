@@ -9,6 +9,7 @@ import config from '../config';
 import ui from '../filby-ui.json';
 import pkg from '../package.json';
 import Application from '../lib/Application';
+import { startWebhookReceiver } from './webhooks';
 
 const earlierThan = (date: string) => Date.now() < Date.parse(date);
 const CURRENT_CATALOGUE_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 7 : 12;
@@ -17,15 +18,28 @@ const CURRENT_PARKS_MINIMAL_CHANGE_SET = earlierThan('2027-02-01T00:00:00Z') ? 1
 
 describe('API', () => {
 
+  const send = globalThis.fetch;
+  const outside: string[] = [];
+  let receiver: Awaited<ReturnType<typeof startWebhookReceiver>>;
   let application: Application;
 
   before(async () => {
-    application = new Application({ config });
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.hostname === '127.0.0.1') return send(input, init);
+      outside.push(url.href);
+      throw new Error(`The tests must not make a request to ${url.href}`);
+    };
+    receiver = await startWebhookReceiver();
+    const webhooks = Object.fromEntries(Object.keys(config.webhooks).map((event) => [event, receiver.url]));
+    application = new Application({ config: { ...config, webhooks } });
     await application.start();
   });
 
   after(async () => {
     await application.stop();
+    await receiver.stop();
+    globalThis.fetch = send;
   });
 
   describe('GET /health', () => {
@@ -705,6 +719,20 @@ describe('API', () => {
         ok(changeSets.some(({ id }: { id: number }) => id === Number(changeSetId)), `${declaration} has no change set ${changeSetId}`);
       });
     }
+  });
+
+  describe('Webhooks', () => {
+    it('should deliver every notification without a request outside this machine', async () => {
+      const deadline = Date.now() + 30000;
+      let waiting = Infinity;
+      while (waiting > 0 && outside.length === 0 && Date.now() < deadline) {
+        const { pending, claimed } = await (await get('/health')).json();
+        waiting = pending + claimed;
+        if (waiting > 0) await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      deq(outside, []);
+      eq(waiting, 0);
+    });
   });
 
   function schema(document: any, projection: string, version = 1) {
