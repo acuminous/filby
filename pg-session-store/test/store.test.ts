@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { registerStoreCases } from '@filby/driver-interface/node-test';
 import { createFilbySessionStore, createSessionStore } from '../src/index.js';
 import { connection, createPool, PASSWORD } from './support.js';
@@ -105,6 +105,49 @@ describe('The factory that Filby UI calls', () => {
     assert.deepEqual(await store.get('a'), { value: 'one' });
   });
 
+  describe('with a pool configured', () => {
+    const before = process.env.PGPASSWORD;
+    const open = (sizing: Record<string, number>) => createSessionStore({ ...connection, table: TABLE, pool: sizing });
+    const holdBoth = async (store: ReturnType<typeof open>) => {
+      await store.set('a', { value: 'one' });
+      await store.set('b', { value: 'two' });
+      return store.exclusively('a', () => store.exclusively('b', async () => 'both held'));
+    };
+    const connections = async () => (await pool.query<{ open: number }>('SELECT count(*)::int AS open FROM pg_stat_activity WHERE datname = current_database()')).rows[0]?.open;
+
+    beforeEach(async () => {
+      await fresh();
+      process.env.PGPASSWORD = PASSWORD;
+    });
+
+    afterEach(() => {
+      if (before === undefined) delete process.env.PGPASSWORD;
+      else process.env.PGPASSWORD = before;
+    });
+
+    it('opens no more connections than the most it is given, and waits for one no longer than it is told to', async () => {
+      const store = open({ max: 1, connectionTimeoutMillis: 100 });
+      await assert.rejects(holdBoth(store), /timeout/i);
+      await store.close();
+    });
+
+    it('opens as many connections as the most it is given allows', async () => {
+      const store = open({ max: 2, connectionTimeoutMillis: 100 });
+      assert.deepEqual(await holdBoth(store), { held: true, value: { held: true, value: 'both held' } });
+      await store.close();
+    });
+
+    it('closes a connection that has been idle for as long as it is told to', async () => {
+      const idle = await connections();
+      const store = open({ idleTimeoutMillis: 20 });
+      await store.set('a', { value: 'one' });
+      const deadline = Date.now() + 5000;
+      while ((await connections()) !== idle && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(await connections(), idle);
+      await store.close();
+    });
+  });
+
   it('refuses options that are misspelt or of the wrong kind', () => {
     rejects([], /the options must be an object/);
     rejects({ schema: 'filby' }, /the options hold 'schema', which the store does not read/);
@@ -112,6 +155,13 @@ describe('The factory that Filby UI calls', () => {
     rejects({ port: '5432' }, /port must be a whole number from 1 to 65535/);
     rejects({ table: 'sessions; DROP TABLE users' }, /table must be a name/);
     rejects({ table: 'Sessions' }, /table must be a name/);
+    rejects({ pool: 20 }, /pool must be an object/);
+    rejects({ pool: [] }, /pool must be an object/);
+    rejects({ pool: { min: 2 } }, /pool holds 'min', which the store does not read/);
+    rejects({ pool: { max: 0 } }, /pool\.max must be a whole number, 1 or more/);
+    rejects({ pool: { max: '20' } }, /pool\.max must be a whole number, 1 or more/);
+    rejects({ pool: { idleTimeoutMillis: -1 } }, /pool\.idleTimeoutMillis must be a whole number, 0 or more/);
+    rejects({ pool: { connectionTimeoutMillis: 1.5 } }, /pool\.connectionTimeoutMillis must be a whole number, 0 or more/);
   });
 
   it('refuses anything that looks like a secret', () => {
