@@ -1,6 +1,7 @@
 import { createControlledDriver } from '@filby/in-memory-driver';
 import { createUi } from '@filby/ui';
 import { serve } from '@hono/node-server';
+import semver from 'semver';
 
 import { createControl } from './control.js';
 import { listScenarios, loadScenario, SCENARIOS } from './scenarios.js';
@@ -55,7 +56,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
         ...loaded.ui,
         ...(dist !== undefined && { dist }),
       });
-    uiFor(loaded.servers.map(() => `http://${HOST}`));
+    await uiFor(loaded.servers.map(() => `http://${HOST}`)).close();
 
     const previous = (current?.servers ?? []).flatMap(({ stub }) => stub ?? []);
     await Promise.all(previous.map((stub) => stub.stop()));
@@ -72,7 +73,9 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     current?.controller.restore();
     const placed = loaded.servers.map((server, index) => ({ ...server, stub: stubs[index]?.stub, url: server.url ?? stubs[index].stub.url }));
     const ui = uiFor(placed.map(({ url }) => url));
+    const replaced = current?.ui;
     current = { scenario: loaded, driver, controller, ui, servers: placed, squashed };
+    await replaced?.close();
   }
 
   function serverOf(id) {
@@ -98,15 +101,16 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     const { servers } = current.controller.state();
     const { drafts = [], changes = [] } = servers.find(({ name }) => name === server) ?? {};
     const versions = [...drafts, ...changes].flatMap(({ packageVersion }) => packageVersion ?? []);
-    return versions.reduce((newest, version) => (newest === undefined || version.localeCompare(newest, undefined, { numeric: true }) > 0 ? version : newest), undefined);
+    return versions.reduce((newest, version) => (newest === undefined || compareVersions(version, newest) > 0 ? version : newest), undefined);
   }
 
   function arriving({ server, author, title, comment = '', migrations = 1, code = false, packageVersion, link }) {
     if (typeof title !== 'string' || !title.trim()) throw new Error('An arrival needs a title');
     if (!Array.isArray(migrations) && (!Number.isInteger(migrations) || migrations < 0 || migrations > 20)) throw new Error('The migrations of an arrival are a list, or a number of them from 0 to 20');
+    if ((Array.isArray(migrations) ? migrations.length : migrations) === 0 && !code) throw new Error('An arrival needs migrations or code');
     const first = nextLevel();
     const added = Array.isArray(migrations) ? migrations : Array.from({ length: migrations }, (_, index) => ({ namespace: 'default', level: first + index, name: `${String(first + index).padStart(4, '0')}.${toSlug(title)}${migrations > 1 ? `-${index + 1}` : ''}.yaml` }));
-    const version = packageVersion ?? versionAfter(newestVersion(server), code || added.length === 0);
+    const version = packageVersion ?? versionAfter(newestVersion(server), code);
     return { author, title, comment, migrations: added, changeTypes: [...(added.length > 0 ? ['MIGRATIONS'] : []), ...(code ? ['CODE'] : [])], ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
   }
 
@@ -133,7 +137,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
 
     async stop() {
       current?.controller.restore();
-      await Promise.all([...[uiServer, controlServer].map(closed), ...(current?.servers ?? []).map(({ stub }) => stub?.stop())]);
+      await Promise.all([...[uiServer, controlServer].map(closed), ...(current?.servers ?? []).map(({ stub }) => stub?.stop()), current?.ui.close()]);
     },
 
     async state() {
@@ -253,7 +257,19 @@ function versionAfter(newest, hasCode) {
 function runs({ changeTypes, packageVersion }, versions) {
   const reported = versions.filter((version) => version !== null);
   if (!changeTypes.includes('CODE') || packageVersion === undefined || reported.length === 0) return undefined;
-  return reported.every((version) => version.localeCompare(packageVersion, undefined, { numeric: true }) >= 0);
+  if (![packageVersion, ...reported].every(isSemantic)) return undefined;
+  return reported.every((version) => semver.compare(version, packageVersion) >= 0);
+}
+
+function isSemantic(version) {
+  return /^\d/.test(version) && semver.valid(version) !== null;
+}
+
+function compareVersions(one, other) {
+  const [a, b] = [isSemantic(one), isSemantic(other)];
+  if (a && b) return semver.compare(one, other);
+  if (a || b) return a ? 1 : -1;
+  return one < other ? -1 : Number(one > other);
 }
 
 function highest(places) {

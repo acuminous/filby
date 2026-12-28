@@ -6,6 +6,7 @@ export const SCENARIOS = fileURLToPath(new URL('../scenarios', import.meta.url))
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AGO = /^-(\d+)([smhd])$/;
+const RELATIVE = /^-\d+[a-z]*$/i;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const KEYS = ['description', 'extends', 'servers', 'users', 'access', 'changes', 'drafts', 'releases', 'state', 'faults', 'ui'];
 const LISTS = ['changes', 'drafts', 'releases'];
@@ -30,7 +31,7 @@ export async function loadScenario(name, { directory = SCENARIOS, now = new Date
   const servers = toServers(merged.servers, fail);
   const users = merged.users;
   if (!Array.isArray(users) || users.length === 0) fail('names no users');
-  const timed = dated({ changes: merged.changes ?? [], drafts: merged.drafts ?? [], releases: merged.releases ?? [], state: merged.state ?? {} }, now.getTime());
+  const timed = dated({ changes: merged.changes ?? [], drafts: merged.drafts ?? [], releases: merged.releases ?? [], state: merged.state ?? {} }, now.getTime(), fail);
   for (const id of Object.keys(timed.state)) if (!servers.some((server) => server.id === id)) fail(`gives a state for '${id}', which is not the id of one of its servers`);
   return {
     name,
@@ -102,12 +103,13 @@ function everything(servers, users) {
   };
 }
 
-function dated(value, now) {
+function dated(value, now, fail) {
   if (typeof value === 'string') {
     const [, amount, unit] = value.match(AGO) ?? [];
+    if (amount === undefined && RELATIVE.test(value)) fail(`gives the time '${value}', which is not a number of seconds, minutes, hours or days, such as -90s, -90m, -90h or -90d`);
     return amount === undefined ? value : new Date(now - Number(amount) * UNITS[unit]).toISOString();
   }
-  if (Array.isArray(value)) return value.map((each) => dated(each, now));
-  if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, dated(each, now)]));
+  if (Array.isArray(value)) return value.map((each) => dated(each, now, fail));
+  if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, dated(each, now, fail)]));
   return value;
 }

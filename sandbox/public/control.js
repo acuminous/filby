@@ -9,6 +9,7 @@ const page = document.getElementById('page');
 const bar = document.getElementById('scenario');
 const outcome = document.getElementById('outcome');
 const dirty = new Set();
+let withCode = false;
 let state;
 let drawn = '';
 
@@ -89,7 +90,15 @@ function draw() {
     if (element.type === 'checkbox') element.checked = value;
     else element.value = value;
   }
+  lockCode();
   if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function lockCode() {
+  const code = document.querySelector('[data-key="arrival.code"]');
+  const none = Number(document.querySelector('[data-key="arrival.migrations"]').value) === 0;
+  code.disabled = none;
+  code.checked = none || (dirty.has('arrival.code') && withCode);
 }
 
 function actor() {
@@ -357,7 +366,11 @@ function stubControls(id, name, stub, changes) {
 }
 
 document.addEventListener('input', (event) => {
-  if (event.target.dataset?.key) dirty.add(event.target.dataset.key);
+  const key = event.target.dataset?.key;
+  if (!key) return;
+  dirty.add(key);
+  if (key === 'arrival.code') withCode = event.target.checked;
+  if (key === 'arrival.migrations') lockCode();
 });
 
 await poll();
