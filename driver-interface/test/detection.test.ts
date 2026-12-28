@@ -93,7 +93,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   anotherUserApprovesApprovedDraft: { names: ['An approved draft cannot be approved again'], options: separate },
   userApprovesReleaseTwice: { names: ['A user who has approved a release cannot approve it again'], options: separate },
   datesWithoutZone: { names: ['A change that arrives on the first server is available to the second', 'Proposing a draft records who proposed it and when', 'A proposed release carries the chosen change and every available change before it'] },
-  editsHaveNoChangeType: { names: ['A change that only edits a migration an earlier change added has the type for it, and adds no migration'] },
+  otherHasNoChangeType: { names: ['A change that only edits a migration an earlier change added has the type OTHER, and adds no migration'] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 

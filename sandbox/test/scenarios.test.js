@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { createSandbox, listScenarios, loadScenario } from '../lib/index.js';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
-const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'awaiting-merge', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-edits', 'migration-warning', 'not-responding', 'package-version-error', 'partially-deployed', 'sign-in-required', 'squashed-release', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
+const EXPECTED = ['awaiting-approval', 'awaiting-deployment', 'awaiting-merge', 'code-awaiting-deployment', 'code-warning', 'failing-hook', 'many-pending', 'migration-warning', 'not-responding', 'other-changes', 'package-version-error', 'partially-deployed', 'sign-in-required', 'squashed-release', 'two-versions', 'up-to-date', 'upstream-version-error', 'version-error'];
 const USERS = [{ userName: 'rose', name: 'Rose Tyler', password: 'rose' }];
 const CHANGE = { id: 'parks', title: 'Parks', comment: '', author: 'rose', migrations: [{ namespace: 'default', level: 1, name: '0001.parks.yaml' }], changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' };
 
@@ -100,12 +100,12 @@ describe('The scenarios of the sandbox', () => {
   });
 
   it('have changes that edit migrations already on the branch, which no server has to deploy', async () => {
-    const { development, staging, production } = await loaded('migration-edits');
+    const { development, staging, production } = await loaded('other-changes');
     assert.deepEqual(development.changes.slice(0, 2).map(({ id, changeTypes, status }) => ({ id, changeTypes, status })), [
-      { id: 'pitch-prices', changeTypes: ['MIGRATIONS', 'MIGRATION_EDITS'], status: 'DEPLOYED' },
-      { id: 'vat-rate-wording', changeTypes: ['MIGRATION_EDITS'], status: 'MERGED' },
+      { id: 'pitch-prices', changeTypes: ['MIGRATIONS', 'OTHER'], status: 'DEPLOYED' },
+      { id: 'vat-rate-wording', changeTypes: ['OTHER'], status: 'MERGED' },
     ]);
-    assert.deepEqual(development.drafts.map(({ id, changeTypes, migrations }) => ({ id, changeTypes, migrations })), [{ id: 'park-names', changeTypes: ['MIGRATION_EDITS'], migrations: [] }]);
+    assert.deepEqual(development.drafts.map(({ id, changeTypes, migrations }) => ({ id, changeTypes, migrations })), [{ id: 'park-names', changeTypes: ['OTHER'], migrations: [] }]);
     assert.deepEqual({ id: staging.changes[0].id, status: staging.changes[0].status }, { id: 'vat-rate-wording', status: 'MERGED' });
     assert.deepEqual(ids(staging.available), ['pitch-prices']);
     assert.deepEqual(ids(production.available), ['vat-rate-wording']);
@@ -264,7 +264,7 @@ describe('A scenario', () => {
       changes: [{ ...CHANGE, since: { 'test-eu': '-3d' } }],
       state: { 'test-eu': { versions: ['1.0.0'], level: 'NONE' }, live: { versions: ['0.9.0'] } },
     });
-    await write('extended', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [], changeTypes: ['MIGRATION_EDITS'], since: { 'test-eu': '-90m' } }], drafts: [{ ...CHANGE, id: 'draft', migrations: [], changeTypes: ['MIGRATION_EDITS'], server: 'test-eu', preparedAt: '-30s' }], state: { live: { mode: 'SILENT' } }, ui: { releases: { pageSize: 5 } } });
+    await write('extended', { extends: 'base', changes: [{ ...CHANGE, id: 'prices', migrations: [], changeTypes: ['OTHER'], since: { 'test-eu': '-90m' } }], drafts: [{ ...CHANGE, id: 'draft', migrations: [], changeTypes: ['OTHER'], server: 'test-eu', preparedAt: '-30s' }], state: { live: { mode: 'SILENT' } }, ui: { releases: { pageSize: 5 } } });
     await write('twice', { extends: 'extended', description: 'Extended twice', state: { 'test-eu': { level: 1 } } });
     await write('loop-a', { extends: 'loop-b' });
     await write('loop-b', { extends: 'loop-a' });
@@ -274,7 +274,7 @@ describe('A scenario', () => {
     await write('no-servers', { users: USERS });
     await write('no-users', { servers: [{ name: 'Test' }] });
     await write('bad-upstream', { users: USERS, servers: [{ name: 'Live', from: 'Test' }] });
-    await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], changeTypes: ['MIGRATION_EDITS'], since: { live: '-1d' } }] });
+    await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], changeTypes: ['OTHER'], since: { live: '-1d' } }] });
     await write('real-server', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'http://127.0.0.1:9' }, { name: 'Live', from: 'Test (EU)' }] });
     await write('bad-ui', { extends: 'base', ui: { releases: { pageSize: 1 } } });
     await write('bad-url', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'ftp://example.com' }, { name: 'Live', from: 'Test (EU)' }] });

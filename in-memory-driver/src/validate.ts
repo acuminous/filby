@@ -111,7 +111,7 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
   const types = list(item.changeTypes, at('changeTypes'), fail);
   const known: unknown[] = Object.values(ChangeType);
   if (types.length === 0) fail(`${at('changeTypes')} must hold at least one change type`);
-  for (const type of types) if (!known.includes(type)) fail(`${at('changeTypes')} holds ${String(type)}, and a change type is MIGRATIONS, CODE or MIGRATION_EDITS`);
+  for (const type of types) if (!known.includes(type)) fail(`${at('changeTypes')} holds ${String(type)}, and a change type is MIGRATIONS, CODE or OTHER`);
   if (new Set(types).size !== types.length) fail(`${at('changeTypes')} names a change type more than once`);
   if (types.includes(ChangeType.MIGRATIONS) !== migrations.length > 0) fail(`${at('changeTypes')} must hold MIGRATIONS when ${at('migrations')} lists any, and only then`);
   return { author, migrations };

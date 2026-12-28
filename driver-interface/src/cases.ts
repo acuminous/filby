@@ -1585,13 +1585,13 @@ export const cases: Case[] = [
     },
   },
   {
-    name: 'A change that only edits a migration an earlier change added has the type for it, and adds no migration',
+    name: 'A change that only edits a migration an earlier change added has the type OTHER, and adds no migration',
     applies: always,
     needs: [],
     async run(fixture) {
       const { first, second, changes } = await start(fixture);
       const added = arrival('one', '001-added');
-      const edited = arrival('two', 'edited', { migrations: [], changeTypes: [ChangeType.MIGRATION_EDITS] });
+      const edited = arrival('two', 'edited', { migrations: [], changeTypes: [ChangeType.OTHER] });
       const older = await fixture.changeArrives(added);
       const newer = await fixture.changeArrives(edited);
       for (const [server, listing] of [

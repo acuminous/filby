@@ -134,7 +134,7 @@ describe('summarise', () => {
     });
 
     it('is merged for a change that only edits existing migrations, as for a change with no change type, whatever the server has applied and whichever package version it runs', () => {
-      const edits = change([], false, { id: 'edits', changeTypes: ['MIGRATION_EDITS'] });
+      const edits = change([], false, { id: 'edits', changeTypes: ['OTHER'] });
       const none = change([], false, { id: 'none', changeTypes: [] });
       const changes = [edits, none, change([migration(17)])];
       for (const reported of [undefined, [], [applied(17)]]) expect(statuses(changes, reported).slice(0, 2)).toEqual([['MERGED', MERGED], ['MERGED', MERGED]]);
@@ -146,7 +146,7 @@ describe('summarise', () => {
     });
 
     it('follows the migrations and the code of a change that also edits existing migrations', () => {
-      const types = { changeTypes: ['MIGRATIONS' as const, 'CODE' as const, 'MIGRATION_EDITS' as const] };
+      const types = { changeTypes: ['MIGRATIONS' as const, 'CODE' as const, 'OTHER' as const] };
       expect(statuses([change([migration(19)], true, types)], [applied(18)])).toEqual([['AWAITING', MERGED]]);
       expect(statuses([change([migration(18)], true, types)], [applied(18, '2026-12-10T08:00:00.000Z')])).toEqual([['DEPLOYED', '2026-12-10T08:00:00.000Z']]);
     });
