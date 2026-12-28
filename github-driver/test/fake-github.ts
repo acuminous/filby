@@ -857,7 +857,9 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     written: () => requests.filter(({ method, path }) => method !== 'GET' && !path.startsWith('/login/')),
     stall() {
       stalled = new Promise(() => {});
+      const awake = setInterval(() => {}, 1000);
       return () => {
+        clearInterval(awake);
         stalled = undefined;
       };
     },
