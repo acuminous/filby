@@ -95,6 +95,11 @@ describe('config', () => {
     expect(JSON.parse(fs.readFileSync('schema.json', 'utf8')).properties.$schema).toEqual(expect.objectContaining({ type: 'string' }));
   });
 
+  it('publishes the reference that the README links to', () => {
+    expect(JSON.parse(fs.readFileSync('package.json', 'utf8')).files).toContain('REFERENCE.md');
+    expect(fs.existsSync('REFERENCE.md')).toBe(true);
+  });
+
   it('accepts every JSON example in the README', () => {
     const readme = fs.readFileSync('README.md', 'utf8');
     const examples = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
@@ -105,6 +110,17 @@ describe('config', () => {
   it('listens on port 4000 unless PORT names another', async () => {
     expect((await configure(['--config', 'test/fixtures/servers.json'], {})).port).toBe(4000);
     expect((await configure(['--config', 'test/fixtures/servers.json'], { PORT: '8080' })).port).toBe(8080);
+  });
+
+  it('refuses a PORT that is not a whole number from 0 to 65535', async () => {
+    for (const PORT of ['0', '80', '65535']) expect((await configure(['--config', 'test/fixtures/servers.json'], { PORT })).port).toBe(Number(PORT));
+    for (const PORT of ['65536', '-1', '80.5', '8e3', '0x50', 'http', ' 80']) await expect(configure(['--config', 'test/fixtures/servers.json'], { PORT }), PORT).rejects.toThrow(`PORT must be a whole number from 0 to 65535, and it is '${PORT}'`);
+  });
+
+  it('listens on every address unless HOST names one', async () => {
+    expect(await configure(['--config', 'test/fixtures/servers.json'], {})).not.toHaveProperty('host');
+    expect(await configure(['--config', 'test/fixtures/servers.json'], { HOST: '' })).not.toHaveProperty('host');
+    expect((await configure(['--config', 'test/fixtures/servers.json'], { HOST: '127.0.0.1' })).host).toBe('127.0.0.1');
   });
 
   it('ignores the variables that used to configure the launcher', async () => {
@@ -119,6 +135,7 @@ describe('config', () => {
     expect(usage()).toMatch(/^Usage: filby-ui --config <file> \[--env <file>\]\n/);
     expect(usage()).toMatch(/npx @filby\/ui --config filby-ui\.json$/);
     expect(usage()).toContain('PORT');
+    expect(usage()).toContain('HOST');
     expect(usage()).not.toMatch(/FILBY_|filby\.fetch\b|github:/);
     expect(usage()).toContain('Serves a UI for the Filby applications that the file lists.');
   });
@@ -306,6 +323,53 @@ describe('bin', () => {
       expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
       expect((await fetch(`http://localhost:${port}/filby/config.json`)).status).toBe(200);
     });
+  });
+
+  it('prints the problem and its usage, and does not listen, when PORT is not a port', async () => {
+    expect(await run(['--config', 'test/fixtures/servers.json'], { PORT: '65536' })).toEqual({ code: 1, stdout: '', stderr: `PORT must be a whole number from 0 to 65535, and it is '65536'\n${usage()}\n` });
+  });
+
+  it('listens on the address that HOST names, and on no other', async () => {
+    await launch(['--config', 'test/fixtures/servers.json'], { HOST: '127.0.0.1' }, process.cwd(), async (line) => {
+      const match = line.match(/^filby-ui listening on http:\/\/127\.0\.0\.1:(\d+)\/filby, serving Production, Staging$/);
+      expect(match, line).not.toBeNull();
+      expect((await fetch(`http://127.0.0.1:${match?.[1]}/filby/config.json`)).status).toBe(200);
+      await expect(fetch(`http://[::1]:${match?.[1]}/filby/config.json`)).rejects.toThrow();
+    });
+    await launch(['--config', 'test/fixtures/servers.json'], { HOST: '::1' }, process.cwd(), async (line) => {
+      expect(line).toMatch(/^filby-ui listening on http:\/\/\[::1\]:\d+\/filby, serving Production, Staging$/);
+    });
+  });
+
+  it('says in one line that it cannot listen, and stops, when the port is in use', async () => {
+    const { server, port } = await listen(() => new Response());
+    const { code, stdout, stderr } = await run(['--config', 'test/fixtures/servers.json'], { PORT: String(port) });
+    await close(server);
+    expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
+    expect(stderr).toMatch(new RegExp(`^filby-ui cannot listen on localhost:${port}: listen EADDRINUSE: address already in use .*\n$`));
+  });
+
+  it('says in one line that it cannot listen, and stops, when HOST is not an address of the machine', async () => {
+    const { code, stdout, stderr } = await run(['--config', 'test/fixtures/servers.json'], { HOST: '192.0.2.1' });
+    expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
+    expect(stderr).toMatch(/^filby-ui cannot listen on 192\.0\.2\.1:0: listen EADDRNOTAVAIL: .*\n$/);
+  });
+
+  it.each(['SIGTERM', 'SIGINT'] as const)('stops listening and exits with 0 on %s', async (signal) => {
+    const child = spawn(process.execPath, [BIN, '--config', 'test/fixtures/servers.json'], { env: { PATH: process.env.PATH, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const exited = once(child, 'exit');
+    const stderr = collect(child.stderr);
+    const port = (await firstLine(child.stdout)).replace(/^.*localhost:(\d+).*$/, '$1');
+    expect((await fetch(`http://localhost:${port}/filby/config.json`)).status).toBe(200);
+    child.kill(signal);
+    expect(await exited).toEqual([0, null]);
+    expect(await stderr).toBe('');
+    await expect(fetch(`http://localhost:${port}/filby/config.json`)).rejects.toThrow();
+  });
+
+  it('uses cotillion in the command alone, and not in what createUi loads', () => {
+    expect(fs.readFileSync(BIN, 'utf8')).toContain("from 'cotillion'");
+    for (const file of fs.readdirSync('lib')) expect(fs.readFileSync(path.join('lib', file), 'utf8'), file).not.toContain('cotillion');
   });
 
   it('serves the same servers whatever the variables that used to configure it say', async () => {

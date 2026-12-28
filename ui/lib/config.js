@@ -6,11 +6,14 @@ import { parseArgs } from 'node:util';
 
 import { validateConfig } from './validate-config.js';
 
+const DEFAULT_PORT = 4000;
+const HIGHEST_PORT = 65535;
+
 export async function configure(args, env) {
   const { values } = parseArgs({ args, options: { config: { type: 'string' }, env: { type: 'string' } } });
   if (values.config === undefined) throw new Error("Missing option '--config'");
   if (values.env !== undefined) loadEnvFile(values.env);
-  return { options: await load(values.config), port: Number(env.PORT || 4000) };
+  return { options: await load(values.config), port: toPort(env.PORT), ...(env.HOST && { host: env.HOST }) };
 }
 
 export function usage() {
@@ -26,6 +29,7 @@ export function usage() {
     'Use --env to name a file of environment variables, such as the secrets a driver or a session store reads.',
     'A variable that is already set keeps its value.',
     'Set PORT to the port the UI should listen on (default 4000).',
+    'Set HOST to the address the UI should listen on (default every address of the machine).',
     'For example: npx @filby/ui --config filby-ui.json',
   ].join('\n');
 }
@@ -35,6 +39,12 @@ export async function load(file) {
   const config = await read(file, location);
   validateConfig(config);
   return withSessionStore(await withDrivers(config, file, location), file, location);
+}
+
+function toPort(text) {
+  if (!text) return DEFAULT_PORT;
+  if (!/^\d+$/.test(text) || Number(text) > HIGHEST_PORT) throw new Error(`PORT must be a whole number from 0 to ${HIGHEST_PORT}, and it is '${text}'`);
+  return Number(text);
 }
 
 function loadEnvFile(file) {

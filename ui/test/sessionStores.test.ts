@@ -484,6 +484,16 @@ export function createFilbySessionStore() {
     expect(stdout).toMatch(/^prepared\nfilby-ui listening on /);
   });
 
+  it.each(['SIGTERM', 'SIGINT'] as const)('is closed, after the command has stopped listening, when the command is stopped with %s', async (signal) => {
+    const child = command(configuration('stopped.json', { store: { package: 'prepared-store' } }), 'works');
+    const exited = once(child, 'exit');
+    const stderr = collect(child.stderr);
+    await collect(child.stdout, (text) => text.includes('listening'));
+    child.kill(signal);
+    expect(await exited).toEqual([0, null]);
+    expect(await stderr).toBe('closed\n');
+  });
+
   it('stops the command, which closes the store and does not listen, when it cannot be prepared', async () => {
     const child = command(configuration('unprepared.json', { store: { package: 'prepared-store' } }), 'fails');
     const [stdout, stderr, [code]] = await Promise.all([collect(child.stdout), collect(child.stderr), once(child, 'exit')]);

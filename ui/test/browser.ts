@@ -37,11 +37,20 @@ export function browse(ui: ReturnType<typeof createUi>) {
     const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
     const headers = new Map(Object.entries({ ...(init.headers as Record<string, string>), ...(cookie && { Cookie: cookie }), ...(method === 'POST' && { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin' }) }).map(([name, value]) => [name.toLowerCase(), value]));
     sent.push({ method, path: `${url.pathname}${url.search}`, body: body ? JSON.parse(body) : undefined });
-    const response = await ui.fetch({ url: url.href, method, headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null }, text: async () => body } as unknown as Request);
+    const response = await ui.fetch({ url: url.href, method, headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null }, text: async () => body, body: body ? stream(body) : null } as unknown as Request);
     keep(cookies, set.get(response));
     return response;
   });
   return { cookies, sent, posted: () => sent.filter(({ method }) => method === 'POST') };
+}
+
+function stream(body: string) {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(body));
+      controller.close();
+    },
+  });
 }
 
 function keep(cookies: Map<string, string>, header: string | undefined) {

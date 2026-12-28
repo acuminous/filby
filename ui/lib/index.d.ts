@@ -10,6 +10,8 @@ export interface TourStep {
   target?: string;
   title: string;
   text: string;
+  environment?: string;
+  signIn?: string;
 }
 
 export interface Tour {

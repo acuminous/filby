@@ -219,8 +219,9 @@ describe('the routes of the Releases page', () => {
       expect((await (await send(made, '/servers/parks-staging/package-versions?change=change-1', { headers: await signedIn(made, 'ada') })).json()).value.items).toEqual([{ id: 'change-1', version: '1.4.2' }]);
     });
 
-    it('gives an empty list when no change is asked for', async () => {
-      expect(await (await send(reading(memory([versioned(1, '1.4.2')])), '/servers/parks-staging/package-versions')).json()).toEqual({ ok: true, value: { items: [] } });
+    it('answers a request that asks for no change with a 400', async () => {
+      const response = await send(reading(memory([versioned(1, '1.4.2')])), '/servers/parks-staging/package-versions');
+      expect([response.status, await response.json()]).toEqual([400, { error: 'Package versions are read for 1 to 10 changes at a time, each named by its id' }]);
     });
 
     it('answers more changes than one block of the page holds, or a change with no id, with a 400', async () => {
