@@ -17,7 +17,7 @@ export function ProjectionsIndex() {
   const rows = listing.everyVersion ? everyVersion(projections) : newest;
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Projections" />
       <PageHeader name="Projections">{newest.length < projections.length && <LatestOnly checked={!listing.everyVersion} onChange={listing.toggleVersions} />}</PageHeader>
       {resource.status === 'loading' && <Loading />}
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}

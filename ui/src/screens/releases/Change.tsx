@@ -61,8 +61,12 @@ export function ChangeHeading({ row }: { row: Row }) {
   return (
     <>
       <Title title={row.change.title} link={row.change.link} />
-      <Levels levels={row.levels} />
-      {row.version !== undefined && <PackageVersion version={row.version} />}
+      {(row.levels.length > 0 || row.version !== undefined) && (
+        <div class="tags">
+          <Levels levels={row.levels} />
+          {row.version !== undefined && <PackageVersion version={row.version} />}
+        </div>
+      )}
     </>
   );
 }

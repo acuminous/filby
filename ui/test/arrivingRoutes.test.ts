@@ -79,7 +79,7 @@ describe('the routes for what is on its way to a server', () => {
         ['draft-2', 'PROPOSED'],
       ]);
       expect(answer.value.items[1]).toMatchObject({ title: 'Draft 2', author: { id: 'ada', name: 'Ada Okafor' }, proposer: { id: 'ben', name: 'Ben Hughes' }, proposedAt: '2026-12-03T09:00:00.000Z', preparedAt: '2026-12-02T00:00:00.000Z' });
-      expect(answer.value.more).toBeUndefined();
+      expect(answer.value.more).toBe(true);
       expect((await read(made, '/servers/parks-development/drafts?page=2&size=2', 'ben')).value.items.map(({ id }: { id: string }) => id)).toEqual(['draft-1']);
     });
 
@@ -100,7 +100,7 @@ describe('the routes for what is on its way to a server', () => {
     });
 
     it('gives nothing for a server with no upstream', async () => {
-      expect(await read(ui({ changes: merged(3) }), '/servers/parks-development/available', 'ada')).toEqual({ ok: true, value: { items: [] } });
+      expect(await read(ui({ changes: merged(3) }), '/servers/parks-development/available', 'ada')).toEqual({ ok: true, value: { items: [], more: false } });
     });
 
     it('rejects a page or a size that is not a whole number above zero', async () => {

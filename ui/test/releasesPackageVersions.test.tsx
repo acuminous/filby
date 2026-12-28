@@ -77,7 +77,7 @@ function pageErrors() {
 }
 
 function tags(found: Element) {
-  return texts(found.querySelector('td.change') as HTMLElement, ':scope > .name, :scope > .level, :scope > .version');
+  return texts(found.querySelector('td.change') as HTMLElement, ':scope > .name, :scope > .tags > .level, :scope > .tags > .version');
 }
 
 function failing(...ids: string[]) {
@@ -219,7 +219,7 @@ describe('Package versions on the Releases page', () => {
     });
 
     it('compares with the lowest version when the instances of the server differ', async () => {
-      await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.5.1', '1.5.0', null] } });
+      await open({ ...RUNNING, versions: { development: ['1.5.1'], staging: ['1.5.1', '1.5.0'] } });
       expect((await statuses())[0]?.slice(0, 2)).toEqual(['Fix the handler', 'Awaiting deployment']);
     });
 

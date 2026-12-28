@@ -274,6 +274,18 @@ describe('Entity data', () => {
       expect(requests.map(({ pathname }) => pathname).filter((pathname) => !pathname.startsWith('/filby/'))).toEqual([]);
     });
 
+    it.each([
+      ['the aggregate', 'aggregate', ''],
+      ['the aggregate as JSON', 'aggregate', '?fby_view=json'],
+      ['the delta', 'delta', '?fby_part=delta'],
+    ])('shows an error in place of %s when the server answers with something that is not JSON', async (_, part, query) => {
+      stub({ [`${ADMIN}/${part}`]: { text: '<html>Welcome</html>' } });
+      renderAt(`${AT}/7${query}`);
+      expect((await screen.findByRole('alert')).textContent).toBe('Error The response is not JSON');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAT Rate');
+      expect(screen.getByRole('complementary')).toBeTruthy();
+    });
+
     it('shows the API error for an entity that does not exist', async () => {
       const missing = { status: 404, body: { error: "Entity 'VAT Rate v9' does not exist" } };
       stub({ '/servers/production/admin/entities/VAT%20Rate/v9': missing, '/servers/production/admin/entities/VAT%20Rate/v9/change-sets': missing });

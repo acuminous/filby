@@ -18,7 +18,7 @@ export function EnumsIndex() {
   const resource = both(useLists(server.id), useEntities(server.id));
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Enums" />
       <PageHeader name="Enums" />
       {resource.status === 'loading' && <Loading />}
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}

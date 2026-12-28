@@ -42,6 +42,20 @@ export async function getPage(url: string, signal?: AbortSignal): Promise<Page> 
   return { body: await response.text(), total: Number(response.headers.get('X-Total-Count')), prev: 'prev' in links, next: 'next' in links };
 }
 
+export function parseJson<T>(body: string): T {
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new ApiError(0, 'The response is not JSON');
+  }
+}
+
+export function parseRows<T>(body: string): T[] {
+  const rows = parseJson<T[]>(body);
+  if (!Array.isArray(rows)) throw new ApiError(0, 'The response is not a list');
+  return rows;
+}
+
 export function parseLink(header: string | null): Record<string, string> {
   if (!header) return {};
   return Object.fromEntries(

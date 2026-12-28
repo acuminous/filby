@@ -991,6 +991,43 @@ describe('Documents', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Parks');
   });
 
+  it.each([
+    ['the table', '', '<html>Welcome</html>', 'Error The response is not JSON'],
+    ['the JSON', '?fby_view=json', '<html>Welcome</html>', 'Error The response is not JSON'],
+    ['the table', '', '{"documents":[]}', 'Error The response is not a list'],
+  ])('shows an error in place of %s, keeping the picker and the menu, when the server answers with something else', async (_, query, body, message) => {
+    stub({ [API]: { text: body } });
+    renderAt(`${AT}/2${query}`);
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect((await picker()).getByRole('button', { name: /2021 Parks/ })).toBeTruthy();
+    expect(screen.getByRole('complementary')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByLabelText('Response body')).toBeNull();
+  });
+
+  it('shows the CSV as it comes, whatever it holds', async () => {
+    stub({ [API]: (url) => (url.searchParams.get('fby_format') === 'csv' ? { text: '<html>Welcome</html>' } : { body: DOCUMENTS }) }, [FLAT]);
+    renderAt(`${AT}/2?fby_view=csv`);
+    expect((await screen.findByLabelText('Response body')).querySelector('pre')?.textContent).toBe('<html>Welcome</html>');
+  });
+
+  it('shows an error in place of a screen that cannot be drawn, keeps the menu and the search, and draws the next screen', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stringify = JSON.stringify;
+    vi.spyOn(JSON, 'stringify').mockImplementation((value, replacer, space) => {
+      if (space === 2) throw new Error('The documents cannot be shown');
+      return stringify(value, replacer as never, space);
+    });
+    stub();
+    renderAt(`${AT}/2?fby_view=json`);
+    expect((await screen.findByRole('alert')).textContent).toBe('Error The documents cannot be shown');
+    expect(screen.getByRole('main').querySelector('.breadcrumb, table')).toBeNull();
+    expect(screen.getByRole('searchbox')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('link', { name: /^Entities/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entities' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows a 404 for a version that is not a version', async () => {
     stub();
     renderAt('/production/projections/Parks/one/change-sets/2');

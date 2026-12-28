@@ -76,7 +76,7 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     await refresh(sent, 'parks-development', 'drafts');
     expect(await titles()).toEqual(['Change 15']);
     expect(pager()).toBe('6–6 of 6');
-    expect(requests(sent, 'parks-development').filter((path) => path.startsWith('drafts'))).toEqual(['drafts?page=1&size=5', 'drafts?page=2&size=5', 'drafts?page=1&size=5', 'drafts?page=2&size=5']);
+    expect(requests(sent, 'parks-development').filter((path) => path.startsWith('drafts'))).toEqual(['drafts?page=1&size=5', 'drafts?page=1&size=5']);
   });
 
   it.each([
@@ -144,6 +144,90 @@ describe('Reading what is on its way to a server, on the Releases page', () => {
     expect(pager()).toBe('6–9 of 9');
     expect(await titles()).toEqual(['Change 22', 'Change 21', 'Change 20', 'Change 15']);
     expect(alerts()).toEqual(['Error Your session has expired']);
+  });
+
+  describe('a first block that the driver refuses', () => {
+    function refusing(route: 'AVAILABLE' | 'releases', reason: string) {
+      return (driver: Driver) => {
+        const listChanges = driver.listChanges.bind(driver);
+        const listReleases = driver.listReleases.bind(driver);
+        const refusal = { ok: false, refusal: { reason, message: 'The repository is archived' } } as never;
+        driver.listChanges = async (request) => (request.listing === route ? refusal : listChanges(request));
+        driver.listReleases = async (request) => (route === 'releases' ? refusal : listReleases(request));
+      };
+    }
+
+    it.each([
+      ['the available changes', 'AVAILABLE'],
+      ['the proposed release', 'releases'],
+    ] as [string, 'AVAILABLE' | 'releases'][])('lists the changes on the branch, and says why beneath, when the driver refuses %s for a reason other than who is asking', async (_, route) => {
+      await open({ ...AVAILABLE, alter: refusing(route, 'OTHER') });
+      await waitFor(() => expect(alerts()).toEqual(['Error The repository is archived']));
+      expect(await titles()).toEqual(['Change 15']);
+    });
+
+    it.each([
+      ['the available changes', 'AVAILABLE', 'NOT_SIGNED_IN'],
+      ['the available changes', 'AVAILABLE', 'NOT_PERMITTED'],
+      ['the proposed release', 'releases', 'NOT_SIGNED_IN'],
+      ['the proposed release', 'releases', 'NOT_PERMITTED'],
+    ] as [string, 'AVAILABLE' | 'releases', string][])('reads %s as none, and says nothing, when the driver refuses with %s %s', async (_, route, reason) => {
+      const { sent } = await open({ ...AVAILABLE, alter: refusing(route, reason) });
+      expect(await titles()).toEqual(route === 'AVAILABLE' ? ['Change 15'] : ['Change 18', 'Change 17', 'Change 15']);
+      await waitFor(() => expect(requests(sent, 'parks-staging').some((path) => path.startsWith('proposal'))).toBe(true));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(alerts()).toEqual([]);
+    });
+  });
+
+  describe('whether the driver has more', () => {
+    function short(driver: Driver) {
+      const listChanges = driver.listChanges.bind(driver);
+      driver.listChanges = async (request) => listChanges({ ...request, page: { ...request.page, size: 2 } });
+    }
+
+    it('goes on reading after a block that is not full when the driver says there are more', async () => {
+      const { sent } = await open({ changes: many(4, 20), url: '/parks-development/releases', options: { pageSize: 5 }, alter: short });
+      await waitFor(async () => expect(await titles()).toEqual(['Change 23', 'Change 22', 'Change 21', 'Change 20']));
+      expect(pager()).toBe('1–4 of 4');
+      expect(requests(sent, 'parks-development').filter((path) => path.startsWith('changes?'))).toContain('changes?page=2&size=5');
+    });
+
+    it('asks for no further block after a full one when the driver says there are no more', async () => {
+      const { sent } = await open({ changes: many(5, 20), url: '/parks-development/releases', options: { pageSize: 5 } });
+      expect(await titles()).toEqual(['Change 24', 'Change 23', 'Change 22', 'Change 21', 'Change 20']);
+      await waitFor(() => expect(pager()).toBe('1–5 of 5'));
+      expect(next().disabled).toBe(true);
+      expect(requests(sent, 'parks-development').filter((path) => path.startsWith('changes?'))).toEqual(['changes?page=1&size=5']);
+    });
+  });
+
+  it('stays on the page the user went to when the next block arrives after they left Releases', async () => {
+    let held: (() => void) | undefined;
+    const alter = (driver: Driver) => {
+      const listChanges = driver.listChanges.bind(driver);
+      driver.listChanges = async (request) => {
+        if (request.listing === 'PRESENT' && request.page.number > 1) await new Promise<void>((resolve) => (held = resolve));
+        return listChanges(request);
+      };
+    };
+    await open({ changes: many(8, 20), applied: { development: applied(20) }, url: '/parks-development/releases', options: { pageSize: 5 }, alter });
+    expect(await titles()).toEqual(['Change 27', 'Change 26', 'Change 25', 'Change 24', 'Change 23']);
+    fireEvent.click(next());
+    await waitFor(() => expect(held).toBeDefined());
+    fireEvent.click(menu().getByRole('link', { name: /^Hooks/ }));
+    await waitFor(() => expect(location.pathname).toBe('/parks-development/hooks'));
+    held?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(`${location.pathname}${location.search}`).toBe('/parks-development/hooks');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hooks');
+  });
+
+  it('has no row of tags under the title of a change that has none', async () => {
+    await open({ changes: [change(15, '2026-11-24T10:30:00.000Z')], drafts: [draft(1, '2026-12-11T09:00:00.000Z')], applied: { development: applied(15) }, url: '/parks-development/releases', user: 'ada' });
+    expect(await titles()).toEqual(['Draft 1', 'Change 15']);
+    const cells = [...(await table()).querySelectorAll('td.change')].map((cell) => [...cell.children].map((child) => child.className));
+    expect(cells).toEqual([['name'], ['name', 'tags', 'files']]);
   });
 
   it('asks the driver nothing while it retries a server that is not responding', async () => {

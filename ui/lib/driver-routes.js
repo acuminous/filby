@@ -151,7 +151,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     const size = whole(query.get('size') ?? String(pageSize));
     if (!number || !size || size > PAGE_SIZE_MAX) return json(400, { error: `A page is a whole number above zero, and a page size is a whole number from 1 to ${PAGE_SIZE_MAX}` });
     const result = await list({ number, size });
-    return json(200, result.ok ? { ok: true, value: { items: result.value.items } } : refused(result));
+    return json(200, result.ok ? { ok: true, value: { items: result.value.items, more: result.value.more } } : refused(result));
   }
 
   async function proposal(request, driver) {

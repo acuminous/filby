@@ -15,11 +15,11 @@ const requested = signal<string | undefined>(undefined);
 const closed = signal(false);
 const started = new Set<string>();
 
-export function useDrivers(servers: Server[]): DriverSession[] {
+export function useDrivers(servers: Server[], page = ''): DriverSession[] {
   const ids = [...new Set(servers.flatMap(({ driver }) => (driver ? [driver] : [])))];
   useEffect(() => {
     for (const id of ids) load(id);
-  }, [ids.join(' ')]);
+  }, [ids.join(' '), page]);
   return ids.map((id) => ({ id, state: states.value[id] ?? { status: 'loading' } }));
 }
 
@@ -75,7 +75,9 @@ function load(id: string) {
       if (current()) put(id, { status: 'ready', capabilities, user });
     },
     (err) => {
-      if (current()) put(id, { status: 'error', error: toApiError(err) });
+      if (!current()) return;
+      started.delete(id);
+      put(id, { status: 'error', error: toApiError(err) });
     },
   );
 }

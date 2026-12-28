@@ -3,7 +3,7 @@ import { useLocation, useRoute } from 'preact-iso';
 
 import { type View, apiQuery, arrange, openIn, toggle, viewIn, withOpen, withView } from '../../address';
 import { getEntity } from '../../api/entities';
-import { ApiError } from '../../api/http';
+import { ApiError, parseRows } from '../../api/http';
 import { documentsRoute, documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
 import { DocumentTable } from '../../components/DocumentTable';
@@ -22,7 +22,7 @@ import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
 import { apiRequest, useServer } from '../../server';
 import { inferShape, shapeOf } from '../../shape';
 import { type Level, structure } from '../../structure';
-import type { Document, EntityDeclaration, EnumDeclaration, Page, ProjectionChangeSet, ProjectionDeclaration, ProjectionNest, ProjectionParameter, Server } from '../../types';
+import type { Document, EntityDeclaration, EnumDeclaration, ProjectionChangeSet, ProjectionDeclaration, ProjectionNest, ProjectionParameter, Server } from '../../types';
 
 export function Documents() {
   const { params } = useRoute();
@@ -76,7 +76,10 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   const sent = apiQuery(query, parameters);
   const url = documentsUrl(server, name, version, changeSetId, sent);
   const request = apiRequest(useServer(), documentsRoute(name, version, changeSetId, sent));
-  const page = useResource(() => getDocuments(url), url);
+  const page = useResource(async () => {
+    const read = await getDocuments(url);
+    return { ...read, rows: view === 'csv' ? [] : parseRows<Document>(read.body) };
+  }, url);
   const level = useMemo(() => structure(declaration, entities), [declaration, entities]);
 
   const at = (next: URLSearchParams, id = changeSetId) => documentsPath(server, name, version, id, arrange(next, parameters));
@@ -130,8 +133,8 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       {page.status === 'error' && <ErrorMessage error={page.error} />}
       {page.status === 'ready' && (
         <>
-          {view === 'table' && <Table page={page.data} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
-          {view !== 'table' && <ResponseBody request={request} body={page.data.body} format={view} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
+          {view === 'table' && <Table rows={page.data.rows} level={level} changeSetId={changeSetId} open={open} onToggle={(key) => route(at(withOpen(query, toggle(open, key))), true)} />}
+          {view !== 'table' && <ResponseBody request={request} body={page.data.body} rows={page.data.rows} format={view} filename={`${name} v${version} change set ${changeSetId}.${view}`} />}
           <Paging paging={paging} page={Number(query.get('fby_page') ?? 1)} size={size} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
         </>
       )}
@@ -143,10 +146,9 @@ function hasNests(nests: ProjectionNest[]): boolean {
   return nests.some((nest) => !nest.lookup || hasNests(nest.nests));
 }
 
-type TableProps = { page: Page; level: Level | undefined; changeSetId: number; open: string[]; onToggle: (key: string) => void };
+type TableProps = { rows: Document[]; level: Level | undefined; changeSetId: number; open: string[]; onToggle: (key: string) => void };
 
-function Table({ page, level, changeSetId, open, onToggle }: TableProps) {
-  const rows = useMemo(() => JSON.parse(page.body) as Document[], [page]);
+function Table({ rows, level, changeSetId, open, onToggle }: TableProps) {
   if (rows.length === 0) return <Empty>No documents</Empty>;
   return <DocumentTable shape={level ? shapeOf(level, changeSetId) : inferShape(rows)} rows={rows} open={open} onToggle={onToggle} />;
 }

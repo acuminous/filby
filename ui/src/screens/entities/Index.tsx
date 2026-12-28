@@ -17,7 +17,7 @@ export function EntitiesIndex() {
   const rows = resource.status === 'ready' ? (listing.everyVersion ? everyVersion(resource.data[1]) : resource.data[1].map((entity) => ({ ...entity, versions: newest.find(({ name }) => name === entity.name)?.versions ?? 1 }))) : [];
   return (
     <>
-      <Trail server={server} />
+      <Trail server={server} page="Entities" />
       <PageHeader name="Entities">{newest.length < summaries.length && <LatestOnly checked={!listing.everyVersion} onChange={listing.toggleVersions} />}</PageHeader>
       {resource.status === 'loading' && <Loading />}
       {resource.status === 'error' && <ErrorMessage error={resource.error} />}

@@ -13,6 +13,7 @@ import type { Server } from '../types';
 import { CopyButton } from './CopyButton';
 
 const RETURN_PARAMETER = 'fby_sign_in';
+const WEB_ADDRESS = /^https?:\/\//i;
 
 type Problem = { message: string; link?: string };
 
@@ -61,7 +62,13 @@ export function Account({ id, state, several }: { id: string; state: Ready & { u
     <fieldset class="account" aria-label={`${TEXT.signedIn}${several ? `, ${capabilities.name}` : ''}`}>
       <CircleUser size={18} aria-hidden="true" />
       <div class="who">
-        {user.link ? <a href={user.link}>{user.name}</a> : <span>{user.name}</span>}
+        {user.link && WEB_ADDRESS.test(user.link) ? (
+          <a href={user.link} target="_blank" rel="noreferrer">
+            {user.name}
+          </a>
+        ) : (
+          <span>{user.name}</span>
+        )}
         {several && <small>{capabilities.name}</small>}
         <button type="button" class="sign-out" onClick={leave}>
           <LogOut size={14} aria-hidden="true" />
@@ -87,8 +94,10 @@ function Prompt({ id, capabilities }: { id: string; capabilities: Capabilities }
       setUser(id, answer.value.user);
     } else if (answer.value.status === 'AWAITING_CODE') {
       awaiting.value = answer.value;
-    } else {
+    } else if (WEB_ADDRESS.test(answer.value.link)) {
       leaveFor(id, answer.value.attempt, answer.value.link);
+    } else {
+      problem.value = { message: TEXT.noAddress };
     }
   };
 
@@ -206,9 +215,13 @@ function Code({ system, step, onCancel }: { system: string; step: AwaitingCode; 
       <code>{step.code}</code>
       <CopyButton text={step.code} label={TEXT.copyCode} />
       <span>{TEXT.codeAt}</span>
-      <a href={step.link} target="_blank" rel="noreferrer">
-        {step.link}
-      </a>
+      {WEB_ADDRESS.test(step.link) ? (
+        <a href={step.link} target="_blank" rel="noreferrer">
+          {step.link}
+        </a>
+      ) : (
+        <span>{step.link}</span>
+      )}
       <button type="button" class="btn btn-sm btn-ghost" onClick={onCancel}>
         {TEXT.cancel}
       </button>
@@ -221,7 +234,7 @@ function Trouble({ problem }: { problem: Problem }) {
     <p class="trouble" role="alert">
       <CircleAlert size={16} aria-hidden="true" />
       <span>{problem.message}</span>
-      {problem.link && (
+      {problem.link && WEB_ADDRESS.test(problem.link) && (
         <a href={problem.link} target="_blank" rel="noreferrer">
           {TEXT.help}
         </a>

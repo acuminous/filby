@@ -185,6 +185,112 @@ describe('Signing in', () => {
     });
   });
 
+  describe('a driver that failed as the page loaded', () => {
+    const CAPABILITIES = '/drivers/example-repository/capabilities';
+
+    async function go(environment: string, link: RegExp, path: string) {
+      if (!menu().queryByRole('list', { name: environment })) fireEvent.click(menu().getByRole('button', { name: new RegExp(`^${environment}`) }));
+      fireEvent.click(await within(await menu().findByRole('list', { name: environment })).findByRole('link', { name: link }));
+      await waitFor(() => expect(location.pathname).toBe(path));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    function failing() {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const state = { down: true };
+      const made = stubDriver(interfaceVersion);
+      const driver = { ...made, capabilities: async () => (state.down ? Promise.reject(new Error('unreachable')) : made.capabilities()) };
+      const source = { driver: '@example/repository' };
+      const servers = [
+        { name: 'Parks', environment: 'Production', filby: emptyFilby(), source, upstream: 'Staging' },
+        { name: 'Parks', environment: 'Staging', filby: emptyFilby(), source },
+      ];
+      const { sent } = browse(createUi({ dist: DIST, servers, drivers: { '@example/repository': driver } }));
+      renderAt('/parks-production/entities');
+      return { state, asked: () => sent.filter(({ path }) => path === CAPABILITIES).length };
+    }
+
+    it('is asked once more by each Releases page that is opened, and by nothing else', async () => {
+      const { asked } = failing();
+      expect((await screen.findByRole('alert')).textContent).toBe("The driver '@example/repository' failed");
+      expect(asked()).toBe(1);
+      await go('Production', /Hooks/, '/parks-production/hooks');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked()).toBe(1);
+      await go('Production', /Releases/, '/parks-production/releases');
+      await waitFor(() => expect(asked()).toBe(2));
+      await go('Staging', /Releases/, '/parks-staging/releases');
+      await waitFor(() => expect(asked()).toBe(3));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked()).toBe(3);
+      expect(banner().getByRole('alert').textContent).toBe("The driver '@example/repository' failed");
+    });
+
+    it('prompts for a sign-in once the driver answers a Releases page', async () => {
+      const { state, asked } = failing();
+      await screen.findByRole('alert');
+      state.down = false;
+      await go('Production', /Releases/, '/parks-production/releases');
+      expect(await banner().findByRole('button', { name: SIGN_IN })).toBeTruthy();
+      expect(banner().queryByRole('alert')).toBeNull();
+      await go('Staging', /Releases/, '/parks-staging/releases');
+      expect(asked()).toBe(2);
+    });
+  });
+
+  describe('the links a driver gives', () => {
+    const SCRIPT = 'javascript:alert(1)';
+
+    function signedInAs(link: string) {
+      const driver = { ...stubDriver(interfaceVersion), whoAmI: async () => ({ ok: true as const, value: { ...ADA, link } }) };
+      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      renderAt('/parks-production/entities');
+    }
+
+    function answering(method: Method, answer: unknown) {
+      const driver = { ...stubDriver(interfaceVersion, method), signIn: async () => answer as never };
+      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      renderAt('/parks-production/entities');
+    }
+
+    it('opens the page of the signed-in user in a new tab', async () => {
+      signedInAs('https://repository.example.com/ada');
+      const link = await menu().findByRole('link', { name: ADA.name });
+      expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://repository.example.com/ada', '_blank', 'noreferrer']);
+    });
+
+    it('names the signed-in user without a link when the link is not a web address', async () => {
+      signedInAs(SCRIPT);
+      expect(await menu().findByText(ADA.name)).toBeTruthy();
+      expect(menu().queryByRole('link', { name: ADA.name })).toBeNull();
+      expect(document.body.innerHTML).not.toContain('href="javascript');
+    });
+
+    it('shows where to enter a code as text when it is not a web address', async () => {
+      answering('DEVICE', { ok: true, value: { status: 'AWAITING_CODE', attempt: 'attempt-1', code: CODE, link: SCRIPT, expiresAt: '2099-01-01T00:00:00.000Z', retryAfterSeconds: 60 } });
+      fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
+      const step = within(await banner().findByRole('group', { name: SIGN_IN }));
+      expect(step.getByText(SCRIPT).tagName).toBe('SPAN');
+      expect(step.queryByRole('link')).toBeNull();
+    });
+
+    it('offers no help link with a refusal whose link is not a web address', async () => {
+      answering('DEVICE', { ok: false, refusal: { reason: 'OTHER', message: 'Sign-in is closed', link: SCRIPT } });
+      fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
+      expect((await banner().findByRole('alert')).textContent).toBe('Sign-in is closed');
+      expect(banner().queryByRole('link')).toBeNull();
+    });
+
+    it('does not leave for a sign-in address that is not a web address, and says so', async () => {
+      const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
+      answering('REDIRECT', { ok: true, value: { status: 'AWAITING_RETURN', attempt: 'attempt-1', link: SCRIPT } });
+      fireEvent.click(await screen.findByRole('button', { name: SIGN_IN }));
+      expect((await banner().findByRole('alert')).textContent).toBe('The sign-in address is not a web address');
+      expect(assign).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(PENDING)).toBeNull();
+    });
+  });
+
   describe('with a password', () => {
     it('asks for a user name and a password, and shows who is signed in with a way to sign out', async () => {
       const { driver, posted, cookies } = open();

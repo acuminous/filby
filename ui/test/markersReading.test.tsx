@@ -165,6 +165,41 @@ describe('Reading for the markers in the menu', () => {
       await waitFor(() => expect(button()).toBe('Refresh60s'));
     });
 
+    it('gives the Refresh button an error state, with no words, when a read fails, and clears it when a read succeeds', async () => {
+      const { sent, staging } = await open({ ...OFFER, url: '/parks-staging/hooks' });
+      await asked(sent, 'parks-staging', 'admin/status');
+      const button = () => screen.getByRole('button', { name: /^Refresh/ });
+      const press = async () => {
+        const { length } = sent;
+        fireEvent.click(button());
+        await asked(sent, 'parks-staging', 'admin/status', length);
+      };
+      await waitFor(() => expect(button().textContent).toBe('Refresh60s'));
+      expect([button().className, button().querySelector('.lucide-circle-alert')]).toEqual(['btn btn-sm refresh', null]);
+      staging.statusDown = 503;
+      await press();
+      await waitFor(() => expect(button().className).toBe('btn btn-sm refresh failed'));
+      expect(button().querySelector('.lucide-circle-alert')?.getAttribute('aria-hidden')).toBe('true');
+      expect(button().textContent).toMatch(/^Refresh\d+s$/);
+      expect(screen.queryByRole('alert')).toBeNull();
+      staging.statusDown = undefined;
+      await press();
+      await waitFor(() => expect(button().className).toBe('btn btn-sm refresh'));
+      expect(button().querySelector('.lucide-circle-alert')).toBeNull();
+    });
+
+    it('gives the Refresh button the same error state when the read it makes by itself fails', async () => {
+      const { sent, staging } = await open({ ...OFFER, url: '/parks-staging/hooks' });
+      await asked(sent, 'parks-staging', 'admin/status');
+      const button = () => screen.getByRole('button', { name: /^Refresh/ });
+      staging.statusDown = 503;
+      await minute(sent, 'parks-staging', 'admin/status');
+      await waitFor(() => expect(button().className).toBe('btn btn-sm refresh failed'));
+      staging.statusDown = undefined;
+      await minute(sent, 'parks-staging', 'admin/status');
+      await waitFor(() => expect(button().className).toBe('btn btn-sm refresh'));
+    });
+
     it('is not read while the browser tab is hidden, and is read when the tab is shown again', async () => {
       const { sent, staging } = await open(OFFER);
       await asked(sent, 'parks-staging', 'admin/status');
@@ -191,6 +226,48 @@ describe('Reading for the markers in the menu', () => {
       await vi.advanceTimersByTimeAsync(20000);
       await asked(sent, 'parks-staging', 'admin/status', length);
       expect(count(sent, 'parks-staging', 'admin/status')).toBe(2);
+    });
+  });
+
+  describe('the lists of a server', () => {
+    const LISTS = ['admin/projections', 'admin/entities', 'admin/enums', 'admin/hooks'];
+    const reads = (sent: { path: string }[]) => LISTS.map((route) => count(sent, 'parks-staging', route));
+
+    it('are read again, on the page that is open, when the read for the marker finds that the server has applied other migrations', async () => {
+      const { sent, staging } = await open(OFFER);
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'admin/hooks');
+      await minute(sent, 'parks-staging', 'admin/migrations');
+      expect(reads(sent)).toEqual([1, 1, 1, 1]);
+      staging.applied = applied(15, 17);
+      await minute(sent, 'parks-staging', 'admin/migrations');
+      await waitFor(() => expect(reads(sent)).toEqual([2, 2, 2, 2]));
+      expect(location.pathname).toBe('/parks-staging/projections');
+      await minute(sent, 'parks-staging', 'admin/migrations');
+      expect(reads(sent)).toEqual([2, 2, 2, 2]);
+    });
+
+    it('are not read again while the read of the applied migrations fails', async () => {
+      const { sent, staging } = await open(OFFER);
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'admin/hooks');
+      staging.down = 503;
+      await minute(sent, 'parks-staging', 'admin/migrations');
+      staging.down = undefined;
+      await minute(sent, 'parks-staging', 'admin/migrations');
+      expect(reads(sent)).toEqual([1, 1, 1, 1]);
+    });
+
+    it('are read again when the Releases page of the server finds that it has applied other migrations', async () => {
+      const { sent, staging } = await open({ ...OFFER, url: '/parks-staging/releases' });
+      await asked(sent, 'parks-staging', 'admin/migrations');
+      await asked(sent, 'parks-staging', 'admin/hooks');
+      expect(reads(sent)).toEqual([1, 1, 1, 1]);
+      staging.applied = applied(15, 17);
+      const { length } = sent;
+      fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }));
+      await asked(sent, 'parks-staging', 'admin/migrations', length);
+      await waitFor(() => expect(reads(sent)).toEqual([2, 2, 2, 2]));
     });
   });
 });

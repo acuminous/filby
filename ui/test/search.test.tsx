@@ -188,6 +188,75 @@ describe('Search', () => {
     await waitFor(() => expect(location.pathname).toBe('/production/projections/VAT%20Rates/v1'));
   });
 
+  describe('with the arrow keys', () => {
+    const active = () => [...screen.getByRole('search').querySelectorAll('.results a.active')].map((link) => link.querySelector('.term')?.textContent);
+    const press = (key: string) => fireEvent.keyDown(box(), { key });
+
+    it('moves through the results of every group in turn, down as far as the last and up as far as none, and keeps the focus in the box', async () => {
+      stubApi(production());
+      renderAt('/production/hooks');
+      await search('vat', 'Fields');
+      box().focus();
+      expect(active()).toEqual([]);
+      const met = ['VAT Rates', 'VAT Rate', 'VAT Code', 'sns/add-change-set/vat-rates', 'vat_code'].map(() => {
+        press('ArrowDown');
+        return active();
+      });
+      expect(met).toEqual([['VAT Rates'], ['VAT Rate'], ['VAT Code'], ['sns/add-change-set/vat-rates'], ['vat_code']]);
+      press('ArrowDown');
+      expect(active()).toEqual(['vat_code']);
+      press('ArrowUp');
+      expect(active()).toEqual(['sns/add-change-set/vat-rates']);
+      for (let step = 0; step < 6; step++) press('ArrowUp');
+      expect(active()).toEqual([]);
+      expect(document.activeElement).toBe(box());
+    });
+
+    it('names the chosen result to assistive technology, and keeps the caret where it is', async () => {
+      stubApi(production());
+      renderAt('/production/hooks');
+      await search('vat', 'Fields');
+      expect(box().getAttribute('aria-activedescendant')).toBeNull();
+      const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+      box().dispatchEvent(event);
+      await waitFor(() => expect(active()).toEqual(['VAT Rates']));
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.getElementById(box().getAttribute('aria-activedescendant') ?? '')?.querySelector('.term')?.textContent).toBe('VAT Rates');
+    });
+
+    it('opens the chosen result with Enter', async () => {
+      stubApi(production());
+      renderAt('/production/hooks');
+      await search('vat', 'Fields');
+      press('ArrowDown');
+      press('ArrowDown');
+      press('ArrowDown');
+      fireEvent.submit(screen.getByRole('search'));
+      await waitFor(() => expect(location.pathname).toBe('/production/enums/vat_code'));
+      expect(box().value).toBe('');
+    });
+
+    it('goes back to no chosen result when the text changes, so that Enter opens the first', async () => {
+      stubApi(production());
+      renderAt('/production/hooks');
+      await search('vat', 'Fields');
+      press('ArrowDown');
+      press('ArrowDown');
+      await search('vat r', 'Projections');
+      expect(active()).toEqual([]);
+      fireEvent.submit(screen.getByRole('search'));
+      await waitFor(() => expect(location.pathname).toBe('/production/projections/VAT%20Rates/v1'));
+    });
+
+    it('does nothing while there are no results', async () => {
+      stubApi(production());
+      renderAt('/production/hooks');
+      const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+      box().dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
   it('waits for two characters', async () => {
     stubApi(production());
     renderAt('/production/projections');

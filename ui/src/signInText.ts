@@ -9,6 +9,7 @@ export const SIGN_IN_TEXT = {
   codeAt: 'at',
   copyCode: 'Copy code',
   expired: 'The code expired',
+  noAddress: 'The sign-in address is not a web address',
   help: 'Help',
   signedIn: 'Signed in',
   signOut: 'Sign out',
