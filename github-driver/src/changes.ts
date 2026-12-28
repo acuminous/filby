@@ -67,22 +67,34 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     return commit.account ? person(session, commit.account) : { id: commit.gitAuthor.email, name: commit.gitAuthor.name };
   }
 
+  function placed(filename: string) {
+    const order = folders.findIndex(({ path }) => filename.startsWith(`${path}/`));
+    const folder = folders[order];
+    return folder && { order, folder, name: filename.slice(folder.path.length + 1) };
+  }
+
   function classify(files: ApiFile[], blobs: string): { migrations: Migration[]; changeTypes: ChangeType[] } {
     const found: { order: number; migration: Migration }[] = [];
     let code = false;
+    let edited = false;
+    let touched = false;
+    const held = (filename: string) => {
+      const place = placed(filename);
+      if (place && levelOf(place.name) !== undefined) edited = true;
+      else if (place && filename !== configuration.packageFile) touched = true;
+      return place;
+    };
     for (const file of files) {
-      const order = folders.findIndex(({ path }) => file.filename.startsWith(`${path}/`));
-      const folder = folders[order];
-      if (!folder) {
-        code = true;
-        continue;
-      }
-      const name = file.filename.slice(folder.path.length + 1);
-      const level = levelOf(name);
-      if (file.status === 'added' && level !== undefined) found.push({ order, migration: { namespace: folder.namespace, level, name, link: `${blobs}/${refPath(file.filename)}` } });
+      if (file.previous_filename !== undefined && !held(file.previous_filename)) code = true;
+      const place = placed(file.filename);
+      const level = place && levelOf(place.name);
+      if (!place) code = true;
+      else if (file.status === 'added' && level !== undefined) found.push({ order: place.order, migration: { namespace: place.folder.namespace, level, name: place.name, link: `${blobs}/${refPath(file.filename)}` } });
+      else held(file.filename);
     }
     const migrations = found.sort((a, b) => a.order - b.order || a.migration.level - b.migration.level).map(({ migration }) => migration);
-    return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : [])] };
+    const edits = edited || (touched && migrations.length === 0);
+    return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : []), ...(edits ? [ChangeType.MIGRATION_EDITS] : [])] };
   }
 
   async function standing(session: Session, number: number, revalidate = true): Promise<Standing[]> {

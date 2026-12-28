@@ -14,6 +14,7 @@ export type ApiCommit = {
 export type ApiFile = {
   filename: string;
   status: string;
+  previous_filename?: string;
 };
 
 type ApiComparison = {

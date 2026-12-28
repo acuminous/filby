@@ -60,16 +60,23 @@ export function createWorld(options: Partial<FactoryOptions> = {}, given: Driver
 
 export const folders: Record<string, string> = { default: 'migrations', prices: 'prices/migrations' };
 
-export function changesOf({ title, migrations, changeTypes, packageVersion }: Arrival): Record<string, string> {
-  const files = migrations.map(({ namespace, name }) => [`${folders[namespace]}/${name}`, `- ${title}`]);
+export function fileOf({ namespace, name }: Arrival['migrations'][number]): string {
+  return `${folders[namespace]}/${name}`;
+}
+
+export function changesOf({ title, migrations, changeTypes, packageVersion }: Arrival, existing?: string): Record<string, string> {
+  const files = migrations.map((migration) => [fileOf(migration), `- ${title}`]);
   const code = changeTypes.includes(ChangeType.CODE) ? [['src/index.js', `// ${title}`]] : [];
-  return Object.fromEntries([...files, ...code, ['migrations/application.json', JSON.stringify({ version: packageVersion })]]);
+  if (changeTypes.includes(ChangeType.MIGRATION_EDITS) && existing === undefined) throw new Error('An arrival that edits migrations needs an earlier change that added one');
+  const edits = changeTypes.includes(ChangeType.MIGRATION_EDITS) ? [[existing, `- ${title}`]] : [];
+  return Object.fromEntries([...files, ...code, ...edits, ['migrations/application.json', JSON.stringify({ version: packageVersion })]]);
 }
 
 export function createFixture(): Fixture {
   const world = createWorld({ migrations: Object.entries(folders).map(([namespace, folder]) => ({ folder, namespace })), packageFile: 'migrations/application.json' });
   const users: Record<FixtureUser, string> = { one: 'ada', two: 'ben' };
   let other: Driver | undefined;
+  let existing: string | undefined;
   return {
     get driver() {
       return world.driver;
@@ -79,6 +86,7 @@ export function createFixture(): Fixture {
       world.github.reset();
       world.restart();
       other = undefined;
+      existing = undefined;
     },
     otherInstance() {
       other ??= world.another();
@@ -90,10 +98,12 @@ export function createFixture(): Fixture {
     renewals: async () => world.github.made(/access_token refresh_token/),
     signIn: (user: FixtureUser) => world.signIn(users[user]),
     async draftArrives(arrival: Arrival) {
-      return String(world.github.open({ base: 'development', user: users[arrival.author], title: arrival.title, body: arrival.comment, draft: true, changes: changesOf(arrival) }));
+      return String(world.github.open({ base: 'development', user: users[arrival.author], title: arrival.title, body: arrival.comment, draft: true, changes: changesOf(arrival, existing) }));
     },
     async changeArrives(arrival: Arrival) {
-      return world.github.commit('development', { author: users[arrival.author], message: `${arrival.title}\n\n${arrival.comment}`, changes: changesOf(arrival) });
+      const changes = changesOf(arrival, existing);
+      existing = arrival.migrations.map(fileOf).at(-1) ?? existing;
+      return world.github.commit('development', { author: users[arrival.author], message: `${arrival.title}\n\n${arrival.comment}`, changes });
     },
     async releaseMergesUnlinked(release: string) {
       const { title, number } = world.github.pull(Number(release));

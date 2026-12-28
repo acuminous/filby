@@ -4,7 +4,7 @@ import { SignInMethod, SignInStatus } from '@filby/driver-interface';
 import { createDriver } from '../src/index.js';
 import type { LiveGitHub } from './live.js';
 import { createLiveGitHub } from './live.js';
-import { changesOf, folders } from './support.js';
+import { changesOf, fileOf, folders } from './support.js';
 import type { Live, Transport } from './tape.js';
 import { CLIENT_ID, REPOSITORY, record, replay } from './tape.js';
 
@@ -65,6 +65,7 @@ export function createRecordedFixture(live?: Live): RecordedFixture {
   let resets = 0;
   let drafts = 0;
   let rebases = false;
+  let existing: string | undefined;
 
   function tape(): Transport {
     if (!transport) throw new Error('The fixture was not told which case it is recording or replaying');
@@ -109,6 +110,7 @@ export function createRecordedFixture(live?: Live): RecordedFixture {
       prepared = false;
       resets = needs.length > 0 ? 2 : 1;
       drafts = 0;
+      existing = undefined;
       transport = live ? record(tapeFile(index).pathname, name, live) : replay(tapeFile(index).pathname, name);
       restart();
     },
@@ -134,7 +136,7 @@ export function createRecordedFixture(live?: Live): RecordedFixture {
         drafts += 1;
         const head = `${prefix}draft-${drafts}`;
         await github.branch(arrival.author, head, (await github.head(branches.first)) as string);
-        await github.commit(arrival.author, head, arrival.title, changesOf(arrival));
+        await github.commit(arrival.author, head, arrival.title, changesOf(arrival, existing));
         return String(await github.open(arrival.author, { title: arrival.title, body: arrival.comment, head, base: branches.first, draft: true }));
       });
     },
@@ -143,7 +145,9 @@ export function createRecordedFixture(live?: Live): RecordedFixture {
       return tape().returns(async () => {
         if (!github) throw new Error('A replay holds what arrived');
         await prepare();
-        return github.commit(arrival.author, branches.first, `${arrival.title}\n\n${arrival.comment}`, changesOf(arrival));
+        const changes = changesOf(arrival, existing);
+        existing = arrival.migrations.map(fileOf).at(-1) ?? existing;
+        return github.commit(arrival.author, branches.first, `${arrival.title}\n\n${arrival.comment}`, changes);
       });
     },
     async releaseMergesUnlinked(release: string) {

@@ -21,6 +21,7 @@ type Tree = Map<string, string>;
 type FakeFile = {
   filename: string;
   status: string;
+  previous_filename?: string;
 };
 
 type FakeCommit = {
@@ -221,7 +222,12 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
       if (!before.has(filename)) files.push({ filename, status: 'added' });
       else if (before.get(filename) !== content) files.push({ filename, status: 'modified' });
     }
-    for (const filename of before.keys()) if (!after.has(filename)) files.push({ filename, status: 'removed' });
+    for (const [previous, content] of before) {
+      if (after.has(previous)) continue;
+      const moved = files.find((file) => file.status === 'added' && after.get(file.filename) === content);
+      if (moved) Object.assign(moved, { status: 'renamed', previous_filename: previous });
+      else files.push({ filename: previous, status: 'removed' });
+    }
     return files.sort((a, b) => a.filename.localeCompare(b.filename));
   }
 
@@ -268,8 +274,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     };
   }
 
-  function fileJson({ filename, status }: FakeFile, ref: string) {
-    return { sha: createHash('sha1').update(filename).digest('hex'), filename, status, additions: 1, deletions: 0, changes: 1, blob_url: `${SITE}/${repository}/blob/${ref}/${filename}`, raw_url: `${SITE}/${repository}/raw/${ref}/${filename}`, contents_url: `${API}/repos/${repository}/contents/${filename}?ref=${ref}`, patch: '@@ -0,0 +1 @@\n+- x' };
+  function fileJson({ filename, status, previous_filename }: FakeFile, ref: string) {
+    return { sha: createHash('sha1').update(filename).digest('hex'), filename, status, ...(previous_filename !== undefined && { previous_filename }), additions: 1, deletions: 0, changes: 1, blob_url: `${SITE}/${repository}/blob/${ref}/${filename}`, raw_url: `${SITE}/${repository}/raw/${ref}/${filename}`, contents_url: `${API}/repos/${repository}/contents/${filename}?ref=${ref}`, patch: '@@ -0,0 +1 @@\n+- x' };
   }
 
   function pullJson(pull: FakePull, single = false) {
@@ -766,7 +772,7 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
 
   function accept(number: number, { by, method, message }: { by: string; method: 'squash' | 'merge'; message: string }): string {
     const pull = pullOf(number);
-    const sha = method === 'merge' ? merge(pull.base, pull.headSha, { author: by, message }) : commit(pull.base, { author: by, message, changes: Object.fromEntries(pullFiles(pull).map(({ filename, status }) => [filename, status === 'removed' ? null : ((commits.get(pull.headSha) as FakeCommit).tree.get(filename) as string)])) });
+    const sha = method === 'merge' ? merge(pull.base, pull.headSha, { author: by, message }) : commit(pull.base, { author: by, message, changes: Object.fromEntries(pullFiles(pull).flatMap(({ filename, status, previous_filename }) => [...(previous_filename === undefined ? [] : [[previous_filename, null]]), [filename, status === 'removed' ? null : ((commits.get(pull.headSha) as FakeCommit).tree.get(filename) as string)]])) });
     close(number);
     pull.merged_at = pull.closed_at;
     pull.merge_commit_sha = sha;

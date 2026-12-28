@@ -52,7 +52,7 @@ describe('The changes on the first server', () => {
     );
   });
 
-  it('say whether they add migrations, change anything outside the migrations folders, or both', async () => {
+  it('say whether they add migrations, change anything outside the migrations folders, edit what the migrations folders already hold, or several of these', async () => {
     const changed = async (changes: Record<string, string | null>) => {
       const id = github.commit('development', { author: 'ada', message: 'A change', changes });
       const found = (await present()).items.find((each) => each.id === id);
@@ -61,8 +61,36 @@ describe('The changes on the first server', () => {
     assert.deepEqual(await changed({ 'migrations/0001.parks.yaml': '- parks' }), { types: [ChangeType.MIGRATIONS], migrations: ['default 1 0001.parks.yaml'] });
     assert.deepEqual(await changed({ 'src/index.js': '//', 'package.json': '{ "version": "1.0.1" }' }), { types: [ChangeType.CODE], migrations: [] });
     assert.deepEqual(await changed({ 'prices/migrations/0001.prices.sql': 'select 1', 'migrations/0012.b.yml': '- b', 'migrations/0011.a.json': '[]', 'README.md': '# Read me' }), { types: [ChangeType.MIGRATIONS, ChangeType.CODE], migrations: ['default 11 0011.a.json', 'default 12 0012.b.yml', 'prices 1 0001.prices.sql'] });
-    assert.deepEqual(await changed({ 'migrations/0001.parks.yaml': '- parks again', 'migrations/manifest.json': '{}', 'migrations/data/0002.parks.csv': 'a,b', 'migrations/data/0003.nested.yaml': '- nested', 'migrations/notes.yaml': '- notes' }), { types: [], migrations: [] });
-    assert.deepEqual(await changed({ 'migrations/0011.a.json': null }), { types: [], migrations: [] });
+    assert.deepEqual(await changed({ 'migrations/0001.parks.yaml': '- parks again' }), { types: [ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'migrations/0011.a.json': null }), { types: [ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'migrations/0012.b.yml': null, 'migrations/0012.c.yml': '- b' }), { types: [ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'prices/migrations/0001.prices.sql': null, 'src/0001.prices.sql': 'select 1' }), { types: [ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'src/0001.prices.sql': null, 'src/prices.sql': 'select 1' }), { types: [ChangeType.CODE], migrations: [] });
+    assert.deepEqual(await changed({ 'src/prices.sql': null, 'prices/migrations/0002.prices.sql': 'select 1' }), { types: [ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: [] });
+    assert.deepEqual(await changed({ 'migrations/0001.parks.yaml': '- parks once more', 'migrations/0013.lodges.yaml': '- lodges', 'src/index.js': '// lodges' }), { types: [ChangeType.MIGRATIONS, ChangeType.CODE, ChangeType.MIGRATION_EDITS], migrations: ['default 13 0013.lodges.yaml'] });
+  });
+
+  it('say that they edit migrations when all they touch in a migrations folder is a file that is not a migration, and not when they add a migration with it', async () => {
+    const changed = async (changes: Record<string, string | null>) => {
+      const id = github.commit('development', { author: 'ada', message: 'A change', changes });
+      return (await present()).items.find((each) => each.id === id)?.changeTypes;
+    };
+    assert.deepEqual(await changed({ 'migrations/manifest.json': '{}', 'migrations/data/0002.parks.csv': 'a,b', 'migrations/data/0003.nested.yaml': '- nested', 'migrations/notes.yaml': '- notes' }), [ChangeType.MIGRATION_EDITS]);
+    assert.deepEqual(await changed({ 'migrations/data/0002.parks.csv': 'a,b,c', 'src/index.js': '//' }), [ChangeType.CODE, ChangeType.MIGRATION_EDITS]);
+    assert.deepEqual(await changed({ 'migrations/data/0002.parks.csv': null, 'migrations/0004.parks.yaml': '- parks' }), [ChangeType.MIGRATIONS]);
+  });
+
+  it('have no change type when they change no file, or only the package file where it is kept in a migrations folder', async () => {
+    world.restart({ packageFile: 'migrations/application.json' });
+    session = await world.signIn('ada');
+    const types = async (changes: Record<string, string | null>) => {
+      const id = github.commit('development', { author: 'ada', message: 'A change', changes });
+      return (await present()).items.find((each) => each.id === id)?.changeTypes;
+    };
+    assert.deepEqual(await types({}), []);
+    assert.deepEqual(await types({ 'migrations/application.json': '{ "version": "1.0.0" }' }), []);
+    assert.deepEqual(await types({ 'migrations/application.json': '{ "version": "1.0.1" }' }), []);
+    assert.deepEqual(await types({ 'migrations/application.json': '{ "version": "1.0.2" }', 'src/index.js': '//' }), [ChangeType.CODE]);
   });
 
   it('link each change to its commit and each migration to the file as the change left it', async () => {

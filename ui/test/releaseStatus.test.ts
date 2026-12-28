@@ -133,6 +133,24 @@ describe('summarise', () => {
       expect(statuses([change([migration(19)])], [applied(18)])).toEqual([['AWAITING', MERGED]]);
     });
 
+    it('is merged for a change that only edits existing migrations, as for a change with no change type, whatever the server has applied and whichever package version it runs', () => {
+      const edits = change([], false, { id: 'edits', changeTypes: ['MIGRATION_EDITS'] });
+      const none = change([], false, { id: 'none', changeTypes: [] });
+      const changes = [edits, none, change([migration(17)])];
+      for (const reported of [undefined, [], [applied(17)]]) expect(statuses(changes, reported).slice(0, 2)).toEqual([['MERGED', MERGED], ['MERGED', MERGED]]);
+      for (const running of ['1.0.0', '3.0.0', undefined]) {
+        const summary = summarise(changes, [applied(17)], true, packages(running, { edits: '2.0.0', none: '2.0.0', 'change-17': '1.0.0' }));
+        expect(summary.rows.slice(0, 2).map(({ status, version, notices }) => ({ status, version, notices }))).toEqual([{ status: 'MERGED', version: undefined, notices: [] }, { status: 'MERGED', version: undefined, notices: [] }]);
+        expect(summary.pending).toBe(0);
+      }
+    });
+
+    it('follows the migrations and the code of a change that also edits existing migrations', () => {
+      const types = { changeTypes: ['MIGRATIONS' as const, 'CODE' as const, 'MIGRATION_EDITS' as const] };
+      expect(statuses([change([migration(19)], true, types)], [applied(18)])).toEqual([['AWAITING', MERGED]]);
+      expect(statuses([change([migration(18)], true, types)], [applied(18, '2026-12-10T08:00:00.000Z')])).toEqual([['DEPLOYED', '2026-12-10T08:00:00.000Z']]);
+    });
+
     it('is deployed once the server has applied every migration, from when the server applied the last of them', () => {
       expect(statuses([change([migration(16), migration(17)])], [applied(17, '2026-12-10T08:00:02.000Z'), applied(16, '2026-12-10T08:00:01.000Z')])).toEqual([['DEPLOYED', '2026-12-10T08:00:02.000Z']]);
     });

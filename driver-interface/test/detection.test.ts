@@ -93,6 +93,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   anotherUserApprovesApprovedDraft: { names: ['An approved draft cannot be approved again'], options: separate },
   userApprovesReleaseTwice: { names: ['A user who has approved a release cannot approve it again'], options: separate },
   datesWithoutZone: { names: ['A change that arrives on the first server is available to the second', 'Proposing a draft records who proposed it and when', 'A proposed release carries the chosen change and every available change before it'] },
+  editsHaveNoChangeType: { names: ['A change that only edits a migration an earlier change added has the type for it, and adds no migration'] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -166,20 +167,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 17);
-    assert.equal(passed.length, 45);
+    assert.equal(passed.length, 46);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 20);
-    assert.equal(passed.length, 42);
+    assert.equal(passed.length, 43);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 62);
+    assert.equal(passed.length, 63);
   });
 
   it('names each member that is missing', async () => {

@@ -44,7 +44,7 @@ registerCases(fixture(noMerging), 'An in-memory driver whose users cannot merge'
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods and for a driver that merges on approval when both users have every access', async () => {
-    assert.equal(cases.length, 79);
+    assert.equal(cases.length, 80);
     assert.deepEqual(await skippedNames(everything), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsRead), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherDrivers);
