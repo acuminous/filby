@@ -15,6 +15,15 @@ The [TypeScript definitions](https://github.com/acuminous/filby/blob/main/driver
     - [Migrations and code changes](#migrations-and-code-changes)
   - [Release operations](#release-operations)
     - [Unlinked releases](#unlinked-releases)
+- [Session store](#session-store)
+  - [Records and expiry](#records-and-expiry)
+  - [ƒ get](#ƒ-get)
+  - [ƒ set](#ƒ-set)
+  - [ƒ delete](#ƒ-delete)
+  - [ƒ exclusively](#ƒ-exclusively)
+  - [ƒ deleteLapsed](#ƒ-deletelapsed)
+  - [ƒ prepare](#ƒ-prepare)
+  - [Store factory](#store-factory)
 - [Pagination](#pagination)
 - [Results and refusals](#results-and-refusals)
 - [Compliance tests](#compliance-tests)
@@ -22,11 +31,12 @@ The [TypeScript definitions](https://github.com/acuminous/filby/blob/main/driver
   - [Selecting cases](#selecting-cases)
   - [Using Node.js](#using-nodejs)
   - [Using Vitest](#using-vitest)
+  - [Testing a session store](#testing-a-session-store)
 - [Version compatibility](#version-compatibility)
 
 ## Driver factory
 
-Export a named function, `createFilbyDriver`, of type `DriverFactory` from your package. Filby UI calls it once at startup with the options and servers for that driver. If the configuration is invalid, throw an error identifying the problem. Otherwise, return the driver synchronously. The same instance handles requests for all its servers and users.
+Export a named function, `createFilbyDriver`, of type `DriverFactory` from your package. Filby UI calls it once at startup with a `DriverSetup` containing `options`, `servers` and `sessionStore`. If the configuration is invalid, throw an error identifying the problem. Otherwise, return the driver synchronously. The same instance handles requests for all its servers and users.
 
 Filby UI takes `options` from the entry under your package name in `drivers`, defaulting to `{}`. It passes only the servers whose `source.driver` names your package, in configuration order. For example, with the [Park DB configuration](https://github.com/acuminous/filby/tree/main/ui#drivers), the Production entry in `servers` looks like this.
 
@@ -43,6 +53,8 @@ Filby UI takes `options` from the entry under your package name in `drivers`, de
 ```
 
 Filby UI removes the driver name from `source` and resolves the upstream environment name to a server ID. Use `upstream` to follow the pipeline, since the servers can appear in any order. The first server has no upstream. When Filby UI requests changes for Production, it passes `park-db-production` as the `server`.
+
+Filby UI always supplies a [session store](#session-store), using an in-memory store by default. The `sessionStore` property is optional in `DriverSetup` so a caller can construct a driver outside Filby UI. If the caller omits it, use `createMemorySessionStore()` from `@filby/driver-interface` to create a store for the lifetime of the driver.
 
 ## Constants
 
@@ -97,7 +109,7 @@ Return the same capabilities for every server and user throughout the life of th
 
 #### Authentication
 
-Filby UI stores the session ID issued by the driver in an HTTP-only cookie. It supplies the ID on subsequent requests so the driver can look up the user's SCM credentials. If you support multiple instances of Filby UI without [session affinity](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#authentication), any instance must be able to continue a sign-in started on another. All instances need access to the current credentials and must recognise when the session ends. If the SCM rotates refresh tokens, coordinate renewal so that only one instance uses each refresh token.
+Filby UI stores the session ID issued by the driver in an HTTP-only cookie. It supplies the ID on subsequent requests so the driver can look up the user’s SCM credentials. Keep pending sign-ins and active sessions in the [session store](#session-store) supplied to the factory. Read the current record on each request. If the SCM replaces refresh tokens when you use them, call [exclusively](#ƒ-exclusively) to prevent concurrent requests from using the same token twice.
 
 #### ƒ signIn
 
@@ -407,6 +419,121 @@ If someone merges a release directly in the SCM, a squash merge can replace the 
 
 When a later release preserves the history of those changes, clear the earlier release's `unlinked` flag. A merge performed by the driver must always preserve the history.
 
+## Session store
+
+Use the session store to keep track of pending sign-ins and look up a signed-in user’s credentials. For example, the GitHub Driver saves the device code under the sign-in attempt ID. Once the user authorises the app, the driver saves their identity and tokens under a new session ID.
+
+Filby UI gives each driver its own set of keys and tracks user activity separately. When you [configure a store](https://github.com/acuminous/filby/blob/main/ui/README.md#sessions), Filby UI hashes the keys and encrypts the values before passing them to the store. Your driver reads and writes plain text in the same way as it does with the default in-memory store.
+
+### Records and expiry
+
+```ts
+export type SessionRecord = {
+  value: string;
+  expiresAt?: string;
+  usedAt?: string;
+};
+```
+
+Choose a format for `value`, such as JSON, and a distinct key for each record. For example, prefix a sign-in attempt ID with `attempt:` and a session ID with `session:`.
+
+Both timestamps are optional ISO 8601 date and time strings. Use `expiresAt` for a fixed deadline, such as the expiry of a refresh token. Update it when you renew the token. Filby UI sets `usedAt` on a separate activity record, so drivers can omit it.
+
+The store preserves the timestamps it receives. Filby UI checks them when it reads a record and treats an expired record as missing. It also calls [deleteLapsed](#ƒ-deletelapsed) once a minute to remove expired and idle records.
+
+### ƒ get
+
+```ts
+get(key: string): Promise<SessionRecord | undefined>;
+```
+
+Return the record stored under `key`, or `undefined` if there is none. If another caller holds the record, a read can still return the last committed value.
+
+### ƒ set
+
+```ts
+set(key: string, record: SessionRecord): Promise<void>;
+```
+
+Create a record or replace the entire record stored under `key`. Omitting a timestamp removes its previous value. If another caller holds the record, wait for it to finish before writing.
+
+### ƒ delete
+
+```ts
+delete(key: string): Promise<void>;
+```
+
+Remove the record stored under `key`. Wait for any caller holding the record to release it. Deleting a missing record succeeds, so a driver can safely repeat a sign-out.
+
+### ƒ exclusively
+
+```ts
+exclusively<Value>(
+  key: string,
+  work: (held: HeldSessionRecord) => Promise<Value>
+): Promise<Exclusive<Value>>;
+```
+
+Use `exclusively` when only one request should act on a record at a time. Suppose two instances of Filby UI receive requests for Rose Tyler’s session as her token expires. Both call `exclusively` with the same session key. The first checks `held.record` for a newer token before asking the SCM to renew it. It saves the new tokens with `held.set(record)`. The second waits and then uses the new tokens without contacting the SCM again.
+
+```ts
+export type HeldSessionRecord = {
+  record: SessionRecord;
+  set(record: SessionRecord): Promise<void>;
+  delete(): Promise<void>;
+};
+
+export type Exclusive<Value> =
+  | { held: true; value: Value }
+  | { held: false; record?: SessionRecord };
+```
+
+If the record is available, run `work(held)` with exclusive access to that record. Other keys remain available. Inside the callback, use `held.set(record)` or `held.delete()` to update the record. Calling the store’s own `set` or `delete` method on the same key would wait for the callback to finish.
+
+If the callback succeeds, commit its changes and return `{ held: true, value }`, where `value` is the callback’s result. If the callback fails, discard its changes and pass the error back to the caller. Release the record in either case.
+
+If another caller holds the record, wait for it to finish and return `{ held: false, record }` without running the second callback. If the record was missing or the first caller deleted it, return `{ held: false }` without running the callback. A driver renewing credentials must check the returned record. A missing record means the session has ended, while an unchanged token can mean that the first renewal failed.
+
+### ƒ deleteLapsed
+
+```ts
+deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
+```
+
+Remove a record if its `expiresAt` is earlier than `expiredBefore` or its `usedAt` is earlier than `unusedBefore`. A timestamp equal to its cut-off does not qualify. Skip records held by another caller until the next cleanup.
+
+```ts
+export type SessionCutOffs = {
+  expiredBefore?: string;
+  unusedBefore?: string;
+};
+```
+
+Ignore a comparison if either time is missing. For example, `deleteLapsed({ expiredBefore: new Date().toISOString() })` removes expired records regardless of when they were last used. With no cut-offs, `deleteLapsed({})` leaves all records in place.
+
+### ƒ prepare
+
+```ts
+prepare?(): Promise<void>;
+```
+
+Implement `prepare` if your store needs to do asynchronous work at startup, such as creating a table. The supplied server awaits `ui.ready()` before accepting requests. This method calls `prepare()` if the store provides it. If preparation fails, reject the promise so the server can report the error and stop. Applications that [embed Filby UI](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#supplying-a-session-store) can call `await ui.ready()` themselves.
+
+### Store factory
+
+A store package must export a named function, `createFilbySessionStore`, of type `SessionStoreFactory`. Filby UI calls it with the settings from `sessions.store.options`, defaulting to an empty object. Return the store synchronously.
+
+```ts
+export type SessionStoreSetup<Options = unknown> = {
+  options: Options;
+};
+
+export type SessionStoreFactory<Options = unknown> =
+  (setup: SessionStoreSetup<Options>) => SessionStore;
+```
+
+The package can provide a `close()` method on the returned store to release resources such as database connections. Filby UI calls it when the application calls `ui.close()`. See the [PostgreSQL implementation](https://github.com/acuminous/filby/blob/main/pg-session-store/src/index.ts) and the [store compliance tests](#testing-a-session-store).
+
 ## Pagination
 
 `listDrafts`, `listChanges` and `listReleases` return the newest items first. Apply any filters before selecting the requested page. Page numbers start at 1 and `size` limits the number of items per page.
@@ -461,6 +588,11 @@ The tests use a `Fixture` to set up the repository and sign in as two different 
 | draftArrives(arrival) | Create a draft for the first server outside Filby UI and return its ID. |
 | changeArrives(arrival) | Add a change directly to the first server without creating a draft and return the change ID. |
 | releaseMergesUnlinked(release) | If the driver detects unlinked releases, merge the specified release into the second server's branch outside the driver, for example by squashing it. Obtain any required approvals first. |
+| otherInstance() | Return a second driver using the same SCM and session store. Return the same instance until the next reset. |
+| accessExpires() | Make every signed-in user’s access due for renewal, for example by advancing the driver’s clock. |
+| renewals() | Return the number of requests the SCM has received to renew access. |
+
+The three methods for testing shared sessions are optional. Providing `otherInstance()` enables tests for shared sessions and sign-out, plus a test for continuing a device sign-in on another instance. The concurrent renewal test also needs `accessExpires()` and `renewals()`. It checks that both instances can continue after a single renewal.
 
 Run tests that share a fixture one at a time because each reset clears the state used by other tests. When a fixture operation finishes, its effects must be visible to the very next driver request. For example, if the SCM takes time to index a new draft, wait for it to appear before completing `draftArrives`.
 
@@ -483,7 +615,7 @@ The [Node.js runner](#using-nodejs) selects the tests for you. If you use anothe
 | Check | What it tells you |
 | --- | --- |
 | testCase.applies(capabilities) | Whether the case applies to the driver's sign-in method and merge behaviour. Use casesFor(capabilities) to select all applicable cases. |
-| missingExtras(testCase, fixture) | Which optional fixture methods are missing. Only the tests for unlinked releases need releaseMergesUnlinked. |
+| missingExtras(testCase, fixture) | Which optional methods this case needs that the fixture lacks. Checks releaseMergesUnlinked, otherInstance, accessExpires and renewals. |
 | await unmetNeeds(testCase, fixture) | Which permissions either user lacks, and on which server. Drivers that merge on approval do not need separate merge permissions. |
 
 For cases that require permissions, `unmetNeeds` resets the fixture, signs in both users and checks their access on both servers. Check the reasons for any skips. For example, if only one user can approve releases, the suite skips cases that require `Access.APPROVE_RELEASE` even though your driver supports approval. Test your SCM's own permission rules separately.
@@ -516,6 +648,23 @@ for (const testCase of casesFor(capabilities)) {
   });
 }
 ```
+
+### Testing a session store
+
+The 14 store cases cover reading and replacing records, expiry, deletion and concurrent access. Give the suite a `StoreFixture` whose `create(): Promise<SessionStore>` returns an empty store for each test. The following example runs the suite against the in-memory implementation. Replace `createMemorySessionStore()` with your own store to test it.
+
+```js
+import { createMemorySessionStore } from '@filby/driver-interface';
+import { registerStoreCases } from '@filby/driver-interface/node-test';
+
+registerStoreCases({
+  async create() {
+    return createMemorySessionStore();
+  },
+});
+```
+
+Save the example as `test/store.test.js` and run `node --test test/store.test.js`. The optional second argument to `registerStoreCases` names the suite and defaults to `Filby session store contract`. For another test runner, import `storeCases` from `@filby/driver-interface`. Register each case under `testCase.name` and call `await testCase.run(fixture)` in the test.
 
 ## Version compatibility
 

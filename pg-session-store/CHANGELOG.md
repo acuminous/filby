@@ -2,4 +2,4 @@
 
 ## 0.1.0
 
-The first release of `@filby/pg-session-store`.
+Store sessions in PostgreSQL so users stay signed in when Filby UI restarts or another instance handles their next request.

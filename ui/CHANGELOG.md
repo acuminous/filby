@@ -13,7 +13,9 @@ Filby UI now lets you review changes, promote them between environments and chec
 ### Configuration
 
 - Use the bundled [JSON schema](schema.json) for validation and completion in your editor.
+- Requests to Filby servers configured by URL now [time out after 30 seconds](REFERENCE.md#request-timeout) by default. Set `requestTimeout` to change the limit.
 - Set `FILBY_UI_<ID>_AUTHORIZATION` to override a server’s `Authorization` header without putting credentials in the configuration file. The launcher can load environment variables with `--env <file>`. Variables already set in the environment take precedence (#541).
+- [Sessions](REFERENCE.md#sessions) now end after 20 minutes of inactivity by default. Configure a shared store to keep sessions across restarts or share them between instances (#567).
 - Group servers by service using the optional `environment` setting. For example, adding `Production` to Park DB changes its ID from `park-db` to `park-db-production`. Update any bookmarks and credential variable names that use the old ID.
 
 ### Releases

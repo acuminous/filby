@@ -9,9 +9,10 @@ The first release of `@filby/github-driver` connects Filby UI to a GitHub.com re
 - Proposing a release creates a temporary branch at the selected change and opens a pull request into the destination branch. Approval and merging are separate steps. The driver preserves the original commits when it merges a release and deletes the temporary branch after a merge or withdrawal.
 - Filby UI picks up changes made directly on GitHub when it refreshes. The driver reports who proposed, approved and merged a release, identifies the change that introduced a migration and reads the package version at each change.
 - The driver uses GitHub.com by default. Set `host` to use [GitHub Enterprise](README.md#github-enterprise), which is untested.
+- Each request to GitHub has a 30-second timeout by default. Set `requestTimeout` in the [driver options](README.md#driver-options) to change it.
 
 ### Repository and session requirements
 
 Allow [only merge commits](README.md#branches-and-merge-methods) on branches that receive releases. Squashing or rebasing a release can make its changes appear available again. The driver flags affected releases so Filby UI can warn users and link to the pull request.
 
-The driver keeps sessions in memory. If you run multiple instances of Filby UI, configure [session affinity](README.md#sessions-and-sign-out) from the start of sign-in. Signing out discards the session and its tokens locally. Set `FILBY_GITHUB_CLIENT_SECRET` to revoke the tokens on GitHub too.
+A [shared session store](README.md#sessions-and-sign-out) keeps users signed in across restarts and lets any instance handle their requests. Set `FILBY_GITHUB_CLIENT_SECRET` to revoke tokens on sign-out.

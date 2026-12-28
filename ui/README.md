@@ -20,6 +20,7 @@ Filby UI connects to services built with [Filby Framework](https://github.com/ac
   - [Embedding](#embedding)
   - [Environments](#environments)
   - [Drivers](#drivers)
+  - [Sessions](#sessions)
   - [Secrets](#secrets)
 - [Using Filby UI](#using-filby-ui)
   - [Projections](#projections)
@@ -70,9 +71,13 @@ npx filby-ui --config filby-ui.json
 
 Open [Filby UI](http://localhost:4000) to see the data feeds published by your service. By default, Filby UI expects the projection API at `/api` and the admin API at `/admin`. If your service uses different paths, set [apiPath and adminPath](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#servers).
 
+Filby UI allows 30 seconds for each request to a Filby server, including the time to receive the full response. If a large projection takes longer to download, add [`"requestTimeout": "1m"`](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#request-timeout) alongside `servers` in `filby-ui.json`.
+
 ### Embedding
 
-If you already have an admin application, you can serve Filby UI alongside its other pages and use the same authentication and access controls. Pass your configuration to `createUi()` and route requests for the UI to its `fetch()` method. You can connect to remote services by URL or, if your application hosts Filby Framework, pass the initialised Filby instance directly. The [Hono example](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#embedding-filby-ui) shows how to serve Filby UI at `/ui` without exposing the framework’s APIs separately over HTTP.
+If you already have an admin application, you can serve Filby UI alongside its other pages and use the same authentication and access controls. You can connect to remote services by URL or, if your application hosts Filby Framework, pass the initialised Filby instance directly. The [Hono example](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#embedding-filby-ui) shows how to serve Filby UI at `/ui` without exposing the framework’s APIs separately over HTTP.
+
+Create the UI with `const ui = createUi(options)`. The `requestTimeout` option applies only to servers you specify by URL. If you supply a [session store](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#supplying-a-session-store), call `await ui.ready()` to prepare it before accepting requests. Route requests for Filby UI to `ui.fetch(request)` and call `await ui.close()` when your application shuts down.
 
 ### Environments
 
@@ -120,6 +125,67 @@ npm install @filby/github-driver
 ```
 
 Replace the server URLs, repository and Client ID in the example with your own. Restart Filby UI and choose *Sign in to GitHub*. Follow the link, enter the code shown and authorise the app. GitHub applies your repository permissions and branch rules to actions you take in Filby UI.
+
+### Sessions
+
+By default, Filby UI keeps sessions in memory. Users have to sign in again if the instance restarts or another instance handles their next request. A shared store keeps sessions across restarts and makes them available to every instance. The [idle timeout](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#idle-timeout) still applies and defaults to 20 minutes.
+
+The [GitHub Driver](https://github.com/acuminous/filby/blob/main/github-driver/README.md#sessions-and-sign-out) supports shared sessions. To use PostgreSQL with the [Park DB example](#environments), install the [PostgreSQL Session Store](https://github.com/acuminous/filby/blob/main/pg-session-store/README.md) alongside Filby UI.
+
+```bash
+npm install @filby/pg-session-store
+```
+
+This example shows Staging on its own and limits each instance of Filby UI to five database connections. If you already have both environments configured, copy only the `sessions` property into `filby-ui.json` alongside `servers`. Set `store.package` to the name of the npm package and put its [connection settings](https://github.com/acuminous/filby/blob/main/pg-session-store/README.md#connection-and-table-options) in `store.options`.
+
+```json
+{
+  "servers": [
+    {
+      "name": "Park DB",
+      "environment": "Staging",
+      "url": "https://staging.example.com",
+      "source": { "driver": "@filby/github-driver", "branch": "staging" }
+    }
+  ],
+  "drivers": {
+    "@filby/github-driver": {
+      "repository": "example/reference-data",
+      "clientId": "Iv23xxxxxxxxxxxxxxxx"
+    }
+  },
+  "sessions": {
+    "store": {
+      "package": "@filby/pg-session-store",
+      "options": {
+        "host": "db.internal",
+        "database": "filby_ui",
+        "user": "filby_ui",
+        "pool": { "max": 5 }
+      }
+    }
+  }
+}
+```
+
+Filby UI encrypts session data before writing it to the store. Generate a key once and keep it across restarts. Every instance must use the same key and connect to the same session table.
+
+```bash
+openssl rand -base64 32
+```
+
+Save the generated key in `.env` on each instance. If the database requires a password, set `FILBY_PG_SESSION_STORE_PASSWORD` or use the existing `PGPASSWORD` value. Keep `.env` out of source control.
+
+```dotenv
+FILBY_UI_SESSION_KEY="your-generated-key"
+FILBY_PG_SESSION_STORE_PASSWORD="your-database-password"
+```
+
+Start Filby UI from the directory containing `filby-ui.json` and `.env`. The supplied server prepares the store before accepting requests.
+
+```bash
+npx filby-ui --config filby-ui.json --env .env
+```
 
 ### Secrets
 

@@ -6,8 +6,13 @@ For installation, a guided tour and examples of each screen, see the [Filby UI g
 
 - [Configuration file](#configuration-file)
   - [Servers](#servers)
+  - [Request timeout](#request-timeout)
   - [Server IDs and credentials](#server-ids-and-credentials)
   - [Drivers and pipelines](#drivers-and-pipelines)
+  - [Sessions](#sessions)
+    - [Idle timeout](#idle-timeout)
+    - [Session encryption](#session-encryption)
+    - [Replacing the encryption key](#replacing-the-encryption-key)
   - [Refresh and retry settings](#refresh-and-retry-settings)
   - [Guided tours](#guided-tours)
 - [Releases](#releases)
@@ -15,6 +20,7 @@ For installation, a guided tour and examples of each screen, see the [Filby UI g
   - [Deployment status](#deployment-status)
 - [Embedding Filby UI](#embedding-filby-ui)
   - [Supplying drivers](#supplying-drivers)
+  - [Supplying a session store](#supplying-a-session-store)
   - [Access and sessions](#access-and-sessions)
 - [Local development](#local-development)
 
@@ -36,6 +42,7 @@ The only required top-level property is `servers`. The following example serves 
       "adminPath": "/manage"
     }
   ],
+  "requestTimeout": "1m",
   "timeFormat": "precise"
 }
 ```
@@ -44,7 +51,9 @@ The only required top-level property is `servers`. The following example serves 
 | --- | --- |
 | $schema | Give your editor or coding agent the path or URL of the configuration schema. |
 | basePath | Serve Filby UI under a path such as /ui. Defaults to the site root. |
+| requestTimeout | Set the [time limit for each request to a Filby server](#request-timeout). Defaults to 30s. |
 | drivers | Supply [shared settings for each driver](#drivers-and-pipelines), keyed by its npm package name. |
+| sessions | Set the [idle timeout and session store](#sessions) for users signed in to source control. |
 | hooks | Set the [refresh interval](#refresh-and-retry-settings) for hook notifications. |
 | releases | Set [refresh intervals, retries and page size](#refresh-and-retry-settings) for releases. |
 | timeFormat | Display times on Hooks and Releases as relative (the default, for example “3 hours ago”) or precise dates and times. |
@@ -64,6 +73,12 @@ Each entry in `servers` needs a `name` and a `url`. Use the service name, such a
 | source | Enable releases by specifying the driver and the settings it needs for this server. |
 | upstream | Name the environment of the same service that supplies releases to this server. |
 | tour | Offer a [guided tour](#guided-tours) the first time someone opens this server. |
+
+### Request timeout
+
+Set `requestTimeout` alongside `servers` in `filby-ui.json` or in the options you pass to `createUi()`. Use a positive duration such as `500ms`, `30s` or `1m`. The limit applies to each request to a server configured with a `url`. The [GitHub Driver](https://github.com/acuminous/filby/blob/main/github-driver/README.md#driver-options) has its own `requestTimeout` setting.
+
+The default of 30 seconds covers connecting to the server, sending the request and receiving the full response. If the server hasn’t begun to respond when the time runs out, Filby UI reports it as unreachable and returns HTTP 502. If the response has already started, Filby UI cuts it short. Allow more time for large projections or slow connections. If the browser cancels a request, Filby UI also cancels its request to the server.
 
 ### Server IDs and credentials
 
@@ -90,6 +105,46 @@ The [Park DB example](README.md#environments) uses the GitHub Driver. The `drive
 Use the exact environment name for `upstream`, including capitalisation. Both servers must have the same service name, use the same driver and have their own `source`. A pipeline cannot contain a cycle. The GitHub Driver supports one repository with a single starting environment and a distinct branch for each environment. See [GitHub Driver options](../github-driver/README.md#driver-options) for migration folders, namespaces and the package file.
 
 Other drivers can use different settings. For example, a driver supporting several repositories could take a repository in each server’s `source`. The [driver factory](../driver-interface/REFERENCE.md#driver-factory) receives the shared settings as `options` and each server’s settings separately. Filby UI removes `source.driver` and converts `upstream` to the corresponding server ID.
+
+### Sessions
+
+Set `sessions` alongside `servers` in `filby-ui.json`. To change the idle timeout without configuring a store, use `"sessions": { "idleTimeout": "30m" }`. See [Configuring sessions](README.md#sessions) for an example using PostgreSQL.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| sessions.idleTimeout | 20m | How long a user can be inactive before they must sign in again. Use a positive duration such as 30m or 1h. |
+| sessions.store | In memory | Configure a store to share sessions across instances and retain them through restarts. |
+| sessions.store.package | None | Name of the npm package. Required when you configure a store. |
+| sessions.store.options | Empty object | Settings passed to the store, such as the database name. |
+
+The launcher looks for the store package alongside the configuration file, then alongside Filby UI. It passes `options` to the store’s factory at startup. The server waits for the store to be ready before accepting requests. If the store later becomes unavailable, requests that need it return HTTP 502 until it recovers.
+
+To share sessions, give every instance the same store settings, [encryption key](#session-encryption) and [idle timeout](#idle-timeout). The [GitHub Driver](https://github.com/acuminous/filby/blob/main/github-driver/README.md#sessions-and-sign-out) uses the store for pending sign-ins and active sessions. The In-Memory Driver keeps its simulated repository and sessions in one process.
+
+#### Idle timeout
+
+The idle timeout applies to every driver, even when you keep sessions in memory. Opening Filby UI, clicking, tapping or pressing a key on any page counts as activity. Automatic refreshes, retries and polling during sign-in do not. If you leave *Releases* open and your session ends, the sign-in banner reappears on the next successful refresh.
+
+The browser reports activity on its next request. Filby UI records the time of last use at most once per tenth of the timeout. With the default timeout of 20 minutes, it records activity at most once every two minutes. A session can therefore end 18 to 20 minutes after the last reported activity. With a shared store, activity on any instance counts.
+
+Filby UI checks the time of last use against the current timeout. If you shorten it and restart, an existing session that has already exceeded the new limit ends on its next request. A longer timeout can extend a session only while its records still exist. Each instance removes expired and idle records once a minute. Use the same timeout on every instance because the instance with the shortest timeout can remove records for all of them.
+
+#### Session encryption
+
+When you configure a store, Filby UI encrypts each value with AES-256-GCM before writing it. It hashes the record identifier so the store never receives the session ID. The expiry and last-use times remain readable for cleanup. With the default in-memory store, Filby UI keeps values in the process without encryption and needs no keys.
+
+Set `FILBY_UI_SESSION_KEY` to 32 random bytes encoded in standard Base64. The [setup example](README.md#sessions) shows how to generate the key and supply it through an environment file. If Filby UI cannot decrypt a record with either the current or the previous key, it treats the record as missing. Affected users must sign in again.
+
+#### Replacing the encryption key
+
+Filby UI reads records with either `FILBY_UI_SESSION_KEY` or `FILBY_UI_SESSION_KEY_PREVIOUS`. It always writes with the current key. For a rolling restart, make sure every instance can read the new key before any instance starts writing with it.
+
+1. Generate a new key with `openssl rand -base64 32`.
+2. For a rolling restart, first put the new key in `FILBY_UI_SESSION_KEY_PREVIOUS` on every instance. Keep the old key as the current key and restart each instance.
+3. Set `FILBY_UI_SESSION_KEY` to the new key and `FILBY_UI_SESSION_KEY_PREVIOUS` to the old one. Restart every instance.
+4. Once all records written with the old key have expired or been replaced, remove `FILBY_UI_SESSION_KEY_PREVIOUS` and restart the instances.
+
+Reading a record does not re-encrypt it. For example, the GitHub Driver rewrites its token record when it renews the tokens. It renews them on demand, so a user can keep a session active by exploring data without triggering a renewal.
 
 ### Refresh and retry settings
 
@@ -188,7 +243,9 @@ The pending count includes changes awaiting deployment and partially deployed ch
 
 ## Embedding Filby UI
 
-`createUi(options)` returns an object with a Fetch API handler, `fetch(request)`. Use it to serve Filby UI alongside existing routes. In this Hono example, `app` is your application and `filby` is an initialised Filby Framework instance.
+`createUi(options)` returns an object with `ready()`, `fetch(request)` and `close()` methods. Call `await ui.ready()` to initialise the [session store](#supplying-a-session-store) before accepting requests. The promise rejects if initialisation fails. If there is no store to prepare, it resolves immediately.
+
+Use the Fetch API handler to serve Filby UI alongside existing routes. In this Hono example, `app` is your application and `filby` is an initialised Filby Framework instance.
 
 ```js
 import { createUi } from '@filby/ui';
@@ -201,7 +258,7 @@ const ui = createUi({
 app.all('/ui/*', (c) => ui.fetch(c.req.raw));
 ```
 
-Open `/ui` on the application. Filby UI calls `fetchProjections` and `fetchAdmin` on the instance directly. To reach a remote server instead, supply `url` in place of `filby`. A single UI can use both local and remote servers. Keep the mount path and `basePath` in sync, including when a reverse proxy forwards requests.
+Open `/ui` on the application. Filby UI calls `fetchProjections` and `fetchAdmin` on the instance directly. To reach a remote server instead, supply `url` in place of `filby`. A single UI can use both local and remote servers. The [requestTimeout](#request-timeout) option applies only to servers configured by URL. Keep the mount path and `basePath` in sync, including when a reverse proxy forwards requests.
 
 ### Supplying drivers
 
@@ -211,7 +268,7 @@ The launcher imports driver packages by name. When embedding Filby UI, supply th
 import { createUi } from '@filby/ui';
 import { createFilbyDriver } from '@filby/github-driver';
 
-const ui = createUi({
+const options = {
   basePath: '/ui',
   servers: [
     {
@@ -230,12 +287,40 @@ const ui = createUi({
       },
     },
   },
-});
+};
 
+const ui = createUi(options);
 app.all('/ui/*', (c) => ui.fetch(c.req.raw));
 ```
 
 The key in `drivers` must match `source.driver`. A factory that needs no options can be passed directly. You can also pass an existing driver instance configured with the same server IDs Filby UI uses. See the [TypeScript definitions](lib/index.d.ts) for the supported forms.
+
+### Supplying a session store
+
+When embedding Filby UI, use the same `sessions.idleTimeout` and [encryption keys](#session-encryption) as for the launcher. Pass a store instance, a factory function or an object containing `factory` and `options` as `sessions.store`. A factory receives an empty options object by default.
+
+This example adds the [PostgreSQL Session Store](https://github.com/acuminous/filby/blob/main/pg-session-store/README.md#connection-and-table-options) to the `options` from the [driver example](#supplying-drivers). The `createFilbySessionStore` factory reads the password from `FILBY_PG_SESSION_STORE_PASSWORD` and falls back to `PGPASSWORD`. To supply a password yourself or reuse an existing connection pool, [create the store directly](https://github.com/acuminous/filby/blob/main/pg-session-store/README.md#embedding-filby-ui).
+
+```js
+import { createUi } from '@filby/ui';
+import { createFilbySessionStore } from '@filby/pg-session-store';
+
+const ui = createUi({
+  ...options,
+  sessions: {
+    idleTimeout: '30m',
+    store: {
+      factory: createFilbySessionStore,
+      options: { table: 'filby_ui_session' },
+    },
+  },
+});
+
+await ui.ready();
+app.all('/ui/*', (c) => ui.fetch(c.req.raw));
+```
+
+Supply a driver factory so Filby UI can pass it the session store. An existing driver instance keeps its own session management. When your application shuts down, call `await ui.close()` to stop the cleanup timer and close the store if it provides a `close()` method.
 
 ### Access and sessions
 
@@ -243,7 +328,7 @@ Signing in to source control authorises actions in the repository. It does not r
 
 Serve the UI and its routes from the same origin. Sign-in and release actions require requests from the UI’s own origin, and pages can only be framed by the same origin. Use HTTPS outside local development. If TLS terminates at a reverse proxy, configure it to set `X-Forwarded-Proto: https` so Filby UI marks its session cookies as secure.
 
-Filby UI uses a separate HTTP-only session cookie for each driver, scoped to the UI base path. When a driver keeps sessions in memory, route each user’s requests to the same instance from the start of sign-in. See [GitHub Driver sessions](../github-driver/README.md#sessions-and-sign-out) for its session affinity and sign-out behaviour.
+Filby UI uses a separate HTTP-only session cookie for each driver, scoped to the UI base path. Sessions end after the [idle timeout](#idle-timeout), even if the browser tab remains open. See [GitHub Driver sessions](https://github.com/acuminous/filby/blob/main/github-driver/README.md#sessions-and-sign-out) for details of token renewal and revocation.
 
 ## Local development
 

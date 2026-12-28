@@ -87,9 +87,9 @@ Each driver supports one of three authentication methods.
 | Device code | Enters a code supplied by Filby UI on the SCM's authentication page. |
 | Redirect | Visits the SCM's authentication page and is redirected back to Filby UI. |
 
-Once authentication succeeds, the driver issues a session identifier and returns it to Filby UI with details of the signed-in user. Filby UI supplies the session identifier with subsequent requests that require the user's identity. A single driver instance serves multiple users concurrently. The driver must therefore identify the user from the session supplied with each request.
+Once the user signs in, the driver returns a new session ID and the user’s details to Filby UI. A single driver instance serves multiple users concurrently. Filby UI supplies the session ID with subsequent requests so the driver can identify the user and act on their behalf.
 
-If you run multiple instances of Filby UI and your driver keeps pending sign-ins and authenticated sessions in memory, configure your load balancer to use *session affinity*. This ensures that each user's requests reach the same instance from the start of sign-in until they sign out. Filby UI only sets its session cookie once sign-in succeeds, so the load balancer cannot rely on that cookie alone. If the instance restarts, its users must sign in again. You can [avoid the need for session affinity](https://github.com/acuminous/filby/blob/main/driver-interface/REFERENCE.md#authentication) by writing a driver that shares pending sign-ins and authenticated sessions across instances.
+Keep pending sign-ins and active sessions in the [session store](https://github.com/acuminous/filby/blob/main/driver-interface/REFERENCE.md#session-store) supplied by Filby UI. The default store keeps records in memory. If Filby UI restarts or another instance handles the next request, the user has to sign in again. With a [shared store](https://github.com/acuminous/filby/blob/main/ui/README.md#sessions), any instance can look up the session. Read the record on each request so your driver picks up renewed credentials and recognises when the user has signed out.
 
 ### Capabilities, access and hints
 
@@ -123,7 +123,7 @@ Filby UI displays the message to the user. The driver can also include a link to
 
 ### Packaging
 
-The entry point of your driver's npm package must export a function named `createFilbyDriver`. Filby UI calls this function once at startup, supplying the driver's configuration and the servers that use it. The function must validate the configuration and return an implementation of the `Driver` interface synchronously.
+The entry point of your driver's npm package must export a function named `createFilbyDriver`. Filby UI calls this function once at startup, supplying the driver’s configuration, the servers that use it and the session store. The function must validate the configuration and return an implementation of the `Driver` interface synchronously.
 
 The following example shows the entry point for a driver whose implementation is provided by `createDriver`.
 
@@ -133,7 +133,7 @@ import { createDriver } from './driver.js';
 import type { Options } from './options.js';
 
 export const createFilbyDriver: DriverFactory<Options> =
-  ({ options, servers }) => createDriver(options, servers);
+  ({ options, servers, sessionStore }) => createDriver(options, servers, sessionStore);
 ```
 
 See [Configuring drivers](https://github.com/acuminous/filby/tree/main/ui#drivers) for details of how Filby UI loads and configures a driver.
@@ -152,6 +152,10 @@ To run the tests, provide a test fixture that implements the [`Fixture` interfac
 - A means of resetting the test environment between tests.
 
 Use an isolated test repository or a test double of your SCM. The [In-Memory Driver's test fixture](https://github.com/acuminous/filby/blob/main/in-memory-driver/src/fixture.ts) provides a working example.
+
+To test shared sessions, implement `otherInstance()` on your fixture. The tests check that both instances recognise a session and that signing out on either ends it. For device authentication, they also check that one instance can continue a sign-in started on the other. If your driver renews access, implement `accessExpires()` and `renewals()` so the tests can check that concurrent requests trigger only one renewal.
+
+If you are writing a session store, run the [session store compliance tests](https://github.com/acuminous/filby/blob/main/driver-interface/REFERENCE.md#testing-a-session-store) against it. These use a separate fixture that supplies an empty store for each test.
 
 ### Using the built-in Node.js test runner
 

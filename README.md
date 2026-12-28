@@ -34,6 +34,7 @@ You can build and run a reference data service using the framework alone. Add Fi
 | [Driver Interface](#driver-interface) | [`driver-interface/`](driver-interface) | Define how Filby UI connects to source control to manage releases through a GitOps workflow. |
 | [GitHub Driver](#github-driver) | [`github-driver/`](github-driver) | Connect Filby UI to GitHub. |
 | [In-Memory Driver](#in-memory-driver) | [`in-memory-driver/`](in-memory-driver) | Explore and test the GitOps workflow without a real repository. |
+| [PostgreSQL Session Store](#postgresql-session-store) | [`pg-session-store/`](pg-session-store) | Keep users signed in across restarts and share sessions between instances of Filby UI. |
 | [Sandbox](#sandbox) | [`sandbox/`](sandbox) | Test Filby UI locally against simulated deployment scenarios and server failures. |
 | [Tutorials](#tutorials) | [`tutorials/`](tutorials) | Learn how to use Filby through step-by-step guides. |
 | [Examples](#examples) | [`examples/`](examples) | Explore a working reference data service and its migrations. |
@@ -86,6 +87,10 @@ The [GitHub Driver](github-driver/README.md) connects Filby UI to a GitHub repos
 
 The [In-Memory Driver](in-memory-driver/README.md) lets you explore the GitOps workflow without a real repository or a source control account. It is also useful for testing changes to Filby during development. The driver stores users, drafts, changes and releases in memory. All changes are lost when the driver stops. The holiday park example and the [sandbox](#sandbox) both use this driver.
 
+### PostgreSQL Session Store
+
+By default, Filby UI keeps sessions in memory. Users must sign in again if the instance restarts or their next request reaches a different instance. The [PostgreSQL Session Store](pg-session-store/README.md) lets instances share sessions and retain them across restarts.
+
 ### Sandbox
 
 The [Sandbox](sandbox/README.md) lets you test Filby UI locally in situations that can be difficult to reproduce with real servers. For example, you can simulate a partially deployed release, an unresponsive server or multiple instances of a service running different versions. Use the control page to switch between scenarios or change the state of individual servers. A JSON API lets you automate the same operations in tests. The sandbox requires neither a database nor a source control account.
@@ -105,7 +110,7 @@ The [holiday park service](examples/holiday-park) is a working example with park
 
 ## Development
 
-Filby is developed in a monorepo using [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces/). Each package has its own directory, dependencies and scripts. npm links the local packages together so that changes to one package can be developed and tested alongside the packages that depend on it. The framework, user interface, driver interface and GitHub driver are independently versioned, each with its own changelog and npm release process.
+Filby is developed in a monorepo using [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces/). Each package has its own directory, dependencies and scripts. npm links the local packages together so that changes to one package can be developed and tested alongside the packages that depend on it. The framework, user interface, driver interface, GitHub driver and PostgreSQL session store are independently versioned, each with its own changelog and npm release process.
 
 You will need Node.js 22.15 or later and Docker with Compose. Install the dependencies for all workspaces from the repository root.
 
@@ -115,7 +120,7 @@ npm ci
 
 ### Running the tests
 
-Start the PostgreSQL containers used by the framework and holiday park tests.
+Start the PostgreSQL containers used by the framework, session store and holiday park tests.
 
 ```bash
 npm run docker -- --wait
