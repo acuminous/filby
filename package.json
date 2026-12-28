@@ -11,6 +11,7 @@
     "github-driver",
     "pg-session-store",
     "sandbox",
+    "website",
     "examples/holiday-park"
   ],
   "scripts": {

@@ -1,0 +1,178 @@
+@import '@fontsource-variable/schibsted-grotesk';
+@import '@fontsource-variable/figtree';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+:root {
+  --ink: #0b2b2f;
+  --deep: #04343a;
+  --teal: #06474c;
+  --mint: #7df3cc;
+  --tick: #1fa97e;
+  --link: #0b6b50;
+  --pale-text: #d5efe8;
+  --hairline: #c5d8d2;
+  --bright: linear-gradient(#93f6d3, #3fd6a2);
+  --button: linear-gradient(#17565c, #04292d);
+  --tile: linear-gradient(#fff, #d3f3e7);
+  --dark: linear-gradient(160deg, var(--teal), #022529);
+  --light: linear-gradient(165deg, #f1f8f5, #dcece6);
+  --inset: linear-gradient(165deg, #eaf6f1, #d8ebe4);
+  --head: 'Schibsted Grotesk Variable', sans-serif;
+  --body: 'Figtree Variable', sans-serif;
+  --code: 'IBM Plex Mono', monospace;
+  --title: clamp(1.9rem, 3vw, 2.7rem);
+  --subtitle: clamp(1.6rem, 2.3vw, 2.05rem);
+  --width: min(78rem, 100% - 3rem);
+  --gap: 1.25rem;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 var(--body);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+pre {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.035em;
+}
+
+h1 {
+  font-size: var(--title);
+  line-height: 1.08;
+}
+
+h2 {
+  font-size: var(--subtitle);
+  line-height: 1.1;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid #f0664a;
+  outline-offset: 3px;
+}
+
+main {
+  width: var(--width);
+  margin: var(--gap) auto 0;
+  display: grid;
+  gap: var(--gap);
+}
+
+main > * {
+  min-width: 0;
+}
+
+.panel {
+  border-radius: 2rem;
+  padding: 2rem 2.5rem 2.25rem;
+}
+
+.light {
+  background: var(--light);
+}
+
+.dark {
+  color: #fff;
+  background: radial-gradient(38rem 22rem at 85% 0, #12736f, transparent 70%), var(--dark);
+}
+
+.intro {
+  margin-top: 0.6rem;
+  font-size: 1.12rem;
+  line-height: 1.5;
+  color: var(--pale-text);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.95rem 1.65rem;
+  border-radius: 99rem;
+  background: var(--button);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32), 0 0.9rem 1.6rem -0.7rem rgb(2 45 45 / 0.65);
+  transition: transform 0.18s, filter 0.18s;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+
+.github {
+  width: 1.2em;
+  flex: none;
+  fill: currentColor;
+}
+
+.two-up {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+@media (max-width: 62rem) {
+  .two-up {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .panel {
+    padding: 1.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .button:hover {
+    transition: none;
+    transform: none;
+  }
+}

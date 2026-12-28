@@ -1,0 +1,261 @@
+---
+import Page from '../layouts/Page.astro';
+
+const CARDS = [
+  { name: 'PIM', role: 'Looks after product data and marketing content', advice: 'Use Filby instead, or alongside', icon: '<path d="M-9-5L0-10L9-5V5L0 10L-9 5zM-9-5L0 0L9-5M0 0V10"/>' },
+  { name: 'CMS', role: 'Looks after pages, articles and images', advice: 'Use Filby alongside', icon: '<path d="M-7-10H3L8-5V10H-7zM-3-1H4M-3 4H4"/>' },
+  { name: 'CRM', role: 'Looks after customer contacts and sales', advice: 'Use Filby alongside', icon: '<circle cy="-4" r="4.5"/><path d="M-9 9c0-9 18-9 18 0"/>' },
+  { name: 'CDP', role: 'Looks after customer profiles', advice: 'Use Filby alongside', icon: '<circle r="9"/><circle r="4"/><path d="M0-9V-4M9 0H4"/>' },
+];
+const YES = true;
+const NO = false;
+const ROWS = [
+  ['Schedule changes for any date', YES, 'Varies', 'Often basic', 'Varies', NO],
+  ['Preview them before they go live', YES, 'Varies', 'Pages only', NO, NO],
+  ['Approve them, with a full history', YES, 'Varies', 'Pages only', 'Varies', NO],
+  ['Look up what applied in the past', YES, 'Varies', 'Page versions', 'Customer history', 'Customer history'],
+];
+---
+<Page path="/how-it-compares/">
+  <section class="panel opening">
+    <h1>Closest to a PIM. At home beside your CMS, CRM and CDP.</h1>
+    <ul>
+      {CARDS.map(({ name, role, advice, icon }) => (
+        <li>
+          <span class="disc"><svg viewBox="-12 -12 24 24" aria-hidden="true" set:html={icon} /></span>
+          <h2>{name}</h2>
+          <p>{role}</p>
+          <b>{advice}</b>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="panel light">
+    <h2 id="table-title">What Filby can do for your product data</h2>
+    <div class="scroller" role="region" aria-labelledby="table-title" tabindex="0">
+      <table>
+        <thead><tr><td></td><th scope="col">Filby</th><th scope="col">PIM</th><th scope="col">CMS</th><th scope="col">CRM</th><th scope="col">CDP</th></tr></thead>
+        <tbody>
+          {ROWS.map(([task, ...answers]) => (
+            <tr>
+              <th scope="row">{task}</th>
+              {answers.map((answer) => (
+                <td>
+                  {answer === YES && <span class="yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><path d="m5 12.500 5 5 9-11"/></svg></span>}
+                  {answer === NO && <span class="no" role="img" aria-label="No"></span>}
+                  {typeof answer === 'string' && answer}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="two-up">
+    <section class="panel dark choose">
+      <h2>Choose Filby if</h2>
+      <ul>
+        <li>Your product attributes change monthly, quarterly or yearly</li>
+        <li>Many services must see the same data at the same moment</li>
+        <li>You need to know what applied in the past</li>
+        <li>You have engineers who can set it up</li>
+      </ul>
+    </section>
+    <section class="panel light choose">
+      <h2>Choose a regular PIM if</h2>
+      <ul>
+        <li>You sell physical goods that need photos and rich descriptions</li>
+        <li>Your team spends its days enriching product content</li>
+        <li>You need ready-made links to shops and marketplaces</li>
+        <li>You’d rather buy a hosted service than run your own</li>
+      </ul>
+    </section>
+  </div>
+</Page>
+
+<style>
+  .opening {
+    padding: 2.1rem 2.5rem 2.25rem;
+    background: radial-gradient(44rem 24rem at 88% 0, #d9f8ec, transparent 70%), linear-gradient(150deg, #c9f0e1, #a9dfca);
+  }
+
+  .opening ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.6rem;
+  }
+
+  .opening li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.35rem 1.4rem 1.4rem;
+    border-radius: 1.5rem;
+    background: linear-gradient(170deg, #fff, #effbf6);
+    box-shadow: inset 0 1px 0 #fff, 0 1.4rem 2rem -1.3rem rgb(3 70 62 / 0.55);
+  }
+
+  .disc {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background: var(--button);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+  }
+
+  .disc svg {
+    width: 1.6rem;
+    fill: none;
+    stroke: var(--mint);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .opening h2 {
+    margin-top: 0.8rem;
+    font-size: 1.6rem;
+    line-height: 1.02;
+  }
+
+  .opening p {
+    margin: 0.25rem 0 0.9rem;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .opening b {
+    margin-top: auto;
+    color: var(--link);
+    font-weight: 600;
+  }
+
+  .scroller {
+    margin-top: 1.2rem;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-spacing: 0;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 0.85rem 0.6rem;
+    border-bottom: 1px solid #c9dbd5;
+    font-size: 1rem;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  thead th {
+    font: 700 1.2rem var(--head);
+  }
+
+  tr > :first-child {
+    width: 31%;
+    padding-left: 0;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  tr > :nth-child(2) {
+    background: #fff;
+  }
+
+  thead tr > :nth-child(2) {
+    border-radius: 1.2rem 1.2rem 0 0;
+    font-size: 1.35rem;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  tbody tr:last-child > :nth-child(2) {
+    border-radius: 0 0 1.2rem 1.2rem;
+  }
+
+  .yes {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--bright);
+  }
+
+  .yes svg {
+    width: 1.2rem;
+    fill: none;
+    stroke: var(--deep);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .no {
+    display: inline-block;
+    width: 0.95rem;
+    height: 0.18rem;
+    border-radius: 1rem;
+    background: #68827d;
+    vertical-align: middle;
+  }
+
+  .choose.dark {
+    background: radial-gradient(30rem 18rem at 90% 0, #12736f, transparent 70%), var(--dark);
+  }
+
+  .choose ul {
+    display: grid;
+    gap: 0.7rem;
+    margin-top: 1.1rem;
+  }
+
+  .choose li {
+    position: relative;
+    padding-left: 1.8rem;
+    line-height: 1.4;
+  }
+
+  .choose li::before {
+    content: '';
+    position: absolute;
+    top: 0.38em;
+    left: 0.2rem;
+    width: 0.8rem;
+    height: 0.42rem;
+    border: solid var(--tick);
+    border-width: 0 0 0.17rem 0.17rem;
+    transform: rotate(-45deg);
+  }
+
+  .dark li::before {
+    border-color: var(--mint);
+  }
+
+  @media (max-width: 62rem) {
+    .opening ul {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    table {
+      min-width: 44rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .opening {
+      padding: 1.75rem;
+    }
+  }
+</style>

@@ -1,0 +1,97 @@
+---
+import { GITHUB, PAGES } from '../site.js';
+import Icon from './Icon.astro';
+import Logo from './Logo.astro';
+
+const { path } = Astro.props;
+---
+<header>
+  <div>
+    <a class="brand" href="/" aria-label="Filby home"><Logo />Filby</a>
+    <nav aria-label="Main">
+      {PAGES.filter(({ menu }) => menu).map((page) => <a href={page.path} aria-current={page.path === path ? 'page' : undefined}>{page.menu}</a>)}
+    </nav>
+    <a class="button" href={GITHUB}><Icon name="github" />GitHub</a>
+  </div>
+</header>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgb(255 255 255 / 0.92);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid #dfe9e6;
+  }
+
+  div {
+    width: var(--width);
+    margin: auto;
+    padding-block: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-right: auto;
+    font: 800 1.7rem/1 var(--head);
+    letter-spacing: -0.04em;
+    text-decoration: none;
+  }
+
+  .brand :global(svg) {
+    width: 1.75rem;
+  }
+
+  nav {
+    display: flex;
+    gap: 1.75rem;
+  }
+
+  nav a {
+    padding: 0.35rem 0;
+    border-bottom: 2px solid transparent;
+    text-decoration: none;
+  }
+
+  nav a:hover {
+    border-color: #b5dccf;
+  }
+
+  nav a[aria-current] {
+    border-color: #26bd8e;
+    font-weight: 600;
+  }
+
+  .button {
+    padding: 0.65rem 1.3rem;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32);
+  }
+
+  @media (max-width: 62rem) {
+    div {
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    nav {
+      flex-wrap: wrap;
+      gap: 0.4rem 1.2rem;
+      margin-left: auto;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    nav {
+      order: 3;
+      width: 100%;
+      margin-left: 0;
+    }
+  }
+</style>

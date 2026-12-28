@@ -1,0 +1,35 @@
+---
+import { FAQS } from '../faqs.js';
+---
+<section class="faqs panel light">
+  <h2>Frequently asked questions</h2>
+  <div>
+    {FAQS.map(({ question, answer }) => <div><h3>{question}</h3><p set:html={answer} /></div>)}
+  </div>
+</section>
+
+<style>
+  section > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.6rem 3.5rem;
+    margin-top: 1.3rem;
+  }
+
+  h3 {
+    font-size: 1.15rem;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+  }
+
+  @media (max-width: 40rem) {
+    section > div {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

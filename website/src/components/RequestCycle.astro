@@ -1,0 +1,168 @@
+---
+import { PLANS } from '../plans.js';
+import LiveDate from './LiveDate.astro';
+import Logo from './Logo.astro';
+
+const SYSTEMS = ['Website', 'Billing', 'Partners', 'Analytics'];
+const records = [...PLANS]
+  .sort((a, b) => a.plan.localeCompare(b.plan))
+  .map((plan) => `  { ${Object.entries(plan).map(([key, value]) => `"${key}": "${value}"`).join(', ')} }`);
+const response = `[\n${records.join(',\n')}\n]`;
+---
+<div class="cycle">
+  <div class="filby"><Logo />Filby</div>
+  <ol>
+    <li class="request"><code>GET /api/projections/Plans/v1?fby_at=<LiveDate kind="iso" />T12:00:00Z</code></li>
+    <li class="response"><code>307 Temporary Redirect</code><span>to change set 42</span></li>
+    <li class="request"><code>GET /api/projections/Plans/v1?fby_change_set_id=42</code></li>
+    <li class="response"><code>200 OK</code><span>cache forever</span><pre class="json" role="region" aria-label="Example response" tabindex="0">{response}</pre></li>
+  </ol>
+  <ul aria-label="Your systems">{SYSTEMS.map((system) => <li>{system}</li>)}<li class="more">More</li></ul>
+</div>
+
+<style>
+  .cycle {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr) 8rem;
+    gap: 1.1rem;
+    margin-top: 1.5rem;
+  }
+
+  .filby {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 1.6rem;
+    background: var(--bright);
+    font: 700 1.75rem var(--head);
+    letter-spacing: -0.03em;
+  }
+
+  .filby :global(svg) {
+    width: 2.6rem;
+    color: var(--teal);
+  }
+
+  ul {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.8rem;
+    border-radius: 1.6rem;
+    background: var(--inset);
+  }
+
+  ul li {
+    display: grid;
+    place-items: center;
+    min-height: 2.4rem;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 0.6rem 1.2rem -0.9rem rgb(3 60 58 / 0.5);
+    font: 700 1.1rem var(--head);
+  }
+
+  .more {
+    border: 1.5px dashed var(--tick);
+    background: none;
+    box-shadow: none;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 1rem;
+  }
+
+  ol li {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.8rem;
+    padding: 0 1.2rem 0.75rem;
+  }
+
+  ol li::before {
+    content: '';
+    position: absolute;
+    top: 2.05rem;
+    left: 0;
+    right: 0;
+    height: 0.16rem;
+    background: var(--tick);
+  }
+
+  ol li::after {
+    content: '';
+    position: absolute;
+    top: 1.72rem;
+    border: 0.42rem solid transparent;
+  }
+
+  ol .request::before {
+    left: 0.5rem;
+  }
+
+  ol .request::after {
+    left: -0.3rem;
+    border-right: 0.75rem solid var(--tick);
+  }
+
+  ol .response::before {
+    right: 0.5rem;
+  }
+
+  ol .response::after {
+    right: -0.3rem;
+    border-left: 0.75rem solid var(--tick);
+  }
+
+  code {
+    min-width: 0;
+    font: 500 0.95rem / 1.6rem var(--code);
+    overflow-wrap: anywhere;
+  }
+
+  ol span {
+    line-height: 1.6rem;
+  }
+
+  pre {
+    width: 100%;
+    margin-top: 1rem;
+    padding: 0.85rem;
+    border: 1px solid var(--hairline);
+    border-radius: 0.9rem;
+    background: #f1f8f5;
+    font: 400 0.75rem / 1.65 var(--code);
+    overflow-x: auto;
+  }
+
+  @media (max-width: 62rem) {
+    .cycle {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .filby {
+      flex-direction: row;
+      padding: 0.8rem;
+    }
+
+    ul {
+      grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    }
+
+    ol li {
+      padding: 0.1rem 0 0.1rem 1rem;
+      border-left: 0.16rem solid var(--tick);
+    }
+
+    ol li::before,
+    ol li::after {
+      display: none;
+    }
+  }
+</style>

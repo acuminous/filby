@@ -17,17 +17,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          mkdir -p site/lib/export
-          cp _config.yml site/
-          cp framework/README.md framework/CHANGELOG.md site/
-          cp framework/lib/schema.json site/lib/
-          cp framework/lib/export/bundle-schema.json site/lib/export/
-      - uses: actions/jekyll-build-pages@v1
+      - uses: actions/setup-node@v7
         with:
-          source: site
-          destination: _site
+          node-version: 24.x
+      - run: npm ci
+      - run: npm test --workspace website
       - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist
 
   deploy:
     if: github.ref == 'refs/heads/main'

@@ -1,0 +1,11 @@
+---
+import { liveDate } from '../live-dates.js';
+
+const { kind } = Astro.props;
+---
+<span data-date={kind}>{liveDate(kind, new Date())}</span><script>
+  import { liveDate } from '../live-dates.js';
+
+  const today = new Date();
+  for (const element of document.querySelectorAll('[data-date]')) element.textContent = liveDate(element.dataset.date, today);
+</script>

@@ -1,0 +1,70 @@
+---
+import { PLANS } from '../plans.js';
+import LiveDate from './LiveDate.astro';
+---
+<div class="inset">
+  <div class="caption"><b><LiveDate kind="season" /> plans</b><span>Effective <LiveDate kind="effective" /></span></div>
+  <div class="sheet" role="region" aria-label="Example spreadsheet" tabindex="0">
+    <table>
+      <thead>
+        <tr aria-hidden="true"><td></td><td>A</td><td>B</td><td>C</td><td>D</td></tr>
+        <tr><td aria-hidden="true">1</td><th scope="col">Plan</th><th scope="col">Roaming</th><th scope="col">Hotspot data</th><th scope="col">Contract</th></tr>
+      </thead>
+      <tbody>
+        {PLANS.map(({ plan, roaming, hotspot_data, contract }, index) => <tr><td aria-hidden="true">{index + 2}</td><th scope="row">{plan}</th><td>{roaming}</td><td>{hotspot_data}</td><td>{contract}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <p>Approved by Sarah, in Filby UI</p>
+</div>
+
+<style>
+  .sheet {
+    border: 1px solid var(--hairline);
+    border-radius: 0.7rem;
+    background: #fff;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+    line-height: 1.25;
+  }
+
+  th,
+  td {
+    padding: 0.55rem 0.6rem;
+    border: solid #dbe7e3;
+    border-width: 0 1px 1px 0;
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  thead th {
+    font-weight: 600;
+  }
+
+  tr > :last-child {
+    border-right: 0;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  thead tr:first-child td,
+  tr > td:first-child {
+    padding: 0.25rem 0.5rem;
+    background: #eaf3f0;
+    color: #56716e;
+    font-size: 0.8rem;
+    text-align: center;
+  }
+
+  p {
+    margin-top: 0.75rem;
+  }
+</style>

@@ -1,0 +1,13 @@
+- operation: ADD_ENTITY
+  name: Plan
+  fields:
+    Plan: TEXT
+    Roaming: TEXT
+    Hotspot data: TEXT
+    Contract: TEXT
+  key:
+    - Plan
+
+- operation: ADD_PROJECTION
+  name: Plans
+  root: Plan@1

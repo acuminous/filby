@@ -1,0 +1,45 @@
+---
+import '../styles/global.css';
+import Menu from '../components/Menu.astro';
+import NextBar from '../components/NextBar.astro';
+import { ORIGIN, PAGES } from '../site.js';
+
+const { path } = Astro.props;
+const page = PAGES.find((candidate) => candidate.path === path);
+const title = page?.title ?? 'Page not found - Filby';
+---
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{title}</title>
+    {page ? (
+      <>
+        <link rel="canonical" href={`${ORIGIN}${path}`}>
+        <meta name="description" content={page.description}>
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Filby">
+        <meta property="og:locale" content="en_GB">
+        <meta property="og:title" content={title}>
+        <meta property="og:description" content={page.description}>
+        <meta property="og:url" content={`${ORIGIN}${path}`}>
+        <meta property="og:image" content={`${ORIGIN}/link-preview.jpg`}>
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="Filby. Distributed product data that understands time.">
+        <meta name="twitter:card" content="summary_large_image">
+      </>
+    ) : <meta name="robots" content="noindex">}
+    <meta name="theme-color" content="#06474c">
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <slot name="head" />
+  </head>
+  <body>
+    <Menu path={path} />
+    <main><slot /></main>
+    {page && <NextBar path={path} />}
+  </body>
+</html>

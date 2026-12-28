@@ -1,0 +1,84 @@
+---
+import { GITHUB, PAGES } from '../site.js';
+import Icon from './Icon.astro';
+
+const { path } = Astro.props;
+const page = PAGES[PAGES.findIndex((candidate) => candidate.path === path) + 1];
+---
+<a class="next" href={page?.path ?? GITHUB}>
+  <span class="label"><span class="lead">Next</span> {page?.menu ?? 'Get Filby on GitHub'}</span>
+  <span class="disc"><Icon name={page ? 'arrow' : 'github'} /></span>
+</a>
+
+<style>
+  .next {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: var(--width);
+    margin: var(--gap) auto 4rem;
+    padding: 1.25rem 1.5rem 1.25rem 2.5rem;
+    border-radius: 2rem;
+    color: #fff;
+    text-decoration: none;
+    background: radial-gradient(30rem 12rem at 90% 0, #12736f, transparent 70%), var(--dark);
+  }
+
+  .label {
+    font: 550 clamp(1.3rem, 2vw, 1.7rem) / 1.2 var(--head);
+    letter-spacing: -0.03em;
+  }
+
+  .lead {
+    margin-right: 0.45rem;
+    font-weight: 400;
+    color: var(--mint);
+  }
+
+  .disc {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--bright);
+    transition: transform 0.2s;
+  }
+
+  .disc :global(svg) {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: var(--deep);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .disc :global(.github) {
+    fill: var(--deep);
+    stroke: none;
+  }
+
+  .next:hover .disc {
+    transform: translateX(0.3rem);
+  }
+
+  .next:focus-visible {
+    outline-color: var(--tick);
+  }
+
+  @media (max-width: 40rem) {
+    .next {
+      padding-left: 1.5rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .disc {
+      transition: none;
+    }
+  }
+</style>

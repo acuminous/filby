@@ -1,0 +1,362 @@
+---
+import { timeline } from '../dates.js';
+import { comingQuestion, layout, position, show, years } from '../timeline.js';
+
+const range = timeline(new Date());
+const { label, on, description } = show(range, [range.today]);
+let index = 0;
+---
+<div class="timeline">
+  <div class="questions" role="group" aria-label="Who is asking">
+    <button type="button" data-ask="lastYear" aria-pressed="false"><b>Marketing</b>How do we compare with last year?</button>
+    <button type="button" data-ask="today" aria-pressed="true"><b>Website</b>What applies today?</button>
+    <button type="button" data-ask="next" aria-pressed="false"><b>Product</b><span class="coming">{comingQuestion(range)}</span></button>
+  </div>
+  <div class="lanes">
+    <div class="lane years"><div></div><div class="track">{years(range).map(({ year, left }) => <i style={`left:${left}`}>{year}</i>)}</div></div>
+    {layout(range).map(({ name, values }) => (
+      <div class="lane">
+        <h3>{name}</h3>
+        <div class="track">{values.map(({ value, left, width }) => <span class:list={['value', { on: on[index++] }]} style={`left:${left};width:${width}`}>{value}</span>)}</div>
+      </div>
+    ))}
+    <div class="lane pick">
+      <div class="picked"><button type="button" class="play" aria-label="Play through the dates"></button><output id="when" for="date" aria-live="off">{label}</output></div>
+      <div class="track"><input id="date" type="range" autocomplete="off" min="0" max={range.days - 1} value={range.today} aria-label="Choose a date" aria-valuetext={description}></div>
+    </div>
+    <div class="cursors"><div class="cursor earlier" hidden></div><div class="cursor" style={`left:${position(range, range.today)}`}></div></div>
+  </div>
+</div>
+
+<script>
+  import { monthOffset, timeline } from '../dates.js';
+  import { comingQuestion, layout, position, show, years } from '../timeline.js';
+
+  const PLAY_TIME = 9000;
+  const MONTHS = 24;
+
+  const root = document.querySelector('.timeline');
+  const find = (selector) => root.querySelector(selector);
+  const slider = find('#date');
+  const play = find('.play');
+  const values = [...root.querySelectorAll('.value')];
+  const questions = [...root.querySelectorAll('[data-ask]')];
+  const [earlier, cursor] = root.querySelectorAll('.cursor');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const range = timeline(new Date());
+  const last = range.days - 1;
+  let frame = 0;
+
+  function draw(days, asked) {
+    const { label, on, description } = show(range, days);
+    find('#when').textContent = label;
+    slider.setAttribute('aria-valuetext', description);
+    values.forEach((value, index) => value.classList.toggle('on', on[index]));
+    cursor.style.left = position(range, days.at(-1));
+    earlier.style.left = position(range, days[0]);
+    earlier.hidden = days.length === 1;
+    for (const question of questions) question.setAttribute('aria-pressed', String(question.dataset.ask === asked));
+  }
+
+  function ask(asked) {
+    stop();
+    slider.value = asked === 'next' ? range.next : range.today;
+    draw(asked === 'lastYear' ? [range.lastYear, range.today] : [Number(slider.value)], asked);
+  }
+
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    play.classList.remove('playing');
+    play.setAttribute('aria-label', 'Play through the dates');
+  }
+
+  function start() {
+    const from = Number(slider.value) >= last - 1 ? 0 : Number(slider.value);
+    const started = performance.now();
+    play.classList.add('playing');
+    play.setAttribute('aria-label', 'Pause');
+    const step = (now) => {
+      const day = Math.min(last, from + ((now - started) / PLAY_TIME) * range.days);
+      const month = Math.floor((day / range.days) * MONTHS);
+      slider.value = day < last && reducedMotion.matches ? monthOffset(range, month) : day;
+      draw([Number(slider.value)]);
+      if (day >= last) stop();
+      else frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }
+
+  slider.max = last;
+  layout(range).flatMap((lane) => lane.values).forEach(({ left, width }, index) => Object.assign(values[index].style, { left, width }));
+  find('.coming').textContent = comingQuestion(range);
+  find('.years .track').replaceChildren(
+    ...years(range).map(({ year, left }) => {
+      const mark = document.createElement('i');
+      mark.textContent = year;
+      mark.style.left = left;
+      return mark;
+    }),
+  );
+
+  play.addEventListener('click', () => (frame ? stop() : start()));
+  slider.addEventListener('pointerdown', stop);
+  slider.addEventListener('input', () => {
+    stop();
+    draw([Number(slider.value)]);
+  });
+  for (const question of questions) question.addEventListener('click', () => ask(question.dataset.ask));
+  ask('today');
+</script>
+
+<style>
+  .timeline {
+    margin-top: 1.6rem;
+    padding: 1.25rem 1.5rem 1rem;
+    border-radius: 1.5rem;
+    background: rgb(0 18 20 / 0.45);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  }
+
+  .questions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .questions button {
+    padding: 0.65rem 1.1rem;
+    border: 0;
+    border-radius: 1.25rem;
+    text-align: left;
+    background: rgb(255 255 255 / 0.09);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  }
+
+  .questions b {
+    display: block;
+    font: 700 1.15rem/1.2 var(--head);
+    letter-spacing: -0.02em;
+  }
+
+  .questions [aria-pressed='true'] {
+    color: var(--ink);
+    background: linear-gradient(#fff, #d9f6ec);
+  }
+
+  .lanes {
+    position: relative;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .lane {
+    display: grid;
+    grid-template-columns: 15rem 1fr;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  h3 {
+    font: 600 1rem/1.3 var(--body);
+  }
+
+  .track {
+    position: relative;
+    height: 2.6rem;
+  }
+
+  .value {
+    position: absolute;
+    inset-block: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: 0.9rem;
+    border-radius: 0.9rem;
+    background: #0d4349;
+    color: #a9c8c8;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .on {
+    color: var(--ink);
+    background: linear-gradient(#93f6d3, #43d9a5);
+    box-shadow: inset 0 1px 0 #fff;
+  }
+
+  .years .track {
+    height: 1.4rem;
+  }
+
+  .years :global(i) {
+    position: absolute;
+    inset-block: 0;
+    padding-left: 0.6rem;
+    border-left: 2px solid #5f8f92;
+    color: #bdd6d6;
+    font-style: normal;
+  }
+
+  .pick {
+    margin-top: 0.2rem;
+  }
+
+  .picked {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  output {
+    font: 700 1.2rem/1 var(--head);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  input {
+    position: absolute;
+    left: -0.75rem;
+    width: calc(100% + 1.5rem);
+    height: 2.6rem;
+    margin: 0;
+    accent-color: #4fe0ae;
+  }
+
+  .play {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: linear-gradient(#a5f9da, #3fd6a2);
+    box-shadow: inset 0 1px 0 #fff, 0 0.8rem 1.6rem -0.5rem rgb(79 224 174 / 0.55);
+  }
+
+  .play::before {
+    content: '';
+    margin-left: 0.2rem;
+    border-block: 0.55rem solid transparent;
+    border-left: 0.85rem solid var(--ink);
+  }
+
+  .playing::before {
+    width: 0.85rem;
+    height: 1rem;
+    margin: 0;
+    border: 0;
+    background: linear-gradient(90deg, var(--ink) 35%, transparent 35% 65%, var(--ink) 65%);
+  }
+
+  .cursors {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 3rem;
+    left: 16rem;
+    pointer-events: none;
+  }
+
+  .cursor {
+    position: absolute;
+    inset-block: 0;
+    margin-left: -1.5px;
+    border-left: 3px solid #fff;
+  }
+
+  .earlier {
+    border-left-style: dashed;
+  }
+
+  @media (max-width: 70rem) {
+    .value {
+      padding-inline: 0.5rem;
+    }
+  }
+
+  @media (max-width: 62rem) {
+    .questions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .lane {
+      grid-template-columns: 1fr;
+      gap: 0.3rem;
+    }
+
+    .value {
+      padding-inline: 0.4rem;
+      font-size: 0.85rem;
+    }
+
+    .cursors {
+      left: 0;
+      bottom: 5rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .timeline {
+      padding-inline: 1rem;
+    }
+
+    .value {
+      padding-inline: 0.15rem;
+      font-size: 0.65rem;
+      line-height: 1.1;
+      white-space: normal;
+    }
+
+    input {
+      left: 0;
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 24rem) {
+    .timeline {
+      margin-inline: -1.5rem;
+    }
+
+    .lanes,
+    .lane {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .value {
+      padding-inline: 0.1rem;
+      font-size: 0.6rem;
+    }
+
+    output {
+      font-size: 1.05rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .value {
+      border: 1px solid;
+    }
+
+    .on,
+    .questions [aria-pressed='true'] {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+
+    .play::before {
+      forced-color-adjust: none;
+      border-color: transparent transparent transparent ButtonText;
+    }
+
+    .playing::before {
+      background: linear-gradient(90deg, ButtonText 35%, transparent 35% 65%, ButtonText 65%);
+    }
+  }
+</style>

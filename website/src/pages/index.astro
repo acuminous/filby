@@ -1,0 +1,288 @@
+---
+import Faqs from '../components/Faqs.astro';
+import Icon from '../components/Icon.astro';
+import Spokes from '../components/Spokes.astro';
+import Timeline from '../components/Timeline.astro';
+import Page from '../layouts/Page.astro';
+import { GITHUB } from '../site.js';
+import { HOME_DATA } from '../structured-data.js';
+---
+<Page path="/">
+  <script is:inline type="application/ld+json" slot="head" set:html={HOME_DATA} />
+  <section class="hero">
+    <div>
+      <h1>Distributed product data that understands time</h1>
+      <p>Filby is an open source PIM with a neat trick up its sleeve. It lets you publish next season’s product catalogue today, without replacing this season’s or losing last season’s.</p>
+      <p>Your website can show customers what’s on offer next summer. Your reservations team can check what’s included this weekend. Your analytics team can compare prices and product ranges year on year.</p>
+      <div class="actions">
+        <a class="button" href="/how-it-works/">See how it works</a>
+        <a class="button white" href={GITHUB}><Icon name="github" />Get it on GitHub</a>
+      </div>
+    </div>
+    <Spokes />
+  </section>
+
+  <section class="panel dark">
+    <h2>Queue future changes. Review past ones.</h2>
+    <p class="subtitle">Schedule what’s coming, and look back at what applied before.</p>
+    <Timeline />
+  </section>
+
+  <div class="two-up">
+    <section class="panel dark">
+      <h2>Reviewed, transparent and traceable</h2>
+      <p class="subtitle">See what’s changing and who approved it.</p>
+      <ol>
+        <li><span class="ball"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg></span><b>Rose</b> proposes a change</li>
+        <li><span class="ball"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 5 5 9-11"/></svg></span><b>Sarah</b> approves it</li>
+        <li><span class="ball"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span><b>Rose</b> applies it</li>
+      </ol>
+    </section>
+    <section class="panel dark">
+      <h2>Test internally, go&nbsp;live with confidence</h2>
+      <p class="subtitle">The same approval process, every time.</p>
+      <div class="promotion">
+        <div class="stage"><h3>Internal</h3><p>Only your teams see it</p></div>
+        <div class="promote">Promote</div>
+        <div class="stage live"><h3>Live</h3><p>Your customers see it</p></div>
+      </div>
+    </section>
+  </div>
+
+  <Faqs />
+</Page>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.25rem 2.25rem 1.25rem 3rem;
+    border-radius: 2rem;
+    background: radial-gradient(48rem 40rem at 76% 46%, #c4ffe9 0, rgb(140 245 210 / 0.75) 38%, transparent 72%), linear-gradient(155deg, #6bedc0, #46dba8 45%, #1fb78a);
+  }
+
+  .hero :focus-visible {
+    outline-color: #96240d;
+  }
+
+  .hero > * {
+    min-width: 0;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 3.95vw, 3.7rem);
+    line-height: 0.98;
+  }
+
+  .hero p {
+    max-width: 35rem;
+    margin-top: 0.8rem;
+    font-size: 1.18rem;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  .hero h1 + p {
+    margin-top: 1.3rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin-top: 1.75rem;
+  }
+
+  .white {
+    color: var(--ink);
+    background: linear-gradient(#fff, #e6f9f1);
+    box-shadow: inset 0 1px 0 #fff, 0 0.9rem 1.6rem -0.8rem rgb(3 70 62 / 0.6);
+  }
+
+  .panel.dark {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 2.25rem 2.5rem 2.5rem;
+  }
+
+  .subtitle {
+    margin-top: 0.5rem;
+    font-size: 1.1rem;
+    color: var(--pale-text);
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: auto;
+    padding-top: 2rem;
+    text-align: center;
+  }
+
+  li {
+    position: relative;
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+
+  .ball {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 5rem;
+    height: 5rem;
+    margin: 0 auto 0.9rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 18%, #fff, #eafff6 50%, #a5ebcf);
+    box-shadow: inset 0 2px 1px #fff, 0 1.2rem 1.8rem -0.8rem rgb(0 14 16 / 0.8);
+  }
+
+  .ball svg {
+    width: 2rem;
+    fill: none;
+    stroke: #065a55;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  li + li::before,
+  .promote::before {
+    content: '';
+    position: absolute;
+    height: 0.2rem;
+    border-radius: 9rem;
+    background: var(--mint);
+  }
+
+  li + li::after,
+  .promote::after {
+    content: '';
+    position: absolute;
+    width: 0.6rem;
+    height: 0.6rem;
+    border: solid var(--mint);
+    border-width: 0.2rem 0.2rem 0 0;
+    border-radius: 0.15rem;
+    transform: rotate(45deg);
+  }
+
+  li + li::before {
+    top: 2.4rem;
+    right: calc(50% + 3.4rem);
+    width: calc(100% - 6.8rem);
+  }
+
+  li + li::after {
+    top: 2.17rem;
+    right: calc(50% + 3.3rem);
+  }
+
+  .promotion {
+    display: grid;
+    grid-template-columns: 1fr 5.5rem 1fr;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 2rem;
+    text-align: center;
+  }
+
+  .stage {
+    padding: 1.7rem 0.8rem;
+    border-radius: 1.4rem;
+    color: var(--ink);
+    background: linear-gradient(170deg, #fff, #dcf5ec);
+    box-shadow: inset 0 1px 0 #fff, 0 1.4rem 2rem -1rem rgb(0 14 16 / 0.75);
+  }
+
+  .live {
+    background: linear-gradient(170deg, #a5f9da, #48dca9);
+  }
+
+  h3 {
+    font-size: 1.6rem;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .stage p {
+    margin-top: 0.45rem;
+    font-size: 1rem;
+  }
+
+  .promote {
+    position: relative;
+    padding-bottom: 1.6rem;
+    font-size: 0.98rem;
+    font-weight: 600;
+  }
+
+  .promote::before {
+    left: 0.7rem;
+    right: 0.9rem;
+    bottom: 0.6rem;
+  }
+
+  .promote::after {
+    right: 0.85rem;
+    bottom: 0.37rem;
+  }
+
+  @media (max-width: 62rem) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 2.25rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .hero {
+      padding: 1.75rem;
+    }
+
+    ol {
+      grid-template-columns: 1fr;
+      gap: 2.5rem;
+    }
+
+    li + li::before,
+    li + li::after {
+      display: none;
+    }
+
+    .promotion {
+      grid-template-columns: minmax(0, 1fr) 5rem minmax(0, 1fr);
+    }
+
+    .stage {
+      padding-inline: 0.4rem;
+    }
+
+    .stage h3 {
+      font-size: 1.25rem;
+    }
+  }
+
+  @media (max-width: 24rem) {
+    .promotion {
+      grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr);
+      margin-inline: -1.5rem;
+    }
+
+    .stage {
+      padding-inline: 0.2rem;
+    }
+
+    .stage h3 {
+      font-size: 1.1rem;
+    }
+
+    .stage p {
+      font-size: 0.85rem;
+    }
+  }
+</style>
