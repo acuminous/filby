@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Database, FilePen, GitBranch, Package } from 'lucide-preact';
+import { ArrowRight, ArrowUpRight, Database, File, GitBranch, Package } from 'lucide-preact';
 
 import type { Branches } from '../../api/releases';
 import { MigrationFile } from '../../components/MigrationFile';
@@ -57,25 +57,25 @@ export function PackageVersion({ version }: { version: string }) {
   );
 }
 
-export function MigrationEdits() {
+export function Other() {
   return (
-    <span class="edits">
-      <FilePen size={11} aria-hidden="true" />
-      Migration edits
+    <span class="other">
+      <File size={11} aria-hidden="true" />
+      Other
     </span>
   );
 }
 
 export function ChangeHeading({ row }: { row: Row }) {
-  const edits = row.change.changeTypes.includes('MIGRATION_EDITS');
+  const other = row.change.changeTypes.includes('OTHER');
   return (
     <>
       <Title title={row.change.title} link={row.change.link} />
-      {(row.levels.length > 0 || row.version !== undefined || edits) && (
+      {(row.levels.length > 0 || row.version !== undefined || other) && (
         <div class="tags">
           <Levels levels={row.levels} />
           {row.version !== undefined && <PackageVersion version={row.version} />}
-          {edits && <MigrationEdits />}
+          {other && <Other />}
         </div>
       )}
     </>

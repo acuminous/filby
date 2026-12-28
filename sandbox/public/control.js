@@ -1,7 +1,7 @@
 const POLL = 2000;
 const STATUSES = { DEPLOYED: ['Deployed', 'good'], PARTIAL: ['Partially deployed', 'warn'], AWAITING: ['Awaiting deployment', ''], MERGED: ['Merged', 'muted'] };
 const MODES = { ANSWERING: 'Answering', SILENT: 'Silent', STATUS: 'HTTP status', MALFORMED: 'Malformed body' };
-const TYPES = { MIGRATIONS: 'migrations', CODE: 'code', MIGRATION_EDITS: 'migration edits' };
+const TYPES = { MIGRATIONS: 'migrations', CODE: 'code', OTHER: 'other' };
 const ROUTES = { '': 'Every route', migrations: 'Migrations', instances: 'Instances', status: 'Hook status', declarations: 'Declarations' };
 const HOOKS = { OK: 'Delivering', FAILING: 'Failing', GAVE_UP: 'Gave up' };
 const FAULTS = { FAIL: 'Fail', SLOW: 'Answer slowly' };
@@ -97,7 +97,7 @@ function draw() {
 
 function lockCode() {
   const code = document.querySelector('[data-key="arrival.code"]');
-  const none = Number(document.querySelector('[data-key="arrival.migrations"]').value) === 0 && !document.querySelector('[data-key="arrival.edits"]').checked;
+  const none = Number(document.querySelector('[data-key="arrival.migrations"]').value) === 0 && !document.querySelector('[data-key="arrival.other"]').checked;
   code.disabled = none;
   code.checked = none || (dirty.has('arrival.code') && withCode);
 }
@@ -126,7 +126,7 @@ function repository() {
   const first = Object.fromEntries(state.servers.filter(({ upstream }) => upstream === undefined).map(({ id, name }) => [id, name]));
   const arrive = () => {
     const kind = entered('arrival.kind');
-    const body = { server: entered('arrival.server'), title: entered('arrival.title'), author: entered('arrival.author'), migrations: Number(entered('arrival.migrations')), code: entered('arrival.code'), edits: entered('arrival.edits'), ...(entered('arrival.version').trim() && { packageVersion: entered('arrival.version').trim() }) };
+    const body = { server: entered('arrival.server'), title: entered('arrival.title'), author: entered('arrival.author'), migrations: Number(entered('arrival.migrations')), code: entered('arrival.code'), other: entered('arrival.other'), ...(entered('arrival.version').trim() && { packageVersion: entered('arrival.version').trim() }) };
     post(`/api/driver/${kind}`, body, ({ id }) => `${kind === 'drafts' ? 'The draft' : 'The change'} ${id} arrived on ${first[body.server]}`, 'arrival.');
   };
   const fault = (operation, kind) => post('/api/driver/faults', { operation, kind, milliseconds: Number(entered('fault.milliseconds')) }, () => (kind === 'NONE' ? `${operation} answers as usual` : `${operation} will ${kind === 'FAIL' ? 'fail' : 'answer slowly'} until it is restored`), 'fault.');
@@ -148,7 +148,7 @@ function repository() {
         field('Author', select('arrival.author', users())),
         field('Migrations', h('input', { key: 'arrival.migrations', type: 'number', min: '0', max: '20', value: '1' })),
         h('label', { class: 'check' }, h('input', { key: 'arrival.code', type: 'checkbox' }), 'Includes code'),
-        h('label', { class: 'check' }, h('input', { key: 'arrival.edits', type: 'checkbox' }), 'Edits migrations'),
+        h('label', { class: 'check' }, h('input', { key: 'arrival.other', type: 'checkbox' }), 'Other'),
         field('Package version', h('input', { key: 'arrival.version', type: 'text', placeholder: 'Automatic' })),
         h('button', { type: 'button', onClick: arrive }, 'Add'),
       ),
@@ -377,7 +377,7 @@ document.addEventListener('input', (event) => {
   if (!key) return;
   dirty.add(key);
   if (key === 'arrival.code') withCode = event.target.checked;
-  if (key === 'arrival.migrations' || key === 'arrival.edits') lockCode();
+  if (key === 'arrival.migrations' || key === 'arrival.other') lockCode();
 });
 
 await poll();

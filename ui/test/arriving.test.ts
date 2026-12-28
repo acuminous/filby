@@ -61,7 +61,7 @@ describe('the rows for what is on its way to a server', () => {
 
   describe('available changes', () => {
     it('gives a change that only edits existing migrations no warning and no package version, as for a change with no change type, whatever the upstream server has applied and runs', () => {
-      const edits = change([], { id: 'edits', changeTypes: ['MIGRATION_EDITS'] });
+      const edits = change([], { id: 'edits', changeTypes: ['OTHER'] });
       const none = change([], { id: 'none', changeTypes: [] });
       const code = change([], { id: 'code' });
       const versions: Packages = { running: '1.0.0', versions: new Map([['edits', '2.0.0'], ['none', '2.0.0'], ['code', '2.0.0'], ['change-15', '1.0.0']]) };

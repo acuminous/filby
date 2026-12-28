@@ -93,8 +93,8 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
       else held(file.filename);
     }
     const migrations = found.sort((a, b) => a.order - b.order || a.migration.level - b.migration.level).map(({ migration }) => migration);
-    const edits = edited || (touched && migrations.length === 0);
-    return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : []), ...(edits ? [ChangeType.MIGRATION_EDITS] : [])] };
+    const other = edited || (migrations.length === 0 && (touched || !code));
+    return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : []), ...(other ? [ChangeType.OTHER] : [])] };
   }
 
   async function standing(session: Session, number: number, revalidate = true): Promise<Standing[]> {
