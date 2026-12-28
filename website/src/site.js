@@ -12,7 +12,7 @@ export const PAGES = [
   {
     path: '/what-it-solves/',
     title: 'What Filby solves',
-    heading: 'The data is only half the problem',
+    heading: 'Data is only half the problem',
     menu: 'What it solves',
     description: 'Schedule catalogue changes in advance, keep systems consistent, tailor data feeds and keep an audit trail, all from a single source.',
   },
