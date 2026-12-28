@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { registerStoreCases } from '@filby/driver-interface/node-test';
-import { createFilbySessionStore, createSessionStore } from '../src/index.js';
+import { createFilbySessionStore, createSessionStore, PASSWORD_VARIABLE, type PgSessionStore } from '../src/index.js';
 import { connection, createPool, PASSWORD } from './support.js';
 
 const TABLE = 'filby_ui_session_test';
@@ -107,6 +107,53 @@ describe('The factory that Filby UI calls', () => {
     await unreachable.close();
   });
 
+  describe('given a password of its own', () => {
+    const before = process.env.PGPASSWORD;
+    const works = async (password: string | undefined) => {
+      const store = createSessionStore({ ...connection, table: TABLE }, { password });
+      try {
+        await store.set('a', { value: 'one' });
+        return await store.get('a');
+      } finally {
+        await store.close();
+      }
+    };
+
+    beforeEach(fresh);
+
+    afterEach(() => {
+      if (before === undefined) delete process.env.PGPASSWORD;
+      else process.env.PGPASSWORD = before;
+    });
+
+    it('connects with it, whatever PGPASSWORD holds', async () => {
+      process.env.PGPASSWORD = 'not the password';
+      assert.deepEqual(await works(PASSWORD), { value: 'one' });
+      delete process.env.PGPASSWORD;
+      assert.deepEqual(await works(PASSWORD), { value: 'one' });
+    });
+
+    it('connects with PGPASSWORD when its own is not set or is blank', async () => {
+      process.env.PGPASSWORD = PASSWORD;
+      assert.deepEqual(await works(undefined), { value: 'one' });
+      assert.deepEqual(await works('  '), { value: 'one' });
+    });
+
+    it('reads its own from the environment variable that the refusal of a secret names', async () => {
+      const saved = process.env[PASSWORD_VARIABLE];
+      process.env[PASSWORD_VARIABLE] = PASSWORD;
+      process.env.PGPASSWORD = 'not the password';
+      const store = createFilbySessionStore({ options: { ...connection, table: TABLE } }) as PgSessionStore;
+      try {
+        await store.prepare();
+      } finally {
+        await store.close();
+        if (saved === undefined) delete process.env[PASSWORD_VARIABLE];
+        else process.env[PASSWORD_VARIABLE] = saved;
+      }
+    });
+  });
+
   it('leaves a pool it was given open when it is closed', async () => {
     await fresh();
     const store = createSessionStore({ table: TABLE }, { pool });
@@ -175,6 +222,6 @@ describe('The factory that Filby UI calls', () => {
   });
 
   it('refuses anything that looks like a secret', () => {
-    for (const key of ['password', 'connectionString', 'token']) rejects({ [key]: 'x' }, new RegExp(`the options hold '${key}'\\. Give the password in the PGPASSWORD environment variable`));
+    for (const key of ['password', 'connectionString', 'token']) rejects({ [key]: 'x' }, new RegExp(`the options hold '${key}'\\. Give the password in the FILBY_PG_SESSION_STORE_PASSWORD environment variable, or in PGPASSWORD`));
   });
 });

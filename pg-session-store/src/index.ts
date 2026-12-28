@@ -16,7 +16,10 @@ export type PoolOptions = {
   connectionTimeoutMillis?: number;
 };
 
+export const PASSWORD_VARIABLE = 'FILBY_PG_SESSION_STORE_PASSWORD';
+
 export type Environment = {
+  password?: string;
   pool?: pg.Pool;
 };
 
@@ -48,7 +51,7 @@ function sized(pool: unknown): PoolOptions {
 function configure(options: unknown): { table: string; connection: pg.PoolConfig } {
   if (typeof options !== 'object' || options === null || Array.isArray(options)) invalid('the options must be an object');
   for (const key of Object.keys(options)) {
-    if (secrets.test(key)) invalid(`the options hold '${key}'. Give the password in the PGPASSWORD environment variable, and not in a configuration file`);
+    if (secrets.test(key)) invalid(`the options hold '${key}'. Give the password in the ${PASSWORD_VARIABLE} environment variable, or in PGPASSWORD, and not in a configuration file`);
     if (!known.includes(key)) invalid(`the options hold '${key}', which the store does not read`);
   }
   const { host, port, database, user, table = DEFAULT_TABLE, pool } = options as FactoryOptions;
@@ -68,7 +71,7 @@ function toDate(time: string | undefined): Date | null {
 
 export function createSessionStore(options: FactoryOptions = {}, environment: Environment = {}): PgSessionStore {
   const { table, connection } = configure(options);
-  const pool = environment.pool ?? new pg.Pool(connection).on('error', (error) => console.error('The PostgreSQL session store lost a connection', error));
+  const pool = environment.pool ?? new pg.Pool({ ...connection, ...(typeof environment.password === 'string' && environment.password.trim() !== '' && { password: environment.password }) }).on('error', (error) => console.error('The PostgreSQL session store lost a connection', error));
   let prepared: Promise<void> | undefined;
 
   async function prepare() {
@@ -181,4 +184,4 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
   };
 }
 
-export const createFilbySessionStore: SessionStoreFactory<FactoryOptions> = ({ options }) => createSessionStore(options);
+export const createFilbySessionStore: SessionStoreFactory<FactoryOptions> = ({ options }) => createSessionStore(options, { password: process.env[PASSWORD_VARIABLE] });
