@@ -1,6 +1,6 @@
 import parseDuration from 'parse-duration';
 
-import { createFetch } from './http.js';
+import { createFetch, twice } from './http.js';
 import { FRAMING } from './headers.js';
 
 const PASSTHROUGH = ['Content-Type', 'ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count'];
@@ -9,9 +9,12 @@ const HANDLERS = { api: 'fetchProjections', admin: 'fetchAdmin' };
 const ABSOLUTE = /(?:^|<)(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const AUTHORIZATION = /^FILBY_UI_.+_AUTHORIZATION$/;
 const DEFAULT_REQUEST_TIMEOUT = '30s';
+const SHORTEST_REQUEST_TIMEOUT = 1000;
+const LONGEST_REQUEST_TIMEOUT = 300000;
+const RETRIED = ['GET', 'HEAD'];
 
 export function createServers(servers, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
-  const within = createFetch(parseDuration(requestTimeout));
+  const within = createFetch(toTimeout(requestTimeout));
   const list = servers.map((server) => createServer(server, within));
   for (const [index, server] of list.entries()) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
@@ -25,6 +28,12 @@ export function createServers(servers, requestTimeout = DEFAULT_REQUEST_TIMEOUT)
     if (server.tour) server.tour = { ...server.tour, steps: server.tour.steps.map((step) => placeStep(step, server, list)) };
   }
   return list;
+}
+
+function toTimeout(requestTimeout) {
+  const timeout = parseDuration(requestTimeout);
+  if (!Number.isInteger(timeout) || timeout < SHORTEST_REQUEST_TIMEOUT || timeout > LONGEST_REQUEST_TIMEOUT) throw new Error("requestTimeout must be a whole number of milliseconds from 1 second to 5 minutes, such as '30s'");
+  return timeout;
 }
 
 function placeStep({ environment, ...step }, server, list) {
@@ -66,10 +75,11 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: gi
   const base = trim(pathname);
   const paths = { api: join(base, apiPath), admin: join(base, adminPath) };
   const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
+  const retrying = twice(within);
   const send = async (request, kind, prefix, rest) => {
     const condition = request.headers.get('If-None-Match');
     const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual', signal: request.signal };
-    const response = await within(`${urls[kind]}${rest}`, init).catch(() => undefined);
+    const response = await (RETRIED.includes(request.method) ? retrying : within)(`${urls[kind]}${rest}`, init).catch(() => undefined);
     return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
   return { send, urls };

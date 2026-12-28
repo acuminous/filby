@@ -1,4 +1,5 @@
 import { interfaceVersion } from '@filby/driver-interface';
+import http from 'node:http';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,6 +121,11 @@ describe('createUi', () => {
       expect(() => createUi({ servers: [], dist: 7 } as never)).toThrow('Invalid config: /dist must be string');
     });
 
+    it('rejects a base path that is not empty and does not start with /', () => {
+      for (const basePath of ['', '/', '/filby', '/filby/']) expect(() => createUi({ servers: [], dist: DIST, basePath }), basePath).not.toThrow();
+      for (const basePath of ['filby', 'filby/', ' /filby', 'http://ui.test/filby']) expect(() => createUi({ servers: [], dist: DIST, basePath }), basePath).toThrow('Invalid config: /basePath must match pattern "^(/|$)"');
+    });
+
     it('rejects an option or a property of a server that it does not know', () => {
       expect(() => createUi({ servers: [], dist: DIST, $schema: './node_modules/@filby/ui/schema.json' } as never)).not.toThrow();
       expect(() => createUi({ servers: [], port: 4000 } as never)).toThrow("Invalid config: / must NOT have additional property 'port'");
@@ -164,6 +170,18 @@ describe('createUi', () => {
       const response = await createUi({ dist: DIST, servers, drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never).fetch(new Request('http://localhost/config.json'));
       const [staging] = (await response.json()).servers;
       expect(staging.tour.steps).toEqual([...steps, toured[2], { path: '/releases', server: 'parks-production', title: 'Production', text: 'Changes to Production.' }]);
+    });
+
+    it('accepts, as its types describe them, a step for another environment and a step that signs in', () => {
+      const options: Parameters<typeof createUi>[0] = {
+        dist: DIST,
+        servers: [
+          { name: 'Parks', environment: 'Staging', url: 'http://localhost:3000', source: { driver: '@example/repository' }, tour: { steps: [{ path: '/releases', signIn: 'rose', title: 'Sign in', text: 'Sign in as rose.' }, { path: '/releases', environment: 'Production', title: 'Production', text: 'Changes to Production.' }] } },
+          { name: 'Parks', environment: 'Production', url: 'http://localhost:3001' },
+        ],
+        drivers: { '@example/repository': stubDriver(interfaceVersion) },
+      };
+      expect(() => createUi(options)).not.toThrow();
     });
 
     it('rejects a step for an environment the service does not have', () => {
@@ -401,7 +419,7 @@ describe('createUi', () => {
 
     it('answers 502 after the request timeout when the server accepts a request and never answers', async () => {
       const { server, port } = await listen(() => new Promise<Response>(() => {}));
-      const slow = createUi({ dist: DIST, requestTimeout: '100ms', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const slow = createUi({ dist: DIST, requestTimeout: '1s', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
       const response = await get(slow, '/servers/production/api/projections');
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({ error: "Server 'Production' could not be reached" });
@@ -412,7 +430,7 @@ describe('createUi', () => {
     it('gives up after the request timeout on an answer that stops part way through', async () => {
       const stalled = () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new TextEncoder().encode('{"projections":')) }), { headers: { 'Content-Type': 'application/json' } });
       const { server, port } = await listen(stalled);
-      const slow = createUi({ dist: DIST, requestTimeout: '100ms', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const slow = createUi({ dist: DIST, requestTimeout: '1s', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
       const response = await get(slow, '/servers/production/api/projections');
       await expect(response.text()).rejects.toThrow();
       await close(server);
@@ -428,6 +446,78 @@ describe('createUi', () => {
       expect((await answering).status).toBe(502);
       await close(server);
       await patient.close();
+    });
+
+    it('asks again, once, when the server answers a GET or a HEAD with a 5xx, and passes back the second answer', async () => {
+      const statuses = [503, 200, 500, 502, 503, 200];
+      const asked: string[] = [];
+      const { server, port } = await listen((request) => {
+        asked.push(request.method);
+        return new Response(JSON.stringify({ attempt: asked.length }), { status: statuses[asked.length - 1] ?? 200, headers: { 'Content-Type': 'application/json' } });
+      });
+      const made = createUi({ dist: DIST, servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const recovered = await get(made, '/servers/production/api/projections');
+      expect([recovered.status, await recovered.json()]).toEqual([200, { attempt: 2 }]);
+      const failed = await get(made, '/servers/production/admin/status');
+      expect([failed.status, await failed.json()]).toEqual([502, { attempt: 4 }]);
+      const head = await get(made, '/servers/production/api/projections', { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(asked).toEqual(['GET', 'GET', 'GET', 'GET', 'HEAD', 'HEAD']);
+      await close(server);
+    });
+
+    it('asks once when the server answers with anything below 500', async () => {
+      const statuses = [200, 304, 307, 400, 404];
+      let asked = 0;
+      const { server, port } = await listen(() => new Response(null, { status: statuses[asked++] }));
+      const made = createUi({ dist: DIST, servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const answered = [];
+      for (const _ of statuses) answered.push((await get(made, '/servers/production/api/projections')).status);
+      expect(answered).toEqual(statuses);
+      expect(asked).toBe(statuses.length);
+      await close(server);
+    });
+
+    it('asks again, once, when the connection to the server fails', async () => {
+      let asked = 0;
+      const dropping = http.createServer((request, response) => (++asked === 1 || asked > 2 ? request.socket.destroy() : response.setHeader('Content-Type', 'application/json').end('{"attempt":2}')));
+      await new Promise<void>((resolve) => dropping.listen(0, resolve));
+      const { port } = dropping.address() as { port: number };
+      const made = createUi({ dist: DIST, servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const recovered = await get(made, '/servers/production/api/projections');
+      expect([recovered.status, await recovered.json()]).toEqual([200, { attempt: 2 }]);
+      const failed = await get(made, '/servers/production/api/projections');
+      expect([failed.status, await failed.json()]).toEqual([502, { error: "Server 'Production' could not be reached" }]);
+      expect(asked).toBe(4);
+      await new Promise((resolve) => dropping.close(resolve));
+    });
+
+    it('does not ask again when the server does not answer within the request timeout, or when the browser gives up', async () => {
+      let asked = 0;
+      const { server, port } = await listen(() => {
+        asked++;
+        return new Promise<Response>(() => {});
+      });
+      const slow = createUi({ dist: DIST, requestTimeout: '1s', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const started = Date.now();
+      expect((await get(slow, '/servers/production/api/projections')).status).toBe(502);
+      expect(Date.now() - started).toBeLessThan(1900);
+      expect(asked).toBe(1);
+      const browser = new AbortController();
+      const answering = slow.fetch(new Request('http://ui.test/servers/production/api/projections', { signal: browser.signal }));
+      await vi.waitFor(() => expect(asked).toBe(2));
+      browser.abort();
+      expect((await answering).status).toBe(502);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked).toBe(2);
+      await close(server);
+      await slow.close();
+    });
+
+    it('refuses a request timeout that is shorter than 1 second, longer than 5 minutes, or not a whole number of milliseconds', () => {
+      const timed = (requestTimeout: string) => () => createUi({ dist: DIST, requestTimeout, servers: [{ name: 'Production', url: 'http://localhost:1' }] });
+      for (const requestTimeout of ['1s', '1000ms', '1.5s', '30s', '5m', '300000ms']) expect(timed(requestTimeout), requestTimeout).not.toThrow();
+      for (const requestTimeout of ['999ms', '100ms', '5m 1ms', '6m', '1h', '1000.5ms', '30d']) expect(timed(requestTimeout), requestTimeout).toThrow("requestTimeout must be a whole number of milliseconds from 1 second to 5 minutes, such as '30s'");
     });
 
     it('refuses a request timeout that is not a positive duration', () => {
@@ -565,13 +655,27 @@ describe('createUi', () => {
     });
 
     it('falls back to the page for any other path, revalidated on every load', async () => {
-      for (const route of ['/', '/index.html', '/production/projections/Parks/v1/change-sets/3?code=DC', '/servers/production/projections', '/assets', '/assets/missing.js']) {
+      for (const route of ['/', '/index.html', '/production/projections/Parks/v1/change-sets/3?code=DC', '/servers/production/projections', '/assets']) {
         const response = await get(ui, route);
         expect(response.status, route).toBe(200);
         expect(response.headers.get('Content-Type')).toMatch(/text\/html/);
         expect(response.headers.get('Cache-Control')).toBe('no-cache');
         expect(await response.text()).toContain('<div id="app">');
       }
+    });
+
+    it('answers 404 for a file under /assets/ that the build does not have, revalidated on every load', async () => {
+      for (const route of ['/assets/missing.js', '/assets/app.css', '/assets/', '/assets/deeper/app.js']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(404);
+        expect(response.headers.get('Content-Type')).toBe('application/json');
+        expect(response.headers.get('Cache-Control')).toBe('no-cache');
+        expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'self'");
+        expect(await response.json()).toEqual({ error: `No file at ${route}` });
+      }
+      const mounted = createUi({ dist: DIST, basePath: '/filby', servers: [] });
+      expect((await get(mounted, '/filby/assets/missing.js')).status).toBe(404);
+      expect((await get(mounted, '/filby/assets/app.js')).status).toBe(200);
     });
 
     it('serves the page for the address of a hook whose name has / and * in it, as a reload asks for it', async () => {
@@ -589,10 +693,15 @@ describe('createUi', () => {
     });
 
     it('serves nothing from outside the build', async () => {
-      for (const route of ['/..%2Fservers.json', '/assets/..%2F..%2Fservers.json', '/..%5Cservers.json', '/%2e%2e/servers.json', '/assets/%00']) {
+      for (const route of ['/..%2Fservers.json', '/..%5Cservers.json', '/%2e%2e/servers.json']) {
         const response = await get(ui, route);
         expect(response.status, route).toBe(200);
         expect(await response.text(), route).toContain('<div id="app">');
+      }
+      for (const route of ['/assets/..%2F..%2Fservers.json', '/assets/%00']) {
+        const response = await get(ui, route);
+        expect(response.status, route).toBe(404);
+        expect(await response.text(), route).not.toContain('Production');
       }
     });
   });

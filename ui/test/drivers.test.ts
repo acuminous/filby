@@ -247,6 +247,56 @@ describe('drivers', () => {
       expect(response.headers.get('Set-Cookie')).toBe(`${COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
     });
 
+    it('signs out the session that the request carries once a new sign-in succeeds, and refuses that session afterwards', async () => {
+      const { driver, ui: made } = ui();
+      const first = await signedIn(made);
+      const response = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD }, { Cookie: first });
+      expect(cookieOf(response)).toBe(`${COOKIE}=session%202%3B%3D`);
+      expect(driver.calls.slice(1).map(({ operation, request }) => [operation, (request as { session?: string }).session])).toEqual([['signIn', undefined], ['signOut', 'session 1;=']]);
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: first } })).json()).toMatchObject({ ok: false, refusal: { reason: 'NOT_SIGNED_IN' } });
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: cookieOf(response) } })).json()).toEqual({ ok: true, value: ADA });
+    });
+
+    it('keeps the session that the request carries when the new sign-in is refused', async () => {
+      const { driver, ui: made } = ui();
+      const first = await signedIn(made);
+      const response = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: 'wrong horse' }, { Cookie: first });
+      expect(await response.json()).toEqual({ ok: false, refusal: REJECTION });
+      expect(driver.calls.map(({ operation }) => operation)).toEqual(['signIn', 'signIn']);
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: first } })).json()).toEqual({ ok: true, value: ADA });
+    });
+
+    it('signs in all the same when the driver fails to sign out the session that the request carries, logs the cause, and refuses that session afterwards', async () => {
+      const driver = stubDriver(interfaceVersion);
+      const cause = new Error('The repository is not answering');
+      driver.signOut = async () => {
+        throw cause;
+      };
+      const made = createUi({ dist: DIST, servers: [staging], drivers: { '@example/repository': driver } });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const first = await signedIn(made);
+      const response = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD }, { Cookie: first });
+      expect(await response.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: ADA } });
+      expect(cookieOf(response)).toBe(`${COOKIE}=session%202%3B%3D`);
+      expect(logged).toHaveBeenCalledWith("The driver '@example/repository' could not sign out a session that ended", cause);
+      await send(made, '/drivers/example-repository/user', { headers: { Cookie: first } });
+      expect(driver.calls.at(-1)).toEqual({ operation: 'whoAmI', request: {} });
+    });
+
+    it('leaves the session alone when the driver gives the session that the request carries again', async () => {
+      const driver = stubDriver(interfaceVersion);
+      const signedOut: unknown[] = [];
+      driver.signIn = async () => ({ ok: true, value: { status: 'SIGNED_IN', session: 'the only session', user: ADA } });
+      driver.signOut = async (request) => void signedOut.push(request);
+      driver.whoAmI = async ({ session }) => (session === 'the only session' ? { ok: true, value: ADA } : { ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } });
+      const made = createUi({ dist: DIST, servers: [staging], drivers: { '@example/repository': driver } });
+      const first = await signedIn(made);
+      const response = await post(made, '/drivers/example-repository/sign-in', { userName: ADA.id, password: PASSWORD }, { Cookie: first });
+      expect(cookieOf(response)).toBe(first);
+      expect(signedOut).toEqual([]);
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: first } })).json()).toEqual({ ok: true, value: ADA });
+    });
+
     it('keeps one cookie for each driver', async () => {
       const first = stubDriver(interfaceVersion);
       const second = stubDriver(interfaceVersion, 'PASSWORD', 'Other Repository');
@@ -278,6 +328,21 @@ describe('drivers', () => {
       expect(await finished.json()).toEqual({ ok: true, value: { status: 'SIGNED_IN', user: ADA } });
       expect(cookieOf(finished)).toBe(`${COOKIE}=session%202%3B%3D`);
       expect(driver.calls.map(({ request }) => request)).toEqual([{ method: 'DEVICE' }, { attempt: 'attempt-1' }, { attempt: 'attempt-1' }]);
+    });
+
+    it('signs out the session that the request carries once the driver says the user is signed in, and not before', async () => {
+      const { driver, ui: made } = ui('DEVICE');
+      const { attempt } = (await (await post(made, '/drivers/example-repository/sign-in')).json()).value;
+      driver.approve();
+      const first = cookieOf(await post(made, '/drivers/example-repository/sign-in/continue', { attempt }));
+      const started = (await (await post(made, '/drivers/example-repository/sign-in', {}, { Cookie: first })).json()).value;
+      await post(made, '/drivers/example-repository/sign-in/continue', { attempt: 'attempt-9' }, { Cookie: first });
+      expect(driver.calls.some(({ operation }) => operation === 'signOut')).toBe(false);
+      const second = cookieOf(await post(made, '/drivers/example-repository/sign-in/continue', { attempt: started.attempt }, { Cookie: first }));
+      expect(second).not.toBe(first);
+      expect(driver.calls.at(-1)).toEqual({ operation: 'signOut', request: { session: decodeURIComponent(first.split('=')[1] as string) } });
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: first } })).json()).toMatchObject({ ok: false });
+      expect(await (await send(made, '/drivers/example-repository/user', { headers: { Cookie: second } })).json()).toEqual({ ok: true, value: ADA });
     });
 
     it('answers a sign-in that cannot be continued with the refusal', async () => {
@@ -372,6 +437,35 @@ describe('drivers', () => {
       await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', '{"userName":');
       await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', '["ada"]');
       await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', JSON.stringify({ userName: 'a'.repeat(20000), password: PASSWORD }));
+    });
+
+    it('are refused when the body is longer than 16384 bytes, however few characters that is', async () => {
+      const { driver, ui: made } = ui();
+      const filled = (bytes: number) => JSON.stringify({ userName: 'a'.repeat(bytes - JSON.stringify({ userName: '', password: PASSWORD }).length), password: PASSWORD });
+      await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', filled(16385));
+      await refusedWith(driver, made, { ...OWN_PAGE }, 400, 'The body of this request must be a JSON object', JSON.stringify({ userName: '€'.repeat(6000), password: PASSWORD }));
+      const response = await send(made, routes[0] as string, { method: 'POST', headers: OWN_PAGE, body: filled(16384) });
+      expect([response.status, await response.json()]).toEqual([200, { ok: false, refusal: REJECTION }]);
+    });
+
+    it('stop reading a body once it is longer than 16384 bytes', async () => {
+      const { driver, ui: made } = ui();
+      const chunk = new TextEncoder().encode('a'.repeat(4096));
+      let [sent, cancelled] = [0, false];
+      const body = new ReadableStream({
+        pull(controller) {
+          sent++;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const response = await send(made, routes[0] as string, { method: 'POST', headers: OWN_PAGE, body, duplex: 'half' } as RequestInit);
+      expect([response.status, await response.json()]).toEqual([400, { error: 'The body of this request must be a JSON object' }]);
+      expect(cancelled).toBe(true);
+      expect(sent).toBeLessThan(10);
+      expect(driver.calls).toEqual([]);
     });
 
     it('are the only requests that may be posted, and may only be posted', async () => {

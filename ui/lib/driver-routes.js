@@ -117,7 +117,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
 
   async function packageVersions(request, driver, _, query) {
     const asked = [...new Set(query.getAll('change'))];
-    if (asked.length > pageSize || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${pageSize} changes at a time, each named by its id` });
+    if (asked.length === 0 || asked.length > pageSize || asked.includes('')) return json(400, { error: `Package versions are read for 1 to ${pageSize} changes at a time, each named by its id` });
     const versions = new Map();
     const waiting = [...asked];
     const reader = async () => {
@@ -210,9 +210,18 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
 
   async function step(request, entry, result) {
     if (!result.ok) return json(200, refused(result));
-    if (result.value.status === 'SIGNED_IN') await activity.of(entry.id).begin(result.value.session);
+    if (result.value.status === 'SIGNED_IN') await replace(request, entry, result.value.session);
     const value = Object.fromEntries((STEPS[result.value.status] ?? []).map((key) => [key, result.value[key]]));
     return json(200, { ok: true, value }, result.value.status === 'SIGNED_IN' ? { 'Set-Cookie': cookie(request, entry, result.value.session) } : {});
+  }
+
+  async function replace(request, entry, session) {
+    const sessions = activity.of(entry.id);
+    await sessions.begin(session);
+    const previous = sessionOf(request, entry);
+    if (previous === undefined || previous === session) return;
+    await sessions.end(previous).catch((err) => console.error(`The record of a session that a sign-in to the driver '${entry.name}' replaced could not be removed`, err));
+    await ended(entry, previous);
   }
 
   function cookie(request, { id }, session) {
@@ -293,14 +302,30 @@ function isJson(request) {
 }
 
 async function parse(request) {
-  const text = await request.text();
-  if (text.length > MAX_BODY) return undefined;
+  const text = await read(request);
+  if (text === undefined) return undefined;
   try {
     const body = JSON.parse(text || '{}');
     return typeof body === 'object' && body !== null && !Array.isArray(body) ? body : undefined;
   } catch {
     return undefined;
   }
+}
+
+async function read(request) {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    size += part.value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(part.value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 function isTextRecord(value) {

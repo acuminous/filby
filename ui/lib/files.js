@@ -24,6 +24,7 @@ export function createFiles(dist, basePath) {
     const file = locate(root, pathname);
     const body = file && file !== index ? await readFile(file).catch(() => undefined) : undefined;
     if (body) return respond(body, extname(file), pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+    if (pathname.startsWith('/assets/')) return missing(pathname);
     const page = await readFile(index, 'utf8');
     return respond(page.replace(/<head[^>]*>/i, (head) => `${head}${base}`), '.html', 'no-cache');
   };
@@ -40,6 +41,10 @@ function locate(root, pathname) {
 
 function respond(body, extension, cacheControl) {
   return new Response(body, { headers: { 'Content-Type': TYPES[extension] ?? 'application/octet-stream', 'Cache-Control': cacheControl, ...FRAMING } });
+}
+
+function missing(pathname) {
+  return new Response(JSON.stringify({ error: `No file at ${pathname}` }), { status: 404, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
 }
 
 function escapeAttribute(text) {

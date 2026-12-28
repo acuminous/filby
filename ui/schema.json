@@ -120,8 +120,9 @@
       }
     },
     "basePath": {
-      "description": "URL path where Filby UI is served, for example /ui. Defaults to the site root.",
-      "type": "string"
+      "description": "URL path where Filby UI is served, for example /ui. It is empty or starts with /. Defaults to the site root.",
+      "type": "string",
+      "pattern": "^(/|$)"
     },
     "drivers": {
       "description": "Options shared by all servers using a driver, keyed by the package name in source.driver.",
@@ -204,7 +205,7 @@
       "additionalProperties": false
     },
     "requestTimeout": {
-      "description": "How long Filby UI waits for a Filby server to answer a request in full, before treating the server as unreachable. Use a positive duration such as 30s.",
+      "description": "How long Filby UI waits for a Filby server to answer a request in full, before treating the server as unreachable. Use a duration from 1s to 5m, in whole milliseconds, such as 30s.",
       "type": "string",
       "format": "positive-human-duration",
       "default": "30s"
