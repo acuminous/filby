@@ -62,7 +62,10 @@ export type Fault =
   | 'unlinkedForEver'
   | 'instancesKeepSessionsApart'
   | 'instancesKeepSignInsApart'
-  | 'everyInstanceRenews';
+  | 'everyInstanceRenews'
+  | 'approvesApprovedDraft'
+  | 'userApprovesReleaseTwice'
+  | 'datesWithoutZone';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -73,6 +76,7 @@ export type StubOptions = {
   mergesOnApproval?: boolean;
   unlinked?: boolean;
   shared?: boolean;
+  password?: boolean;
   fault?: Fault;
 };
 
@@ -100,7 +104,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, shared = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, shared = true, password: passwordSupplied = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -115,7 +119,10 @@ export function createStub(options: StubOptions = {}): Fixture {
   let present: Record<string, StoredChange[]> = { [servers.first]: [], [servers.second]: [] };
 
   const next = (prefix: string) => `${prefix}-${++sequence}`;
-  const now = () => new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
+  const now = () => {
+    const date = new Date(Date.UTC(2026, 0, 1) + ++sequence * 1000).toISOString();
+    return fault === 'datesWithoutZone' ? date.slice(0, 19) : date;
+  };
   const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
   const permitted: Record<string, Access[]> = {
     [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, ...(mergesOnApproval ? [] : [Access.MERGE_DRAFT]), Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
@@ -351,7 +358,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const draft = findDraft(server, id);
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
-      if (draft.state !== DraftState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
+      if (draft.state !== DraftState.PROPOSED && !(fault === 'approvesApprovedDraft' && draft.state === DraftState.APPROVED)) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
       if (fault !== 'authorApprovesDraft' && draft.author.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The author of a draft cannot approve it');
       const approved: StoredDraft = { ...draft, state: DraftState.APPROVED, approver: acting.value, approvedAt: now() };
       if (fault === 'approvalNotMerged') return answer(draftFor(replaceDraft(approved), session));
@@ -426,9 +433,9 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!acting.ok) return acting;
       const release = findRelease(server, id);
       if (!release) return refusal(RefusalReason.NOT_FOUND, 'No such release');
-      if (release.state !== ReleaseState.PROPOSED) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
+      if (release.state !== ReleaseState.PROPOSED && !(fault === 'userApprovesReleaseTwice' && release.state === ReleaseState.APPROVED)) return refusal(RefusalReason.WRONG_STATE, 'The release is not awaiting approval');
       if (fault !== 'proposerApprovesRelease' && release.proposer.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The user who proposed a release cannot approve it');
-      const approved: StoredRelease = { ...release, state: ReleaseState.APPROVED, approvals: [approval(fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value, now())] };
+      const approved: StoredRelease = { ...release, state: ReleaseState.APPROVED, approvals: [...release.approvals, approval(fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value, now())] };
       if (fault === 'approvalNotMerged') return answer(releaseFor(replaceRelease(approved), session));
       if (mergesOnApproval) return answer(releaseFor(mergedRelease(approved, fault === 'releaseNamesProposerAsApprover' ? release.proposer : acting.value), session));
       if (fault === 'approvingMergesRelease') carry(approved, acting.value, now());
@@ -502,7 +509,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       return step.session;
     },
 
-    ...(signIn === SignInMethod.PASSWORD ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
+    ...(signIn === SignInMethod.PASSWORD && passwordSupplied ? { password: (who: FixtureUser) => ({ userName: people[who].name, password: people[who].password }) } : {}),
 
     async draftArrives(arrival) {
       if (!draftsSupported) throw new Error('This stub has no drafts');
