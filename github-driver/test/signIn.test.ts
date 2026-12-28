@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { ChangeListing, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
+import type { SessionStore } from '@filby/driver-interface';
+import { ChangeListing, createMemorySessionStore, RefusalReason, SignInMethod, SignInStatus } from '@filby/driver-interface';
 import { createFilbyDriver } from '../src/index.js';
 import { CLIENT_ID, CLIENT_SECRET } from './fake-github.js';
 import { accepted, createWorld, page, refused, servers } from './support.js';
@@ -12,6 +13,28 @@ async function start() {
   const step = accepted(await world.driver.signIn({ method: SignInMethod.DEVICE }));
   if (step.status !== SignInStatus.AWAITING_CODE) assert.fail('Expected a code to enter');
   return step;
+}
+
+function alone(inner: SessionStore): SessionStore {
+  let locked = false;
+  const free = <Value>(asked: string, act: () => Promise<Value>): Promise<Value> => (locked ? Promise.reject(new Error(`The session store was asked to ${asked} while it held a lock, which a store with one connection cannot answer`)) : act());
+  return {
+    get: (key) => free('get', () => inner.get(key)),
+    set: (key, record) => free('set', () => inner.set(key, record)),
+    delete: (key) => free('delete', () => inner.delete(key)),
+    deleteLapsed: (cutOffs) => free('delete lapsed records', () => inner.deleteLapsed(cutOffs)),
+    exclusively: (key, work) =>
+      free('lock', () =>
+        inner.exclusively(key, async (held) => {
+          locked = true;
+          try {
+            return await work(held);
+          } finally {
+            locked = false;
+          }
+        }),
+      ),
+  };
 }
 
 describe('Signing in to GitHub with a code', () => {
@@ -84,6 +107,55 @@ describe('Signing in to GitHub with a code', () => {
     assert.deepEqual(github.requests(), []);
   });
 
+  it('asks the session store for nothing else while it holds the lock of a sign-in or of a renewal', async () => {
+    world.store = alone(createMemorySessionStore());
+    world.driver = world.another();
+    github.commit('development', { author: 'ada', message: 'First', changes: { 'migrations/0001.first.yaml': '- first' } });
+    const session = await world.signIn('ada');
+    assert.deepEqual(accepted(await world.driver.whoAmI({ session })), { id: '1001', name: 'Ada Example', link: 'https://github.com/ada-example' });
+    world.clock.now += 8 * 3_600_000;
+    assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 1);
+    assert.equal(github.made(/access_token refresh_token/), 1);
+  });
+
+  it('reports the failure, ends the sign-in and revokes the token GitHub granted when it cannot read who signed in', async () => {
+    world.restart(undefined, undefined, CLIENT_SECRET);
+    const step = await start();
+    github.enterCode(step.code, 'ada');
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    await assert.rejects(world.driver.continueSignIn({ attempt: step.attempt }), /^Error: GitHub answered 500 when asked who signed in$/);
+    assert.deepEqual(github.tokens('ada'), []);
+    assert.equal(github.requests().at(-1)?.method, 'DELETE');
+    assert.equal(await world.store.get(`attempt:${step.attempt}`), undefined);
+    refused(await world.driver.continueSignIn({ attempt: step.attempt }), RefusalReason.NOT_FOUND);
+  });
+
+  it('reports the failure and revokes the token GitHub granted when the session cannot be saved', async () => {
+    world.restart(undefined, undefined, CLIENT_SECRET);
+    const { set } = world.store;
+    world.store.set = (key, record) => (key.startsWith('session:') ? Promise.reject(new Error('The session store is not working')) : set(key, record));
+    const step = await start();
+    github.enterCode(step.code, 'ada');
+    await assert.rejects(world.driver.continueSignIn({ attempt: step.attempt }), /^Error: The session store is not working$/);
+    assert.deepEqual(github.tokens('ada'), []);
+    refused(await world.driver.continueSignIn({ attempt: step.attempt }), RefusalReason.NOT_FOUND);
+  });
+
+  it('reports the failure of a sign-in whose token it cannot revoke, having no client secret or no answer from GitHub', async () => {
+    const step = await start();
+    github.enterCode(step.code, 'ada');
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    await assert.rejects(world.driver.continueSignIn({ attempt: step.attempt }), /GitHub answered 500 when asked who signed in/);
+    assert.equal(github.tokens('ada').length, 1);
+    assert.ok(github.requests().every(({ method }) => method !== 'DELETE'));
+    world.restart(undefined, undefined, CLIENT_SECRET);
+    const again = await start();
+    github.enterCode(again.code, 'ben');
+    github.answerNext(/^GET \/user$/, [500, { message: 'Server Error' }]);
+    github.answerNext(/^DELETE \/applications\//, [500, { message: 'Server Error' }]);
+    await assert.rejects(world.driver.continueSignIn({ attempt: again.attempt }), /GitHub answered 500 when asked who signed in/);
+  });
+
   it('refuses any other sign-in method', async () => {
     refused(await world.driver.signIn({ method: SignInMethod.PASSWORD, userName: 'ada', password: 'secret' }), RefusalReason.OTHER);
     refused(await world.driver.signIn({ method: SignInMethod.REDIRECT, returnTo: 'https://filby.example.com/signed-in' }), RefusalReason.OTHER);
@@ -153,6 +225,22 @@ describe('A session with GitHub', () => {
     refused(await world.driver.whoAmI({ session }), RefusalReason.NOT_SIGNED_IN);
     assert.deepEqual(await world.driver.access({ session, server: 'development' }), []);
     accepted(await changes(other));
+  });
+
+  it('stays, and fails the request, when GitHub answers a renewal with neither a token nor a refusal of the refresh token', async () => {
+    const session = await world.signIn('ada');
+    const renewal = /^POST \/login\/oauth\/access_token refresh_token$/;
+    world.clock.now += 8 * 3_600_000;
+    github.answerNext(renewal, [200, { error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' }]);
+    await assert.rejects(changes(session), /^Error: GitHub did not renew the session: The client_id and\/or client_secret passed are incorrect\.$/);
+    github.answerNext(renewal, [200, {}]);
+    await assert.rejects(changes(session), /^Error: GitHub did not renew the session: it gave no token$/);
+    github.answerNext(renewal, [503, { message: 'Service Unavailable' }]);
+    await assert.rejects(changes(session), /^Error: GitHub answered 503 to a sign-in request$/);
+    assert.ok(await world.store.get(`session:${session}`));
+    accepted(await world.driver.whoAmI({ session }));
+    assert.equal(accepted(await changes(session)).items.length, 1);
+    assert.equal(github.made(/access_token refresh_token/, 200), 3);
   });
 
   it('ends without asking GitHub once the refresh token has expired', async () => {

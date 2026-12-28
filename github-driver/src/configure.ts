@@ -6,6 +6,8 @@ import type { Configuration, Environment, FactoryOptions, Folder, Server } from 
 
 const known = ['repository', 'clientId', 'host', 'migrations', 'packageFile', 'requestTimeout'];
 const DEFAULT_REQUEST_TIMEOUT = '30s';
+const SHORTEST_TIMEOUT = 1000;
+const LONGEST_TIMEOUT = 300_000;
 const secrets = /secret|token|private|password/i;
 
 function invalid(message: string): never {
@@ -24,6 +26,7 @@ function toPath(value: unknown, what: string): string {
   if (!isText(value)) invalid(`${what} must be a path within the repository`);
   const path = value.trim().replace(/^\.?\/+/, '').replace(/\/+$/, '');
   if (path === '' || path === '.' || path.split('/').includes('..')) invalid(`${what} must be a path within the repository, and '${value}' is not`);
+  if (/[#?]/.test(path)) invalid(`${what} must not contain '#' or '?', and '${value}' does`);
   return path;
 }
 
@@ -36,7 +39,7 @@ function toHost(host: unknown): string {
 
 function toTimeout(requestTimeout: unknown): number {
   const timeout = typeof requestTimeout === 'string' ? parseDuration(requestTimeout) : null;
-  if (timeout === null || !(timeout > 0)) invalid("requestTimeout must be a positive duration, such as '30s'");
+  if (timeout === null || !Number.isInteger(timeout) || timeout < SHORTEST_TIMEOUT || timeout > LONGEST_TIMEOUT) invalid("requestTimeout must be a whole number of milliseconds from 1 second to 5 minutes, such as '30s'");
   return timeout;
 }
 
@@ -68,8 +71,17 @@ function toServers(servers: DriverServer[]): Server[] {
   for (const [index, server] of placed.entries()) {
     if (placed.slice(0, index).some(({ branch }) => branch === server.branch)) invalid(`two servers have the branch '${server.branch}'`);
   }
+  for (const [index, { name, upstream }] of servers.entries()) {
+    if (upstream === undefined) continue;
+    if (!servers.some(({ id }) => id === upstream)) invalid(`the upstream of the server '${name}' is '${upstream}', which is not a server that names the driver in its source`);
+    if (servers.slice(0, index).some((each) => each.upstream === upstream)) invalid(`two servers have the upstream '${upstream}'`);
+  }
   const firsts = placed.filter(({ upstream }) => upstream === undefined);
   if (firsts.length !== 1) invalid(`the servers must form one pipeline with one first server, and ${firsts.length} servers have no upstream`);
+  const reached = new Set<string>();
+  for (let at = firsts[0]; at !== undefined; at = placed.find(({ upstream }) => upstream === at?.id)) reached.add(at.id);
+  const stray = servers.find(({ id }) => !reached.has(id));
+  if (stray) invalid(`the servers must form one pipeline, and the upstreams of the server '${stray.name}' never lead to the first server`);
   return placed;
 }
 

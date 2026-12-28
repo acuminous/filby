@@ -74,6 +74,12 @@ describe('The changes on the first server', () => {
     assert.equal(change?.release, undefined);
   });
 
+  it('link a migration whose name holds a character that would end the path of an address', async () => {
+    const id = github.commit('development', { author: 'ada', message: 'Parks', changes: { 'migrations/0001.parks #1?.yaml': '- parks' } });
+    assert.equal((await present()).items[0]?.migrations[0]?.link, `${repository}/blob/${id}/migrations/0001.parks%20%231%3F.yaml`);
+    assert.equal(accepted(await world.driver.getOrigin({ session, server: 'development', namespace: 'default', level: 1 })).migration.link, `${repository}/blob/${id}/migrations/0001.parks%20%231%3F.yaml`);
+  });
+
   it('take the author and the approver from the trailers of the commit message, and leave the trailers out of the comment', async () => {
     const number = github.open({ base: 'development', user: 'ben', title: 'Parks', changes: { 'migrations/0001.parks.yaml': '- parks' } });
     github.review(number, 'ada', 'APPROVED');

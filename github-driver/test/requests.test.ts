@@ -131,6 +131,24 @@ describe('The requests the driver makes to GitHub', () => {
     assert.equal(github.made(/\/repos\/example\/reference-data$/, 304), 1);
   });
 
+  it('fail when GitHub gives the next page of a list at an address that is not its API', async () => {
+    github.answerNext(/^GET .*\/pulls\?state=open/, [200, [], { Link: '<https://api.github.com.example.org/repositories/1000/pulls?page=2>; rel="next"' }]);
+    await assert.rejects(world.driver.listDrafts({ session, server: 'development', page }), /^Error: GitHub gave the address of a next page that is not at https:\/\/api\.github\.com$/);
+    assert.equal(accepted(await world.driver.listDrafts({ session, server: 'development', page })).items.length, 1);
+  });
+
+  it('forget what an idle session read when another user asks, without a sign-in', async () => {
+    const read = () => world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page });
+    const other = await world.signIn('ben');
+    await read();
+    world.clock.now += 3_600_000;
+    accepted(await world.driver.whoAmI({ session: other }));
+    github.forget();
+    await read();
+    assert.ok(github.requests().length > 0);
+    assert.deepEqual(github.requests().filter(({ conditional }) => conditional), []);
+  });
+
   it('fail with the time the limit resets when GitHub limits them', async () => {
     github.limit(true);
     await assert.rejects(world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page }), /GitHub is limiting requests until 2026-11-01T10:00:00\.000Z/);

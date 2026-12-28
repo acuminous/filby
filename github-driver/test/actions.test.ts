@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { Change, Draft, Result } from '@filby/driver-interface';
-import { Access, ChangeListing, DraftState, RefusalReason, ReleaseState } from '@filby/driver-interface';
+import { Access, ChangeListing, ChangeType, DraftState, RefusalReason, ReleaseState } from '@filby/driver-interface';
 import { accepted, createWorld, ids, page, pipeline, refused, servers } from './support.js';
 
 const world = createWorld();
@@ -149,6 +149,49 @@ describe('Acting on a draft', () => {
     github.fail(undefined);
     assert.equal(github.made(/\/merge$/, 405), 2);
     assert.equal(accepted(await merge()).title, 'Parks');
+  });
+
+  it('advises allowing squash merging when GitHub will not squash a draft because the repository does not allow it', async () => {
+    const draft = prepared('ben', false);
+    github.review(Number(draft), 'ada', 'APPROVED');
+    github.allowSquashes(false);
+    const off = refused(await world.driver.mergeDraft({ session: sessions.ada, server: 'development', draft }), RefusalReason.OTHER);
+    assert.equal(off.message, 'GitHub would not merge the draft: Squash merges are not allowed on this repository. A draft is merged by squashing it, so allow squash merging in the settings of example/reference-data and in the rules of the branch');
+    assert.equal(off.link, `https://github.com/${github.repository}/pull/${draft}`);
+  });
+
+  it('answers a merge that succeeded with the change as the pull request describes it when GitHub does not return the commit', async (t) => {
+    const warned = t.mock.method(console, 'warn', () => {});
+    const link = (draft: string) => `https://github.com/${github.repository}/pull/${draft}`;
+    const draft = prepared('ben', false);
+    github.review(Number(draft), 'ada', 'APPROVED');
+    github.answerNext(/^GET .*\/commits\?sha=[0-9a-f]{40}&/, [422, { message: 'No commit found for SHA' }]);
+    const merged = accepted(await world.driver.mergeDraft({ session: sessions.cy, server: 'development', draft }));
+    const id = github.head('development') as string;
+    assert.deepEqual(merged, {
+      id,
+      title: 'Parks',
+      comment: 'Adds two parks',
+      migrations: [{ namespace: 'default', level: 9, name: '0009.parks.yaml', link: `https://github.com/${github.repository}/blob/${id}/migrations/0009.parks.yaml` }],
+      changeTypes: [ChangeType.MIGRATIONS],
+      link: link(draft),
+      author: ben,
+      approver: ada,
+      approvedAt: github.pull(Number(draft)).reviews[0]?.submitted_at,
+      since: '2026-12-01T09:00:00.000Z',
+    });
+    assert.match(String(warned.mock.calls[0]?.arguments[0]), new RegExp(`^The pull request ${draft} of example/reference-data was merged as ${id}`));
+    const [read] = accepted(await world.driver.listChanges({ session: sessions.cy, server: 'development', listing: ChangeListing.PRESENT, page })).items;
+    assert.deepEqual({ ...read, since: merged.since }, merged);
+    assert.notEqual(read?.since, merged.since);
+
+    const next = String(github.open({ base: 'development', user: 'ada', title: 'Lodges', changes: { 'src/index.js': '// lodges' } }));
+    github.review(Number(next), 'ben', 'APPROVED');
+    github.answerNext(/^GET .*\/commits\?sha=[0-9a-f]{40}&/, [500, { message: 'Server Error' }]);
+    github.answerNext(new RegExp(`^GET .*/pulls/${next}/files`), [500, { message: 'Server Error' }]);
+    const blind = accepted(await world.driver.mergeDraft({ session: sessions.cy, server: 'development', draft: next }));
+    assert.deepEqual([blind.id, blind.title, blind.migrations, blind.changeTypes, blind.link, blind.author, blind.approver], [github.head('development'), 'Lodges', [], [], link(next), ada, ben]);
+    assert.equal(warned.mock.callCount(), 2);
   });
 
   it('withdraws a proposed or approved draft by converting it to a draft and dismissing its approvals', async () => {
@@ -389,6 +432,38 @@ describe('Acting on a release', () => {
     );
     assert.equal(github.head('development'), three);
     for (const id of ['999', 'release']) refused(await world.driver.withdrawRelease({ session: sessions.ada, server: 'staging', release: id }), RefusalReason.NOT_FOUND);
+  });
+
+  it('reports a merge or a withdrawal that succeeded when GitHub does not delete the branch of the release, and says so in the log', async (t) => {
+    const warned = t.mock.method(console, 'warn', () => {});
+    const removals = /^DELETE .*\/git\/refs\/heads\//;
+    const { id: release } = accepted(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: two }));
+    accepted(await world.driver.approveRelease({ session: sessions.ben, server: 'staging', release }));
+    github.answerNext(removals, [500, { message: 'Server Error' }]);
+    assert.equal(accepted(await world.driver.mergeRelease({ session: sessions.cy, server: 'staging', release })).state, ReleaseState.MERGED);
+    assert.equal(github.head(`filby-release-staging-${two.slice(0, 12)}`), two);
+    assert.equal(warned.mock.calls[0]?.arguments[0], `GitHub did not delete the branch filby-release-staging-${two.slice(0, 12)} of example/reference-data, which a release no longer needs: GitHub answered 500 to a request for /repos/example/reference-data/git/refs/heads/filby-release-staging-${two.slice(0, 12)}`);
+
+    const branch = `filby-release-staging-${three.slice(0, 12)}`;
+    const { id: second } = accepted(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: three }));
+    github.answerNext(removals, [403, { message: 'Resource not accessible by integration' }]);
+    assert.equal(accepted(await world.driver.withdrawRelease({ session: sessions.ben, server: 'staging', release: second })).state, ReleaseState.WITHDRAWN);
+    assert.equal(github.head(branch), three);
+    assert.equal(warned.mock.calls[1]?.arguments[0], `GitHub did not delete the branch ${branch} of example/reference-data, which a release no longer needs: Resource not accessible by integration`);
+
+    const { id: third } = accepted(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: three }));
+    github.answerNext(removals, [422, { message: 'Reference does not exist' }]);
+    assert.equal(accepted(await world.driver.withdrawRelease({ session: sessions.ben, server: 'staging', release: third })).state, ReleaseState.WITHDRAWN);
+    assert.equal(warned.mock.callCount(), 2);
+  });
+
+  it('reports what GitHub refused when it will not open the pull request of a release, whether or not it then deletes the branch', async (t) => {
+    const warned = t.mock.method(console, 'warn', () => {});
+    github.answerNext(/^POST .*\/pulls$/, [422, { message: 'Validation Failed', errors: [{ message: 'No commits between staging and the release' }] }]);
+    github.answerNext(/^DELETE .*\/git\/refs\/heads\//, [500, { message: 'Server Error' }]);
+    const refusal = refused(await world.driver.proposeRelease({ session: sessions.ada, server: 'staging', upTo: two }), RefusalReason.OTHER);
+    assert.equal(refusal.message, 'GitHub would not open a pull request for the release: No commits between staging and the release');
+    assert.equal(warned.mock.callCount(), 1);
   });
 
   it('finds the release that carried a change while GitHub does not yet name the pull request of its merge commit', async () => {

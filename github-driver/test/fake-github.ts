@@ -89,7 +89,7 @@ type Grant = {
   refresh: string;
 };
 
-type Answer = [number, unknown, Record<string, string>?];
+export type Answer = [number, unknown, Record<string, string>?];
 
 type RuleParameters = {
   required_approving_review_count?: number;
@@ -154,12 +154,22 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
   let sequence = 0;
   let limited = false;
   let mergeCommits = true;
+  let squashes = true;
+  let told: { asked: RegExp; answer: Answer; times: number }[] = [];
   let hidingMerges = false;
   let refusingBranches = false;
   let failing: number | undefined;
   let stalled: Promise<void> | undefined;
   let answering = 0;
   let busiest = 0;
+
+  function toldFor(asked: string): Answer | undefined {
+    const found = told.find((each) => each.asked.test(asked));
+    if (!found) return undefined;
+    found.times -= 1;
+    if (found.times === 0) told = told.filter((each) => each !== found);
+    return found.answer;
+  }
 
   function tick(): string {
     ticks += 1;
@@ -460,6 +470,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
       return answer;
     };
     if (failing !== undefined) return log([failing, { message: 'Server Error' }]);
+    const instead = toldFor(`GET ${uri}`);
+    if (instead) return log(instead);
     const grant = grants.find(({ access: held }) => held === token);
     if (!grant) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
     if (limited) return log([403, { message: 'API rate limit exceeded for user ID 1.', documentation_url: 'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(START / 1000) + 3600) }]);
@@ -487,6 +499,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
       return answer;
     };
     if (failing !== undefined) return log([failing, 'Server Error']);
+    const instead = toldFor(`POST ${uri} ${fields.get('grant_type') ?? ''}`.trim());
+    if (instead) return log(instead);
     if (fields.get('client_id') !== CLIENT_ID) return log([200, { error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.', error_uri: 'https://docs.github.com/apps/managing-oauth-apps/troubleshooting-oauth-app-access-token-request-errors/#incorrect-client-credentials' }]);
     if (uri === '/login/device/code') {
       const device: Device = { deviceCode: `device-${next()}`, userCode: `WDJB-${String(next()).padStart(4, '0')}`, state: 'pending', slowDown: false };
@@ -529,6 +543,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     access.clear();
     limited = false;
     mergeCommits = true;
+    squashes = true;
+    told = [];
     hidingMerges = false;
     refusingBranches = false;
     failing = undefined;
@@ -651,6 +667,7 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     if (pull.state !== 'open' || pull.draft) return [405, { message: 'Pull Request is not mergeable', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
     if (sent.sha !== undefined && sent.sha !== pull.headSha) return [409, { message: 'Head branch was modified. Review and try the merge again.', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '409' }];
     if (method === 'merge' && !mergeCommits) return [405, { message: 'Merge commits are not allowed on this repository.', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
+    if (method === 'squash' && !squashes) return [405, { message: 'Squash merges are not allowed on this repository.', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
     const broken = violation(pull, method);
     if (broken !== undefined) return [405, { message: broken, documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
     if (pull.conflicted) return [405, { message: 'Pull Request has merge conflicts', documentation_url: 'https://docs.github.com/rest/pulls/pulls#merge-a-pull-request', status: '405' }];
@@ -721,6 +738,8 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
       return answer;
     };
     if (failing !== undefined) return log([failing, { message: 'Server Error' }]);
+    const instead = toldFor(`${method} ${uri}${graph ? ` ${String(sent.query).match(/^(?:query|mutation) (\w+)/)?.[1]}` : ''}`);
+    if (instead) return log(instead);
     if (method === 'DELETE' && uri === `/applications/${CLIENT_ID}/token`) {
       if (headers.authorization !== `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')}`) return log([401, { message: 'Bad credentials', documentation_url: 'https://docs.github.com/rest', status: '401' }]);
       const revoked = grants.find(({ access: issued }) => issued === (sent as { access_token?: string }).access_token);
@@ -846,6 +865,12 @@ export function createFakeGitHub(repository = 'example/reference-data', { site: 
     },
     allowMergeCommits(on: boolean) {
       mergeCommits = on;
+    },
+    allowSquashes(on: boolean) {
+      squashes = on;
+    },
+    answerNext(asked: RegExp, answer: Answer, times = 1) {
+      told.push({ asked, answer, times });
     },
     refuseBranches(on: boolean) {
       refusingBranches = on;
