@@ -20,6 +20,10 @@ flags:
     paths:
       - github-driver/
     carryforward: true
+  pg-session-store:
+    paths:
+      - pg-session-store/
+    carryforward: true
   sandbox:
     paths:
       - sandbox/

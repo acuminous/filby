@@ -17,6 +17,10 @@ const mergedRelease = 'A release that is approved and merged puts its changes on
 const onlyMergedUnlinked = 'Only a merged release is unlinked, and never one that the driver merged';
 const unlinkedRelease = 'A release that is merged without a link to its changes is unlinked, and its changes stay available';
 const laterRelease = 'A later release that the driver merges carries the changes of an unlinked release, which is then linked';
+const sharedSession = 'A session that one instance starts is honoured by another instance that shares its session store';
+const sharedSignOut = 'Signing out on one instance ends the session on another instance that shares its session store';
+const sharedSignIn = 'A device sign-in that one instance starts is continued by another instance that shares its session store';
+const sharedRenewal = 'Two instances that find access due for renewal at the same moment ask for one renewal, and both carry on';
 const separate: StubOptions = { mergesOnApproval: false };
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
@@ -77,6 +81,9 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   unlinkedNotReported: { names: [unlinkedRelease, laterRelease] },
   unlinkedChangesArrive: { names: [unlinkedRelease] },
   unlinkedForEver: { names: [laterRelease] },
+  instancesKeepSessionsApart: { names: [sharedSession, sharedSignOut] },
+  instancesKeepSignInsApart: { names: [sharedSignIn], options: { signIn: SignInMethod.DEVICE } },
+  everyInstanceRenews: { names: [sharedRenewal] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -113,7 +120,7 @@ describe('The cases', () => {
   });
 
   it('are exported without a test runner', () => {
-    for (const file of ['../src/index.js', '../src/interface.js', '../src/cases.js', '../src/compatibility.js', '../src/version.js']) {
+    for (const file of ['../src/index.js', '../src/interface.js', '../src/cases.js', '../src/store-cases.js', '../src/memory-store.js', '../src/compatibility.js', '../src/version.js']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       assert.doesNotMatch(source, /node:test|vitest|jest|mocha/);
     }
@@ -150,20 +157,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 17);
-    assert.equal(passed.length, 40);
+    assert.equal(passed.length, 43);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 19);
-    assert.equal(passed.length, 38);
+    assert.equal(passed.length, 41);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 57);
+    assert.equal(passed.length, 60);
   });
 
   it('names each member that is missing', async () => {
@@ -180,8 +187,10 @@ describe('A case that needs an optional member of the fixture', () => {
   const extra = cases.filter((each) => each.extras?.length).map((each) => each.name);
 
   it('names the member when the fixture lacks it', () => {
-    assert.deepEqual(extra, [unlinkedRelease, laterRelease]);
-    for (const name of extra) assert.deepEqual(missingExtras(named(name), createStub({ unlinked: false })), ['releaseMergesUnlinked']);
+    assert.deepEqual(extra, [unlinkedRelease, laterRelease, sharedSession, sharedSignOut, sharedSignIn, sharedRenewal]);
+    for (const name of [unlinkedRelease, laterRelease]) assert.deepEqual(missingExtras(named(name), createStub({ unlinked: false })), ['releaseMergesUnlinked']);
+    for (const name of [sharedSession, sharedSignOut, sharedSignIn]) assert.deepEqual(missingExtras(named(name), createStub({ shared: false })), ['otherInstance']);
+    assert.deepEqual(missingExtras(named(sharedRenewal), createStub({ shared: false })), ['otherInstance', 'accessExpires', 'renewals']);
   });
 
   it('lacks nothing when the fixture supplies the member', () => {

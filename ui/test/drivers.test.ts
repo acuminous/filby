@@ -62,9 +62,10 @@ describe('drivers', () => {
             { id: 'production-eu', name: 'Production (EU)', source: { repository: 'example/reference-data', branch: 'production' } },
             { id: 'staging', name: 'Staging', source: { repository: 'example/reference-data', branch: 'main' } },
           ],
+          sessionStore: expect.objectContaining({ get: expect.any(Function), exclusively: expect.any(Function) }),
         },
       ]);
-      expect(setups.second).toEqual([{ options: {}, servers: [{ id: 'preview', name: 'Preview', source: { project: 7 } }] }]);
+      expect(setups.second).toEqual([{ options: {}, servers: [{ id: 'preview', name: 'Preview', source: { project: 7 } }], sessionStore: expect.objectContaining({ get: expect.any(Function), exclusively: expect.any(Function) }) }]);
     });
 
     it('uses a driver that is passed ready made', async () => {

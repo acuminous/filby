@@ -1,0 +1,54 @@
+{
+  "name": "@filby/pg-session-store",
+  "version": "0.1.0",
+  "description": "A session store for Filby UI that keeps sessions in PostgreSQL, so several instances of Filby UI can share them",
+  "type": "module",
+  "author": "Stephen Cresswell",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "interface": "npm run build --workspace @filby/driver-interface",
+    "build": "npm run interface && tsc --project tsconfig.build.json",
+    "typecheck": "npm run interface && tsc --noEmit",
+    "pretest": "node ../scripts/database.js check && npm run interface && tsc",
+    "test": "node --require ../scripts/load-env.js --test --test-concurrency=1 'build/test/*.test.js'",
+    "precoverage": "node ../scripts/database.js check",
+    "coverage": "npm run interface && tsc --sourceMap && mkdir -p coverage && node --require ../scripts/load-env.js --enable-source-maps --test --test-concurrency=1 --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-exclude='../**' --test-coverage-exclude='build/test/**' --test-coverage-exclude='test/**' 'build/test/*.test.js'",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@filby/driver-interface": "^0.1.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.15.5",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acuminous/filby.git",
+    "directory": "pg-session-store"
+  },
+  "bugs": {
+    "url": "https://github.com/acuminous/filby/issues"
+  },
+  "homepage": "https://github.com/acuminous/filby/tree/main/pg-session-store"
+}

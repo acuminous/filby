@@ -1,25 +1,29 @@
 import { fileURLToPath } from 'node:url';
 
+import { createActivity } from './activity.js';
 import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
 import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
 import { FRAMING } from './headers.js';
 import { createHooks, createReleases } from './releases.js';
 import { createServers } from './servers.js';
+import { createSessionStores } from './session-stores.js';
 import { validateUiOptions } from './validate-config.js';
 
 const METHODS = ['GET', 'HEAD'];
 const CONFIG_PATH = '/config.json';
 const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
-export function createUi(options = {}) {
+export function createUi(options = {}, environment = {}) {
   validateUiOptions(options);
-  const { servers, drivers, hooks, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
+  const { servers, drivers, sessions, hooks, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(servers);
-  const loaded = createDrivers(list, drivers);
+  const stores = createSessionStores(sessions, environment);
+  const loaded = createDrivers(list, drivers, stores);
   const timings = createReleases(releases);
-  const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize);
+  const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize, createActivity(stores, environment.now));
+  stores.onSweep(driverRoutes.expire);
   const files = createFiles(dist, base);
   const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings }), ...(timeFormat !== 'relative' && { timeFormat }) });
 
@@ -27,7 +31,8 @@ export function createUi(options = {}) {
     const url = new URL(request.url);
     const pathname = within(url.pathname, base);
     if (pathname === undefined) return json(404, { error: `No route for ${url.pathname}` });
-    if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes(request, pathname);
+    if (loaded.list.length > 0) await driverRoutes.touch(request);
+    if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes.respond(request, pathname);
     if (!METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
     if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
     const [path, id, kind] = pathname.match(SERVER_PATH) ?? [];
@@ -43,6 +48,7 @@ export function createUi(options = {}) {
       const response = await respond(request);
       return request.method === 'HEAD' ? new Response(null, { status: response.status, headers: response.headers }) : response;
     },
+    close: () => stores.close(),
   };
 }
 

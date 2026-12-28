@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import { cases, missingExtras, unmetNeeds } from './cases.js';
-import type { Fixture } from './interface.js';
+import type { Fixture, StoreFixture } from './interface.js';
+import { storeCases } from './store-cases.js';
 
 export function registerCases(fixture: Fixture, suite = 'Filby driver contract') {
   describe(suite, () => {
@@ -14,5 +15,11 @@ export function registerCases(fixture: Fixture, suite = 'Filby driver contract')
         await each.run(fixture);
       });
     }
+  });
+}
+
+export function registerStoreCases(fixture: StoreFixture, suite = 'Filby session store contract') {
+  describe(suite, () => {
+    for (const each of storeCases) it(each.name, () => each.run(fixture));
   });
 }

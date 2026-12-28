@@ -2,7 +2,7 @@ import { interfaceVersion, isCompatible } from '@filby/driver-interface';
 
 import { fullName, toId } from './servers.js';
 
-export function createDrivers(servers, supplied = {}) {
+export function createDrivers(servers, supplied = {}, stores = undefined) {
   const sourced = servers.filter((server) => server.source !== undefined).map((server) => ({ server, ...parse(server) }));
   for (const each of sourced) each.upstream = upstreamOf(each, servers, sourced);
   for (const each of sourced) refuseCycle(each, sourced);
@@ -15,7 +15,7 @@ export function createDrivers(servers, supplied = {}) {
     if (earlier) throw new Error(`Drivers '${earlier.name}' and '${driver.name}' have the same id '${driver.id}'`);
   }
 
-  const list = drivers.map(({ id, name, served }) => ({ id, name, driver: build(name, supplied[name], served) }));
+  const list = drivers.map(({ id, name, served }) => ({ id, name, driver: build(name, supplied[name], served, stores?.for(`driver/${id}`)) }));
   const placed = new Map(sourced.map(({ server, driver, upstream }) => [server.id, { driver: list.find(({ name }) => name === driver), upstream: upstream?.id }]));
   return { list, of: (server) => placed.get(server.id) };
 }
@@ -54,18 +54,18 @@ function refuseCycle(start, sourced) {
   }
 }
 
-function build(name, entry, served) {
+function build(name, entry, served, sessionStore) {
   if (entry === undefined) throw new Error(`Server '${served[0].server.name}' names the driver '${name}', which was not supplied in the drivers option`);
   if (!isDriver(entry) && !isFactory(entry)) throw new Error(`The driver '${name}' was given options and no factory`);
-  const driver = isDriver(entry) ? entry : create(name, entry, served);
+  const driver = isDriver(entry) ? entry : create(name, entry, served, sessionStore);
   if (!isCompatible(driver.interfaceVersion, interfaceVersion)) throw new Error(`The driver '${name}' was built against version ${driver.interfaceVersion} of @filby/driver-interface, which is not compatible with version ${interfaceVersion} that Filby UI uses`);
   return driver;
 }
 
-function create(name, entry, served) {
+function create(name, entry, served, sessionStore) {
   const { factory, options = {} } = typeof entry === 'function' ? { factory: entry } : entry;
   const servers = served.map(({ server, source, upstream }) => ({ id: server.id, name: server.name, source, ...(upstream && { upstream: upstream.id }) }));
-  const driver = factory({ options, servers });
+  const driver = factory({ options, servers, ...(sessionStore && { sessionStore }) });
   if (!isDriver(driver)) throw new Error(`The factory of the driver '${name}' did not return a driver`);
   return driver;
 }

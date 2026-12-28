@@ -248,9 +248,43 @@ export type DriverServer = {
   upstream?: string;
 };
 
+export type SessionRecord = {
+  value: string;
+  expiresAt?: string;
+  usedAt?: string;
+};
+
+export type SessionCutOffs = {
+  expiredBefore?: string;
+  unusedBefore?: string;
+};
+
+export type HeldSessionRecord = {
+  record: SessionRecord;
+  set(record: SessionRecord): Promise<void>;
+  delete(): Promise<void>;
+};
+
+export type Exclusive<Value> = { held: true; value: Value } | { held: false; record?: SessionRecord };
+
+export type SessionStore = {
+  get(key: string): Promise<SessionRecord | undefined>;
+  set(key: string, record: SessionRecord): Promise<void>;
+  delete(key: string): Promise<void>;
+  exclusively<Value>(key: string, work: (held: HeldSessionRecord) => Promise<Value>): Promise<Exclusive<Value>>;
+  deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
+};
+
+export type SessionStoreSetup<Options = unknown> = {
+  options: Options;
+};
+
+export type SessionStoreFactory<Options = unknown> = (setup: SessionStoreSetup<Options>) => SessionStore;
+
 export type DriverSetup<Options = unknown> = {
   options: Options;
   servers: DriverServer[];
+  sessionStore?: SessionStore;
 };
 
 export type DriverFactory<Options = unknown> = (setup: DriverSetup<Options>) => Driver;
@@ -275,9 +309,12 @@ export type Fixture = {
   draftArrives(arrival: Arrival): Promise<string>;
   changeArrives(arrival: Arrival): Promise<string>;
   releaseMergesUnlinked?(release: string): Promise<void>;
+  otherInstance?(): Driver;
+  accessExpires?(): Promise<void>;
+  renewals?(): Promise<number>;
 };
 
-export type FixtureExtra = 'releaseMergesUnlinked';
+export type FixtureExtra = 'releaseMergesUnlinked' | 'otherInstance' | 'accessExpires' | 'renewals';
 
 export type Need = {
   server: 'first' | 'second';
@@ -290,4 +327,13 @@ export type Case = {
   needs: Need[];
   extras?: FixtureExtra[];
   run(fixture: Fixture): Promise<void>;
+};
+
+export type StoreFixture = {
+  create(): Promise<SessionStore>;
+};
+
+export type StoreCase = {
+  name: string;
+  run(fixture: StoreFixture): Promise<void>;
 };

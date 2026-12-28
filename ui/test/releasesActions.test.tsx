@@ -539,11 +539,19 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
   describe('while an action is on its way, and when it fails', () => {
     function held(operation: 'proposeRelease') {
       let release: () => void = () => {};
+      let reached: () => void = () => {};
+      const asked = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
       const alter = (driver: Record<string, (request: never) => Promise<unknown>>) => {
         const real = (driver[operation] as (request: never) => Promise<unknown>).bind(driver);
-        driver[operation] = (request) => new Promise((resolve) => (release = () => resolve(real(request))));
+        driver[operation] = (request) =>
+          new Promise((resolve) => {
+            release = () => resolve(real(request));
+            reached();
+          });
       };
-      return { alter: alter as never, release: () => release() };
+      return { alter: alter as never, release: () => asked.then(() => release()) };
     }
 
     it('disables both buttons of the dialogue until the driver answers', async () => {
@@ -555,7 +563,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await waitFor(() => expect([cancel?.disabled, propose?.disabled]).toEqual([true, true]));
       fireEvent(dialogue, new Event('cancel', { cancelable: true }));
       expect(screen.queryByRole('dialog')).not.toBeNull();
-      release();
+      await release();
       await closed();
     });
 

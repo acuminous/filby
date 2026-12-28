@@ -1,4 +1,5 @@
 import type { DriverServer } from '@filby/driver-interface';
+import { createMemorySessionStore } from '@filby/driver-interface';
 import { addressesFor, DEFAULT_HOST } from './addresses.js';
 import type { Configuration, Environment, FactoryOptions, Folder, Server } from './types.js';
 
@@ -82,5 +83,6 @@ export function configure(options: unknown, servers: DriverServer[], environment
     servers: toServers(servers),
     now: environment.now ?? Date.now,
     ...(isText(environment.clientSecret) && { clientSecret: environment.clientSecret.trim() }),
+    sessionStore: environment.sessionStore ?? createMemorySessionStore(),
   };
 }

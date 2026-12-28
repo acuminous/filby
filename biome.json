@@ -28,6 +28,8 @@
       "github-driver/scripts/**/*.js",
       "github-driver/src/**/*.ts",
       "github-driver/test/**/*.ts",
+      "pg-session-store/src/**/*.ts",
+      "pg-session-store/test/**/*.ts",
       "sandbox/bin/**/*.js",
       "sandbox/lib/**/*.js",
       "sandbox/public/**/*.js",

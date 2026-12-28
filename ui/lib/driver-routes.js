@@ -1,3 +1,4 @@
+import { idleOf } from './activity.js';
 import { FRAMING } from './headers.js';
 import { PAGE_SIZE_MAX } from './releases.js';
 
@@ -17,7 +18,7 @@ export function isDriverRoute(pathname) {
   return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname);
 }
 
-export function createDriverRoutes(servers, drivers, base, pageSize) {
+export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
   const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting };
 
@@ -46,7 +47,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
     const [operation, subject] = SUBJECTS[verb];
     if (typeof body[subject] !== 'string' || !body[subject]) return json(400, { error: `This request needs '${subject}', as text` });
     return placedAt(id, async (entry) => {
-      const result = await entry.driver[operation]({ ...withSession(sessionOf(request, entry)), server: id, [subject]: body[subject] });
+      const result = await entry.driver[operation]({ ...withSession(await current(request, entry)), server: id, [subject]: body[subject] });
       return json(200, result.ok ? { ok: true, value: {} } : refused(result));
     });
   }
@@ -58,7 +59,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
 
   async function user(request, entry) {
     const session = sessionOf(request, entry);
-    const result = await entry.driver.whoAmI(withSession(session));
+    const result = await entry.driver.whoAmI(withSession(await current(request, entry)));
     if (result.ok) return json(200, { ok: true, value: result.value });
     return json(200, refused(result), session !== undefined && result.refusal.reason === 'NOT_SIGNED_IN' ? { 'Set-Cookie': cookie(request, entry) } : {});
   }
@@ -81,12 +82,13 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
 
   async function signOut(request, entry) {
     const session = sessionOf(request, entry);
+    if (session !== undefined) await activity.of(entry.id).end(session);
     if (session !== undefined) await entry.driver.signOut({ session });
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', ...FRAMING, 'Set-Cookie': cookie(request, entry) } });
   }
 
   async function read(request, id, reading) {
-    return placedAt(id, (entry, upstream) => reading({ ...withSession(sessionOf(request, entry)), server: id }, entry.driver, upstream, new URL(request.url).searchParams));
+    return placedAt(id, async (entry, upstream) => reading({ ...withSession(await current(request, entry)), server: id }, entry.driver, upstream, new URL(request.url).searchParams));
   }
 
   async function placedAt(id, answer) {
@@ -179,8 +181,36 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
     return json(200, result.ok ? { ok: true, value: { toPropose: result.value.toPropose, toApprove: result.value.toApprove, toMerge: result.value.toMerge } } : refused(result));
   }
 
-  function step(request, entry, result) {
+  async function current(request, entry) {
+    const session = sessionOf(request, entry);
+    if (session === undefined || (await activity.of(entry.id).live(session))) return session;
+    await activity.of(entry.id).end(session);
+    await ended(entry, session);
+    return undefined;
+  }
+
+  async function ended(entry, session) {
+    await Promise.resolve()
+      .then(() => entry.driver.signOut({ session }))
+      .catch((err) => console.error(`The driver '${entry.name}' could not sign out a session that ended`, err));
+  }
+
+  async function expire() {
+    for (const entry of drivers.list) for (const session of await activity.of(entry.id).lapsed()) await ended(entry, session);
+  }
+
+  async function touch(request) {
+    const idle = idleOf(request);
+    if (idle === undefined) return;
+    for (const entry of drivers.list) {
+      const session = sessionOf(request, entry);
+      if (session !== undefined) await activity.of(entry.id).touch(session, idle).catch((err) => console.error(`The session of the driver '${entry.name}' could not be kept alive`, err));
+    }
+  }
+
+  async function step(request, entry, result) {
     if (!result.ok) return json(200, refused(result));
+    if (result.value.status === 'SIGNED_IN') await activity.of(entry.id).begin(result.value.session);
     const value = Object.fromEntries((STEPS[result.value.status] ?? []).map((key) => [key, result.value[key]]));
     return json(200, { ok: true, value }, result.value.status === 'SIGNED_IN' ? { 'Set-Cookie': cookie(request, entry, result.value.session) } : {});
   }
@@ -206,10 +236,14 @@ export function createDriverRoutes(servers, drivers, base, pageSize) {
     }
   }
 
-  return (request, pathname) => {
-    const [, id] = pathname.match(DRIVER_PATH) ?? [];
-    const entry = drivers.list.find((candidate) => candidate.id === id);
-    return entry ? guarded(entry, () => respond(request, pathname)) : respond(request, pathname);
+  return {
+    touch,
+    expire,
+    respond(request, pathname) {
+      const [, id] = pathname.match(DRIVER_PATH) ?? [];
+      const entry = drivers.list.find((candidate) => candidate.id === id);
+      return entry ? guarded(entry, () => respond(request, pathname)) : respond(request, pathname);
+    },
   };
 }
 

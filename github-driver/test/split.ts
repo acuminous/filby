@@ -35,6 +35,13 @@ export const needsAReleaseToAServerWithNothing = [
   'A later release that the driver merges carries the changes of an unlinked release, which is then linked',
 ];
 
-export const standIn = [...needsACodeThatNobodyEntered, ...needsADraftBeforeAnyChange, ...needsAReleaseToAServerWithNothing];
+export const needsTwoInstances = [
+  'A session that one instance starts is honoured by another instance that shares its session store',
+  'Signing out on one instance ends the session on another instance that shares its session store',
+  'A device sign-in that one instance starts is continued by another instance that shares its session store',
+  'Two instances that find access due for renewal at the same moment ask for one renewal, and both carry on',
+];
+
+export const standIn = [...needsACodeThatNobodyEntered, ...needsADraftBeforeAnyChange, ...needsAReleaseToAServerWithNothing, ...needsTwoInstances];
 
 export const recorded: { index: number; each: Case }[] = cases.flatMap((each, index) => (each.applies(capabilities) && !standIn.includes(each.name) ? [{ index, each }] : []));

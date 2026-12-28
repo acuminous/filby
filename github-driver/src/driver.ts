@@ -7,21 +7,16 @@ import type { TokenAnswer } from './github.js';
 import { AT_ONCE, createGitHub, mapLimited, SignedOut } from './github.js';
 import { createHistory } from './history.js';
 import { createPulls } from './pulls.js';
+import type { HeldSessionRecord } from '@filby/driver-interface';
 import type { Refused } from './results.js';
 import { answer, refuse } from './results.js';
+import type { Attempt } from './sessions.js';
+import { attemptIn, attemptKey, attemptRecord, heldIn, sessionKey, sessionRecord } from './sessions.js';
 import type { Account, Configuration, Server, Session, Tokens } from './types.js';
-
-type Attempt = {
-  deviceCode: string;
-  code: string;
-  link: string;
-  expiresAt: number;
-  interval: number;
-  polling?: Promise<Result<SignInStep>>;
-};
 
 const NAME = 'GitHub';
 const DEFAULT_INTERVAL = 5;
+const IDLE_FOR = 3_600_000;
 
 const reads = [Access.READ_CHANGES, Access.READ_DRAFTS];
 const draftActions = [Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
@@ -48,20 +43,32 @@ async function paged<Found, Item>(found: AsyncIterable<Found>, { number, size }:
 async function* nothing(): AsyncGenerator<never> {}
 
 export function createOperations(configuration: Configuration): Driver {
-  const { repository, servers, now } = configuration;
+  const { repository, servers, now, sessionStore } = configuration;
   const github = createGitHub(configuration);
   const history = createHistory(configuration, github);
   const changes = createChanges(configuration, github, history);
   const pulls = createPulls(configuration, github, history, changes);
   const actions = createActions(configuration, github, history, changes, pulls);
   const sessions = new Map<string, Session>();
-  const attempts = new Map<string, Attempt>();
+  const polling = new Map<string, Promise<Result<SignInStep>>>();
   const repositoryLink = `${configuration.addresses.site}/${repository}`;
 
-  function sessionOf(id: string | undefined): Session | undefined {
-    const session = id === undefined ? undefined : sessions.get(id);
-    if (session?.ended) sessions.delete(session.id);
-    return session?.ended ? undefined : session;
+  async function sessionOf(id: string | undefined): Promise<Session | undefined> {
+    if (id === undefined) return undefined;
+    const record = await sessionStore.get(sessionKey(id));
+    const known = sessions.get(id);
+    if (!record || known?.ended) {
+      if (known) known.ended = true;
+      sessions.delete(id);
+      return undefined;
+    }
+    const { user, tokens } = heldIn(record);
+    const session: Session = known ?? { id, user, tokens, ended: false, seenAt: now(), cache: new Map(), inflight: new Map(), memo: new Map(), commits: new Map(), known: new Set() };
+    session.user = user;
+    session.seenAt = now();
+    if (!session.refreshing) session.tokens = tokens;
+    sessions.set(id, session);
+    return session;
   }
 
   function serverOf(id: string): Server | undefined {
@@ -89,7 +96,7 @@ export function createOperations(configuration: Configuration): Driver {
     return guarded(purpose, async () => {
       const server = serverOf(request.server);
       if (!server) return missing(request.server);
-      const session = sessionOf(request.session);
+      const session = await sessionOf(request.session);
       if (!session) return signedOut(purpose);
       if (!(await github.permissions(session)).pull) return refuse(RefusalReason.NOT_PERMITTED, `${session.user.name} cannot read ${repository} on ${NAME}, or the GitHub App is not installed on it`, repositoryLink);
       return read(session, server);
@@ -98,7 +105,7 @@ export function createOperations(configuration: Configuration): Driver {
 
   function acting<Value>(request: { session?: string; server: string }, purpose: string, act: (session: Session, server: Server) => Promise<Result<Value>>): Promise<Result<Value>> {
     return guarded(purpose, async () => {
-      const session = sessionOf(request.session);
+      const session = await sessionOf(request.session);
       if (!session) return signedOut(purpose);
       const server = serverOf(request.server);
       if (!server) return missing(request.server);
@@ -134,8 +141,7 @@ export function createOperations(configuration: Configuration): Driver {
   }
 
   function sweep() {
-    for (const [id, attempt] of attempts) if (now() >= attempt.expiresAt) attempts.delete(id);
-    for (const [id, session] of sessions) if (session.ended || (session.tokens.refreshExpiresAt !== undefined && now() >= session.tokens.refreshExpiresAt)) sessions.delete(id);
+    for (const [id, session] of sessions) if (session.ended || now() - session.seenAt >= IDLE_FOR || (session.tokens.refreshExpiresAt !== undefined && now() >= session.tokens.refreshExpiresAt)) sessions.delete(id);
   }
 
   function awaiting(id: string, attempt: Attempt): Result<SignInStep> {
@@ -147,27 +153,46 @@ export function createOperations(configuration: Configuration): Driver {
     const account = reply.body as (Account & { name?: string | null }) | undefined;
     if (reply.status !== 200 || !account) throw new Error(`GitHub answered ${reply.status} when asked who signed in`);
     const user: User = { id: String(account.id), name: typeof account.name === 'string' && account.name.trim() !== '' ? account.name.trim() : account.login, link: account.html_url };
-    const session: Session = { id: randomUUID(), user, tokens, ended: false, cache: new Map(), inflight: new Map(), memo: new Map(), commits: new Map(), known: new Set() };
+    const session: Session = { id: randomUUID(), user, tokens, ended: false, seenAt: now(), cache: new Map(), inflight: new Map(), memo: new Map(), commits: new Map(), known: new Set() };
     session.memo.set(`user ${account.login}`, Promise.resolve(user));
+    await sessionStore.set(sessionKey(session.id), sessionRecord({ user, tokens }));
     sessions.set(session.id, session);
     return answer({ status: SignInStatus.SIGNED_IN, session: session.id, user });
   }
 
-  async function poll(id: string, attempt: Attempt): Promise<Result<SignInStep>> {
+  async function poll(id: string, held: HeldSessionRecord): Promise<Result<SignInStep> | Error> {
+    const attempt = attemptIn(held.record);
+    if (now() >= attempt.expiresAt) {
+      await held.delete();
+      return expired();
+    }
     const outcome: TokenAnswer = await github.pollDevice(attempt.deviceCode);
     if (outcome.access_token !== undefined) {
-      attempts.delete(id);
+      await held.delete();
       return begin(github.toTokens(outcome));
     }
     if (outcome.error === 'authorization_pending') return awaiting(id, attempt);
     if (outcome.error === 'slow_down') {
-      attempt.interval = outcome.interval ?? attempt.interval + DEFAULT_INTERVAL;
-      return awaiting(id, attempt);
+      const slowed = { ...attempt, interval: outcome.interval ?? attempt.interval + DEFAULT_INTERVAL };
+      await held.set(attemptRecord(slowed));
+      return awaiting(id, slowed);
     }
-    attempts.delete(id);
-    if (outcome.error === 'expired_token') return refuse(RefusalReason.CREDENTIALS_REJECTED, 'The code has expired. Sign in again for a new one');
+    await held.delete();
+    if (outcome.error === 'expired_token') return expired();
     if (outcome.error === 'access_denied') return refuse(RefusalReason.CREDENTIALS_REJECTED, `The sign-in was cancelled on ${NAME}`);
-    throw new Error(`GitHub did not complete the sign-in: ${outcome.error_description ?? outcome.error ?? 'it gave no token'}`);
+    return new Error(`GitHub did not complete the sign-in: ${outcome.error_description ?? outcome.error ?? 'it gave no token'}`);
+  }
+
+  function expired(): Refused {
+    return refuse(RefusalReason.CREDENTIALS_REJECTED, 'The code has expired. Sign in again for a new one');
+  }
+
+  async function advance(id: string): Promise<Result<SignInStep>> {
+    const outcome = await sessionStore.exclusively(attemptKey(id), (held) => poll(id, held));
+    if (outcome.held && outcome.value instanceof Error) throw outcome.value;
+    if (outcome.held) return outcome.value as Result<SignInStep>;
+    if (outcome.record) return awaiting(id, attemptIn(outcome.record));
+    return refuse(RefusalReason.NOT_FOUND, 'That sign-in was never started, or has finished. Sign in again');
   }
 
   return {
@@ -185,33 +210,29 @@ export function createOperations(configuration: Configuration): Driver {
       if (device_code === undefined || user_code === undefined || verification_uri === undefined || expires_in === undefined) throw new Error(`GitHub did not start the sign-in: ${started.error_description ?? started.error ?? 'it gave no code'}`);
       const id = randomUUID();
       const attempt = { deviceCode: device_code, code: user_code, link: verification_uri, expiresAt: now() + expires_in * 1000, interval: started.interval ?? DEFAULT_INTERVAL };
-      attempts.set(id, attempt);
+      await sessionStore.set(attemptKey(id), attemptRecord(attempt));
       return awaiting(id, attempt);
     },
 
     async continueSignIn({ attempt: id }) {
-      const attempt = attempts.get(id);
-      if (!attempt) return refuse(RefusalReason.NOT_FOUND, 'That sign-in was never started, or has finished. Sign in again');
-      if (now() >= attempt.expiresAt) {
-        attempts.delete(id);
-        return refuse(RefusalReason.CREDENTIALS_REJECTED, 'The code has expired. Sign in again for a new one');
-      }
-      attempt.polling ??= poll(id, attempt).finally(() => {
-        attempt.polling = undefined;
-      });
-      return attempt.polling;
+      const running = polling.get(id);
+      if (running) return running;
+      const advancing = advance(id).finally(() => polling.delete(id));
+      polling.set(id, advancing);
+      return advancing;
     },
 
     async signOut({ session }) {
-      const found = sessions.get(session);
+      const found = await sessionOf(session);
       if (!found) return;
       sessions.delete(session);
       await github.revoke(found).catch(() => undefined);
       found.ended = true;
+      await sessionStore.delete(sessionKey(session));
     },
 
     async whoAmI({ session }) {
-      const found = sessionOf(session);
+      const found = await sessionOf(session);
       return found ? answer({ ...found.user }) : refuse(RefusalReason.NOT_SIGNED_IN, 'Nobody is signed in');
     },
 
@@ -221,7 +242,7 @@ export function createOperations(configuration: Configuration): Driver {
     },
 
     async access({ session: id, server: serverId }) {
-      const session = sessionOf(id);
+      const session = await sessionOf(id);
       const server = serverOf(serverId);
       if (!session || !server) return [];
       try {
@@ -237,7 +258,7 @@ export function createOperations(configuration: Configuration): Driver {
 
     async waiting(request) {
       const purpose = 'see what is waiting for you';
-      if (!sessionOf(request.session)) return signedOut(purpose);
+      if (!(await sessionOf(request.session))) return signedOut(purpose);
       return reading(request, purpose, async (session, server) => {
         if (!(await github.permissions(session)).push) return answer({ toPropose: false, toApprove: false, toMerge: false });
         return answer(server.upstream === undefined ? await draftsWaiting(session, server) : await releaseWaiting(session, server));

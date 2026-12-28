@@ -128,6 +128,36 @@
       "type": "object",
       "additionalProperties": { "type": "object" }
     },
+    "sessions": {
+      "description": "Settings for the sessions of users who sign in to source control.",
+      "type": "object",
+      "properties": {
+        "idleTimeout": {
+          "description": "How long a signed-in user may go without using Filby UI before they must sign in again, for example 20m or 1h. Pages that refresh by themselves do not count as use.",
+          "type": "string",
+          "format": "positive-human-duration",
+          "default": "20m"
+        },
+        "store": {
+          "description": "Where to keep sessions so that several instances of Filby UI share them. Omit it to keep sessions in the memory of one instance. A store needs an encryption key in the FILBY_UI_SESSION_KEY environment variable.",
+          "type": "object",
+          "properties": {
+            "package": {
+              "description": "npm package that stores sessions, for example @filby/pg-session-store.",
+              "type": "string",
+              "pattern": "[A-Za-z0-9]"
+            },
+            "options": {
+              "description": "Options for the session store. Give passwords in environment variables, not here.",
+              "type": "object"
+            }
+          },
+          "required": ["package"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "hooks": {
       "description": "Settings for monitoring hook notifications across all servers.",
       "type": "object",

@@ -23,7 +23,7 @@ export function usage() {
     '  { "servers": [{ "name": "Production", "url": "https://refdata.example.com" }] }',
     '',
     'A relative path is taken from the working directory.',
-    'Use --env to name a file of environment variables, such as the secrets a driver reads.',
+    'Use --env to name a file of environment variables, such as the secrets a driver or a session store reads.',
     'A variable that is already set keeps its value.',
     'Set PORT to the port the UI should listen on (default 4000).',
     'For example: npx @filby/ui --config filby-ui.json',
@@ -34,7 +34,7 @@ export async function load(file) {
   const location = resolve(file);
   const config = await read(file, location);
   validateConfig(config);
-  return withDrivers(config, file, location);
+  return withSessionStore(await withDrivers(config, file, location), file, location);
 }
 
 function loadEnvFile(file) {
@@ -64,25 +64,33 @@ async function withDrivers(config, file, location) {
   return { ...config, drivers: { ...config.drivers, ...drivers } };
 }
 
+async function withSessionStore(config, file, location) {
+  const store = config.sessions?.store;
+  if (store === undefined) return config;
+  const { createFilbySessionStore } = await importPackage(store.package, file, location, 'session store');
+  if (typeof createFilbySessionStore !== 'function') throw new Error(`The package '${store.package}' does not export createFilbySessionStore, so it cannot be loaded as a session store`);
+  return { ...config, sessions: { ...config.sessions, store: { factory: createFilbySessionStore, options: store.options ?? {} } } };
+}
+
 async function importFactory(name, file, location) {
   const { createFilbyDriver } = await importPackage(name, file, location);
   if (typeof createFilbyDriver !== 'function') throw new Error(`The package '${name}' does not export createFilbyDriver, so it cannot be loaded as a driver`);
   return createFilbyDriver;
 }
 
-async function importPackage(name, file, location) {
+async function importPackage(name, file, location, kind = 'driver') {
   const failures = [];
   for (const specifier of [() => entryBeside(name, location), () => name]) {
     try {
       return await import(await specifier());
     } catch (err) {
-      if (!isUnresolved(err)) throw new Error(`The driver '${name}' could not be loaded: ${err.message}`);
+      if (!isUnresolved(err)) throw new Error(`The ${kind} '${name}' could not be loaded: ${err.message}`);
       failures.push(err);
     }
   }
   const broken = failures.find((err) => !isMissing(err, name));
-  if (broken) throw new Error(`The driver '${name}' could not be loaded: ${broken.message}`);
-  throw new Error(`The driver '${name}' is not installed. Install it beside Filby UI with 'npm install ${name}', or add it when starting with npx: npx -p @filby/ui -p ${name} filby-ui --config ${file}`);
+  if (broken) throw new Error(`The ${kind} '${name}' could not be loaded: ${broken.message}`);
+  throw new Error(`The ${kind} '${name}' is not installed. Install it beside Filby UI with 'npm install ${name}', or add it when starting with npx: npx -p @filby/ui -p ${name} filby-ui --config ${file}`);
 }
 
 async function entryBeside(name, location) {
