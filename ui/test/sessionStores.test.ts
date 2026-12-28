@@ -1,4 +1,6 @@
+import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -333,7 +335,37 @@ export function createFilbyDriver({ sessionStore }) {
   };
 }
 `;
+  const PREPARED = `
+export function createFilbySessionStore() {
+  return {
+    get: async () => undefined,
+    set: async () => {},
+    delete: async () => {},
+    exclusively: async () => ({ held: false }),
+    deleteLapsed: async () => {},
+    prepare: async () => {
+      if (process.env.EXAMPLE_PREPARE === 'fails') throw new Error('the database refused the connection');
+      console.log('prepared');
+    },
+    close: async () => void process.stderr.write('closed\\n'),
+  };
+}
+`;
   let directory: string;
+
+  async function collect(stream: NodeJS.ReadableStream, until = (_: string) => false) {
+    let text = '';
+    for await (const chunk of stream) {
+      text += chunk;
+      if (until(text)) break;
+    }
+    return text;
+  }
+
+  function command(file: string, prepare: string) {
+    const env = { PATH: process.env.PATH, PORT: '0', [KEY_VARIABLE]: KEY, EXAMPLE_INTERFACE_VERSION: interfaceVersion, EXAMPLE_PREPARE: prepare };
+    return spawn(process.execPath, [path.resolve('bin/filby-ui.js'), '--config', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  }
 
   function install(name: string, source: string) {
     const home = path.join(directory, 'node_modules', name);
@@ -352,6 +384,7 @@ export function createFilbyDriver({ sessionStore }) {
     directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'filby-ui-sessions-'));
     install('example-session-store', STORE);
     install('example-driver', DRIVER);
+    install('prepared-store', PREPARED);
     install('not-a-store', 'export const createStore = () => ({});\n');
     process.env.EXAMPLE_INTERFACE_VERSION = interfaceVersion;
   });
@@ -394,6 +427,28 @@ export function createFilbyDriver({ sessionStore }) {
   it('stops Filby UI from starting when no key is set', async () => {
     const options = await load(configuration('unkeyed.json', { store: { package: 'example-session-store' } }));
     expect(() => createUi({ ...options, dist: DIST }, { env: {} })).toThrow(`A session store is configured, so ${KEY_VARIABLE} must hold the key`);
+  });
+
+  it('is prepared before the command listens', async () => {
+    const child = command(configuration('prepared.json', { store: { package: 'prepared-store' } }), 'works');
+    const stdout = await collect(child.stdout, (text) => text.includes('listening'));
+    child.kill();
+    await once(child, 'exit');
+    expect(stdout).toMatch(/^prepared\nfilby-ui listening on /);
+  });
+
+  it('stops the command, which closes the store and does not listen, when it cannot be prepared', async () => {
+    const child = command(configuration('unprepared.json', { store: { package: 'prepared-store' } }), 'fails');
+    const [stdout, stderr, [code]] = await Promise.all([collect(child.stdout), collect(child.stderr), once(child, 'exit')]);
+    expect({ code, stdout, stderr }).toEqual({ code: 1, stdout: '', stderr: 'The session store could not be prepared: the database refused the connection\nclosed\n' });
+  });
+
+  it('is ready at once when it needs no preparing, as is Filby UI with no store', async () => {
+    const options = await load(configuration('lazy.json', { store: { package: 'example-session-store' } }));
+    for (const ui of [createUi({ ...options, dist: DIST }, { env: { [KEY_VARIABLE]: KEY } }), createUi({ servers: [{ name: 'Parks', filby: instance() }], dist: DIST }, { env: {} })]) {
+      await expect(ui.ready()).resolves.toBeUndefined();
+      await ui.close();
+    }
   });
 
   it('is not needed, and nor is a key, when the file names none', async () => {

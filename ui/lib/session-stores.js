@@ -29,6 +29,9 @@ export function createSessionStores(sessions, { env = process.env, now = Date.no
     idleLimit,
     onSweep: (each) => swept.push(each),
     for: (name) => expiring(keys ? encrypting(inner, keys, name) : prefixed(inner, name), now, idleLimit),
+    async ready() {
+      if (typeof inner.prepare === 'function') await inner.prepare();
+    },
     async close() {
       clearInterval(timer);
       if (typeof inner.close === 'function') await inner.close();

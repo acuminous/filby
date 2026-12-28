@@ -273,6 +273,7 @@ export type SessionStore = {
   delete(key: string): Promise<void>;
   exclusively<Value>(key: string, work: (held: HeldSessionRecord) => Promise<Value>): Promise<Exclusive<Value>>;
   deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
+  prepare?(): Promise<void>;
 };
 
 export type SessionStoreSetup<Options = unknown> = {

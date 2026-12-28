@@ -97,6 +97,16 @@ describe('The factory that Filby UI calls', () => {
     }
   });
 
+  it('can be prepared before its first use, and says so when the database cannot be reached', async () => {
+    await fresh();
+    const store = createSessionStore({ table: TABLE }, { pool });
+    await store.prepare();
+    assert.equal(await store.get('a'), undefined);
+    const unreachable = createSessionStore({ ...connection, host: '192.0.2.1', table: TABLE, pool: { connectionTimeoutMillis: 200 } });
+    await assert.rejects(unreachable.prepare());
+    await unreachable.close();
+  });
+
   it('leaves a pool it was given open when it is closed', async () => {
     await fresh();
     const store = createSessionStore({ table: TABLE }, { pool });

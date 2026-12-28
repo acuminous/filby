@@ -77,6 +77,7 @@ export interface UiOptions {
 
 export interface Ui {
   fetch(request: Request): Promise<Response>;
+  ready(): Promise<void>;
   close(): Promise<void>;
 }
 
