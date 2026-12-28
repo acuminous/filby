@@ -79,6 +79,7 @@ function describes(actual: Draft | Change, expected: Arrival) {
   );
   assert.deepEqual([...actual.changeTypes].sort(), [...expected.changeTypes].sort());
   assert.equal(actual.changeTypes.includes(ChangeType.MIGRATIONS), actual.migrations.length > 0, 'Expected MIGRATIONS among the change types exactly when the change adds migrations');
+  assert.ok(actual.changeTypes.length > 0, 'Expected the change to have at least one change type');
   isLink(actual.link);
   for (const migration of actual.migrations) isLink(migration.link);
 }
@@ -1581,6 +1582,29 @@ export const cases: Case[] = [
       const { driver, second, one } = await start(fixture);
       const { oldest, middle, newest } = await threeChanges(fixture);
       await pagesOf([newest, middle, oldest], async (page) => accepted(await driver.listChanges({ session: one, server: second, listing: ChangeListing.AVAILABLE, page })));
+    },
+  },
+  {
+    name: 'A change that only edits a migration an earlier change added has the type for it, and adds no migration',
+    applies: always,
+    needs: [],
+    async run(fixture) {
+      const { first, second, changes } = await start(fixture);
+      const added = arrival('one', '001-added');
+      const edited = arrival('two', 'edited', { migrations: [], changeTypes: [ChangeType.MIGRATION_EDITS] });
+      const older = await fixture.changeArrives(added);
+      const newer = await fixture.changeArrives(edited);
+      for (const [server, listing] of [
+        [first, ChangeListing.PRESENT],
+        [second, ChangeListing.AVAILABLE],
+      ] as const) {
+        const [newest, oldest, ...rest] = await changes(server, listing);
+        assert.deepEqual(rest, []);
+        assert.ok(newest && oldest);
+        assert.deepEqual(ids([newest, oldest]), [newer, older]);
+        describes(newest, edited);
+        describes(oldest, added);
+      }
     },
   },
 ];

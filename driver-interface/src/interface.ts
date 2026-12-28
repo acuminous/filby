@@ -22,6 +22,7 @@ export type DraftState = (typeof DraftState)[keyof typeof DraftState];
 export const ChangeType = {
   MIGRATIONS: 'MIGRATIONS',
   CODE: 'CODE',
+  MIGRATION_EDITS: 'MIGRATION_EDITS',
 } as const;
 
 export type ChangeType = (typeof ChangeType)[keyof typeof ChangeType];

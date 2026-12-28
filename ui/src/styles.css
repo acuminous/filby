@@ -1878,7 +1878,8 @@ table.documents .nest .panel {
 }
 
 .level,
-.version {
+.version,
+.edits {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1895,7 +1896,8 @@ table.documents .nest .panel {
 }
 
 .level svg,
-.version svg {
+.version svg,
+.edits svg {
   flex: none;
 }
 
@@ -2122,8 +2124,10 @@ dialog.confirm li .tags {
 
 table.index.releases .tags .level,
 table.index.releases .tags .version,
+table.index.releases .tags .edits,
 dialog.confirm li .tags .level,
-dialog.confirm li .tags .version {
+dialog.confirm li .tags .version,
+dialog.confirm li .tags .edits {
   border-color: var(--color-base-300);
   background: transparent;
   color: color-mix(in oklab, var(--color-base-content) 75%, transparent);

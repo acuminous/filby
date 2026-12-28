@@ -271,6 +271,15 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(texts(await ask('Change 18', 'Propose'), '.branches .version')).toEqual([]);
     });
 
+    it('marks a listed change that edits existing migrations as the page does, and gives it no warning', async () => {
+      await open({ ...OFFER, changes: [...(OFFER.changes ?? []), change(20, '2026-12-10T10:00:00.000Z', { migrations: [], changeTypes: ['MIGRATION_EDITS'] })], user: 'ada' });
+      const dialogue = await ask('Change 20', 'Propose');
+      const [first, second] = [...dialogue.querySelectorAll('ol > li')];
+      expect(texts(first as Element, '.name, .tags > span, .notice')).toEqual(['Change 20', 'Migration edits']);
+      expect(texts(second as Element, '.name')).toEqual(['Change 19']);
+      expect(texts(second as Element, '.edits')).toEqual([]);
+    });
+
     it('lists the chosen change and every available change before it, each with the warning it carries, and without its type or its author', async () => {
       await open({ ...OFFER, user: 'ada' });
       const dialogue = await ask('Change 19', 'Propose');

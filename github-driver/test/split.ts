@@ -47,6 +47,7 @@ export const awaitsTheNextRecording = [
   'A user who has approved a release cannot approve it again',
   'Releases are read a page at a time, by page number, each saying whether there are more',
   'Available changes are read a page at a time, by page number, each saying whether there are more',
+  'A change that only edits a migration an earlier change added has the type for it, and adds no migration',
 ];
 
 export const standIn = [...needsACodeThatNobodyEntered, ...needsADraftBeforeAnyChange, ...needsAReleaseToAServerWithNothing, ...needsTwoInstances, ...awaitsTheNextRecording];

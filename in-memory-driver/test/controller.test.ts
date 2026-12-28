@@ -50,6 +50,22 @@ describe('A change that the controller makes arrive', () => {
     assert.deepEqual({ id: newest?.id, migrations: newest?.migrations }, { id, migrations: [] });
   });
 
+  it('can only edit migrations that earlier changes added', async () => {
+    const { driver, controller } = controlled();
+    const id = controller.changeArrives('Staging', arriving({ migrations: [], changeTypes: ['MIGRATION_EDITS'] }));
+    const both = controller.changeArrives('Staging', arriving({ changeTypes: ['MIGRATION_EDITS', 'CODE', 'MIGRATIONS'] }));
+    const [newest, older] = accepted(await driver.listChanges({ session: await signIn(driver, 'ada'), server: 'Staging', listing: ChangeListing.PRESENT, page })).items;
+    assert.deepEqual({ id: older?.id, migrations: older?.migrations, changeTypes: older?.changeTypes }, { id, migrations: [], changeTypes: ['MIGRATION_EDITS'] });
+    assert.deepEqual({ id: newest?.id, changeTypes: newest?.changeTypes }, { id: both, changeTypes: ['MIGRATIONS', 'CODE', 'MIGRATION_EDITS'] });
+  });
+
+  it('is refused when it has no change type', () => {
+    const { controller } = controlled();
+    assert.throws(() => controller.changeArrives('Staging', arriving({ migrations: [], changeTypes: [] })), { message: 'The arrival is not valid: changeTypes must hold at least one change type' });
+    assert.throws(() => controller.draftArrives('Staging', arriving({ migrations: [], changeTypes: [] })), { message: 'The arrival is not valid: changeTypes must hold at least one change type' });
+    assert.equal(controller.state().servers[0]?.changes.length, 4);
+  });
+
   it('is refused on a server that receives releases', () => {
     const { controller } = controlled();
     assert.throws(() => controller.changeArrives('Production', arriving()), { message: 'Nothing arrives on Production, which receives its changes in releases from Staging' });

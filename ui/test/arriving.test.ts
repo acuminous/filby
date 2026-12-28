@@ -60,6 +60,19 @@ describe('the rows for what is on its way to a server', () => {
   });
 
   describe('available changes', () => {
+    it('gives a change that only edits existing migrations no warning and no package version, as for a change with no change type, whatever the upstream server has applied and runs', () => {
+      const edits = change([], { id: 'edits', changeTypes: ['MIGRATION_EDITS'] });
+      const none = change([], { id: 'none', changeTypes: [] });
+      const code = change([], { id: 'code' });
+      const versions: Packages = { running: '1.0.0', versions: new Map([['edits', '2.0.0'], ['none', '2.0.0'], ['code', '2.0.0'], ['change-15', '1.0.0']]) };
+      const rows = arrive({ drafts: [], available: [edits, none, code] }, summarise([change([15])], applied(15)), applied(15), versions);
+      expect(rows.map(({ status, version, notices }) => ({ status, version, notices }))).toEqual([
+        { status: 'AVAILABLE', version: undefined, notices: [] },
+        { status: 'AVAILABLE', version: undefined, notices: [] },
+        { status: 'AVAILABLE', version: '2.0.0', notices: ['UNDEPLOYED'] },
+      ]);
+    });
+
     it('gives a change the status Available and the time it reached the upstream', () => {
       const [row] = available([change([15])], applied(15), [change([16, 17])]);
       expect(row).toMatchObject({ key: 'available/change-16-17', status: 'AVAILABLE', at: MERGED, levels: [{ text: '16–17' }] });

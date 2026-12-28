@@ -104,14 +104,14 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
     return versions.reduce((newest, version) => (newest === undefined || compareVersions(version, newest) > 0 ? version : newest), undefined);
   }
 
-  function arriving({ server, author, title, comment = '', migrations = 1, code = false, packageVersion, link }) {
+  function arriving({ server, author, title, comment = '', migrations = 1, code = false, edits = false, packageVersion, link }) {
     if (typeof title !== 'string' || !title.trim()) throw new Error('An arrival needs a title');
     if (!Array.isArray(migrations) && (!Number.isInteger(migrations) || migrations < 0 || migrations > 20)) throw new Error('The migrations of an arrival are a list, or a number of them from 0 to 20');
-    if ((Array.isArray(migrations) ? migrations.length : migrations) === 0 && !code) throw new Error('An arrival needs migrations or code');
+    if ((Array.isArray(migrations) ? migrations.length : migrations) === 0 && !code && !edits) throw new Error('An arrival needs migrations, code or edits to migrations');
     const first = nextLevel();
     const added = Array.isArray(migrations) ? migrations : Array.from({ length: migrations }, (_, index) => ({ namespace: 'default', level: first + index, name: `${String(first + index).padStart(4, '0')}.${toSlug(title)}${migrations > 1 ? `-${index + 1}` : ''}.yaml` }));
     const version = packageVersion ?? versionAfter(newestVersion(server), code);
-    return { author, title, comment, migrations: added, changeTypes: [...(added.length > 0 ? ['MIGRATIONS'] : []), ...(code ? ['CODE'] : [])], ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
+    return { author, title, comment, migrations: added, changeTypes: [...(added.length > 0 ? ['MIGRATIONS'] : []), ...(code ? ['CODE'] : []), ...(edits ? ['MIGRATION_EDITS'] : [])], ...(version !== undefined && { packageVersion: version }), ...(link !== undefined && { link }) };
   }
 
   const sandbox = {

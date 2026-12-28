@@ -1,0 +1,42 @@
+{
+  "description": "Two changes and a draft edit migrations that are already on the branch. One of the changes has reached Staging and is available to Production, and the other adds a migration as well",
+  "extends": "up-to-date",
+  "changes": [
+    {
+      "id": "vat-rate-wording",
+      "title": "VAT rate wording",
+      "comment": "Corrects the description of the reduced rate in the first VAT migration",
+      "author": "donna",
+      "approver": "rose",
+      "migrations": [],
+      "changeTypes": ["MIGRATION_EDITS"],
+      "packageVersion": "1.4.0",
+      "since": {"development": "-2d", "staging": "-1d"},
+      "releasedBy": {"staging": {"proposer": "rose", "proposedAt": "-26h", "approver": "donna", "approvedAt": "-25h", "merger": "sarah"}}
+    },
+    {
+      "id": "pitch-prices",
+      "title": "Pitch prices",
+      "comment": "Prices for touring and camping pitches in 2027, and a tidier layout for the 2026 prices",
+      "author": "rose",
+      "approver": "donna",
+      "migrations": [{"namespace": "default", "level": 7, "name": "0007.pitch-prices.yaml"}],
+      "changeTypes": ["MIGRATIONS", "MIGRATION_EDITS"],
+      "packageVersion": "1.4.0",
+      "since": {"development": "-3h"}
+    }
+  ],
+  "drafts": [
+    {
+      "id": "park-names",
+      "server": "development",
+      "title": "Park names",
+      "comment": "Removes a stray space from a park name in the parks migration",
+      "author": "sarah",
+      "migrations": [],
+      "changeTypes": ["MIGRATION_EDITS"],
+      "packageVersion": "1.4.0",
+      "preparedAt": "-40m"
+    }
+  ]
+}

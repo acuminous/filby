@@ -1,4 +1,4 @@
-import { Access, ChangeListing, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/index.js';
+import { Access, ChangeListing, ChangeType, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/index.js';
 import type { Approval, Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, User } from '../src/index.js';
 
 export type Fault =
@@ -67,7 +67,8 @@ export type Fault =
   | 'anotherUserApprovesApprovedDraft'
   | 'userApprovesReleaseTwice'
   | 'datesWithoutZone'
-  | 'ignoresPageNumberAndAlwaysSaysMore';
+  | 'ignoresPageNumberAndAlwaysSaysMore'
+  | 'editsHaveNoChangeType';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -198,7 +199,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   }
 
   function publicChange({ packageVersion, ...change }: StoredChange): Change {
-    return change;
+    return fault === 'editsHaveNoChangeType' ? { ...change, changeTypes: change.changeTypes.filter((type) => type !== ChangeType.MIGRATION_EDITS) } : change;
   }
 
   function hinted<Item extends StoredDraft | StoredRelease>(item: Item, author: User, session: string | undefined): Item & { hints?: Hints } {

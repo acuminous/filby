@@ -17,7 +17,7 @@ const APPLIED = '2026-12-10T08:00:00.000Z';
 const SIGN_IN = 'Sign in to In-Memory Stub';
 const READ = ['READ_CHANGES'];
 
-type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; proposedAt?: string; approver: string; approvedAt?: string; merger?: string }> };
+type SeedChange = { id: string; title: string; comment: string; author: string; approver?: string; migrations: { namespace: string; level: number; name: string; link?: string }[]; changeTypes: ('MIGRATIONS' | 'CODE' | 'MIGRATION_EDITS')[]; packageVersion?: string; link?: string; since: Record<string, string>; releasedBy?: Record<string, { proposer: string; proposedAt?: string; approver: string; approvedAt?: string; merger?: string }> };
 type Down = number | 'no connection' | 'timeout' | 'malformed';
 type Target = { applied: Applied[]; down?: Down; pageMax?: number; reads: string[]; versions?: (string | null)[]; instances?: Down | { body: unknown } };
 type Memory = { arrive(title: string): void };
@@ -40,6 +40,7 @@ const DEPENDENCIES: SeedChange = { id: 'dependencies', title: 'Update dependenci
 const WINTER: SeedChange = { id: 'winter', title: 'Winter offers', comment: '', author: 'ben', migrations: [migration(15, 'winter-offers')], changeTypes: ['MIGRATIONS'], link: 'https://repository.example.com/changes/6', ...released('2026-11-24T10:30:00.000Z', '2026-11-25T10:30:00.000Z') };
 const PARKS: SeedChange = { id: 'parks', title: 'New parks and their prices', comment: 'Adds Kiln Park and Rockley Park with their 2027 prices', author: 'cy', approver: 'ada', migrations: [migration(16, 'new-parks'), migration(17, 'new-park-prices')], changeTypes: ['MIGRATIONS', 'CODE'], link: 'https://repository.example.com/changes/7', ...released('2026-12-05T11:20:00.000Z', '2026-12-11T09:57:00.000Z') };
 const SEASON: SeedChange = { id: 'season', title: 'Summer season dates', comment: '', author: 'cy', approver: 'ben', migrations: [migration(18, 'summer-season-dates')], changeTypes: ['MIGRATIONS'], since: { 'parks-development': '2026-12-09T14:05:00.000Z' } };
+const WORDING: SeedChange = { id: 'wording', title: 'VAT rate wording', comment: '', author: 'ben', migrations: [], changeTypes: ['MIGRATION_EDITS'], since: { 'parks-development': '2026-12-11T09:00:00.000Z' } };
 const CHANGES = [WINTER, DEPENDENCIES, PARKS, SEASON];
 
 function filby(target: Target) {
@@ -320,6 +321,16 @@ describe('Releases', () => {
       expect((await row('Winter offers')).querySelector('.level .lucide-database')).toBeTruthy();
     });
 
+    it('marks a change that edits existing migrations with a tag of its own, after whatever other tags the change has', async () => {
+      await open({ url: '/parks-development/releases', changes: [WINTER, DEPENDENCIES, PARKS, { ...SEASON, changeTypes: ['MIGRATIONS', 'MIGRATION_EDITS'] }, WORDING] });
+      const cell = (await row('VAT rate wording')).querySelector('td.change') as HTMLElement;
+      expect([...cell.children].map((child) => child.className)).toEqual(['name', 'tags']);
+      expect(texts(cell.querySelector('.tags') as HTMLElement, ':scope > span')).toEqual(['Migration edits']);
+      expect(cell.querySelector('.tags .edits .lucide-file-pen')).toBeTruthy();
+      expect(texts((await row('Summer season dates')).querySelector('.tags') as HTMLElement, ':scope > span')).toEqual(['Migration level 18', 'Migration edits']);
+      expect(texts(await table(), '.edits')).toEqual(['Migration edits', 'Migration edits']);
+    });
+
     it('puts the tags of a change on a row of their own, beneath the title and above the comment', async () => {
       await open({ versions: ['1.5.0'] });
       const cell = (await row('New parks and their prices')).querySelector('td.change') as HTMLElement;
@@ -384,6 +395,13 @@ describe('Releases', () => {
     it('is Awaiting deployment since the merge while the server has applied none of the migrations of a change', async () => {
       await open({ url: '/parks-development/releases' });
       expect((await statuses())[0]).toEqual(['Summer season dates', 'Awaiting deployment', `2 days ago · ${formatDateTime('2026-12-09T14:05:00.000Z')}`]);
+    });
+
+    it('is Merged since the merge for a change that only edits existing migrations, which is not counted as pending', async () => {
+      await open({ url: '/parks-development/releases', changes: [...CHANGES, WORDING], applied: [applied(15)] });
+      expect((await statuses())[0]).toEqual(['VAT rate wording', 'Merged', `1 hour ago · ${formatDateTime('2026-12-11T09:00:00.000Z')}`]);
+      expect((await statuses()).map(([, status]) => status)).toEqual(['Merged', 'Awaiting deployment', 'Awaiting deployment', 'Merged', 'Deployed']);
+      expect(text(serverBar().querySelector('.pending'))).toBe('2 changes pending');
     });
 
     it('is Deployed since the server applied the migrations of a change', async () => {

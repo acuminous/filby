@@ -45,7 +45,7 @@ describe('The drafts for the first server', () => {
       title: 'Parks',
       comment: 'Adds the parks.',
       migrations: [{ namespace: 'default', level: 2, name: '0002.parks.yaml', link: second?.migrations[0]?.link }],
-      changeTypes: [ChangeType.MIGRATIONS],
+      changeTypes: [ChangeType.MIGRATIONS, ChangeType.MIGRATION_EDITS],
       link: `${repository}/pull/${older}`,
       state: DraftState.DRAFT,
       author: ben,
