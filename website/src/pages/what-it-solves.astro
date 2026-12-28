@@ -1,0 +1,262 @@
+---
+import Icon from '../components/Icon.astro';
+import LiveDate from '../components/LiveDate.astro';
+import Logo from '../components/Logo.astro';
+import Page from '../layouts/Page.astro';
+---
+<Page path="/what-it-solves/">
+  <section class="panel dark opening">
+    <h1>Data is only half the problem</h1>
+    <p class="intro">Filby gives every system access to the same product catalogue, in the format it needs, for any point in time.</p>
+  </section>
+
+  <div class="problems">
+    <section>
+      <div class="picture" aria-hidden="true">
+        <div class="seasons"><span class="tile">This season</span><span class="tile green">Next season</span></div>
+        <div class="row close">Takes effect <b><LiveDate kind="effective" /></b></div>
+      </div>
+      <h2>Scheduling changes in advance</h2>
+      <p>Make next season’s catalogue available today without replacing this season’s. Choose exactly when each change takes effect.</p>
+    </section>
+    <section>
+      <div class="picture" aria-hidden="true">
+        <div class="row"><span class="tile system">Quotation<b>Version 42</b></span><span class="arrow"><Icon name="arrow" /></span><span class="tile system">Checkout<b>Version 42</b></span></div>
+      </div>
+      <h2>Consistency across systems</h2>
+      <p>Ensure every system involved in a transaction uses the same version of your catalogue, even if new prices take effect between quotation and checkout.</p>
+    </section>
+    <section>
+      <div class="picture" aria-hidden="true">
+        <div class="tile green message"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/></svg>New data available</div>
+      </div>
+      <h2>Keeping copies in sync</h2>
+      <p>Notify applications and business partners when new information becomes available and again when it takes effect.</p>
+    </section>
+    <section>
+      <div class="picture" aria-hidden="true">
+        <div class="row feeds"><span class="source"><Logo /></span><span class="arrow"><Icon name="arrow" /></span><ul><li class="tile">Price list</li><li class="tile">Specifications</li><li class="tile">History</li></ul></div>
+      </div>
+      <h2>Tailored data feeds</h2>
+      <p>Supply your advertising platform with a price list, your website with detailed product specifications and your data warehouse with historical information, all from a single source.</p>
+    </section>
+    <section>
+      <div class="picture" aria-hidden="true">
+        <ol class="tile">
+          <li><svg viewBox="0 0 24 24"><path d="m5 12.500 5 5 9-11"/></svg>Proposed<b>Rose</b></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 12.500 5 5 9-11"/></svg>Approved<b>Sarah</b></li>
+        </ol>
+      </div>
+      <h2>Governance and approvals</h2>
+      <p>Propose, review, test and approve changes before release. Maintain an audit trail of who proposed and approved each change, and when.</p>
+    </section>
+    <section>
+      <div class="picture" aria-hidden="true">
+        <div class="row"><span class="tile system">Existing systems<b>API v1</b></span><span class="tile system green">New systems<b>API v2</b></span></div>
+      </div>
+      <h2>Backwards compatibility</h2>
+      <p>Publish multiple versions of the same API side by side. Existing integrations continue to receive up-to-date information while adopting changes at their own pace.</p>
+    </section>
+  </div>
+</Page>
+
+<style>
+  .opening {
+    padding: 2.1rem 2.5rem 2.2rem;
+    background: radial-gradient(44rem 22rem at 88% 0, #12736f, transparent 70%), var(--dark);
+  }
+
+  .problems {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  .problems section {
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem 1.25rem 1.75rem;
+    border-radius: 2rem;
+    background: var(--light);
+  }
+
+  h2 {
+    margin: 1.2rem 0.6rem 0;
+    font-size: 1.45rem;
+    line-height: 1.15;
+  }
+
+  section > p:not(.intro) {
+    margin: 0.5rem 0.6rem 0;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .picture {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.7rem;
+    height: 9.5rem;
+    padding: 1rem 1.1rem;
+    border-radius: 1.25rem;
+    color: var(--pale-text);
+    background: radial-gradient(18rem 10rem at 90% 0, #12736f, transparent 75%), var(--dark);
+    font-size: 0.95rem;
+  }
+
+  .picture :global(svg) {
+    display: block;
+    width: 1.2rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .tile {
+    color: var(--ink);
+    background: var(--tile);
+  }
+
+  .green {
+    background: var(--bright);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem;
+  }
+
+  .close {
+    gap: 0.5rem;
+  }
+
+  .close b {
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .seasons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+  }
+
+  .seasons span {
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.9rem;
+    font-weight: 600;
+  }
+
+  .system {
+    flex: 1;
+    padding: 0.8rem 0.5rem;
+    border-radius: 1rem;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  .system b {
+    display: block;
+    font: 700 1.15rem var(--head);
+    letter-spacing: -0.02em;
+  }
+
+  .arrow {
+    flex: none;
+    color: var(--mint);
+  }
+
+  .arrow :global(svg) {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+
+  .message {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: 0.7rem;
+    padding: 0.8rem 1.4rem 0.8rem 1.1rem;
+    border-radius: 1rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  .message svg,
+  ol svg {
+    flex: none;
+    color: var(--link);
+  }
+
+  .feeds {
+    gap: 0.9rem;
+  }
+
+  .source {
+    display: grid;
+    place-items: center;
+    width: 4.2rem;
+    height: 4.2rem;
+    border-radius: 50%;
+    color: var(--deep);
+    background: var(--bright);
+  }
+
+  .source :global(svg) {
+    width: 2.2rem;
+    height: 2.2rem;
+  }
+
+  .feeds ul {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .feeds li {
+    padding: 0.3rem 1rem;
+    border-radius: 0.7rem;
+    font-weight: 600;
+  }
+
+  ol {
+    padding: 0.3rem 0.9rem;
+    border-radius: 1rem;
+  }
+
+  ol li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.38rem 0;
+  }
+
+  ol li + li {
+    border-top: 1px solid #c5ddd5;
+  }
+
+  ol b {
+    margin-left: auto;
+    font-weight: 600;
+  }
+
+  @media (max-width: 62rem) {
+    .problems {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .opening {
+      padding: 1.75rem;
+    }
+
+    .problems {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

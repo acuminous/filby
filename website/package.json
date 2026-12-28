@@ -1,0 +1,31 @@
+{
+  "name": "@filby/website",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Filby website, getfilby.com",
+  "type": "module",
+  "author": "Stephen Cresswell",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node scripts/copy-schemas.js",
+    "preview": "astro preview",
+    "test": "npm run build && node --test test/*.test.js",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "astro": "^7.5.3"
+  }
+}

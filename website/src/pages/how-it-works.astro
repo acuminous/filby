@@ -1,0 +1,201 @@
+---
+import FlowDiagram from '../components/FlowDiagram.astro';
+import RequestCycle from '../components/RequestCycle.astro';
+import Spreadsheet from '../components/Spreadsheet.astro';
+import Page from '../layouts/Page.astro';
+import yaml from '../plans.yaml?raw';
+
+const IDEAS = [
+  ['Drafts', 'Proposed changes. Your team reviews and approves them on screen, and GitHub keeps the record.'],
+  ['Change sets', 'A group of approved changes that take effect together, on one date.'],
+  ['Snapshots', 'All of your data as it stands at one change set. Filby keeps past, present and future snapshots, so you can ask for any date.'],
+  ['Projections', 'Versioned views of a snapshot, served over HTTP as JSON or CSV. Each view of a snapshot stays the same, so it can be cached forever.'],
+  ['Notifications', 'A message to your systems when new data is loaded, and another when it takes effect. Failed deliveries are retried.'],
+];
+const highlighted = yaml.trim().replace(/operation: (\w+)/g, 'operation: <b>$1</b>');
+---
+<Page path="/how-it-works/">
+  <section class="panel opening">
+    <h1>From one change to every system</h1>
+    <p class="intro">Your data files live in GitHub. Filby loads them into PostgreSQL and serves them to your systems, for any date.</p>
+    <FlowDiagram />
+    <div class="ideas">
+      {IDEAS.map(([name, explanation], index) => <div><h3><b>{index + 1}</b> {name}</h3><p>{explanation}</p></div>)}
+    </div>
+  </section>
+
+  <section class="panel light">
+    <h2>Owned by the business. Supported by Engineering. Used by every system.</h2>
+    <div class="people two-up">
+      <div class="card">
+        <h3>The Business</h3>
+        <ul><li>Supply the data</li><li>Decide when it changes</li><li>Preview and approve every change</li></ul>
+        <Spreadsheet />
+      </div>
+      <div class="card">
+        <h3>Engineering</h3>
+        <ul><li>Set up Filby</li><li>Design the data model and feeds</li><li>Connect your systems</li></ul>
+        <div class="inset">
+          <div class="caption"><b>Data model and feed</b><span>YAML</span></div>
+          <pre class="yaml" role="region" aria-label="Example data model" tabindex="0" set:html={highlighted} />
+        </div>
+      </div>
+      <div class="card systems">
+        <h3>Your systems</h3>
+        <p>Request a projection for any date. Filby redirects to the right change set. That response never changes.</p>
+        <RequestCycle />
+      </div>
+    </div>
+  </section>
+</Page>
+
+<style>
+  .opening {
+    padding: 2.1rem 2.5rem 2rem;
+    color: #fff;
+    background: radial-gradient(60rem 34rem at 75% 0, #12736f, transparent 70%), var(--dark);
+  }
+
+  h1 {
+    line-height: 1.05;
+  }
+
+  .ideas {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin-top: 1.3rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid rgb(255 255 255 / 0.16);
+  }
+
+  .ideas h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.25rem;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  .ideas b {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border: 2px solid var(--mint);
+    border-radius: 50%;
+    background: #04292d;
+    font-size: 1rem;
+    letter-spacing: 0;
+  }
+
+  .ideas p {
+    margin-top: 0.35rem;
+    font-size: 1rem;
+    color: var(--pale-text);
+  }
+
+  .people {
+    margin-top: 1.4rem;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 1.6rem 1.75rem 1.75rem;
+    border-radius: 1.5rem;
+    background: #fff;
+    box-shadow: 0 1.5rem 3rem -2.2rem rgb(3 60 58 / 0.45);
+  }
+
+  .systems {
+    grid-column: 1 / -1;
+  }
+
+  .systems p {
+    margin-top: 0.4rem;
+  }
+
+  .card h3 {
+    font-size: 1.4rem;
+    letter-spacing: -0.03em;
+  }
+
+  .card > ul {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0.8rem 0 1.5rem;
+  }
+
+  .card > ul li {
+    position: relative;
+    padding-left: 1.7rem;
+  }
+
+  .card > ul li::before {
+    content: '';
+    position: absolute;
+    top: 0.38em;
+    left: 0.25rem;
+    width: 0.75rem;
+    height: 0.4rem;
+    border: solid var(--tick);
+    border-width: 0 0 0.16rem 0.16rem;
+    transform: rotate(-45deg);
+  }
+
+  .card :global(.inset) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 0.9rem 1rem;
+    border-radius: 1.1rem;
+    background: var(--inset);
+  }
+
+  .card :global(.caption) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.3rem 1rem;
+    margin-bottom: 0.7rem;
+  }
+
+  .card :global(.caption b) {
+    font-weight: 600;
+  }
+
+  .yaml {
+    flex: 1;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--hairline);
+    border-radius: 0.7rem;
+    background: #fff;
+    font: 400 0.86rem / 1.45 var(--code);
+    overflow-x: auto;
+  }
+
+  .yaml :global(b) {
+    color: var(--link);
+  }
+
+  @media (max-width: 62rem) {
+    .ideas {
+      grid-template-columns: 1fr 1fr;
+      gap: 1.75rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .opening {
+      padding: 1.5rem;
+    }
+
+    .ideas {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
