@@ -712,7 +712,9 @@ CSV uses [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) quoting and CRLF lin
 
 #### Custom SQL projections
 
-For a projection declared with `dependencies`, Filby calls `get_<name>_v<n>(changeSetId)` and returns its rows without reshaping them. These projections accept only `fby_change_set_id`, `fby_page`, `fby_page_size` and `fby_format`. Their pages count rows and follow the rules in [Paging](https://github.com/acuminous/filby/blob/main/framework/README.md#paging). If the projection's SQL function does not exist, Filby returns a `500`.
+For a projection declared with `dependencies`, Filby calls `get_<name>_v<n>(changeSetId)` and returns its rows without reshaping them. Choose a change set by ID with `fby_change_set_id` or by date and time with `fby_at`. Omit both to use the current change set. Supplying both returns HTTP 400.
+
+The only other parameters are `fby_page`, `fby_page_size` and `fby_format`. Pages count rows and follow the rules in [Paging](https://github.com/acuminous/filby/blob/main/framework/README.md#paging). If the projection’s SQL function does not exist, Filby returns HTTP 500.
 
 ### Error responses
 

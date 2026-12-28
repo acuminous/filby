@@ -25,7 +25,9 @@ The driver's tests replay what GitHub answered when the driver was run against a
 
 `test/compliance.recorded.test.ts` replays each case, and `test/recorded.test.ts` replays `ruled.json`. `test/split.ts` lists the cases that run against a hand-written stand-in for GitHub and not from a recording, with the reason for each group. `test/compliance.test.ts` checks that every case is in exactly one of the lists.
 
-A case cannot be recorded when it needs a server that has no changes at all while a pull request is open against it. A branch on GitHub always has a commit, and a pull request needs a branch that shares history with it. The case that starts a device sign-in and waits is not recorded either, because a recording never holds a sign-in.
+Some cases need an open pull request against a branch with no commits. GitHub requires the two branches to share a commit, so these cases use the stand-in. The stand-in also handles tests that leave a device sign-in pending or share a session between two driver instances.
+
+The cases in `awaitsTheNextRecording` in [test/split.ts](../split.ts) use the stand-in until someone records them. They cover repeat approvals, pagination of releases and available changes, and edits to existing migrations. The recorder skips these cases while they remain on that list, even with `--again`.
 
 ## The recordings repository
 
@@ -143,9 +145,9 @@ npm run record -- example/recordings --ruled
 
 | Argument | Meaning |
 |----------|---------|
-| `--again` | Record every case. Without it, only the cases that have no recording are recorded, so a run that stopped part of the way can be continued |
-| A number | Record that case and no other. Several numbers can be given |
-| `--ruled` | Record `ruled.json` and no case |
+| --again | Record all cases selected for recording. Omit this option to resume a run by recording only the cases still missing. |
+| A number | Record only the specified case. You can give several numbers. |
+| --ruled | Record only ruled.json. |
 
 Each case is recorded on branches named `rec-`, then an identifier of the run, then the number of the case, which the recorder creates and deletes. A case takes up to a minute, because the recorder pauses after each write to stay within GitHub's limits on creating content. When a case fails, its recording is left as it was and the command goes on to the next.
 

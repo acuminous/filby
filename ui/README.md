@@ -63,7 +63,7 @@ Save the following as `filby-ui.json` in the project root, replacing the name an
 }
 ```
 
-Start Filby UI from the same directory.
+Start Filby UI from the same directory. By default, the supplied server listens on port 4000 on all network interfaces. Use the `HOST` and `PORT` environment variables to change the address and port. For example, set `HOST=127.0.0.1` to restrict access to the local machine.
 
 ```bash
 npx filby-ui --config filby-ui.json
@@ -71,7 +71,7 @@ npx filby-ui --config filby-ui.json
 
 Open [Filby UI](http://localhost:4000) to see the data feeds published by your service. By default, Filby UI expects the projection API at `/api` and the admin API at `/admin`. If your service uses different paths, set [apiPath and adminPath](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#servers).
 
-Filby UI allows 30 seconds for each request to a Filby server, including the time to receive the full response. If a large projection takes longer to download, add [`"requestTimeout": "1m"`](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#request-timeout) alongside `servers` in `filby-ui.json`.
+Filby UI allows 30 seconds per attempt to receive a full response from a Filby server. If a large projection takes longer to download, add [`"requestTimeout": "1m"`](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#request-timeout) alongside `servers` in `filby-ui.json`.
 
 ### Embedding
 
@@ -248,6 +248,8 @@ An [enum](https://github.com/acuminous/filby/tree/main/framework#enums) defines 
 
 A hook lets a service respond to an event, such as a new catalogue being loaded or going live. The framework guide lists the [events that can trigger a hook](https://github.com/acuminous/filby/tree/main/framework#defining-hooks) and shows how to subscribe to them. Use *Hooks* to check when Filby last attempted to deliver a notification and whether it succeeded. If delivery failed, you can see whether Filby [will retry](https://github.com/acuminous/filby/tree/main/framework#delivery-and-retries) or has exhausted its attempts.
 
+Filby UI checks for updates every minute by default. A red *Refresh* button means the latest check failed. The page still shows the results of the last successful check. Choose *Refresh* to try again.
+
 <p align="center">
   <img src="../docs/images/hook-notifications.jpg" alt="The Parks (Minimal) hook shows its last delivery attempt and a status of OK."><br>
   <em>Hook notifications. This webhook runs when Filby loads a change to the parks data, even if the change takes effect later.</em>
@@ -276,7 +278,9 @@ Only one release can be open for a server at a time. To try proposing a release 
   <em>Release proposal. Selecting “Shorten the webhook timeout” also includes the earlier change, “Add examples to the OpenAPI document”.</em>
 </p>
 
-Once the release has been approved and merged, your deployment pipeline deploys the service and Filby Framework applies its migrations. Filby UI shows the deployment status as the server reports progress. In the holiday park example, the two simulated branches share a single running service, so merging a release changes the repository without deploying anything. To follow a release through separate deployments, see [Manage Filby releases with GitHub](https://github.com/acuminous/filby/blob/main/tutorials/04-manage-releases-with-github.md).
+Once the release has been approved and merged, your deployment pipeline deploys the service and Filby Framework applies its migrations. Filby UI updates the [deployment status](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#deployment-status) as the server reports progress. A change marked only *Other*, such as an edit to an existing migration, stays *Merged*. It adds no migration or code for Filby UI to check.
+
+In the holiday park example, the two simulated branches share a single running service, so merging a release changes the repository without deploying anything. To follow a release through separate deployments, see [Manage Filby releases with GitHub](https://github.com/acuminous/filby/blob/main/tutorials/04-manage-releases-with-github.md).
 
 ## Reference
 

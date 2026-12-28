@@ -133,7 +133,7 @@ Code,Name,Rate
 Family Attraction,Admission to qualifying attractions,5.00
 ```
 
-The rate applied through 1 September 2026. Create `migrations/csv/vat-rate-changes-2026-09-02.csv` with just the key to delete from 2 September. Both **Standard** and **Reduced** will remain.
+The last day the Family Attraction rate applied was 1 September 2026. To remove it from 2 September, create `migrations/csv/vat-rate-changes-2026-09-02.csv` with only the key of the rate to delete. The Standard and Reduced rates will remain.
 
 ```csv
 Code

@@ -130,7 +130,9 @@ Open [Filby UI](http://localhost:4000) and sign in as Rose. Check that *Park ope
 | access | No permissions | Permissions by user and server, including access for visitors. |
 | seed | Empty repository | Initial changes, drafts and releases. |
 
-The driver validates the configuration and seed at startup. It logs a warning that the data is held in memory. Restarting Filby UI signs everyone out and reloads the initial data from the file. The driver never writes changes back to the file.
+The driver checks the configuration and seed at startup. It rejects unknown fields at any level, including fields within a user, migration or approval. The error identifies the field and lists the names you can use there.
+
+When the driver starts, it logs a warning that it holds the data in memory. Restarting Filby UI signs everyone out and reloads the initial data from the file. The driver never writes changes back to the file.
 
 ## Users and access
 
@@ -158,7 +160,7 @@ For a Park DB service with Staging and Production environments, the same pipelin
 | Sandbox scenario | from is Staging | staging | Top-level changes, drafts and releases |
 | JavaScript test | upstream is the first server’s ID | The exact name supplied to the driver | Second argument to the factory function |
 
-Filby UI derives the ID from the service name and environment, lowercasing them and replacing runs of punctuation or spaces with hyphens. It supplies the servers to [createFilbyDriver](#ƒ-createfilbydriver) alongside the driver options. When calling [createDriver](#ƒ-createdriver) or [createControlledDriver](#ƒ-createcontrolleddriver) directly, list each upstream server before the servers that receive its releases.
+Filby UI derives the ID from the service name and environment, lowercasing them and replacing runs of punctuation or spaces with hyphens. It supplies the servers to [createFilbyDriver](#ƒ-createfilbydriver) separately, so the driver rejects a `servers` field in its options. The factory puts the servers in pipeline order and rejects a server that is its own upstream, directly or through another server. When calling [createDriver](#ƒ-createdriver) or [createControlledDriver](#ƒ-createcontrolleddriver) directly, list each upstream server before the servers that receive its releases.
 
 ### Sandbox scenarios
 
@@ -172,22 +174,26 @@ The sandbox translates relative dates such as `-2h` into timestamps. If you omit
 
 ## Seeding the repository
 
-A seed describes the repository when the driver starts or resets. It can include any combination of `changes`, `drafts` and `releases`. List each collection oldest first and use ISO 8601 timestamps. Use distinct IDs across changes and drafts because a merged draft retains its ID when it becomes a change. Release IDs must be unique among releases.
+A seed describes the repository when the driver starts or resets. It can include any combination of `changes`, `drafts` and `releases`. List each collection oldest first. Use distinct IDs across changes and drafts because a merged draft retains its ID when it becomes a change. Release IDs must be unique among releases.
+
+Give each timestamp as an ISO 8601 date and time, including seconds and a time zone. For example, `2026-12-01T09:30:00Z` and `2026-12-01T10:30:00.000+01:00` represent the same instant. Fractions of a second are optional. The driver rejects impossible dates and times such as 30 February or 24:00.
 
 ### Changes and drafts
 
-Each change or draft needs the following fields in addition to its ID. An optional `link` gives the title an absolute URL.
+Each change or draft needs the following fields in addition to its ID. An optional `link` gives the title an absolute URL. Use HTTP or HTTPS for links you want Filby UI to display.
 
 | Field | What to supply |
 | --- | --- |
 | title | The title shown on the Releases page. |
 | comment | Text below the title. Use an empty string for no comment. |
 | author | Username of the person who prepared the change. |
-| migrations | The migrations it adds. Use an empty array for a code-only change. |
-| changeTypes | Include MIGRATIONS exactly when the migrations list has entries. Include CODE for changes to other files. A change can include both. |
-| packageVersion | Application version after the change, including for a draft or a change containing only migrations. |
+| migrations | The migrations it adds. Use an empty array if it adds none. |
+| changeTypes | List one or more of MIGRATIONS, CODE and OTHER, without repeats. Include MIGRATIONS if and only if the migrations list has entries. |
+| packageVersion | Application version after the change, even for a draft or a change that contains no code. |
 
-Each migration has a `namespace`, a non-negative integer `level` and a file `name`. It may also have an absolute `link`. Filby UI matches migrations to the running service by namespace and level, so two changes cannot introduce the same pair. To simulate a code change awaiting deployment, give it a higher version than the service reports. See [Migrations and code changes](../driver-interface/REFERENCE.md#migrations-and-code-changes) for the comparison rules.
+Each migration has a `namespace`, a non-negative integer `level` and a file `name`. It may also have an absolute `link`. Within a namespace, each level can be added only once across all servers, changes and drafts. This applies to the seed and to [changes and drafts added by the controller](#controlling-the-driver), including duplicates within a single list. Withdrawing a proposal leaves the draft in place, so its levels remain in use.
+
+Use `CODE` to simulate a code change. Give it a higher version than the server reports to see it awaiting deployment. To simulate editing an existing migration, use `OTHER` and leave the edited migration out of `migrations`. A change with only `OTHER` stays *Merged*. If it also adds migrations or includes code, Filby UI checks those to determine deployment status. See [Change types](../driver-interface/REFERENCE.md#change-types) for details.
 
 ### Branch history
 
@@ -304,7 +310,7 @@ Use the [controller](src/controlled.ts) to arrange the starting conditions for a
 
 ### ƒ changeArrives
 
-`controller.changeArrives(server, arrival)` adds a change to the first branch and returns its generated ID. Supply the [fields shared by changes and drafts](#changes-and-drafts). The controller supplies the timestamp and ID. A change can only arrive directly on a server without an upstream.
+`controller.changeArrives(server, arrival)` adds a change to the first branch and returns its generated ID. Supply the [fields shared by changes and drafts](#changes-and-drafts). The controller ignores extra fields on incoming changes and drafts and supplies the timestamp and ID. A change can only arrive directly on a server without an upstream.
 
 ```js
 import { ChangeType } from '@filby/driver-interface';

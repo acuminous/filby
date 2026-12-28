@@ -12,7 +12,7 @@ The [TypeScript definitions](https://github.com/acuminous/filby/blob/main/driver
   - [Server operations](#server-operations)
   - [Draft operations](#draft-operations)
   - [Changes and migration history](#changes-and-migration-history)
-    - [Migrations and code changes](#migrations-and-code-changes)
+    - [Change types](#change-types)
   - [Release operations](#release-operations)
     - [Unlinked releases](#unlinked-releases)
 - [Session store](#session-store)
@@ -38,14 +38,13 @@ The [TypeScript definitions](https://github.com/acuminous/filby/blob/main/driver
 
 Export a named function, `createFilbyDriver`, of type `DriverFactory` from your package. Filby UI calls it once at startup with a `DriverSetup` containing `options`, `servers` and `sessionStore`. If the configuration is invalid, throw an error identifying the problem. Otherwise, return the driver synchronously. The same instance handles requests for all its servers and users.
 
-Filby UI takes `options` from the entry under your package name in `drivers`, defaulting to `{}`. It passes only the servers whose `source.driver` names your package, in configuration order. For example, with the [Park DB configuration](https://github.com/acuminous/filby/tree/main/ui#drivers), the Production entry in `servers` looks like this.
+Filby UI takes `options` from the entry under your package name in `drivers`, defaulting to `{}`. It passes only the servers whose `source.driver` names your package, in configuration order. In the [Park DB configuration](https://github.com/acuminous/filby/blob/main/ui/README.md#environments), the GitHub Driver receives `repository` and `clientId` in `options`. The Production entry in `servers` looks like this.
 
 ```json
 {
   "id": "park-db-production",
   "name": "Park DB (Production)",
   "source": {
-    "repository": "example/reference-data",
     "branch": "production"
   },
   "upstream": "park-db-staging"
@@ -89,7 +88,9 @@ async function capabilities() {
 
 A driver reports what is in source control. For example, once a release is merged into the Production branch, [listChanges](#ƒ-listchanges) must include its changes on Production, even if the deployment has yet to start. Filby UI checks the running service separately to determine what has been deployed.
 
-Use ISO 8601 dates and times, such as `2026-12-01T09:30:00Z`, and absolute URLs for links to the source control system (SCM). See [Results and refusals](#results-and-refusals) for how to report a declined request or an unexpected failure.
+Filby UI only displays links to the source control system (SCM) if the URL starts with `https://` or `http://`. This includes links for signing in, opening files and viewing changes. See [Results and refusals](#results-and-refusals) for how to report a declined request or an unexpected failure.
+
+Give dates and times in ISO 8601 format, including seconds and a time zone. Use `YYYY-MM-DDThh:mm:ss`, optionally followed by a fraction of a second, then `Z` for UTC or an offset such as `+01:00` or `-05:00`. For example, `2026-12-01T09:30:00Z` and `2026-12-01T10:30:00.000+01:00` represent the same instant.
 
 ### Driver and session operations
 
@@ -123,7 +124,7 @@ Filby UI passes the authentication method advertised by `capabilities`. For pass
 | --- | --- | --- | --- |
 | PASSWORD | userName, password | SIGNED_IN | user, session |
 | DEVICE | None | AWAITING_CODE | attempt, code, link, expiresAt, retryAfterSeconds |
-| REDIRECT | returnTo, the URL in Filby UI to return to | AWAITING_RETURN | attempt, link to the SCM's sign-in page |
+| REDIRECT | returnTo, the URL in Filby UI to return to | AWAITING_RETURN | attempt, link to the SCM’s sign-in page |
 
 #### ƒ continueSignIn
 
@@ -143,7 +144,7 @@ On success, set `status` to `SignInStatus.SIGNED_IN` and include the user and a 
 whoAmI(request: { session?: string }): Promise<Result<User>>;
 ```
 
-Return the user's SCM account ID and display name, with an optional link to their profile. If the session is missing, unknown or expired, refuse with `RefusalReason.NOT_SIGNED_IN`.
+Return the user’s SCM account ID and display name, with an optional link to their profile. If the session is missing, unknown or expired, refuse with `RefusalReason.NOT_SIGNED_IN`.
 
 #### ƒ signOut
 
@@ -151,7 +152,7 @@ Return the user's SCM account ID and display name, with an optional link to thei
 signOut(request: { session: string }): Promise<void>;
 ```
 
-Invalidate only the specified session. A second call with the same ID must succeed. If Filby UI subsequently calls `whoAmI` with that ID, refuse with `RefusalReason.NOT_SIGNED_IN`.
+Invalidate only the specified session. Filby UI can discover that a session has ended both when it handles a request and when it removes idle sessions. A second call to `signOut` with the same ID must therefore succeed. If Filby UI subsequently calls `whoAmI` with that ID, refuse with `RefusalReason.NOT_SIGNED_IN`.
 
 ### Server operations
 
@@ -184,9 +185,9 @@ Return the permissions the user has on this server, with each permission listed 
 | MERGE_RELEASE | mergeRelease |
 | WITHDRAW_RELEASE | withdrawRelease |
 
-A user's permissions on a server can be subject to further restrictions on a particular draft or release. For example, Rose and Donna both have `Access.APPROVE_RELEASE` on Production. If the SCM prevents Rose from approving her own release, set `hints.mayApprove` to `false` for Rose and `true` for Donna, assuming Donna meets the review requirements.
+A user’s permissions on a server can be subject to further restrictions on a particular draft or release. For example, Rose and Donna both have `Access.APPROVE_RELEASE` on Production. If the SCM prevents Rose from approving her own release, set `hints.mayApprove` to `false` for Rose and `true` for Donna, assuming Donna meets the review requirements.
 
-Use `mayApprove` and `mayMerge` to tell Filby UI whether to offer each action on a draft or release. A value of `false` hides the action. Omit a hint if the driver cannot tell whether the SCM will allow the action. A hint cannot grant a missing permission or override the item's state. Check the SCM's rules when the user acts, as permissions can change while the page is open.
+Use `mayApprove` and `mayMerge` to tell Filby UI whether to offer each action on a draft or release. A value of `false` hides the action. Omit a hint if the driver cannot tell whether the SCM will allow the action. A hint cannot grant a missing permission or override the item’s state. Check the SCM’s rules when the user acts, as permissions can change while the page is open.
 
 #### ƒ waiting
 
@@ -194,7 +195,7 @@ Use `mayApprove` and `mayMerge` to tell Filby UI whether to offer each action on
 waiting(request: { session?: string; server: string }): Promise<Result<Waiting>>;
 ```
 
-Filby UI uses `waiting` to indicate whether the signed-in user has anything to do on a server. Take account of the user's permissions, the state of each item and any hints you supplied for that user. Refuse with `RefusalReason.NOT_SIGNED_IN` if there is no valid session.
+Filby UI uses `waiting` to indicate whether the signed-in user has anything to do on a server. Take account of the user’s permissions, the state of each item and any hints you supplied for that user. Refuse with `RefusalReason.NOT_SIGNED_IN` if there is no valid session.
 
 | Field | When to return true |
 | --- | --- |
@@ -204,7 +205,7 @@ Filby UI uses `waiting` to indicate whether the signed-in user has anything to d
 
 ### Draft operations
 
-The first server in a pipeline receives drafts. A draft can contain [migrations, code changes or both](#migrations-and-code-changes). Filby UI uses the draft ID when asking the driver to submit, approve, merge or withdraw it. If the draft is in the wrong state for the requested action, refuse with `RefusalReason.WRONG_STATE`.
+The first server in a pipeline receives drafts. Classify each draft using the same [change types](#change-types) as a merged change. Filby UI uses the draft ID when asking the driver to submit, approve, merge or withdraw it. If the draft is in the wrong state for the requested action, refuse with `RefusalReason.WRONG_STATE`.
 
 #### ƒ listDrafts
 
@@ -216,7 +217,7 @@ listDrafts(request: {
 }): Promise<Result<Page<Draft>>>;
 ```
 
-Return a [page](#pagination) of open drafts, including those created outside Filby UI and those authored by other users. Keep proposed and approved drafts in the list until they are merged or closed. Include each draft's author, the time it was prepared and any [hints](#ƒ-access) for the requesting user.
+Return a [page](#pagination) of open drafts, including those created outside Filby UI and those authored by other users. Keep proposed and approved drafts in the list until they are merged or closed. Include each draft’s author, the time it was prepared and any [hints](#ƒ-access) for the requesting user.
 
 #### ƒ getDraft
 
@@ -252,7 +253,9 @@ approveDraft(request: {
 }): Promise<Result<Draft | Change>>;
 ```
 
-Record the user's approval of a proposed draft. Once the SCM's review requirements are met, set the state to `DraftState.APPROVED` and record the approver and approval time. If `mergesOnApproval` is true, merge the draft and return the resulting `Change`.
+Record the user’s approval of a proposed draft. Once the SCM’s review requirements are met, set the state to `DraftState.APPROVED` and record the approver and approval time. If `mergesOnApproval` is true, merge the draft and return the resulting `Change`.
+
+If the draft is already approved, refuse with `RefusalReason.WRONG_STATE` and preserve the original approver and approval time. Check the draft’s state before checking whether the user is its author, so the author gets the same refusal as anyone else.
 
 #### ƒ mergeDraft
 
@@ -264,7 +267,7 @@ mergeDraft(request: {
 }): Promise<Result<Change>>;
 ```
 
-Merge an approved draft into the first server's branch. Preserve the author, approver and approval time on the resulting change. The draft disappears from `listDrafts` and its ID no longer resolves in `getDraft`. The change is now present on the first server's branch and available to the next server.
+Merge an approved draft into the first server’s branch. Preserve the author, approver and approval time on the resulting change. The draft disappears from `listDrafts` and its ID no longer resolves in `getDraft`. The change is now present on the first server’s branch and available to the next server.
 
 #### ƒ withdrawDraft
 
@@ -291,22 +294,28 @@ listChanges(request: {
 }): Promise<Result<Page<Change>>>;
 ```
 
-Return a [page](#pagination) of changes for the requested server. `ChangeListing.PRESENT` selects changes on its branch. `ChangeListing.AVAILABLE` selects changes on the upstream branch that the server has yet to receive. The first server has no upstream, so its list of available changes is always empty.
+Return a [page](#pagination) of changes for the requested server. `ChangeListing.PRESENT` selects changes on its branch. `ChangeListing.AVAILABLE` selects changes on the upstream branch that the server has yet to receive. The first server has no upstream, so its list of available changes is always empty. Include the [change types](#change-types) in both listings.
 
-A change's `since` field records when it reached a branch. The `release` field identifies who proposed, approved and merged the release that brought it there. Omit `release` when the change reached the branch directly. For available changes and changes within a release, both fields describe the upstream branch.
+A change’s `since` field records when it reached a branch. The `release` field identifies who proposed, approved and merged the release that brought it there. Omit `release` when the change reached the branch directly. For available changes and changes within a release, both fields describe the upstream branch.
 
 Suppose the team merges a change into Staging on Monday and releases it to Production on Thursday. The driver reports the change as follows.
 
 | Where the change appears | since | release |
 | --- | --- | --- |
-| On the Staging branch | Monday's merge into Staging | Omitted |
-| Available to Production before Thursday's merge | Monday's merge into Staging | Omitted |
-| In the release's list of changes, even after the merge | Monday's merge into Staging | Omitted |
-| On the Production branch | Thursday's merge into Production | Who proposed, approved and merged the release to Production |
+| On the Staging branch | Monday’s merge into Staging | Omitted |
+| Available to Production before Thursday’s merge | Monday’s merge into Staging | Omitted |
+| In the release’s list of changes, even after the merge | Monday’s merge into Staging | Omitted |
+| On the Production branch | Thursday’s merge into Production | Who proposed, approved and merged the release to Production |
 
-#### Migrations and code changes
+#### Change types
 
-Filby UI uses `changeTypes` to decide whether to check the applied migrations, the running application version or both. Include `ChangeType.MIGRATIONS` when the change introduces migration files and list them in `migrations`. Include `ChangeType.CODE` for changes to other files, including scripts and documentation. A change can have both types. Apply the same rules to drafts.
+Give every draft and change at least one entry in `changeTypes`. Filby UI uses these types to decide how to check whether a change has been deployed.
+
+- List new migrations in `migrations`. Include `ChangeType.MIGRATIONS` when the list has entries and omit it when the list is empty.
+- Include `ChangeType.CODE` for changes to files outside the migrations folders, including scripts and documentation. Filby UI checks the version of the running application.
+- Include `ChangeType.OTHER` for changes such as editing, renaming or removing an existing migration. An empty commit also has this type. Filby UI has no deployment check for it.
+
+Suppose a change edits an existing migration and adds a new one. Report both `ChangeType.OTHER` and `ChangeType.MIGRATIONS`. Filby UI checks whether the server has applied the new migration. A change with only `ChangeType.OTHER` stays *Merged* and does not count towards pending deployments.
 
 A namespace identifies a sequence of numbered migrations. The level is the number at the start of the file name. Filby UI matches a migration in source control to an [applied migration](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) using both values. For example, the holiday park service could number park and price migrations independently.
 
@@ -315,7 +324,7 @@ A namespace identifies a sequence of numbered migrations. The level is the numbe
 | 001-parks.yaml | default | 1 |
 | 001-prices.yaml | prices | 1 |
 
-If the server reports level 1 in `default`, Filby UI can mark `001-parks.yaml` as applied. It needs a separate record for level 1 in `prices` before it can mark `001-prices.yaml` as applied. Use the same namespaces as the service, with `default` for migrations that have no explicit namespace. Exclude Filby's own migrations in the `filby` namespace.
+If the server reports level 1 in `default`, Filby UI can mark `001-parks.yaml` as applied. It needs a separate record for level 1 in `prices` before it can mark `001-prices.yaml` as applied. Use the same namespaces as the service, with `default` for migrations that have no explicit namespace. Exclude Filby’s own migrations in the `filby` namespace.
 
 Set `name` to the file name without its directory. If you supply a `link`, point it to the file at the revision that introduced it. For a draft, use the draft revision.
 
@@ -329,7 +338,7 @@ getPackageVersion(request: {
 }): Promise<Result<PackageVersion>>;
 ```
 
-Look up the application's version at the specified change. For a Node.js service, read `version` from the application's `package.json` at that revision. Filby UI can request a version for any present or available change, even one that only adds migrations. Refuse with `RefusalReason.NOT_FOUND` if the change belongs to neither list.
+Look up the application’s version at the specified change. For a Node.js service, read `version` from the application’s `package.json` at that revision. Filby UI can request a version for any present or available change, even one that only adds migrations. Refuse with `RefusalReason.NOT_FOUND` if the change belongs to neither list.
 
 #### ƒ getOrigin
 
@@ -342,7 +351,7 @@ getOrigin(request: {
 }): Promise<Result<Origin>>;
 ```
 
-Find the change that introduced the migration on the requested server's branch. Refuse with `RefusalReason.NOT_FOUND` if the migration is absent from that branch. In the [Staging and Production example](#ƒ-listchanges), the driver can report the migration's origin on Staging from Monday, but only on Production after Thursday's merge.
+Find the change that introduced the migration on the requested server’s branch. Refuse with `RefusalReason.NOT_FOUND` if the migration is absent from that branch. In the [Staging and Production example](#ƒ-listchanges), the driver can report the migration’s origin on Staging from Monday, but only on Production after Thursday’s merge.
 
 Use `author` and `authoredAt` for the original change, `approver` and `approvedAt` for the draft approval, if any, and `release` for the promotion to this branch. In the [holiday park example](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#gitops-and-deployment-pipelines), Sarah wrote the migration and Donna approved the draft. Both servers report Sarah as `author` and Donna as `approver`. Production also reports the release that Rose proposed, Donna approved and Rose merged. If supplied, `Origin.link` points to the original change and `Origin.migration.link` to the file.
 
@@ -387,7 +396,7 @@ approveRelease(request: {
 }): Promise<Result<Release>>;
 ```
 
-Append the user's approval to `approvals`, keeping earlier approvals in order. Once the SCM's review requirements are met, set the release state to `ReleaseState.APPROVED`. It can still receive further approvals. If `mergesOnApproval` is true, return the merged release with the approver recorded as the merger.
+Append the user’s approval to `approvals`, keeping earlier approvals in order. Once the SCM’s review requirements are met, set the release state to `ReleaseState.APPROVED`. Other users can still approve the release until it is merged or withdrawn. If the same user tries to approve it twice, refuse with `RefusalReason.WRONG_STATE` and leave the approvals unchanged. If `mergesOnApproval` is true, return the merged release with the approver recorded as the merger.
 
 #### ƒ mergeRelease
 
@@ -417,13 +426,13 @@ Set the release state to `ReleaseState.WITHDRAWN` and retain it in the release h
 
 If someone merges a release directly in the SCM, a squash merge can replace the original commits with a single new commit. The target branch can then contain the changes without the history that links them to the release. If the driver detects this, set `unlinked: true` on the merged release and keep the original changes available for a subsequent release.
 
-When a later release preserves the history of those changes, clear the earlier release's `unlinked` flag. A merge performed by the driver must always preserve the history.
+When a later release preserves the history of those changes, clear the earlier release’s `unlinked` flag. A merge performed by the driver must always preserve the history.
 
 ## Session store
 
 Use the session store to keep track of pending sign-ins and look up a signed-in user’s credentials. For example, the GitHub Driver saves the device code under the sign-in attempt ID. Once the user authorises the app, the driver saves their identity and tokens under a new session ID.
 
-Filby UI gives each driver its own set of keys and tracks user activity separately. When you [configure a store](https://github.com/acuminous/filby/blob/main/ui/README.md#sessions), Filby UI hashes the keys and encrypts the values before passing them to the store. Your driver reads and writes plain text in the same way as it does with the default in-memory store.
+Filby UI gives each driver its own set of keys and tracks user activity separately. When you [configure a store](https://github.com/acuminous/filby/blob/main/ui/README.md#sessions), Filby UI looks up each record using a prefix and a hash of its key. It encrypts the original key together with the value so it can identify the session when the store returns a deleted record. Your driver reads and writes plain text in the same way as it does with the default in-memory store.
 
 ### Records and expiry
 
@@ -437,9 +446,9 @@ export type SessionRecord = {
 
 Choose a format for `value`, such as JSON, and a distinct key for each record. For example, prefix a sign-in attempt ID with `attempt:` and a session ID with `session:`.
 
-Both timestamps are optional ISO 8601 date and time strings. Use `expiresAt` for a fixed deadline, such as the expiry of a refresh token. Update it when you renew the token. Filby UI sets `usedAt` on a separate activity record, so drivers can omit it.
+Both timestamps are optional ISO 8601 date and time strings. Use `expiresAt` for a fixed deadline, such as the expiry of a refresh token. Update it when you renew the token. Filby UI keeps the session ID and `usedAt` in a separate activity record, so drivers can omit `usedAt`.
 
-The store preserves the timestamps it receives. Filby UI checks them when it reads a record and treats an expired record as missing. It also calls [deleteLapsed](#ƒ-deletelapsed) once a minute to remove expired and idle records.
+The store preserves the timestamps it receives. Filby UI treats a record as missing as soon as it reaches its expiry time or idle timeout. Once a minute each instance calls [deleteLapsed](#ƒ-deletelapsed) to remove records past those limits. The instance that removes an activity record asks the driver to [sign out](#ƒ-signout) the session. If sign-out fails, Filby UI logs the error and does not retry it on the next pass.
 
 ### ƒ get
 
@@ -488,7 +497,7 @@ export type Exclusive<Value> =
   | { held: false; record?: SessionRecord };
 ```
 
-If the record is available, run `work(held)` with exclusive access to that record. Other keys remain available. Inside the callback, use `held.set(record)` or `held.delete()` to update the record. Calling the store’s own `set` or `delete` method on the same key would wait for the callback to finish.
+If the record is available, run `work(held)` with exclusive access to that record. Other keys remain available. While the callback runs, [deleteLapsed](#ƒ-deletelapsed) must skip this record. Inside the callback, use `held.set(record)` or `held.delete()` to update the record. Calling the store’s own `set` or `delete` method on the same key would wait for the callback to finish.
 
 If the callback succeeds, commit its changes and return `{ held: true, value }`, where `value` is the callback’s result. If the callback fails, discard its changes and pass the error back to the caller. Release the record in either case.
 
@@ -497,19 +506,26 @@ If another caller holds the record, wait for it to finish and return `{ held: fa
 ### ƒ deleteLapsed
 
 ```ts
-deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
+deleteLapsed(cutOffs: SessionCutOffs): Promise<DeletedSessionRecord[]>;
 ```
 
-Remove a record if its `expiresAt` is earlier than `expiredBefore` or its `usedAt` is earlier than `unusedBefore`. A timestamp equal to its cut-off does not qualify. Skip records held by another caller until the next cleanup.
+Remove a record if its `expiresAt` is earlier than `expiredBefore` or its `usedAt` is earlier than `unusedBefore`. Ignore a comparison if either time is missing. A timestamp equal to its cut-off does not qualify. Skip records held by another caller.
 
 ```ts
 export type SessionCutOffs = {
   expiredBefore?: string;
   unusedBefore?: string;
 };
+
+export type DeletedSessionRecord = {
+  key: string;
+  record: SessionRecord;
+};
 ```
 
-Ignore a comparison if either time is missing. For example, `deleteLapsed({ expiredBefore: new Date().toISOString() })` removes expired records regardless of when they were last used. With no cut-offs, `deleteLapsed({})` leaves all records in place.
+Return each deleted record with its stored key, value and timestamps, in any order. If several callers run `deleteLapsed` concurrently, only one of them may receive each deleted record. Return an empty array if nothing was removed, including when the caller supplied no cut-offs.
+
+Filby UI uses the returned activity records to sign users out. If the store returns anything other than an array, Filby UI logs an error and cannot sign those sessions out. A driver that calls `deleteLapsed` itself triggers cleanup across the store but receives only its own deleted records, with their original keys and values.
 
 ### ƒ prepare
 
@@ -568,9 +584,13 @@ const result: Result<Release> = {
 | WRONG_STATE | The current state prevents the action, for example a merge before approval. |
 | OTHER | The SCM refused the operation for another reason. Explain it in the message. |
 
-All actions that modify drafts or releases require a valid session. For reads, apply the server's [anonymous permissions](#ƒ-access) if the session is missing or expired. If the read requires sign-in, refuse with `RefusalReason.NOT_SIGNED_IN`.
+All actions that modify drafts or releases require a valid session. For reads, apply the server’s [anonymous permissions](#ƒ-access) if the session is missing or expired. If the read requires sign-in, refuse with `RefusalReason.NOT_SIGNED_IN`.
 
-For draft and release actions, Filby UI responds with HTTP 200 whether the operation succeeds or the driver refuses it. The browser checks `ok` to distinguish the two outcomes. The [driver guide](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#handling-refusals-and-errors) shows the response for Rose's approval request. If an operation fails unexpectedly, for example because the SCM is unavailable, throw an error. Filby UI then responds to the action request with HTTP 502.
+For draft and release actions, Filby UI responds with HTTP 200 whether the operation succeeds or the driver refuses it. The browser checks `ok` to distinguish the two outcomes. The [driver guide](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#handling-refusals-and-errors) shows the response for Rose’s approval request. If an operation fails unexpectedly, for example because the SCM is unavailable, throw an error. Filby UI then responds to the action request with HTTP 502.
+
+When an operation needs several requests to the SCM, order them so that a refusal leaves the repository unchanged wherever possible. For example, withdrawing an approved draft may require permission both to dismiss reviews and to return the pull request to draft. Check both permissions first if the SCM allows it. If you change the pull request first and the SCM refuses to dismiss the review, the withdrawn draft retains an approval that may no longer apply.
+
+Report the outcome of the action the user requested. Once the SCM has merged a release, return the merged release even if deleting the temporary branch fails. Log the branch name and the reason for the failure so someone can remove it later.
 
 ## Compliance tests
 
@@ -587,7 +607,7 @@ The tests use a `Fixture` to set up the repository and sign in as two different 
 | password(user) | For password authentication, return { userName, password } synchronously. The password cases fail if this method is missing. |
 | draftArrives(arrival) | Create a draft for the first server outside Filby UI and return its ID. |
 | changeArrives(arrival) | Add a change directly to the first server without creating a draft and return the change ID. |
-| releaseMergesUnlinked(release) | If the driver detects unlinked releases, merge the specified release into the second server's branch outside the driver, for example by squashing it. Obtain any required approvals first. |
+| releaseMergesUnlinked(release) | If the driver detects unlinked releases, merge the specified release into the second server’s branch outside the driver, for example by squashing it. Obtain any required approvals first. |
 | otherInstance() | Return a second driver using the same SCM and session store. Return the same instance until the next reset. |
 | accessExpires() | Make every signed-in user’s access due for renewal, for example by advancing the driver’s clock. |
 | renewals() | Return the number of requests the SCM has received to renew access. |
@@ -602,11 +622,13 @@ The tests pass an `Arrival` to `draftArrives` or `changeArrives` to describe wha
 
 | Field | Meaning |
 | --- | --- |
-| author | The fixture user 'one' or 'two'. |
+| author | The fixture user ‘one’ or ‘two’. |
 | title, comment | The text the driver must return. |
 | migrations | An ordered array of { namespace, level, name } objects. The array can be empty. |
-| changeTypes | The [types of change](#migrations-and-code-changes) to reproduce in the repository. |
+| changeTypes | One or more [change types](#change-types) to reproduce in the repository. |
 | packageVersion | The version that getPackageVersion must return for the change. |
+
+When an arrival includes `ChangeType.OTHER`, edit a migration introduced by an earlier arrival. The tests supply that earlier change first. If the arrival also adds migrations, list only those new files in `migrations`.
 
 ### Selecting cases
 
@@ -614,11 +636,13 @@ The [Node.js runner](#using-nodejs) selects the tests for you. If you use anothe
 
 | Check | What it tells you |
 | --- | --- |
-| testCase.applies(capabilities) | Whether the case applies to the driver's sign-in method and merge behaviour. Use casesFor(capabilities) to select all applicable cases. |
+| testCase.applies(capabilities) | Whether the case applies to the driver’s sign-in method and merge behaviour. Use casesFor(capabilities) to select all applicable cases. |
 | missingExtras(testCase, fixture) | Which optional methods this case needs that the fixture lacks. Checks releaseMergesUnlinked, otherInstance, accessExpires and renewals. |
 | await unmetNeeds(testCase, fixture) | Which permissions either user lacks, and on which server. Drivers that merge on approval do not need separate merge permissions. |
 
-For cases that require permissions, `unmetNeeds` resets the fixture, signs in both users and checks their access on both servers. Check the reasons for any skips. For example, if only one user can approve releases, the suite skips cases that require `Access.APPROVE_RELEASE` even though your driver supports approval. Test your SCM's own permission rules separately.
+For cases that require permissions, `unmetNeeds` resets the fixture, signs in both users and checks their access on both servers. Check the reasons for any skips. For example, if only one user can approve releases, the suite skips cases that require `Access.APPROVE_RELEASE` even though your driver supports approval. Test your SCM’s own permission rules separately.
+
+Some cases read an entire listing, usually two items at a time. To catch drivers that return the same page indefinitely, the test fails if it reaches page 50. If this happens, check that the fixture clears earlier data between cases and the driver reports `more: false` on the last page.
 
 ### Using Node.js
 
@@ -626,7 +650,7 @@ Import `registerCases` from `@filby/driver-interface/node-test`. Call `registerC
 
 ### Using Vitest
 
-This example uses your own `createFixture` function. It omits cases that do not apply to the driver's capabilities and reports missing fixture methods and permissions as skips.
+This example uses your own `createFixture` function. It omits cases that do not apply to the driver’s capabilities and reports missing fixture methods and permissions as skips.
 
 ```js
 import { casesFor, missingExtras, unmetNeeds } from '@filby/driver-interface';
@@ -651,7 +675,7 @@ for (const testCase of casesFor(capabilities)) {
 
 ### Testing a session store
 
-The 14 store cases cover reading and replacing records, expiry, deletion and concurrent access. Give the suite a `StoreFixture` whose `create(): Promise<SessionStore>` returns an empty store for each test. The following example runs the suite against the in-memory implementation. Replace `createMemorySessionStore()` with your own store to test it.
+The store tests cover reading and replacing records, expiry, deletion and concurrent access. They check that [deleteLapsed](#ƒ-deletelapsed) skips held records and returns each deleted record to only one caller. Give the suite a `StoreFixture` whose `create(): Promise<SessionStore>` returns an empty store for each test. The following example runs the suite against the in-memory implementation. Replace `createMemorySessionStore()` with your own store to test it.
 
 ```js
 import { createMemorySessionStore } from '@filby/driver-interface';
@@ -668,9 +692,9 @@ Save the example as `test/store.test.js` and run `node --test test/store.test.js
 
 ## Version compatibility
 
-Filby UI compares the driver's `interfaceVersion` with the version of `@filby/driver-interface` that Filby UI uses. Set `interfaceVersion` to the value [exported by the interface package](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#versions). Filby UI ignores the driver package's own version number and refuses to load a driver if the interface versions are incompatible.
+Filby UI compares the driver’s `interfaceVersion` with the version of `@filby/driver-interface` that Filby UI uses. Set `interfaceVersion` to the value [exported by the interface package](https://github.com/acuminous/filby/blob/main/driver-interface/README.md#versions). Filby UI ignores the driver package’s own version number and refuses to load a driver if the interface versions are incompatible.
 
-Use `isCompatible(driverVersion, uiVersion)` to run the same check. Both arguments must be valid semantic versions. The check accepts the pair if either version falls within the other's caret range, including prereleases. For stable versions the rules are as follows.
+Use `isCompatible(driverVersion, uiVersion)` to run the same check. Both arguments must be valid semantic versions. The check accepts the pair if either version falls within the other’s caret range, including prereleases. For stable versions the rules are as follows.
 
 | Interface versions | Required match | Compatible example | Incompatible example |
 | --- | --- | --- | --- |

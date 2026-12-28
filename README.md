@@ -5,7 +5,7 @@ Filby is a suite of tools for managing reference data that changes over time, su
 Two typical uses are:
 
 - *A product information management (PIM) system.* Product catalogues and price lists are kept in your repository, published on a date and served to every channel. A hook sends each change to a CMS as soon as it is loaded into Filby, and schedules it for publication on its effective date.
-- *External reference data.* Data is decided and published by someone outside the organisation, such as tax rates, regulatory limits, bank holidays or a supplier's price list. It is often published only as a web page, a PDF or an announcement, with no feed to subscribe to. Load each change when it is announced, with the date it takes effect. Applications can then retrieve the values that apply on any given date.
+- *External reference data.* Data is decided and published by someone outside the organisation, such as tax rates, regulatory limits, bank holidays or a supplier’s price list. It is often published only as a web page, a PDF or an announcement, with no feed to subscribe to. Load each change when it is announced, with the date it takes effect. Applications can then retrieve the values that apply on any given date.
 
 ## Contents
 
@@ -57,7 +57,7 @@ You can build and run a reference data service using the framework alone. Add Fi
 The following screenshots are from the [holiday park example](examples/holiday-park).
 
 <p align="center">
-  <img src="docs/images/grades-timeline.jpg" alt="Projection timeline showing the 2025, 2026 and 2027 caravan catalogues, with the 2026 catalogue marked live"><br>
+  <img src="docs/images/grades-timeline.jpg" alt="Grades timeline showing when the 2025, 2026 and 2027 caravan catalogues take effect"><br>
   <em>Projection timeline. See how a data feed changes over time, including previous, current and scheduled changes.</em>
 </p>
 
@@ -121,16 +121,15 @@ npm ci
 
 ### Running the tests
 
-Start the PostgreSQL containers used by the framework, session store and holiday park tests.
+From the repository root, start the PostgreSQL containers and run the tests for all workspaces.
 
 ```bash
-npm run docker -- --wait
+npm run test:all
 ```
 
-Run the tests for all workspaces and check the code against the project's formatting and linting rules.
+If the containers are already running, you can repeat the tests with `npm test --workspaces`. To check the code against the project’s formatting and linting rules, run the following command.
 
 ```bash
-npm test --workspaces
 npm run lint
 ```
 

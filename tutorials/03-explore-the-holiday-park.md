@@ -6,7 +6,7 @@ The [VAT rates tutorial](02-build-a-vat-rates-service.md) uses a projection that
 | --- | --- |
 | [Run the example](#1-run-the-example) | Start PostgreSQL, the API and Filby UI |
 | [Inspect a projection with nested data](#2-inspect-a-projection-with-nested-data) | Filter the Grades projection, read its JSON and see where each field comes from |
-| [Compare catalogue releases](#3-compare-catalogue-releases) | Read an earlier price list and open a scheduled release |
+| [Compare catalogue releases](#3-compare-catalogue-releases) | Compare the same model’s list price in the 2025 and 2027 catalogues |
 | [Trace a VAT rate back to its CSV](#4-trace-a-vat-rate-back-to-its-csv) | Use the same rate history as Tutorial 2 to look up a rate by date |
 | [See what changed on a park record](#5-see-what-changed-on-a-park-record) | Compare the change with the full record |
 | [Extend and version projections](#6-extend-and-version-projections) | Add an optional field to v1 and publish a breaking change as v2 |
@@ -81,9 +81,9 @@ Grades is a projection an application could use to display a caravan grade and i
 
 ## 3. Compare catalogue releases
 
-Use the catalogue timeline to see how prices have changed and to check an upcoming release. For example, to investigate which list price was available on 1 June 2025, open [Catalogue v1](http://localhost:4000/park-db-staging/projections/Catalogue/v1). Choose the latest change set effective on or before that date, change set 4. Filter by code VIC and expand Victory, then the Victory Vermont. Its 2025 list price was £15,995.
+To find the list price of a Victory Vermont on 1 June 2025, open [Catalogue v1](http://localhost:4000/park-db-staging/projections/Catalogue/v1). Choose the latest change set effective on or before that date, change set 4. Filter by code VIC and expand Victory, then the Victory Vermont. Its 2025 list price was £15,995.
 
-Use the change set picker above the table to open the 2027 catalogue, change set 12. The filter carries across. The model is now called Victory Vermont Classic and the 2027 list price is £16,950.
+Use the change set picker above the table to open change set 12, the catalogue effective from 1 January 2027. The filter carries across. In this catalogue the same model is called Victory Vermont Classic and its 2027 list price is £16,950.
 
 ![Victory Vermont Classic expanded in the 2027 catalogue with its model-year prices and accessories](../docs/images/catalogue-prices.jpg)
 

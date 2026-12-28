@@ -78,9 +78,9 @@ npm run sandbox -- --ui-port 4200 --control-port 4201 --stub-port 4210
 
 ## The control page
 
-Use the [control page](http://localhost:4101) to change the simulated repository and servers while Filby UI is running. The *Releases* page refreshes once a minute. Choose *Refresh* to see the effect of a change immediately. Filby UI reads the state of hooks when it loads a page, so reload the page in your browser to see changes to hooks.
+Use the [control page](http://localhost:4101) to change the simulated repository and servers while Filby UI is running. By default, Filby UI checks releases and hook status once a minute. Choose *Refresh* on the *Releases* or *Hooks* page to see the effect of a change immediately.
 
-Choose a scenario and select *Load* to switch scenarios, or *Reset* to restore the current scenario to its starting point. Both actions replace the driver and end all sessions. Reload Filby UI in your browser and sign in again if needed. Choosing *Refresh* alone would leave changes from the previous scenario on the *Releases* page.
+Choose a scenario and select *Load* to switch scenarios, or *Reset* to restore the current scenario to its starting point. Both actions close the previous Filby UI, replace the driver and end all sessions. Reload Filby UI in your browser and sign in again if needed. Choosing *Refresh* alone would leave changes from the previous scenario on the *Releases* page.
 
 The bar at the top lists the usernames and passwords for signing in to Filby UI. Use *Act as* to choose who performs actions on the control page. For example, you can approve a release as Donna Noble while signed in to Filby UI as Rose Tyler. The line below the bar shows the outcome of each action, including any refusal from the driver.
 
@@ -88,10 +88,14 @@ Use the *Driver stub* panel to add changes and drafts to the repository or simul
 
 | Control | What it does |
 | --- | --- |
-| Make something arrive | Adds a change or draft to the first branch in the pipeline. New migrations are numbered after the highest migration on any branch. Set Migrations to 0 for a code-only change. |
+| Make something arrive | Adds a change or draft to the first branch in the pipeline. New migrations follow the highest level in the default namespace across all branches and drafts. |
 | Faults | Makes a driver operation fail or respond slowly until you restore it. For example, listChanges reads changes on a branch and getPackageVersion reads the package version of a change. |
 
-If you leave *Package version* blank, the Sandbox uses the highest version among the server’s changes and drafts. It increments the patch version if the change includes code. For example, if the highest version is 1.5.0, a change containing only migrations keeps version 1.5.0 and a change that includes code gets version 1.5.1.
+Choose how many migrations to add and tick *Includes code* or *Other* as appropriate. You can combine all three types. With *Migrations* set to 0, the Sandbox ticks and locks *Includes code* unless you tick *Other*. To simulate editing an existing migration, tick *Other*, set *Migrations* to 0 and leave *Includes code* unticked. Once merged, the change stays *Merged* in Filby UI and does not count towards pending deployments.
+
+If you leave *Package version* blank, the Sandbox uses the highest version among the server’s changes and drafts. It compares semantic versions, so `1.10.0` ranks above both `1.9.0` and `1.10.0-rc.1`. It ignores build metadata such as `+build.7`. Values such as `nightly` and `v1.10.0` rank below any semantic version.
+
+For a change that includes code, the Sandbox increments the patch number of a plain version such as `1.10.0` to give `1.10.1`. It leaves versions with a suffix unchanged. Enter a version yourself to override the calculation or to add the first change or draft to an empty branch.
 
 Each server has a panel showing the latest migration on its branch, the last migration the server has applied and the number of pending changes. You can also see whether the server is responding and which version each instance is running. The tables below the controls list drafts and changes with their migration levels and package versions.
 
@@ -103,6 +107,8 @@ Each server has a panel showing the latest migration on its branch, the last mig
 | Hook state | Simulates successful delivery, repeated failures or a hook giving up on a notification. |
 | Propose, Approve, Merge, Withdraw | Performs the selected action on a draft or release as the user selected under “Act as”. |
 | Squash release | Simulates merging a release without a merge commit. The server can apply its migrations, but Filby UI still lists the changes as available and warns about the release. |
+
+Enter `none` in *Versions* to simulate a misconfigured instance. If even one instance reports no version, Filby UI displays *No package version* in red on the *Releases* page and hides the deployment statuses and pending count. Leaving *Versions* blank simulates a server with no instances. Filby UI can still check which migrations that server has applied.
 
 To promote a new change from Development to Staging, add it to Development and propose a release up to that change in the Staging panel. The proposer cannot approve their own release. Choose another user under *Act as*, approve the release and then merge it.
 
@@ -119,11 +125,12 @@ Each scenario defines the starting point for a test and takes its name from a JS
 | partially-deployed | Staging has applied one of the two migrations in Catalogue 2027. This blocks two newer changes from Development. |
 | not-responding | Staging refuses connections while a release awaits deployment. |
 | awaiting-approval | Development has two drafts, one proposed by Donna. Rose has proposed a release to Staging, blocking a newer change. |
-| awaiting-merge | Sarah has approved Donna’s draft on Development and Donna has approved Rose’s release to Staging. Both await a merge. The release blocks a newer change. |
+| awaiting-merge | On Development, Donna proposed Rose’s draft and Sarah approved it. Donna approved Rose’s release to Staging. Both await a merge. The release blocks a newer change. |
 | squashed-release | Staging has applied both changes in a release merged without a merge commit. Filby UI still lists them as available. |
 | migration-warning | Two changes available to Staging contain migrations that Development has yet to apply. |
 | code-awaiting-deployment | A code-only change has reached the Staging branch. Staging still runs the previous version. Set its version to 1.5.0 to deploy the change. |
 | code-warning | Three changes are available to Staging before deployment to Development. One contains migrations, one contains code and one contains both. Each carries a different warning. |
+| other-changes | “VAT rate wording” edits an existing migration and stays Merged on Development and Staging. “Pitch prices” also adds migration 7 and shows as Deployed on Development. “Park names” is a draft. |
 | package-version-error | A fault in getPackageVersion prevents the driver from reading package versions. Restore the operation on the control page to clear the fault. |
 | upstream-version-error | The request for instances on Development fails, so Filby UI cannot tell whether Development is running the code available to Staging. |
 | two-versions | Staging runs two versions across three instances, as it might during a rolling deployment. |
@@ -172,13 +179,15 @@ Add a JSON file to the [scenarios directory](scenarios) and reload the control p
 | faults | Driver operations that should fail or respond slowly when the scenario loads. |
 | ui | Options passed to Filby UI, such as the number of changes to request at a time. |
 
-The In-Memory Driver reference describes [users and access](../in-memory-driver/REFERENCE.md#users-and-access) and how to [seed the repository](../in-memory-driver/REFERENCE.md#seeding-the-repository) with changes, drafts and releases. In a Sandbox scenario, put these fields at the top level and refer to each server by its ID, such as `staging`. The driver validates them when the scenario loads.
+The In-Memory Driver reference describes [users and access](../in-memory-driver/REFERENCE.md#users-and-access) and how to [seed the repository](../in-memory-driver/REFERENCE.md#seeding-the-repository) with changes, drafts and releases. Put these fields at the top level of the scenario and refer to each server by its ID, such as `staging`. The Sandbox rejects unknown top-level fields. The driver checks the seed, including nested fields, when you load the scenario. If validation fails, the current scenario stays in place.
 
-Every change and draft needs a `packageVersion`. Versions must never decrease along a branch. Filby UI uses the version to determine whether a server is running a change that includes code, so give each such change a higher version than its predecessor. A change containing only migrations can keep the previous version. A fully deployed server reports the version of its most recent change.
+Every change and draft needs a `packageVersion` and at least one entry in `changeTypes`. Include `MIGRATIONS` exactly when the change adds migrations. Use `CODE` for code changes and `OTHER` for changes such as edits to existing migrations. See [other-changes](scenarios/other-changes.json) for examples of `OTHER` on its own and alongside `MIGRATIONS`.
+
+Keep versions in ascending order along a branch. Filby UI uses the version to determine whether a server is running a change that includes code, so give each such change a higher version than its predecessor. A change without code can keep the previous version. A fully deployed server reports the version of its most recent change.
 
 When you extend a scenario, the Sandbox appends your `changes`, `drafts` and `releases` to the existing lists. For each server, it overrides only the fields you specify in `state`. This is why the example above changes the migration level and version on Staging while retaining its hooks. Other top-level fields replace the inherited values in full.
 
-Use relative times to keep a scenario current whenever you load it. For example, `-2h` makes a change appear two hours old. You can also specify seconds (`-90s`), minutes (`-45m`) or days (`-3d`). Use an ISO 8601 timestamp for a fixed date and time.
+Use relative times to keep a scenario current whenever you load it. For example, `-2h` makes a change appear two hours old. Use a minus sign, a whole number and a lower-case unit for seconds (`-90s`), minutes (`-45m`), hours (`-2h`) or days (`-3d`). For a fixed time, use a valid ISO 8601 date and time with seconds and a time zone, such as `2026-12-01T09:30:00Z` or `2026-12-01T10:30:00.500+01:00`.
 
 To simulate a driver fault, specify `FAIL` with an optional `message` or `SLOW` with a delay in `milliseconds`. For example, these settings make the driver fail to read package versions and limit the *Releases* page to five changes per request.
 
@@ -196,13 +205,15 @@ To use a real Filby server, give its entry in `servers` a `url`, for example `{ 
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| level | "ALL" | The highest migration level applied, either for the server or for each namespace. Use "ALL" for every migration or "NONE" for none. |
+| level | "ALL" | A number limits the default namespace only. Use an object to set limits by namespace, "ALL" to apply every migration or "NONE" to apply none. |
 | versions | [] | One version per instance. Use null for an instance that reports no version. |
 | hooks | [] | Each hook needs a name and a projection with a name and version. Optional fields are description, event and state. Valid states are OK, FAILING and GAVE_UP. |
 | mode | "ANSWERING" | How the server responds to requests. Choose ANSWERING, SILENT, MALFORMED or a STATUS object with an HTTP status code. |
 | routes | {} | Overrides the server’s response mode for individual groups of routes. |
 
-The Sandbox dates each applied migration ten minutes after the change reached the server. Use a number for a single namespace or specify a level for each namespace, for example `{ "default": 7, "prices": "ALL" }`. In the following scenario, Staging has applied migrations up to level 7. It returns HTTP 500 when Filby UI requests its instances and responds normally to other requests.
+The Sandbox applies every migration in namespaces you leave out. For example, `"level": 7` applies migrations up to level 7 in the `default` namespace and all migrations in `prices`. To limit both, use `"level": { "default": 7, "prices": 3 }`.
+
+The Sandbox dates each applied migration ten minutes after the change reached the server, up to the current time. In the following scenario, Staging has applied migrations up to level 7 in the default namespace. It returns HTTP 500 when Filby UI requests its instances and responds normally to other requests.
 
 ```json
 {
@@ -248,7 +259,9 @@ You can limit `STATUS` and `MALFORMED` to one group of routes. The groups are `m
 
 ## The JSON API
 
-The control page uses the JSON API at [http://localhost:4101](http://localhost:4101). A script or browser test can use the same API to load a scenario, change it and check the result. Send `POST` requests with a JSON object and the content type `application/json`. A successful request returns HTTP 200 with the updated `state`. Invalid input returns HTTP 400 with an `error` message and an unsupported content type returns HTTP 415.
+The control page uses the JSON API at [http://localhost:4101](http://localhost:4101). A script or browser test can use the same API to load a scenario, change it and check the result. A successful request returns HTTP 200 with the updated `state`.
+
+Send `POST` requests with a UTF-8 encoded JSON object and the content type `application/json`. The request body can contain up to 65,536 bytes. Invalid input, including a larger body, returns HTTP 400 with an `error` message. An unsupported content type returns HTTP 415.
 
 The server routes below use `staging` as the server ID. Replace it with the ID of the server you want to control.
 
@@ -278,7 +291,9 @@ To add a change to Development, send the following body to `POST /api/driver/cha
 }
 ```
 
-By default the Sandbox adds one migration. Set `migrations` to a number from 0 to 20 or supply a list of migrations, each with a `namespace`, `level` and `name`. Set `code` to `true` if the change also includes code. A change with no migrations always counts as a code change. You can also provide a `comment`, a `link` and a `packageVersion`. If you omit the version, the Sandbox calculates it as described under [The control page](#the-control-page).
+By default the Sandbox adds one migration. Set `migrations` to a whole number from 0 to 20 or supply a list of migrations, each with a `namespace`, `level` and `name`. Each level must be unique within its namespace across all changes and drafts, including those in the scenario.
+
+Set `code` to `true` for a change that includes code and `other` to `true` for other changes, such as edits to an existing migration. Both default to `false`. If `migrations` is 0 or an empty list, at least one of these flags must be `true`. You can also provide a `comment`, a `link` and a `packageVersion`. If you omit the version, the Sandbox calculates it as described under [The control page](#the-control-page).
 
 ### Acting as a user
 
@@ -318,7 +333,7 @@ Send the following body to `POST /api/driver/faults` to make the driver fail whe
 
 To repeat the deployment in [Starting the sandbox](#starting-the-sandbox), load `partially-deployed` and send `{ "level": 8 }` to `POST /api/servers/staging/applied`. A numeric `level` applies to the `default` namespace unless you specify a `namespace`. The values `"ALL"` and `"NONE"` apply to every namespace unless you specify one. Migrations outside the selected namespace are unchanged.
 
-To simulate the booking system hook giving up on a notification, send the following body to `POST /api/servers/staging/hooks`. Reload Filby UI to see the change.
+To simulate the booking system hook giving up on a notification, send the following body to `POST /api/servers/staging/hooks`. On the *Hooks* page for Staging, choose *Refresh* or wait for the next automatic check.
 
 ```json
 {
@@ -395,7 +410,7 @@ await page.getByText('Not responding').waitFor();
 await browser.close();
 ```
 
-If a test needs its own Sandbox, import `createSandbox` from [sandbox/lib/index.js](lib/index.js). It accepts a `scenario` name, a `directory` of scenarios and `ports` in the form `{ ui, control, stubs }`. Set any port to 0 to request a free port. Call `await sandbox.start()`, read the addresses from `sandbox.urls` and call `await sandbox.stop()` when the test finishes.
+If a test needs its own Sandbox, import `createSandbox` from [sandbox/lib/index.js](lib/index.js). It accepts a `scenario` name, a `directory` of scenarios and `ports` in the form `{ ui, control, stubs }`. Set any port to 0 to request a free port. Call `await sandbox.start()` and read the addresses from `sandbox.urls`. When the test finishes, call `await sandbox.stop()` to close Filby UI and all the servers the Sandbox started.
 
 ## Development
 

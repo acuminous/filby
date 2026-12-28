@@ -108,6 +108,9 @@ To roll back, restore the backup and redeploy the 0.14.0 application.
 
 | Change | What to do |
 | ------ | ---------- |
+| Filby no longer accepts permissions on migration directories. | Replace each entry in migrations with its path as a string. To link to the files in source control, supply an object containing only path and url. See [Migration links](../framework/REFERENCE.md#migration-links). |
+| Filby rejects unknown settings at the top level and in notifications. | Check the names against [Configuration](../framework/REFERENCE.md#configuration). Keep application-specific settings outside the object you pass to Filby. |
+| Filby checks notification intervals, delays and attempt limits at startup. | Use a positive duration for interval. Both initialDelay and maxRescheduleDelay can be zero. Set maxAttempts to an integer of at least 1 or omit it for the default of 10. |
 | Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED replaces the old event name HOOK_ATTEMPTS_EXHAUSTED. Its payload changes from a notification with an err property to { error, notification }. | Subscribe using the Filby constant and read both properties from the payload. Remove references to the discontinued ErrorNotification type. |
 | Filby.NOTIFICATION_ERROR now fires after every failed delivery attempt, and on polling or database connection errors. | Check whether the payload contains a notification to distinguish delivery failures from the other errors. See [Monitoring failures](../framework/README.md#monitoring-failures). |
 | A notification for a hook with no subscriber counts as a failed attempt and is retried. In 0.14.0 it was discarded. | Subscribe to every hook you declare, or drop the hooks you no longer use. |
@@ -120,7 +123,9 @@ To roll back, restore the backup and redeploy the 0.14.0 application.
 | DATE and TIMESTAMP WITHOUT TIME ZONE now return strings. For example, under TZ=UTC the HTTP representation of a date changes from 2026-07-01T00:00:00.000Z to 2026-07-01. | Read dates and local timestamps as strings, or set localDateTypes to 'pg' for node-pg’s previous conversion. See [Configuration](../framework/REFERENCE.md#configuration). |
 | getAggregates returns the elements of a NUMERIC\[\] or DECIMAL\[\] field as strings, as it returns a single NUMERIC value. In 0.14.0 the elements were numbers, which could not hold every digit. | Read the elements as strings. |
 
-See the [framework changelog](../framework/CHANGELOG.md) for the full list of changes.
+For example, replace `migrations: [{ path: 'migrations', permissions: ['ALL'] }]` with `migrations: ['migrations']`. An object containing only `path` is invalid. If you use an object, its `url` must be the HTTP or HTTPS address of the directory. If you relied on `permissions` to restrict which operations a directory could contain, review those migrations before running them.
+
+The 0.14.0 TypeScript definitions used `notification` and `delay`, and the README misspelt `initialDelay` as `intialDelay`. Use `notifications.initialDelay` for the delay before the first poll, for example `notifications: { initialDelay: '5s' }`. See the [framework changelog](../framework/CHANGELOG.md#upgrading-from-0140-to-100) for the full list of changes.
 
 ## SQL migrations
 

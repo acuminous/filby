@@ -74,7 +74,7 @@ To use Filby:
 
 1. Define the schema and projections in migration files. YAML is recommended. JSON and SQL are also supported.
 2. Add your reference data in change sets, each with an explicit effective date.
-3. Create a simple web application which uses Filby's API to apply the migrations on startup and serves projections using Filby's HTTP handler.
+3. Create a simple web application which uses Filby’s API to apply the migrations on startup and serves projections using Filby’s HTTP handler.
 4. Other applications (clients) can request the projections in force at a particular time by fetching the projection’s change log, and requesting the projection using the correct change set id.
 
 You can also configure Filby to notify applications when a change set is loaded or takes effect.
@@ -281,13 +281,13 @@ To load a file, set `source` to its path relative to the migration. Use the enti
       source: ./csv/catalogue-2025/park.csv
 ```
 
-```
+```csv
 Model Code,Year,List Price
 RIO,2025,24995.00
 AVO,2025,29995.00
 ```
 
-```
+```csv
 fby_action,Code,Name,Region
 SET,KP,Kiln Park,Wales
 SET,RP,Rockley Park,South West
@@ -306,7 +306,7 @@ Include at most one frame per key for each entity in a change set. If a value fa
 
 ### Projections
 
-A projection defines the view of the data a consumer reads. It can select fields, combine related entities, and control filtering, sorting and paging. The simplest projection names a root entity and returns one document per record of that entity at the requested change set. By default, documents contain all of the entity's fields and are sorted by its key.
+A projection defines the view of the data a consumer reads. It can select fields, combine related entities, and control filtering, sorting and paging. The simplest projection names a root entity and returns one document per record of that entity at the requested change set. By default, documents contain all of the entity’s fields and are sorted by its key.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -369,13 +369,13 @@ Each parameter names a field and a matching rule. The field usually belongs to t
 
 Filby reserves the prefix `fby_` for its HTTP parameters and for the arguments it gives its projection functions. The migration checks names after canonicalisation, so it also rejects `FBY Page`.
 
-`order` lists the fields to sort by. Each is ascending by default, or can use `DESC` for descending order. `nulls` can specify `FIRST` or `LAST`. Records with equal sort values are ordered by the entity's key. When no order is declared, the key determines the entire order.
+`order` lists the fields to sort by. Each is ascending by default, or can use `DESC` for descending order. `nulls` can specify `FIRST` or `LAST`. Records with equal sort values are ordered by the entity’s key. When no order is declared, the key determines the entire order.
 
 `paging.page_size` sets the default page size, and `paging.page_max` sets the maximum. Without `paging`, consumers can still request pages. There is no default page size and no maximum, so a request that does not ask for a page returns every matching record. See [Filtering and paging](#filtering-and-paging) for the corresponding HTTP parameters and response headers.
 
 #### Lookups
 
-A lookup embeds a single related record as an object. Use one where each record refers to at most one other, as a model refers to its manufacturer. It specifies the `entity` to look up and an `on` map from fields of that entity to fields of the current record. Here, the manufacturer's `Code` matches the model's `Manufacturer Code`.
+A lookup embeds a single related record as an object. Use one where each record refers to at most one other, as a model refers to its manufacturer. It specifies the `entity` to look up and an `on` map from fields of that entity to fields of the current record. Here, the manufacturer’s `Code` matches the model’s `Manufacturer Code`.
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -388,7 +388,7 @@ A lookup embeds a single related record as an object. Use one where each record 
         Code: Manufacturer Code
 ```
 
-Each model contains its manufacturer, or `null` if no manufacturer matches at the requested change set. By default, the manufacturer's join fields are omitted because their values are already present on the model.
+Each model contains its manufacturer, or `null` if no manufacturer matches at the requested change set. By default, the manufacturer’s join fields are omitted because their values are already present on the model.
 
 ```json
 [
@@ -449,7 +449,7 @@ A nest embeds related records under each parent document as a list. Use one wher
 
 - `entity`: the child entity and version.
 - `on`: a map from fields on the child to fields on the parent. As with a lookup, the two fields in each pair must have the same type.
-- `order`: an optional sort order, which defaults to the child's key.
+- `order`: an optional sort order, which defaults to the child’s key.
 
 ```yaml
 - operation: ADD_PROJECTION
@@ -465,7 +465,7 @@ A nest embeds related records under each parent document as a list. Use one wher
         - field: Customer Type
 ```
 
-Each park contains its matching seasons, or an empty `seasons` list if it has none. By default, the child's join fields are omitted because their values are already present on the parent.
+Each park contains its matching seasons, or an empty `seasons` list if it has none. By default, the child’s join fields are omitted because their values are already present on the parent.
 
 ```json
 [
@@ -600,7 +600,7 @@ To filter parks by the surface of a nearby beach, declare a parameter that follo
 
 Each parameter is tested against one nested record at a time, so a `range` parameter matches only when a single route falls within both bounds. Different parameters are tested independently. `?beach_surface=Sandy&route_access=Step%20Free` returns the parks that have a route to a sandy beach and a step-free route, even when they are different routes.
 
-Any match type can be used at the end of a path, including `contains` and `in` on an array field. A path can pass through any number of nests and lookups before the field. The field does not need to appear in the documents. The OpenAPI document gives the parameter the type of the field at the end of the path. The projection's [declaration](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#projection-declarations) says which field the parameter filters and whether documents carry it.
+Any match type can be used at the end of a path, including `contains` and `in` on an array field. A path can pass through any number of nests and lookups before the field. The field does not need to appear in the documents. The OpenAPI document gives the parameter the type of the field at the end of the path. The projection’s [declaration](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#projection-declarations) says which field the parameter filters and whether documents carry it.
 
 #### Selecting fields
 
@@ -670,19 +670,19 @@ To rename a field in the output, specify `{ field, as }`. The alias applies only
 }
 ```
 
-Parameters, `order` and `on` still use the entity's field names, not the aliases. Each property of a document must have a different name. An alias must not repeat another property or a nest or lookup name at the same level. It must not begin with `fby_`. At the root, it must not take the name of a field that a nest or lookup joins on.
+Parameters, `order` and `on` still use the entity’s field names, not the aliases. Each property of a document must have a different name. An alias must not repeat another property or a nest or lookup name at the same level. It must not begin with `fby_`. At the root, it must not take the name of a field that a nest or lookup joins on.
 
 #### Names and dependencies
 
-A nest or lookup name must not duplicate a field of its parent entity, or another nest or lookup name at the same level. Names beginning with `fby_` are reserved for Filby. A name cannot contain a dot, because dots separate the names in a parameter's path.
+A nest or lookup name must not duplicate a field of its parent entity, or another nest or lookup name at the same level. Names beginning with `fby_` are reserved for Filby. A name cannot contain a dot, because dots separate the names in a parameter’s path.
 
-Choose shorter names if a migration reports a collision due to PostgreSQL's 63-byte identifier limit.
+Choose shorter names if a migration reports a collision due to PostgreSQL’s 63-byte identifier limit.
 
-The root, nested and looked-up entities are all dependencies of the projection. A change set affecting any of them appears in the projection's change log and notifies its hooks.
+The root, nested and looked-up entities are all dependencies of the projection. A change set affecting any of them appears in the projection’s change log and notifies its hooks.
 
 #### Custom SQL
 
-For a shape the DSL cannot express, declare the projection's `dependencies` instead of a `root`, then implement its query function in a SQL migration. Name the function `get_<projection>_v<version>` and give it a change set id parameter. Filby uses the declared dependencies to track relevant change sets, and both `filby.fetchProjections` and `getDocuments()` serve the projection by calling the function.
+For a shape the DSL cannot express, declare the projection’s `dependencies` instead of a `root`, then implement its query function in a SQL migration. Name the function `get_<projection>_v<version>` and give it a change set id parameter. Filby uses the declared dependencies to track relevant change sets, and both `filby.fetchProjections` and `getDocuments()` serve the projection by calling the function.
 
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
@@ -698,7 +698,7 @@ For a shape the DSL cannot express, declare the projection's `dependencies` inst
     page_max: 500
 ```
 
-This function reads models, prices and VAT rates at the same change set, keeping their values consistent:
+This function reads models, prices and VAT rates at the same change set. The model stores its VAT code as an enum, while the VAT Rate entity uses `TEXT`. The join converts the enum to text for the comparison.
 
 ```sql
 -- migrations/0008.create-get-price-list-v1-function.sql
@@ -723,7 +723,7 @@ AS $$
   INNER JOIN get_price_v1_aggregate(p_change_set_id) p
     ON p.model_code = m.code
   INNER JOIN get_vat_rate_v1_aggregate(p_change_set_id) r
-    ON r.code = m.vat_code
+    ON r.code = m.vat_code::text
   ORDER BY m.manufacturer_code, m.name, p.year
 $$ LANGUAGE sql STABLE;
 ```
@@ -745,7 +745,7 @@ Declare a hook in a migration with `ADD_HOOK` and give it a name and an event.
 | ADD\_PROJECTION | A projection is added. |
 | DROP\_PROJECTION | A projection is dropped. |
 | ADD\_CHANGE\_SET | A change set affecting a projection is loaded. |
-| COMMENCE\_CHANGE\_SET | A projection's current change set changes. |
+| COMMENCE\_CHANGE\_SET | A projection’s current change set changes. |
 
 The example subscribes to changes taking effect for `Parks@1`. Omit `projection` to receive notifications for all projections. See [ADD_HOOK](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#add_hook) for details.
 
@@ -781,7 +781,7 @@ Enable `notifications.listen` to pick up newly scheduled notifications sooner. S
 
 #### Monitoring failures
 
-Use `filby.getNotificationStatus()` to check polling and track overdue or exhausted notifications. The [administrative status routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status) show each hook's pending notifications and last successful delivery per projection.
+Use `filby.getNotificationStatus()` to check polling and track overdue or exhausted notifications. The [administrative status routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status) show each hook’s pending notifications and last successful delivery per projection.
 
 Subscribe to `Filby.NOTIFICATION_ERROR` to report failures and `Filby.HOOK_MAX_ATTEMPTS_EXHAUSTED` to report deliveries that run out of retries. See [Notification handlers](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#notification-handlers) for event payloads.
 
@@ -838,7 +838,7 @@ Once clients have moved off a projection version, retire it with [DROP_PROJECTIO
 
 ### Serving over HTTP
 
-Filby's HTTP handlers accept a standard [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request) and return a standard [Response](https://developer.mozilla.org/en-US/docs/Web/API/Response). Set `basePath` to the path where you mount each handler.
+Filby’s HTTP handlers accept a standard [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request) and return a standard [Response](https://developer.mozilla.org/en-US/docs/Web/API/Response). Set `basePath` to the path where you mount each handler.
 
 <a id="mounting-the-api"></a>
 
@@ -854,7 +854,7 @@ A client chooses a change set in one of three ways. Each suits a different need.
 | The change set id before reading any data | /changeset, which returns the change set in force now or at the time in its at parameter. |
 | Every change set, including scheduled ones | /changelog, for example to mirror each snapshot or to list what is scheduled. |
 
-The redirect and `/changeset` use the database's clock and Filby's rule for what is in force, so every client receives the same answer. Request `/changeset` without a projection when a client reads several projections that must agree with one another, such as prices and the VAT rates that apply to them. The id it returns is a consistent snapshot of every projection, so pass it to each one as `fby_change_set_id`. Keep the id to reproduce the result later.
+The redirect and `/changeset` use the database’s clock and Filby’s rule for what is in force, so every client receives the same answer. Request `/changeset` without a projection when a client reads several projections that must agree with one another, such as prices and the VAT rates that apply to them. The id it returns is a consistent snapshot of every projection, so pass it to each one as `fby_change_set_id`. Keep the id to reproduce the result later.
 
 A time in the future returns what is scheduled to be in force then, which changes if another change set is scheduled first. URL-encode projection names in the path, for example `VAT%20Rates`. See [HTTP API](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#http-api) for routes, status codes and headers.
 
@@ -862,9 +862,9 @@ A time in the future returns what is scheduled to be in force then, which change
 
 #### Admin API
 
-Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records, [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status), the [migrations applied to the database](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) and the [version each instance is running](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances). Mount it under its own path and protect it with your application's admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
+Use `filby.fetchAdmin(request, options)` to connect Filby UI or inspect declarations, [migration links](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#migration-links), entity records, [hook delivery status](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#status), the [migrations applied to the database](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#applied-migrations) and the [version each instance is running](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances). Mount it under its own path and protect it with your application’s admin access controls. It exposes the original entity records, including fields that projections may omit. See [Administrative routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#administrative-routes) for the response formats.
 
-##### Reading an entity's data
+##### Reading an entity’s data
 
 The [entity routes](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#entity-data) show the original records, their change history or what a single change set changed. Suppose the correction in [Correcting and re-issuing data](#correcting-and-re-issuing-data) became change set 9. `GET /admin/entities/Park/v1/delta?fby_change_set_id=9` shows the park name before and after the correction.
 
@@ -880,7 +880,7 @@ The [entity routes](https://github.com/acuminous/filby/blob/main/framework/REFER
 
 #### Framework integration
 
-The examples assume your application has initialised `filby`. To mount the admin API, use `filby.fetchAdmin()` with the corresponding route and `basePath` behind your application's [admin access controls](#admin-api).
+The examples assume your application has initialised `filby`. To mount the admin API, use `filby.fetchAdmin()` with the corresponding route and `basePath` behind your application’s [admin access controls](#admin-api).
 
 ##### Hono
 
@@ -931,7 +931,7 @@ app.use('/api', async (req, res, next) => {
 
 ##### Fastify
 
-In [Fastify](https://fastify.dev/), build a `Request` from the incoming URL, method and headers. Send Filby's status, headers and body through Fastify's reply.
+In [Fastify](https://fastify.dev/), build a `Request` from the incoming URL, method and headers. Send Filby’s status, headers and body through Fastify’s reply.
 
 ```js
 fastify.all('/api/*', async (req, reply) => {
@@ -981,7 +981,7 @@ A page beyond the end returns an empty array with status 200. Responses include 
 
 #### CSV feeds
 
-Some systems cannot call a JSON API, but can fetch a CSV file from a fixed address on a schedule. An advertising platform that reads a product feed is one example. Add `fby_format=csv` to a projection's URL to receive its documents as CSV. `fby_format=json` returns JSON, as does a request without `fby_format`.
+Some systems cannot call a JSON API, but can fetch a CSV file from a fixed address on a schedule. An advertising platform that reads a product feed is one example. Add `fby_format=csv` to a projection’s URL to receive its documents as CSV. `fby_format=json` returns JSON, as does a request without `fby_format`.
 
 Only a projection without nests can be served as CSV. A nest is a list of records under each document, which a single row cannot hold. A lookup is a single record, so its fields become columns. A nest under a lookup prevents CSV as any other nest does. Declare a projection for each feed, rooted at the entity that one row represents. Leave out `paging` too. A request without paging parameters then returns every row, where a projection with `paging` would return only its first page.
 
@@ -1010,7 +1010,7 @@ Only a projection without nests can be served as CSV. A nest is a list of record
 
 Give the other system the URL without `fby_change_set_id`. Filby answers with a `307` redirect to the current change set, and the redirect keeps `fby_format`. A system that follows redirects therefore receives the data in force each time it fetches the feed.
 
-```
+```http
 GET /api/projections/Model%20Feed/v1?fby_format=csv
 ```
 
@@ -1034,7 +1034,7 @@ Expected errors return a JSON body with an `error` field. Unexpected errors, suc
 
 Filby generates `/openapi.json` from your projection definitions, so you do not need to maintain a separate API schema. For each projection, the document describes its path, declared filters, paging parameters and response structure. For a projection with a root entity, the response structure includes its selected fields, nests and lookups. You can use OpenAPI tooling to generate clients, validate requests and provide interactive documentation.
 
-Set `options.info` to customise the document's title, version and description. The example application uses the generated document to serve Swagger UI. See [OpenAPI document](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#openapi-document) for details of the generated contents.
+Set `options.info` to customise the document’s title, version and description. The example application uses the generated document to serve Swagger UI. See [OpenAPI document](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#openapi-document) for details of the generated contents.
 
 ### Deploying
 
@@ -1042,7 +1042,7 @@ Multiple Filby instances can safely share a database. If several instances start
 
 By default, `filby.init()` applies pending migrations at startup. To apply them explicitly, run [`npx filby migrate --config filby.json`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#apply-migrations). Then call `filby.init({ migrate: false })` at startup to check that the migrations have been applied.
 
-Each instance records the version it is running when `filby.init()` completes, and removes the record when `filby.stop()` completes. The admin API's [`/instances` route](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances) lists the running instances with their versions. During a rolling deployment it shows which instances have moved to the new build, and the lowest version listed is one that every running instance has reached. An instance that ends without calling `filby.stop()` stays in the list for a few minutes, until another instance removes its record. Subscribe to [`Filby.STALE_INSTANCE_REAPED`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#ƒ-subscribe) to report each record removed this way.
+Each instance records the version it is running when `filby.init()` completes, and removes the record when `filby.stop()` completes. The admin API’s [`/instances` route](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#instances) lists the running instances with their versions. During a rolling deployment it shows which instances have moved to the new build, and the lowest version listed is one that every running instance has reached. An instance that ends without calling `filby.stop()` stays in the list for a few minutes, until another instance removes its record. Subscribe to [`Filby.STALE_INSTANCE_REAPED`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#ƒ-subscribe) to report each record removed this way.
 
 The version defaults to the `version` in the `package.json` of the directory the application starts in. Set [`version`](https://github.com/acuminous/filby/blob/main/framework/REFERENCE.md#configuration) in the configuration when that file belongs to something else, as it can in a monorepo, or when a bundled build has no `package.json`. Bump the version and tag the commit in one step when you release, so that each recorded version leads back to the commit it was built from. `npm version` does both. This command raises `1.3.0` to `1.4.0` in `package.json`, commits the change and tags the commit `v1.4.0`.
 
@@ -1062,7 +1062,7 @@ In application code, [`filby.export(projection)`](https://github.com/acuminous/f
 npx filby export --config filby.json --projection 'Parks@1' --out parks-v1.json
 ```
 
-A fresh database built from the same migrations can assign different change set ids if the original database was created before Filby 1.0.0. If the ids need to match, compare the bundle's `changeSets` with the original database's change log.
+A fresh database built from the same migrations can assign different change set ids if the original database was created before Filby 1.0.0. If the ids need to match, compare the bundle’s `changeSets` with the original database’s change log.
 
 ### Correcting and re-issuing data
 

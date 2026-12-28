@@ -6,12 +6,15 @@ The October 2026 review is tracked in https://github.com/acuminous/filby/issues/
 
 ## Environment
 
-Two Postgres containers, started once from the main checkout with `npm run docker`:
+From the main checkout, `npm run docker` starts the two shared PostgreSQL containers used by the tests. The `npm run test:all` command starts those containers, waits for both databases and runs the tests for every workspace. The `npm run example:holiday-park` command starts a third container for the tutorial.
 
-| Port | Used by | Default database |
-|------|---------|------------------|
-| 5432 | `npm test` | `fby_test` |
-| 5433 | `examples/holiday-park` | `fby_example` |
+| Container | Port | Used by | Default database |
+| --- | --- | --- | --- |
+| fby_test | 5432 | Framework and PostgreSQL session store tests | fby_test |
+| fby_example | 5433 | Holiday park tests | fby_example |
+| filby-holiday-park-db | 5435 | Holiday park tutorial | fby_example |
+
+Docker publishes all three ports on `127.0.0.1`, so only clients on the host can use these port mappings. Containers created with the previous configuration retain their old bindings until they are recreated.
 
 Tests wipe their database before every test, so each worktree must use its own. The database name comes from `PGDATABASE`, which the npm scripts load from a gitignored `.env` file in the worktree root. With no `.env` the defaults above apply, which is what the main checkout and CI use.
 
@@ -55,7 +58,7 @@ The only exception is the least a test or the build needs, such as the signature
 
 ## Releasing
 
-Each published package has its own version and CHANGELOG. A GitHub release stages the package that its tag names on npm, through `.github/workflows/node-js-publish.yml`. A staged version is not installable until a maintainer approves it with two-factor authentication. The workflow cannot publish by itself, because the packages' trusted publishers on npm allow staging only.
+Each published package has its own version and CHANGELOG. Publishing a GitHub release or pre-release triggers `.github/workflows/node-js-publish.yml` to stage the package named by its tag on npm. Saving a draft leaves the package unstaged until you publish the release. A staged version is not installable until a maintainer approves it with two-factor authentication. The workflow cannot publish by itself, because the packages' trusted publishers on npm allow staging only.
 
 | Tag | Package |
 |-----|---------|
@@ -67,10 +70,10 @@ Each published package has its own version and CHANGELOG. A GitHub release stage
 
 1. In a PR, bump `version` in the package's `package.json` and add the release to its CHANGELOG.
 2. Merge the PR.
-3. Create a GitHub release with a new tag such as `framework-v1.0.0`. The workflow fails without staging if the prefix is unknown or the version after `-v` differs from the package's `package.json`.
+3. Publish a GitHub release with a new tag such as `framework-v1.0.0`. The workflow fails without staging if the prefix is unknown or the version after `-v` differs from the package's `package.json`.
 4. When the workflow has finished, approve the staged version under Staged Packages on npmjs.com, or find its id with `npm stage list` and run `npm stage approve <stage-id>`. Both need a logged-in maintainer.
 
-A staged version takes its version number even if it is rejected, so a rejected release needs a new version. The workflow runs as it was at the release's tag, so re-running a failed run does not pick up a later fix to the workflow. Delete the release and its tag, and create them again.
+A staged version takes its version number even if it is rejected, so a rejected release needs a new version. The workflow runs as it was at the release's tag, so re-running a failed run does not pick up a later fix to the workflow. To use the fix, delete the failed release and its tag, tag the corrected commit and publish the release again.
 
 GitHub generates release notes from the previous release, whichever package it was for. Set "Previous tag" to the last tag with the same prefix, or run `gh release create <tag> --generate-notes --notes-start-tag <previous tag>`.
 

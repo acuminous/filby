@@ -22,6 +22,7 @@ Before you start, read the [Driver Interface guide](https://github.com/acuminous
   - [Driver options](#driver-options)
 - [Working with GitHub](#working-with-github)
   - [Changes made directly on GitHub](#changes-made-directly-on-github)
+  - [How the driver classifies changes](#how-the-driver-classifies-changes)
 - [Operational considerations](#operational-considerations)
   - [GitHub Enterprise](#github-enterprise)
   - [Sessions and sign-out](#sessions-and-sign-out)
@@ -56,7 +57,7 @@ The tutorial [Manage Filby releases with GitHub](https://github.com/acuminous/fi
 
 ### Authenticating with GitHub
 
-A GitHub App lets each user authorise Filby UI to act on their behalf. Enable Device Flow when you register the app and copy its Client ID into the [Filby UI configuration](#configuring-filby-ui). The driver needs no private key, personal access token, callback URL or webhook. The client secret is optional and is used only to [revoke tokens when a session ends](#revoking-tokens-on-github). Install the app on the repository containing your migrations and grant it the following repository permissions.
+A GitHub App lets each user authorise Filby UI to act on their behalf. Enable Device Flow when you register the app and copy its Client ID into the [Filby UI configuration](#configuring-filby-ui). The driver needs no private key, personal access token, callback URL or webhook. It uses the optional client secret only to [revoke tokens](#revoking-tokens-on-github). Install the app on the repository containing your migrations and grant it the following repository permissions.
 
 | Permission | Access | Purpose |
 | --- | --- | --- |
@@ -83,7 +84,9 @@ Where your GitHub plan supports [branch rulesets](https://docs.github.com/en/rep
 
 ## Configuring Filby UI
 
-Save the following as `filby-ui.json`, substituting your server URLs, repository and GitHub App Client ID. The driver supports one repository and one deployment pipeline. Give each server its own branch and set `upstream` to the name of the environment it receives releases from. Only the first server has no upstream.
+The driver supports one repository and one linear deployment pipeline. Give each server its own branch. Leave `upstream` out on the first server. On each subsequent server, set it to the name of the preceding environment in the same pipeline. Two servers cannot share an upstream.
+
+Save the following as `filby-ui.json`, substituting your server URLs, repository and GitHub App Client ID.
 
 ```json
 {
@@ -137,9 +140,11 @@ If you [embed Filby UI](https://github.com/acuminous/filby/tree/main/ui#embeddin
 | migrations | migrations | Folder containing migrations, or a list of folders and their namespaces. |
 | packageFile | package.json | File containing the version of the deployed application. |
 
-To allow up to a minute for each GitHub request, add `"requestTimeout": "1m"` alongside `clientId`. Use a positive duration such as `500ms`, `30s` or `1m`. The limit covers connecting to GitHub, sending the request and receiving the full response. The [top-level timeout in Filby UI](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#request-timeout) applies only to requests to Filby servers.
+To allow up to a minute for each GitHub request, add `"requestTimeout": "1m"` alongside `clientId`. Use a duration from `1s` to `5m` that amounts to a whole number of milliseconds, such as `1.5s` or `30s`. The limit covers connecting to GitHub, sending the request and receiving the full response. The [top-level timeout in Filby UI](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#request-timeout) applies only to requests to Filby servers.
 
-Paths are relative to the repository root. For a single folder in the `default` namespace, set `migrations` to its path. For several folders or a different namespace, replace the options under `@filby/github-driver` with an object like the one below. Each folder must have a distinct namespace matching the one your service uses. Omitting `namespace` selects `default`, and folders must not overlap.
+If the connection fails or GitHub returns an HTTP 5xx response, the driver retries a REST `GET` request once with the full time limit. This retry excludes writes, GraphQL queries and requests that time out.
+
+Specify the migration folders and package file relative to the repository root. These paths cannot contain `#` or `?`. For a single folder in the `default` namespace, set `migrations` to its path. For several folders or a different namespace, replace the options under `@filby/github-driver` with an object like the one below. Each folder must have a distinct namespace matching the one your service uses. Omitting `namespace` selects `default`, and folders must not overlap.
 
 ```json
 {
@@ -153,7 +158,7 @@ Paths are relative to the repository root. For a single folder in the `default` 
 }
 ```
 
-The driver recognises new files added directly to a migrations folder whose names start with a number and end in `.yaml`, `.yml`, `.json` or `.sql`. Filby UI uses the [namespace and migration level](https://github.com/acuminous/filby/blob/main/driver-interface/REFERENCE.md#migrations-and-code-changes) to check which migrations the server has applied. For code changes, it compares the `version` in the package file at each commit with the version the running service reports. Increase the version when you change application code so Filby UI can tell when that code has been deployed.
+The driver uses these paths to [classify changes](#how-the-driver-classifies-changes). Increase the `version` in the package file when you change application code so Filby UI can tell when that code has been deployed.
 
 ## Working with GitHub
 
@@ -174,13 +179,17 @@ To promote changes from Staging to Production, open *Releases* under Production.
 | Action in Filby UI | What happens on GitHub |
 | --- | --- |
 | Propose a draft | Marks the pull request as ready for review. |
-| Approve a draft | Submits an approving review. |
+| Approve a draft | Submits an approving review. Once GitHub marks the draft as approved, Filby UI accepts no further approvals. |
 | Merge a draft | Squashes the pull request into the first branch, recording the author, approvers and pull request in the commit message. |
 | Withdraw a draft | Returns the pull request to draft status and dismisses its approvals. The pull request stays open. |
 | Propose a release | Creates a temporary branch at the selected commit and opens a pull request into the target branch. |
-| Approve a release | Submits an approving review. |
-| Merge a release | Creates a merge commit and deletes the temporary release branch. |
-| Withdraw a release | Closes the pull request and deletes the temporary release branch. |
+| Approve a release | Submits an approving review. Several users can approve a release, once each. |
+| Merge a release | Creates a merge commit on the target branch. |
+| Withdraw a release | Closes the pull request without merging it. |
+
+Only one release can be open for each target branch. If two people propose a release at the same time and GitHub opens both pull requests, the driver keeps the one with the lower number. It closes the other and gives the second proposer a link to the open release.
+
+When you merge or withdraw a release in Filby UI, the driver tries to delete its temporary branch. If GitHub refuses, the merge or withdrawal still stands. The driver logs a warning with the branch name. Once you have confirmed that the pull request is closed, you can delete the temporary branch on GitHub.
 
 ### Changes made directly on GitHub
 
@@ -189,6 +198,20 @@ Filby UI picks up changes made on GitHub the next time it refreshes. In this exa
 The driver uses the original pull request to identify the author and approver when the commit message omits them. For a direct push with no pull request or attribution in the message, Filby UI shows the commit author and no approver.
 
 Merging updates the branch. Your deployment process updates the running service and Filby Framework applies its migrations. A change can therefore be available to Staging before Development has deployed it.
+
+### How the driver classifies changes
+
+The driver assigns each draft and change one or more [change types](https://github.com/acuminous/filby/blob/main/driver-interface/REFERENCE.md#change-types). Filby UI uses these to decide what to check on the running service.
+
+| Type | What changed | What Filby UI checks |
+| --- | --- | --- |
+| Migrations | A new migration file was added directly to a configured migrations folder. | Whether the server has applied each new migration, by namespace and level. |
+| Code | A file outside the migrations folders changed, including a script or documentation. | Whether the running service has reached the package version at that commit. |
+| Other | An existing migration was edited, renamed or removed. This type also covers changes with no new migrations or code. | No separate check. A change with only this type stays Merged. |
+
+Migration file names must start with a number and end in `.yaml`, `.yml`, `.json` or `.sql`. If GitHub reports a rename, the driver treats it as an edit even when the new name has a different migration level. Moving a migration into or out of the configured folders also counts as *Code*.
+
+Supporting files in a migrations folder count as *Other* only when the change adds no new migration. For example, adding a migration and its CSV file together counts as *Migrations*. Changing the CSV alone counts as *Other*. If you keep the package file in a migrations folder, it counts as *Other* only when changed on its own. An empty commit also counts as *Other*.
 
 ## Operational considerations
 
@@ -214,7 +237,7 @@ We expect the driver to work with both editions. Automated tests check the URLs 
 
 ### Sessions and sign-out
 
-The driver renews your GitHub access token as needed. By default, an access token lasts eight hours and a refresh token lasts six months. If a renewal request [times out](#driver-options), you stay signed in. The driver tries again the next time it needs your access token. If the refresh token expires or GitHub refuses to renew your access, you’ll need to sign in again.
+The driver renews your GitHub access token as needed. By default, an access token lasts eight hours and a refresh token lasts six months. If the refresh token expires or GitHub rejects it as invalid, you’ll need to sign in again. Other renewal failures, including [timeouts](#driver-options), leave you signed in. The driver tries again the next time it needs your access token.
 
 Filby UI keeps sessions in memory by default. If it restarts or your next request reaches another instance, you’ll be asked to sign in again. To avoid this, configure a [shared session store](https://github.com/acuminous/filby/blob/main/ui/README.md#sessions).
 
@@ -224,19 +247,21 @@ Choosing *Sign out* ends only your current Filby UI session. By default, both to
 
 To enable revocation, open *Credentials* in the GitHub App’s settings and choose *Generate a new client secret*. Set `FILBY_GITHUB_CLIENT_SECRET` to that secret on each Filby UI instance. All GitHub Drivers on the same instance share this setting.
 
-With the secret set, the driver tries to revoke both tokens when you sign out or your session ends through [inactivity](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#idle-timeout). Your Filby UI session ends even if GitHub is unreachable or rejects the secret. If the revocation request times out, the driver cannot tell whether GitHub revoked the tokens. They may remain valid until they expire.
+With the secret set, the driver asks GitHub to revoke the session’s access token when you sign out or your session ends through [inactivity](https://github.com/acuminous/filby/blob/main/ui/REFERENCE.md#idle-timeout). If the access token has expired, the driver renews it first. GitHub revokes the associated refresh token as part of the same request. The driver also requests revocation if GitHub issues an access token but the driver cannot complete sign-in.
+
+Your Filby UI session ends even if GitHub is unreachable or rejects the secret. If the revocation request times out, the driver cannot tell whether GitHub revoked the tokens. They may remain valid until they expire.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Sign-in fails | Check that Device Flow is enabled and the Client ID matches the installed app. If the code has expired, start again. |
+| Sign-in fails | Check that Device Flow is enabled and the Client ID matches the installed app. Request a new code if the original expired or sign-in failed after you authorised the app. |
 | No repository data appears | Check the repository name, the app's installation and your GitHub account's access to the repository. |
 | A migration is missing | Check the folder, namespace and filename against the [driver options](#driver-options). |
-| You cannot approve | You need write access and another user must have opened the pull request. Check whether you have already approved it. |
-| You cannot merge | Check GitHub's review decision, required checks, conflicts and the [allowed merge methods](#branches-and-merge-methods). Approval and merging are separate actions. |
+| You cannot approve | You need write access and another user must have opened the pull request. Check whether you have already approved it or GitHub has already marked the draft as approved. |
+| You cannot merge | Check GitHub's review decision, required checks and conflicts. Check that the repository and branch rules [allow squash merging for drafts and merge commits for releases](#branches-and-merge-methods). |
 | GitHub reports a rate limit | Wait until GitHub allows requests again, then refresh the page. |
-| A request to GitHub times out | Refresh the page to try again. If requests regularly take more than 30 seconds, increase requestTimeout in the [driver options](#driver-options). |
+| A request to GitHub times out | Refresh the page to check whether GitHub completed the action before you try again. If requests regularly time out, increase requestTimeout in the [driver options](#driver-options). |
 
 ### Releases merged without a merge commit
 

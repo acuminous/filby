@@ -63,7 +63,7 @@ All settings are optional. For any connection details you omit, [node-postgres](
 | table | filby_ui_session | Name of the table in the current schema. |
 | pool.max | 10 | Maximum number of connections per pool. Must be at least 1. |
 | pool.idleTimeoutMillis | 10000 | How long an unused connection stays open, in milliseconds. Set to 0 to keep it open. |
-| pool.connectionTimeoutMillis | 0 | How long to wait for a connection, in milliseconds. Set to 0 to wait indefinitely. |
+| pool.connectionTimeoutMillis | 10000 | How long to wait for a connection, in milliseconds. Set to 0 to wait indefinitely. |
 
 Set the database password in `FILBY_PG_SESSION_STORE_PASSWORD`. If you omit it, the store falls back to `PGPASSWORD`. The store rejects passwords and connection strings in `filby-ui.json`.
 
@@ -76,11 +76,13 @@ By default, the store uses `filby_ui_session` in the current schema. If you choo
 | Column | PostgreSQL type | Contents |
 | --- | --- | --- |
 | key | TEXT PRIMARY KEY | A prefix for the driver or its activity records, followed by a hashed identifier. |
-| value | TEXT NOT NULL | The encrypted contents of the record. |
+| value | TEXT NOT NULL | The original key and the contents of the record, encrypted together by Filby UI. |
 | expires_at | TIMESTAMPTZ | When the record expires, if it has a fixed expiry. |
 | used_at | TIMESTAMPTZ | When Filby UI last recorded activity, if applicable. |
 
-The GitHub Driver stores pending sign-ins separately from signed-in users’ identities and tokens. Filby UI records activity for each session in a separate row. The timestamps remain readable so PostgreSQL can remove expired records without decrypting them. Each instance checks for records to remove once a minute.
+The GitHub Driver stores pending sign-ins separately from signed-in users’ identities and tokens. Filby UI keeps a separate activity row for each session. It encrypts the session ID in this row and leaves the timestamps readable so PostgreSQL can identify records to remove.
+
+Once a minute, each instance of Filby UI asks the store to remove expired and idle records. PostgreSQL returns each deleted row to only one instance. The instance that receives an activity row uses the session ID to ask the driver to sign the user out, even if another instance handled the sign-in.
 
 ## Embedding Filby UI
 

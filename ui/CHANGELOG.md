@@ -7,15 +7,16 @@ Filby UI now lets you review changes, promote them between environments and chec
 ### Breaking changes when upgrading from 1.0.0
 
 - The launcher now accepts only [JSON configuration files](README.md#running-the-supplied-server) with `--config`. Convert existing JavaScript modules to JSON. Use [`createUi()`](README.md#embedding) if you need to compute settings in code, pass a Filby instance directly or set `dist`.
-- The launcher and `createUi()` now reject unknown settings, including extra properties on servers and guided tours. Paths and header values must be strings. Validation errors now identify each invalid setting by its path. Update any scripts that match the old messages (#526).
+- The launcher and `createUi()` now reject unknown settings, including extra properties on servers and guided tours. Paths and header values must be strings. A non-empty `basePath` must start with a slash. Validation errors now identify each invalid setting by its path. Update any scripts that match the old messages (#526).
 - Filby UI now blocks cross-origin framing. If you display it in an iframe, serve it from the same origin as the parent page or replace the iframe with a link.
 
 ### Configuration
 
 - Use the bundled [JSON schema](schema.json) for validation and completion in your editor.
-- Requests to Filby servers configured by URL now [time out after 30 seconds](REFERENCE.md#request-timeout) by default. Set `requestTimeout` to change the limit.
+- Set `HOST` to restrict the supplied server to a particular address. By default it listens on all network interfaces. Set `PORT` to a number from 0 to 65535, with 0 for an available port.
+- Requests to Filby servers configured by URL now [time out after 30 seconds](REFERENCE.md#request-timeout) by default. Set `requestTimeout` to a duration from `1s` to `5m`. Filby UI retries GET and HEAD requests once after a connection failure or an HTTP 5xx response.
 - Set `FILBY_UI_<ID>_AUTHORIZATION` to override a server’s `Authorization` header without putting credentials in the configuration file. The launcher can load environment variables with `--env <file>`. Variables already set in the environment take precedence (#541).
-- [Sessions](REFERENCE.md#sessions) now end after 20 minutes of inactivity by default. Configure a shared store to keep sessions across restarts or share them between instances (#567).
+- [Sessions](REFERENCE.md#sessions) now end after 20 minutes of inactivity by default. Configure a shared store to keep sessions across restarts and let any instance sign out idle users (#567).
 - Group servers by service using the optional `environment` setting. For example, adding `Production` to Park DB changes its ID from `park-db` to `park-db-production`. Update any bookmarks and credential variable names that use the old ID.
 
 ### Releases
@@ -23,12 +24,16 @@ Filby UI now lets you review changes, promote them between environments and chec
 - Use `source` to connect a service to its repository through a driver such as `@filby/github-driver`. Set `upstream` to define how changes move between [environments](README.md#environments). Each user signs in to source control and acts with their own permissions (#499).
 - Review drafts in the first environment and propose releases to subsequent environments. Selecting a change includes every earlier change still available to the destination. The confirmation dialogue lists the full proposal, including changes on other pages (#509, #498).
 - Approve, merge, withdraw or reject proposals. Each released change shows who proposed, approved and merged the release (#536).
-- Filby UI compares the migrations on each branch with those applied by the service. It also compares package versions when available. It flags partial deployments and warns if a change is available for release before the upstream server has deployed it (#519, #520).
+- Filby UI checks [deployment status](REFERENCE.md#deployment-status) against applied migrations and running package versions. It flags partial deployments and warns if a change is available for release before the upstream server has deployed it (#519, #520).
+- Changes marked only *Other*, such as edits to existing migrations, stay *Merged* and do not count as pending.
+- If any instance reports no package version, *Releases* shows a warning in place of deployment status. You can still manage releases.
 - Filby UI warns if the driver reports that the latest release was merged without a merge commit. Squashing or rebasing a release can make its changes available again (#544).
 
 ### Monitoring and navigation
 
-- Hook status now refreshes every minute across all servers while the tab is visible. Set `hooks.refreshInterval` to `0s` for manual refresh. The `releases` settings control refresh, retries and page size independently.
+- Hook status now refreshes every minute across all servers while the tab is visible. If the check fails, *Refresh* turns red and the previous status stays on screen. Set `hooks.refreshInterval` to `0s` for manual refresh.
+- On servers with a driver, Filby UI refreshes projections, entities, enums and hooks when it detects a change to the applied migrations. The `releases` settings control refresh, retries and page size independently.
+- Use the up and down arrow keys to select a search result and Enter to open it.
 - Hooks and Releases show relative times by default. Set `timeFormat` to `precise` to show dates and times.
 - You can now change the page size even when all results fit on one page.
 - You can now close the sign-in banner. Choose *Sign in* at the foot of the menu to reopen it.

@@ -18,7 +18,7 @@ A holiday park operator has decided to start offering grass pitches for camping 
 ## Prerequisites
 
 - Node.js 22.15 or later.
-- A disposable copy of a Filby service on GitHub.com. Use a repository that supports draft pull requests and [branch rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+- A test copy of a service built with Filby Framework 1.1.0 or later. Keep it in a GitHub.com repository that supports draft pull requests and [branch rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
 - Three test environments with separate databases and a way to deploy a branch to each. Throughout this tutorial *Production* means the last of these test environments.
 - Permission to configure the repository and [register and install a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app), or help from an administrator.
 - A colleague with write access to the repository. GitHub prevents you from approving a pull request you opened.
@@ -136,7 +136,7 @@ As Sarah Jane, open *Releases* under Staging. The migration becomes *Available* 
 2. On GitHub, open the new pull request titled *Release to staging*. Its source is a temporary branch pointing at the commit you selected. Later changes to `main` will not be added to this proposal.
 3. Ask Donna to review and approve the release in Filby UI. Refresh the Staging Releases page, choose *Merge* and confirm. Check that GitHub created a merge commit on `staging`.
 
-Deploy `staging` if necessary and refresh the Releases page until the change shows *Deployed*. Reload Filby UI in your browser, open *Enums* under Staging and select *Pitch Surface*. You should see *Grass* and *Hardstanding*. Check Production as well. The enum should still be absent there.
+Deploy `staging` if necessary and refresh the Releases page until the change shows *Deployed*. Open *Enums* under Staging and select *Pitch Surface*. You should see *Grass* and *Hardstanding*. Check Production as well. The enum should still be absent there.
 
 ## 9. Release to Production
 
@@ -144,6 +144,6 @@ Open *Releases* under Production. Check that the change is available from Stagin
 
 ## 10. Check the deployment history
 
-Refresh the Production Releases page. Once *Add pitch surfaces* shows *Deployed*, check who proposed, approved and merged the release and when the server applied the migration. Follow the change title back to Rose’s original pull request and the migration filename to the file on GitHub. Reload Filby UI and check that Production now lists both pitch surfaces.
+Refresh the Production Releases page. Once *Add pitch surfaces* shows *Deployed*, check who proposed, approved and merged the release and when the server applied the migration. Follow the change title back to Rose’s original pull request and the migration filename to the file on GitHub. Open *Enums* under Production and check that *Pitch Surface* now lists both surfaces.
 
 When you have finished, sign out of Filby UI and stop the local process with Ctrl+C. Signing out leaves the app authorised on GitHub. If you created the app solely for this exercise, you can [revoke your authorisation](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps) and ask the administrator to uninstall the app from the test repository.
