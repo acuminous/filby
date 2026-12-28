@@ -237,8 +237,9 @@ function Page({ server, from, first, timings, driver, system, user }: { server: 
             {troubleOf(waiting.error)}
           </span>
         ) : unversioned ? (
-          <span class="pending" role="img" aria-label="No package version">
+          <span class="pending" role="alert">
             <CircleAlert size={14} aria-hidden="true" />
+            No package version
           </span>
         ) : listed && <Pending summary={summary} />}
       </section>
