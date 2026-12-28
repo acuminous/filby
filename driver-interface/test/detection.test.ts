@@ -9,6 +9,10 @@ const changesWithoutUser = 'Without a signed-in user, the driver reads changes w
 const draftsWithoutUser = 'Without a signed-in user, the driver reads drafts where its access says so and refuses otherwise';
 const pagedChanges = 'Changes are read a page at a time, by page number, each saying whether there are more';
 const pagedDrafts = 'Drafts are read a page at a time, by page number, each saying whether there are more';
+const pagedReleases = 'Releases are read a page at a time, by page number, each saying whether there are more';
+const pagedAvailable = 'Available changes are read a page at a time, by page number, each saying whether there are more';
+const passwordSignIn = 'A user name and password sign a user in';
+const wrongPassword = 'A wrong password is refused';
 const draftApprovalHint = 'A hint about approving a draft agrees with what the driver lets the user do';
 const releaseApprovalHint = 'A hint about approving a release agrees with what the driver lets the user do';
 const approvedDraft = 'An approved draft is not a change until it is merged';
@@ -38,9 +42,9 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   signedInUserCannotReadChanges: { names: ['Access for a signed-in user is a list of distinct members that includes reading changes'] },
   waitingAnswersNobody: { names: [changesWithoutUser] },
   actsWithoutUser: { names: ['No draft is proposed, approved, merged or withdrawn without a signed-in user', 'No release is proposed, approved, merged or withdrawn without a signed-in user'] },
-  ignoresPageSize: { names: [pagedChanges, pagedDrafts] },
-  ignoresPageNumber: { names: [pagedChanges, pagedDrafts] },
-  neverSaysMore: { names: [pagedChanges, pagedDrafts] },
+  ignoresPageSize: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
+  ignoresPageNumber: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
+  neverSaysMore: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
   originIgnoresNamespace: { names: ['Migrations that share a level in different namespaces are kept apart'] },
   originOfAnotherLevel: { names: ['The origin of a migration that arrived names who authored it'] },
   listsOldestFirst: { names: ['The first server lists every open draft, whoever authored it, newest first', 'Changes are listed newest first'] },
@@ -84,6 +88,11 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   instancesKeepSessionsApart: { names: [sharedSession, sharedSignOut] },
   instancesKeepSignInsApart: { names: [sharedSignIn], options: { signIn: SignInMethod.DEVICE } },
   everyInstanceRenews: { names: [sharedRenewal] },
+  ignoresPageNumberAndAlwaysSaysMore: { names: ['Changes are listed newest first'] },
+  approvesApprovedDraft: { names: ['An approved draft cannot be approved again'], options: separate },
+  anotherUserApprovesApprovedDraft: { names: ['An approved draft cannot be approved again'], options: separate },
+  userApprovesReleaseTwice: { names: ['A user who has approved a release cannot approve it again'], options: separate },
+  datesWithoutZone: { names: ['A change that arrives on the first server is available to the second', 'Proposing a draft records who proposed it and when', 'A proposed release carries the chosen change and every available change before it'] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -157,20 +166,20 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
     assert.equal(skipped.length, 17);
-    assert.equal(passed.length, 43);
+    assert.equal(passed.length, 45);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
-    assert.equal(skipped.length, 19);
-    assert.equal(passed.length, 41);
+    assert.equal(skipped.length, 20);
+    assert.equal(passed.length, 42);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 60);
+    assert.equal(passed.length, 62);
   });
 
   it('names each member that is missing', async () => {
@@ -195,6 +204,25 @@ describe('A case that needs an optional member of the fixture', () => {
 
   it('lacks nothing when the fixture supplies the member', () => {
     for (const each of cases) assert.deepEqual(missingExtras(each, createStub()), []);
+  });
+});
+
+describe('A case that needs a password', () => {
+  it('fails, and is not skipped, when the fixture of a driver that signs in with a password supplies none', async () => {
+    const fixture = createStub({ password: false });
+    for (const name of [passwordSignIn, wrongPassword]) {
+      assert.deepEqual(missingExtras(named(name), fixture), []);
+      assert.deepEqual(await unmetNeeds(named(name), fixture), []);
+      await assert.rejects(named(name).run(fixture), { name: 'AssertionError', message: 'A fixture for a driver that signs in with a password must supply password()' });
+    }
+  });
+
+  it('does not apply to a driver that signs in another way', async () => {
+    for (const signIn of [SignInMethod.DEVICE, SignInMethod.REDIRECT]) {
+      const names = casesFor(await createStub({ signIn }).driver.capabilities()).map((each) => each.name);
+      assert.ok(!names.includes(passwordSignIn));
+      assert.ok(!names.includes(wrongPassword));
+    }
   });
 });
 

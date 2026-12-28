@@ -42,6 +42,13 @@ export const needsTwoInstances = [
   'Two instances that find access due for renewal at the same moment ask for one renewal, and both carry on',
 ];
 
-export const standIn = [...needsACodeThatNobodyEntered, ...needsADraftBeforeAnyChange, ...needsAReleaseToAServerWithNothing, ...needsTwoInstances];
+export const awaitsTheNextRecording = [
+  'An approved draft cannot be approved again',
+  'A user who has approved a release cannot approve it again',
+  'Releases are read a page at a time, by page number, each saying whether there are more',
+  'Available changes are read a page at a time, by page number, each saying whether there are more',
+];
+
+export const standIn = [...needsACodeThatNobodyEntered, ...needsADraftBeforeAnyChange, ...needsAReleaseToAServerWithNothing, ...needsTwoInstances, ...awaitsTheNextRecording];
 
 export const recorded: { index: number; each: Case }[] = cases.flatMap((each, index) => (each.applies(capabilities) && !standIn.includes(each.name) ? [{ index, each }] : []));

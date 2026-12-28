@@ -11,6 +11,7 @@ const releaseActions: Access[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE
 const merges: Access[] = [Access.MERGE_DRAFT, Access.MERGE_RELEASE];
 const actions: Access[] = [...draftActions, ...releaseActions];
 const accesses: Access[] = Object.values(Access);
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const readDrafts: Need = { server: 'first', access: Access.READ_DRAFTS };
 const proposeDraft: Need = { server: 'first', access: Access.PROPOSE_DRAFT };
@@ -59,7 +60,8 @@ function isLink(link: string | undefined) {
 
 function isDate(date: string | undefined) {
   if (date === undefined) assert.fail('Expected a date and time');
-  assert.ok(!Number.isNaN(Date.parse(date)), `Expected ${date} to be an ISO 8601 date and time`);
+  const written = String(date).slice(0, 19);
+  assert.ok(typeof date === 'string' && DATE_TIME.test(date) && !Number.isNaN(Date.parse(date)) && new Date(`${written}Z`).toISOString().slice(0, 19) === written, `Expected ${date} to be an ISO 8601 date and time, such as 2026-12-01T09:30:00Z`);
 }
 
 function isUser(user: User | undefined, expected: User) {
@@ -105,6 +107,7 @@ async function everything<Item>(read: (page: PageRequest) => Promise<Result<Page
     assert.ok(page.items.length <= size, `Expected at most ${size} items in a page but was given ${page.items.length}`);
     assert.equal(typeof page.more, 'boolean', `Expected more to be true or false but was given ${page.more}`);
     assert.ok(page.items.length > 0 || !page.more, 'Expected a page that says there are more items to have items');
+    assert.ok(number < 50, `Expected the listing to end but page ${number} said there were more`);
     items.push(...page.items);
     number += 1;
     more = page.more;
@@ -1517,6 +1520,67 @@ export const cases: Case[] = [
       accepted(await driver.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page }));
       accepted(await other.listChanges({ session: one, server: first, listing: ChangeListing.PRESENT, page }));
       assert.equal((await fixture.renewals()) - before, 1);
+    },
+  },
+  {
+    name: 'An approved draft cannot be approved again',
+    applies: mergingSeparately,
+    needs: [readDrafts, proposeDraft, approveDraft],
+    async run(fixture) {
+      const { driver, first, one, two, userTwo, drafts } = await start(fixture);
+      const id = await fixture.draftArrives(arrival('one', '001-draft'));
+      accepted(await driver.proposeDraft({ session: one, server: first, draft: id }));
+      const approved = accepted(await driver.approveDraft({ session: two, server: first, draft: id }));
+      if (!('state' in approved)) assert.fail('Expected the draft, approved and not merged, but was given a change');
+      refused(await driver.approveDraft({ session: two, server: first, draft: id }), RefusalReason.WRONG_STATE);
+      refused(await driver.approveDraft({ session: one, server: first, draft: id }), RefusalReason.WRONG_STATE);
+      const draft = only(await drafts());
+      assert.equal(draft.state, DraftState.APPROVED);
+      isUser(draft.approver, userTwo);
+      assert.equal(draft.approvedAt, approved.approvedAt);
+    },
+  },
+  {
+    name: 'A user who has approved a release cannot approve it again',
+    applies: mergingSeparately,
+    needs: [proposeRelease, approveRelease],
+    async run(fixture) {
+      const { driver, second, one, two, userTwo, releases } = await start(fixture);
+      const { newest } = await threeChanges(fixture);
+      const proposed = accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest }));
+      const approved = accepted(await driver.approveRelease({ session: two, server: second, release: proposed.id }));
+      refused(await driver.approveRelease({ session: two, server: second, release: proposed.id }), RefusalReason.WRONG_STATE);
+      const release = only(await releases());
+      assert.equal(release.state, ReleaseState.APPROVED);
+      assert.deepEqual(release.approvals, approved.approvals);
+      isUser(only(release.approvals).approver, userTwo);
+    },
+  },
+  {
+    name: 'Releases are read a page at a time, by page number, each saying whether there are more',
+    applies: always,
+    needs: [proposeRelease, withdrawRelease],
+    async run(fixture) {
+      const { driver, second, one } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      const expected: string[] = [];
+      for (const upTo of [oldest, middle]) {
+        const { id } = accepted(await driver.proposeRelease({ session: one, server: second, upTo }));
+        accepted(await driver.withdrawRelease({ session: one, server: second, release: id }));
+        expected.unshift(id);
+      }
+      expected.unshift(accepted(await driver.proposeRelease({ session: one, server: second, upTo: newest })).id);
+      await pagesOf(expected, async (page) => accepted(await driver.listReleases({ session: one, server: second, page })));
+    },
+  },
+  {
+    name: 'Available changes are read a page at a time, by page number, each saying whether there are more',
+    applies: always,
+    needs: [],
+    async run(fixture) {
+      const { driver, second, one } = await start(fixture);
+      const { oldest, middle, newest } = await threeChanges(fixture);
+      await pagesOf([newest, middle, oldest], async (page) => accepted(await driver.listChanges({ session: one, server: second, listing: ChangeListing.AVAILABLE, page })));
     },
   },
 ];
