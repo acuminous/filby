@@ -253,7 +253,7 @@ describe('What is on its way to a server, on the Releases page', () => {
         const found = await row('Change 18');
         expect(found.className).toBe('warned');
         const cell = found.nextElementSibling?.querySelector('td');
-        expect(cell?.getAttribute('colspan')).toBe('4');
+        expect(cell?.getAttribute('colspan')).toBe('3');
         const pill = cell?.querySelector('.notice');
         expect(pill?.className).toBe('notice warning');
         expect(pill?.firstElementChild?.tagName.toLowerCase()).toBe('svg');

@@ -27,7 +27,7 @@ function many(count: number, from = 20) {
 }
 
 async function buttons() {
-  return (await rows()).map((each) => [text(each.querySelector('.name')), ...[...each.querySelectorAll('td.acts button')].map(text)]);
+  return (await rows()).map((each) => [text(each.querySelector('.name')), ...[...each.querySelectorAll('.acts button')].map(text)]);
 }
 
 async function button(title: string, name: string) {
@@ -115,9 +115,24 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       expect(await buttons()).toEqual([['Draft 2'], ['Draft 1'], ['Change 15']]);
     });
 
+    it('puts the buttons beneath the status of their row, in a table with no column of their own', async () => {
+      await open({ ...DRAFTS, user: 'ada' });
+      const found = [...(await table()).querySelectorAll('.acts')];
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.every((each) => each.parentElement?.className === 'standing' && each.parentElement.lastElementChild === each)).toBe(true);
+      expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', 'Status']);
+    });
+
+    it('puts the buttons beneath the author where the table has no Status column', async () => {
+      await open({ ...OFFER, user: 'ada', versions: { staging: [null] } });
+      const found = [...(await table()).querySelectorAll('.acts')];
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.every((each) => each.parentElement?.className === 'author' && each.parentElement.lastElementChild === each)).toBe(true);
+    });
+
     it('gives the three buttons one colour, and an icon each', async () => {
       await open({ ...DRAFTS, user: 'ada' });
-      const found = [...(await table()).querySelectorAll('td.acts button')];
+      const found = [...(await table()).querySelectorAll('.acts button')];
       expect(found.map((each) => each.className)).toEqual(['btn btn-sm btn-primary', 'btn btn-sm btn-primary', 'btn btn-sm btn-primary']);
       expect(found.map((each) => each.querySelector('svg')?.getAttribute('class'))).toEqual([expect.stringContaining('git-pull-request-arrow'), expect.stringContaining('lucide-check'), expect.stringContaining('lucide-x')]);
       expect(found.every((each) => !each.hasAttribute('title'))).toBe(true);
@@ -932,7 +947,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       await until(() => stage === 4);
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(await titles()).toEqual(['Change 19', 'Change 18', 'Change 17', 'Change 15']);
-      const offered = [...(await table()).querySelectorAll('td.acts button')] as HTMLButtonElement[];
+      const offered = [...(await table()).querySelectorAll('.acts button')] as HTMLButtonElement[];
       expect(offered.map((each) => [text(each), each.disabled])).toEqual([['Merge', true], ['Withdraw', true]]);
       second();
       await waitFor(async () => expect((await statuses()).slice(0, 3).map(([, status]) => status)).toEqual(['Blocked by deployment', 'Awaiting deployment', 'Awaiting deployment']));

@@ -2054,55 +2054,8 @@ table.index.releases th:nth-child(3) {
   width: 20rem;
 }
 
-table.index.releases th:nth-child(4) {
-  width: 2rem;
-}
-
-table.index.releases.acting {
-  min-width: 68rem;
-}
-
-table.index.releases.acting th:nth-child(4) {
-  width: 9rem;
-}
-
-table.index.releases.plain th:nth-child(3) {
-  width: 2rem;
-}
-
-table.index.releases.plain.acting th:nth-child(3) {
-  width: 9rem;
-}
-
 table.index.releases.plain {
   min-width: 41rem;
-}
-
-table.index.releases.plain.acting {
-  min-width: 48rem;
-}
-
-@media (max-width: 85.125rem) {
-  table.index.releases.acting:not(.plain) {
-    min-width: 62.875rem;
-  }
-
-  table.index.releases.acting:not(.plain) th:nth-child(2) {
-    width: 22.0625rem;
-  }
-
-  table.index.releases.acting:not(.plain) th:nth-child(3) {
-    width: 17.625rem;
-  }
-
-  table.index.releases.acting:not(.plain) th:nth-child(4) {
-    width: 7.1875rem;
-  }
-
-  table.index.releases.acting:not(.plain) th:nth-child(4),
-  table.index.releases.acting:not(.plain) td.acts {
-    padding-left: 0;
-  }
 }
 
 table.index.releases .who,
@@ -2202,21 +2155,13 @@ table.index.releases td.standing {
   white-space: nowrap;
 }
 
-table.index.releases td.acts {
-  white-space: nowrap;
-  text-align: right;
-}
-
-table.index.releases td.acts .btn {
+table.index.releases .acts {
   display: flex;
-  width: 100%;
+  gap: 0.375rem;
+  margin-top: 0.625rem;
 }
 
-table.index.releases td.acts .btn + .btn {
-  margin-top: 0.375rem;
-}
-
-table.index.releases td.acts .btn svg,
+table.index.releases .acts .btn svg,
 dialog.confirm .actions .btn svg {
   flex: none;
 }

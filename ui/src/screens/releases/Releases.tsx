@@ -397,13 +397,12 @@ function Changes({ rows, more, known, standing, now, user, from, first, actions,
   return (
     <>
       <div class="panel scrolls">
-        <table class={`index releases${actions.size > 0 ? ' acting' : ''}${standing ? '' : ' plain'}`}>
+        <table class={`index releases${standing ? '' : ' plain'}`}>
           <thead>
             <tr>
               <th>Change</th>
               <th>Author</th>
               {standing && <th>Status</th>}
-              <th />
             </tr>
           </thead>
           <tbody>
@@ -422,6 +421,13 @@ function ChangeRow({ row, known, standing, now, user, from, first, actions, sett
   const { change, status, at } = row;
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
+  const acts = actions.length > 0 && (
+    <div class="acts">
+      {actions.map((action) => (
+        <ActButton key={action.verb} action={action} disabled={settling} onAsk={onAsk} onTint={onTint} onUntint={onUntint} />
+      ))}
+    </div>
+  );
   return (
     <>
       <tr class={classes || undefined}>
@@ -439,6 +445,7 @@ function ChangeRow({ row, known, standing, now, user, from, first, actions, sett
               {change.approvedAt && <Moment iso={change.approvedAt} now={now} />}
             </div>
           )}
+          {!standing && acts}
         </td>
         {standing && (
           <td class="standing">
@@ -451,17 +458,13 @@ function ChangeRow({ row, known, standing, now, user, from, first, actions, sett
                 <When row={row} at={at} now={now} user={user} />
               </>
             )}
+            {acts}
           </td>
         )}
-        <td class="acts">
-          {actions.map((action) => (
-            <ActButton key={action.verb} action={action} disabled={settling} onAsk={onAsk} onTint={onTint} onUntint={onUntint} />
-          ))}
-        </td>
       </tr>
       {warned && (
         <tr class={chosen ? 'notices chosen' : 'notices'}>
-          <td colSpan={standing ? 4 : 3}>
+          <td colSpan={standing ? 3 : 2}>
             <ChangeNotices row={row} from={from} />
           </td>
         </tr>

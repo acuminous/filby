@@ -296,7 +296,7 @@ describe('Releases', () => {
   describe('the table', () => {
     it('has one row for each change on the branch of the server, newest first', async () => {
       await open();
-      expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', 'Status', '']);
+      expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', 'Status']);
       expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
     });
 
@@ -370,9 +370,9 @@ describe('Releases', () => {
       expect(lines).toEqual([`Approved on Development by Ada Okafor 8 days ago · ${formatDateTime('2026-12-03T10:05:00.000Z')}`]);
     });
 
-    it('leaves the last column empty', async () => {
+    it('offers no buttons to a visitor who has not signed in', async () => {
       await open();
-      expect((await rows()).map((each) => each.querySelector('td:last-child')?.childNodes.length)).toEqual([0, 0, 0, 0]);
+      expect((await table()).querySelector('.acts')).toBeNull();
     });
 
     it('does not open the change when a row is clicked away from its title', async () => {
@@ -1192,10 +1192,10 @@ describe('Releases', () => {
       it('lists the changes without the Status column, and keeps the level of the branch', async () => {
         await open({ versions });
         await bar(['Staging', 'No package version']);
-        expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author', '']);
+        expect(texts(await table(), 'thead th')).toEqual(['Change', 'Author']);
         expect((await table()).className).toBe('index releases plain');
         expect(await titles()).toEqual(['Summer season dates', 'New parks and their prices', 'Update dependencies', 'Winter offers']);
-        expect((await rows()).map((each) => each.children.length)).toEqual([3, 3, 3, 3]);
+        expect((await rows()).map((each) => each.children.length)).toEqual([2, 2, 2, 2]);
         expect(document.querySelector('td.standing, .unapplied')).toBeNull();
         expect(texts(branches(), ':scope > .level')).toEqual(['Migration level 17']);
       });
