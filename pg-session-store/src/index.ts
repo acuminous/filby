@@ -20,7 +20,7 @@ export type Environment = {
   pool?: pg.Pool;
 };
 
-export type PgSessionStore = SessionStore & { close(): Promise<void> };
+export type PgSessionStore = SessionStore & { prepare(): Promise<void>; close(): Promise<void> };
 
 type Row = { value: string; expires_at: Date | null; used_at: Date | null };
 
@@ -158,6 +158,7 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
   return {
     get,
     exclusively,
+    prepare: ready,
 
     async set(key, record) {
       await ready();

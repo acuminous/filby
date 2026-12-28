@@ -48,6 +48,7 @@ export function createUi(options = {}, environment = {}) {
       const response = await respond(request);
       return request.method === 'HEAD' ? new Response(null, { status: response.status, headers: response.headers }) : response;
     },
+    ready: () => stores.ready(),
     close: () => stores.close(),
   };
 }
