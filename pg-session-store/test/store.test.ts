@@ -33,6 +33,15 @@ registerStoreCases(
 describe('The PostgreSQL session store, between instances', () => {
   beforeEach(fresh);
 
+  it('gives each record that has lapsed to one of two instances that remove them at the same moment', async () => {
+    const [first, second] = [createSessionStore({ table: TABLE }, { pool }), createSessionStore({ table: TABLE }, { pool })] as const;
+    const keys = Array.from({ length: 50 }, (_, index) => `key-${String(index).padStart(2, '0')}`);
+    for (const key of keys) await first.set(key, { value: key, usedAt: '2026-12-01T09:00:00.000Z' });
+    const deleted = await Promise.all([first.deleteLapsed({ unusedBefore: '2026-12-01T09:10:00.000Z' }), second.deleteLapsed({ unusedBefore: '2026-12-01T09:10:00.000Z' })]);
+    assert.deepEqual(deleted.flat().map(({ key }) => key).sort(), keys);
+    assert.equal(await first.get('key-00'), undefined);
+  });
+
   it('creates its table when two instances start at the same moment', async () => {
     const stores = [createSessionStore({ table: TABLE }, { pool }), createSessionStore({ table: TABLE }, { pool })];
     await Promise.all(stores.map((store, index) => store.set(`key-${index}`, { value: `value-${index}` })));
@@ -185,6 +194,15 @@ describe('The factory that Filby UI calls', () => {
     it('opens no more connections than the most it is given, and waits for one no longer than it is told to', async () => {
       const store = open({ max: 1, connectionTimeoutMillis: 100 });
       await assert.rejects(holdBoth(store), /timeout/i);
+      await store.close();
+    });
+
+    it('waits ten seconds for a connection when it is not told how long to wait, and then reports an error', async () => {
+      const store = open({ max: 1 });
+      const started = Date.now();
+      await assert.rejects(holdBoth(store), /timeout/i);
+      const waited = Date.now() - started;
+      assert.ok(waited >= 9900 && waited < 15000, `Expected to wait about ten seconds, and waited ${waited}ms`);
       await store.close();
     });
 

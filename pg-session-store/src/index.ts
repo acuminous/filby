@@ -28,6 +28,7 @@ export type PgSessionStore = SessionStore & { prepare(): Promise<void>; close():
 type Row = { value: string; expires_at: Date | null; used_at: Date | null };
 
 const DEFAULT_TABLE = 'filby_ui_session';
+const DEFAULT_CONNECTION_TIMEOUT = 10000;
 const LOCK_NOT_AVAILABLE = '55P03';
 const known = ['host', 'port', 'database', 'user', 'table', 'pool'];
 const pooling: Record<keyof PoolOptions, number> = { max: 1, idleTimeoutMillis: 0, connectionTimeoutMillis: 0 };
@@ -58,7 +59,7 @@ function configure(options: unknown): { table: string; connection: pg.PoolConfig
   for (const [name, value] of Object.entries({ host, database, user })) if (value !== undefined && (typeof value !== 'string' || value.trim() === '')) invalid(`${name} must be text`);
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) invalid('port must be a whole number from 1 to 65535');
   if (typeof table !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(table)) invalid('table must be a name in lower case letters, digits and underscores that does not start with a digit');
-  return { table, connection: { ...(host !== undefined && { host }), ...(port !== undefined && { port }), ...(database !== undefined && { database }), ...(user !== undefined && { user }), ...sized(pool) } };
+  return { table, connection: { ...(host !== undefined && { host }), ...(port !== undefined && { port }), ...(database !== undefined && { database }), ...(user !== undefined && { user }), connectionTimeoutMillis: DEFAULT_CONNECTION_TIMEOUT, ...sized(pool) } };
 }
 
 function toRecord({ value, expires_at, used_at }: Row): SessionRecord {
@@ -175,7 +176,8 @@ export function createSessionStore(options: FactoryOptions = {}, environment: En
 
     async deleteLapsed({ expiredBefore, unusedBefore }) {
       await ready();
-      await pool.query(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE expires_at < $1 OR used_at < $2 FOR UPDATE SKIP LOCKED)`, [toDate(expiredBefore), toDate(unusedBefore)]);
+      const { rows } = await pool.query<Row & { key: string }>(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE expires_at < $1 OR used_at < $2 FOR UPDATE SKIP LOCKED) RETURNING key, value, expires_at, used_at`, [toDate(expiredBefore), toDate(unusedBefore)]);
+      return rows.map((row) => ({ key: row.key, record: toRecord(row) }));
     },
 
     async close() {

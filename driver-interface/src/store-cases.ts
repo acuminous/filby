@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import type { SessionRecord, SessionStore, StoreCase } from './interface.js';
+import type { DeletedSessionRecord, SessionRecord, SessionStore, StoreCase } from './interface.js';
 
 const EARLIER = '2026-12-01T09:00:00.000Z';
 const LATER = '2026-12-01T09:10:00.000Z';
+const TIME_TO_FIND_A_RECORD_HELD = 100;
 
 function gate() {
   let open = () => {};
@@ -25,6 +26,10 @@ async function holding(store: SessionStore, key: string, work: (record: SessionR
   });
   await entered.opened;
   return { release: release.open, finished };
+}
+
+function byKey(deleted: DeletedSessionRecord[]): DeletedSessionRecord[] {
+  return [...deleted].sort((one, other) => one.key.localeCompare(other.key));
 }
 
 export const storeCases: StoreCase[] = [
@@ -67,17 +72,17 @@ export const storeCases: StoreCase[] = [
     },
   },
   {
-    name: 'Removing what expired before a time removes those records and keeps the rest, and may be repeated',
+    name: 'Removing what expired before a time removes those records, returns each with its key once, and keeps the rest',
     async run(fixture) {
       const store = await fixture.create();
       await store.set('early', { value: 'one', expiresAt: EARLIER });
       await store.set('late', { value: 'two', expiresAt: LATER });
       await store.set('lasting', { value: 'three' });
       await store.set('used early', { value: 'four', usedAt: EARLIER });
-      await store.deleteLapsed({ expiredBefore: EARLIER });
+      assert.deepEqual(await store.deleteLapsed({ expiredBefore: EARLIER }), []);
       assert.deepEqual(await store.get('early'), { value: 'one', expiresAt: EARLIER });
-      await store.deleteLapsed({ expiredBefore: LATER });
-      await store.deleteLapsed({ expiredBefore: LATER });
+      assert.deepEqual(await store.deleteLapsed({ expiredBefore: LATER }), [{ key: 'early', record: { value: 'one', expiresAt: EARLIER } }]);
+      assert.deepEqual(await store.deleteLapsed({ expiredBefore: LATER }), []);
       assert.equal(await store.get('early'), undefined);
       assert.deepEqual(await store.get('late'), { value: 'two', expiresAt: LATER });
       assert.deepEqual(await store.get('lasting'), { value: 'three' });
@@ -85,17 +90,17 @@ export const storeCases: StoreCase[] = [
     },
   },
   {
-    name: 'Removing what was last used before a time removes those records and keeps the rest, and may be repeated',
+    name: 'Removing what was last used before a time removes those records, returns each with its key once, and keeps the rest',
     async run(fixture) {
       const store = await fixture.create();
       await store.set('early', { value: 'one', usedAt: EARLIER });
       await store.set('late', { value: 'two', usedAt: LATER });
       await store.set('lasting', { value: 'three' });
       await store.set('expires early', { value: 'four', expiresAt: EARLIER });
-      await store.deleteLapsed({ unusedBefore: EARLIER });
+      assert.deepEqual(await store.deleteLapsed({ unusedBefore: EARLIER }), []);
       assert.deepEqual(await store.get('early'), { value: 'one', usedAt: EARLIER });
-      await store.deleteLapsed({ unusedBefore: LATER });
-      await store.deleteLapsed({ unusedBefore: LATER });
+      assert.deepEqual(await store.deleteLapsed({ unusedBefore: LATER }), [{ key: 'early', record: { value: 'one', usedAt: EARLIER } }]);
+      assert.deepEqual(await store.deleteLapsed({ unusedBefore: LATER }), []);
       assert.equal(await store.get('early'), undefined);
       assert.deepEqual(await store.get('late'), { value: 'two', usedAt: LATER });
       assert.deepEqual(await store.get('lasting'), { value: 'three' });
@@ -103,16 +108,19 @@ export const storeCases: StoreCase[] = [
     },
   },
   {
-    name: 'Removing by both times removes a record that either one catches, and nothing when neither time is given',
+    name: 'Removing by both times removes and returns a record that either one catches, and nothing when neither time is given',
     async run(fixture) {
       const store = await fixture.create();
       await store.set('expired', { value: 'one', expiresAt: EARLIER, usedAt: LATER });
       await store.set('unused', { value: 'two', expiresAt: LATER, usedAt: EARLIER });
       await store.set('neither', { value: 'three', expiresAt: LATER, usedAt: LATER });
-      await store.deleteLapsed({});
+      assert.deepEqual(await store.deleteLapsed({}), []);
       assert.deepEqual(await store.get('expired'), { value: 'one', expiresAt: EARLIER, usedAt: LATER });
       assert.deepEqual(await store.get('unused'), { value: 'two', expiresAt: LATER, usedAt: EARLIER });
-      await store.deleteLapsed({ expiredBefore: LATER, unusedBefore: LATER });
+      assert.deepEqual(byKey(await store.deleteLapsed({ expiredBefore: LATER, unusedBefore: LATER })), [
+        { key: 'expired', record: { value: 'one', expiresAt: EARLIER, usedAt: LATER } },
+        { key: 'unused', record: { value: 'two', expiresAt: LATER, usedAt: EARLIER } },
+      ]);
       assert.equal(await store.get('expired'), undefined);
       assert.equal(await store.get('unused'), undefined);
       assert.deepEqual(await store.get('neither'), { value: 'three', expiresAt: LATER, usedAt: LATER });
@@ -166,24 +174,16 @@ export const storeCases: StoreCase[] = [
     },
   },
   {
-    name: 'Two callers never hold a record together, and the later one finds the record the earlier one left',
+    name: 'A caller that asks for a record another holds is given the record its holder left, and its work is not run',
     async run(fixture) {
       const store = await fixture.create();
       await store.set('a', { value: 'one', expiresAt: EARLIER });
-      const order: string[] = [];
-      const first = await holding(store, 'a', async () => {
-        order.push('the first replaced the record');
-        return { value: 'two', expiresAt: LATER };
-      });
-      const second = store.exclusively('a', async (held) => {
-        order.push('the second held the record');
-        return held.record;
-      });
+      const first = await holding(store, 'a', async () => ({ value: 'two', expiresAt: LATER }));
+      const second = store.exclusively('a', async () => assert.fail('Expected the work of the second caller not to run'));
+      await new Promise((resolve) => setTimeout(resolve, TIME_TO_FIND_A_RECORD_HELD));
       first.release();
       assert.deepEqual(await first.finished, { held: true, value: 'first' });
-      const outcome = await second;
-      assert.deepEqual(outcome.held ? outcome.value : outcome.record, { value: 'two', expiresAt: LATER });
-      assert.equal(order[0], 'the first replaced the record');
+      assert.deepEqual(await second, { held: false, record: { value: 'two', expiresAt: LATER } });
     },
   },
   {
@@ -196,6 +196,29 @@ export const storeCases: StoreCase[] = [
       first.release();
       await first.finished;
       assert.deepEqual(await second, { held: false });
+    },
+  },
+  {
+    name: 'Two callers that remove what has lapsed at the same moment are given each record once between them',
+    async run(fixture) {
+      const store = await fixture.create();
+      const keys = Array.from({ length: 20 }, (_, index) => `key-${String(index).padStart(2, '0')}`);
+      for (const key of keys) await store.set(key, { value: key, usedAt: EARLIER });
+      const deleted = await Promise.all([store.deleteLapsed({ unusedBefore: LATER }), store.deleteLapsed({ unusedBefore: LATER }), store.deleteLapsed({ unusedBefore: LATER })]);
+      assert.deepEqual(byKey(deleted.flat()).map(({ key }) => key), keys);
+    },
+  },
+  {
+    name: 'A record that is held is neither removed nor returned by removing what has lapsed',
+    async run(fixture) {
+      const store = await fixture.create();
+      await store.set('a', { value: 'one', usedAt: EARLIER });
+      await store.set('b', { value: 'two', usedAt: EARLIER });
+      const first = await holding(store, 'a', async (record) => record);
+      assert.deepEqual(await store.deleteLapsed({ unusedBefore: LATER }), [{ key: 'b', record: { value: 'two', usedAt: EARLIER } }]);
+      first.release();
+      await first.finished;
+      assert.deepEqual(await store.get('a'), { value: 'one', usedAt: EARLIER });
     },
   },
   {

@@ -259,6 +259,11 @@ export type SessionCutOffs = {
   unusedBefore?: string;
 };
 
+export type DeletedSessionRecord = {
+  key: string;
+  record: SessionRecord;
+};
+
 export type HeldSessionRecord = {
   record: SessionRecord;
   set(record: SessionRecord): Promise<void>;
@@ -272,7 +277,7 @@ export type SessionStore = {
   set(key: string, record: SessionRecord): Promise<void>;
   delete(key: string): Promise<void>;
   exclusively<Value>(key: string, work: (held: HeldSessionRecord) => Promise<Value>): Promise<Exclusive<Value>>;
-  deleteLapsed(cutOffs: SessionCutOffs): Promise<void>;
+  deleteLapsed(cutOffs: SessionCutOffs): Promise<DeletedSessionRecord[]>;
   prepare?(): Promise<void>;
 };
 

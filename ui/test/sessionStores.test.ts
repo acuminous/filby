@@ -124,6 +124,16 @@ describe('the session stores that Filby UI gives to drivers', () => {
       expect(await wrapped.get('one')).toEqual({ value: SECRET });
     });
 
+    it('cannot read a value whose authentication tag was cut short', async () => {
+      const { store, inner, written } = recording();
+      const wrapped = open(store).for('driver/example');
+      await wrapped.set(SESSION, { value: SECRET });
+      const [version, iv, tag, sealed] = String(written[0]?.value).split('.');
+      const cut = Buffer.from(String(tag), 'base64url').subarray(0, 12).toString('base64url');
+      await inner.set(written[0]?.key as string, { value: [version, iv, cut, sealed].join('.') });
+      expect(await wrapped.get(SESSION)).toBeUndefined();
+    });
+
     it('refuses to start without a key, or with a key that is not 32 bytes in base64', () => {
       expect(() => stores(createMemorySessionStore(), {})).toThrow(`A session store is configured, so ${KEY_VARIABLE} must hold the key that encrypts what Filby UI keeps in it`);
       for (const key of ['short', randomBytes(16).toString('base64'), randomBytes(32).toString('hex')]) expect(() => stores(createMemorySessionStore(), { [KEY_VARIABLE]: key })).toThrow(`${KEY_VARIABLE} must be 32 bytes in base64`);
@@ -246,6 +256,43 @@ describe('the session stores that Filby UI gives to drivers', () => {
       await opened.close();
     });
 
+    for (const [title, inner, env] of [
+      ['with a store configured', () => createMemorySessionStore(), { [KEY_VARIABLE]: KEY }],
+      ['with no store configured', () => undefined, {}],
+    ] as const) {
+      it(`gives whoever asked the records it removed under their name, and those under every name to whoever listens for them, ${title}`, async () => {
+        const clock = { now: START };
+        const opened = open(inner(), env, clock);
+        const removed: { key: string; record: { value: string } }[][] = [];
+        opened.onSweep(async (under: (name: string) => { key: string; record: { value: string } }[]) => void removed.push(under('activity/example'), under('activity/exam'), under('driver/example')));
+        await opened.for('activity/example').set(SESSION, { value: 'one', usedAt: '2026-12-01T07:00:00.000Z' });
+        await opened.for('driver/example').set('a:b', { value: 'two', expiresAt: '2026-12-01T07:00:00.000Z' });
+        await opened.for('driver/example').set('lasting', { value: 'three' });
+        expect(await opened.for('driver/example').deleteLapsed({ expiredBefore: '2026-12-01T08:00:00.000Z', unusedBefore: '2026-12-01T08:00:00.000Z' })).toEqual([{ key: 'a:b', record: { value: 'two', expiresAt: '2026-12-01T07:00:00.000Z' } }]);
+        expect(removed).toEqual([[{ key: SESSION, record: { value: 'one', usedAt: '2026-12-01T07:00:00.000Z' } }], [], [{ key: 'a:b', record: { value: 'two', expiresAt: '2026-12-01T07:00:00.000Z' } }]]);
+      });
+    }
+
+    it('leaves out a record it removed that no key it holds can read', async () => {
+      const inner = createMemorySessionStore();
+      await open(inner, { [KEY_VARIABLE]: OTHER_KEY }).for('driver/example').set('a', { value: 'one', expiresAt: '2026-12-01T07:00:00.000Z' });
+      const later = open(inner).for('driver/example');
+      await later.set('b', { value: 'two', expiresAt: '2026-12-01T07:00:00.000Z' });
+      expect(await later.deleteLapsed({ expiredBefore: '2026-12-01T08:00:00.000Z' })).toEqual([{ key: 'b', record: { value: 'two', expiresAt: '2026-12-01T07:00:00.000Z' } }]);
+    });
+
+    it('logs that a store which does not return the records it removed cannot be used to end sessions', async () => {
+      vi.useFakeTimers();
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const inner = createMemorySessionStore();
+      inner.deleteLapsed = (async () => {}) as never;
+      const opened = stores(inner);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(String(logged.mock.calls[0]?.[1])).toContain('The session store did not return the records it removed');
+      await opened.close();
+    });
+
     it('carries on when the store cannot remove what has expired, and logs the cause', async () => {
       vi.useFakeTimers();
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -319,7 +366,7 @@ export function createFilbySessionStore({ options }) {
     set: async (key, record) => void records.set(key, record),
     delete: async (key) => void records.delete(key),
     exclusively: async () => ({ held: false }),
-    deleteLapsed: async () => {},
+    deleteLapsed: async () => [],
   };
 }
 `;
@@ -342,7 +389,7 @@ export function createFilbySessionStore() {
     set: async () => {},
     delete: async () => {},
     exclusively: async () => ({ held: false }),
-    deleteLapsed: async () => {},
+    deleteLapsed: async () => [],
     prepare: async () => {
       if (process.env.EXAMPLE_PREPARE === 'fails') throw new Error('the database refused the connection');
       console.log('prepared');

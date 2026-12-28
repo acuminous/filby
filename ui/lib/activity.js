@@ -10,15 +10,16 @@ export function createActivity(stores, now = Date.now) {
   const isOver = (used) => used + limit <= now();
 
   function of(id) {
-    if (!tracked.has(id)) tracked.set(id, track(stores.for(`activity/${id}`)));
+    if (!tracked.has(id)) tracked.set(id, track(`activity/${id}`));
     return tracked.get(id);
   }
 
-  function track(store) {
+  function track(name) {
+    const store = stores.for(name);
     const written = new Map();
 
     async function write(session, used) {
-      await store.set(session, { value: '', usedAt: new Date(used).toISOString() });
+      await store.set(session, { value: session, usedAt: new Date(used).toISOString() });
       remember(session, used);
     }
 
@@ -41,7 +42,7 @@ export function createActivity(stores, now = Date.now) {
         const outcome = await store.exclusively(session, async (held) => {
           const kept = Date.parse(held.record.usedAt);
           if (used - kept < step) return kept;
-          await held.set({ value: '', usedAt: new Date(used).toISOString() });
+          await held.set({ value: session, usedAt: new Date(used).toISOString() });
           return used;
         });
         const kept = outcome.held ? outcome.value : outcome.record && Date.parse(outcome.record.usedAt);
@@ -49,14 +50,10 @@ export function createActivity(stores, now = Date.now) {
         else remember(session, kept);
       },
 
-      async lapsed() {
-        const gone = [];
-        for (const [session, used] of written) {
-          if (!isOver(used)) continue;
-          written.delete(session);
-          if (!(await store.get(session))) gone.push(session);
-        }
-        return gone;
+      lapsed(removed) {
+        const sessions = removed(name).map(({ record }) => record.value);
+        for (const session of sessions) written.delete(session);
+        return sessions;
       },
 
       async end(session) {
