@@ -160,6 +160,18 @@ describe('The drafts for the first server', () => {
     assert.equal(github.made(/\/rules\/branches\/development/, 403) > 0, true);
   });
 
+  it('cannot be read when GitHub answers whether a pull request is approved with an error beside what it did find', async () => {
+    const number = github.open({ base: 'development', user: 'ben', title: 'Parks', changes: { 'migrations/0002.parks.yaml': '- parks' } });
+    github.review(number, 'ada', 'APPROVED');
+    const partial = { data: { repository: { pullRequest: null, pullRequests: { nodes: [] } } }, errors: [{ type: 'SERVICE_UNAVAILABLE', message: 'Something went wrong while executing your query' }] };
+    github.answerNext(/^POST \/graphql One$/, [200, partial]);
+    await assert.rejects(draft(number), /^Error: GitHub did not say whether a pull request is approved: Something went wrong while executing your query$/);
+    github.answerNext(/^POST \/graphql Open$/, [200, partial]);
+    await assert.rejects(drafts(), /GitHub did not say whether a pull request is approved: Something went wrong/);
+    assert.equal((await draft(number)).state, DraftState.APPROVED);
+    assert.equal((await drafts())[0]?.state, DraftState.APPROVED);
+  });
+
   it('are not found once closed or merged, against another branch, or by an identifier that is not a number', async () => {
     const closed = github.open({ base: 'development', user: 'ben', title: 'Closed', changes: { 'src/closed.js': '//' } });
     github.close(closed);

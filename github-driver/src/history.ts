@@ -1,5 +1,5 @@
 import type { GitHub } from './github.js';
-import { unexpected } from './github.js';
+import { hold, note, unexpected } from './github.js';
 import type { Account, Commit, Configuration, Server, Session } from './types.js';
 
 export type ApiCommit = {
@@ -47,19 +47,22 @@ export function createHistory(configuration: Configuration, github: GitHub) {
       ...(item.author && { account: { login: item.author.login, id: item.author.id, html_url: item.author.html_url } }),
       link: item.html_url,
     };
-    session.commits.set(commit.sha, commit);
+    hold(session.commits, commit.sha, commit);
     return commit;
   }
 
   async function load(session: Session, sha: string): Promise<Commit | undefined> {
     const held = session.commits.get(sha);
     if (held) return held;
-    await github.once(session, `commits ${sha}`, async () => {
+    const key = `commits ${sha}`;
+    const found = await github.once(session, key, async () => {
       const reply = await github.get<ApiCommit[]>(session, `${repo}/commits?sha=${sha}&per_page=100`, false);
-      if (reply.status === 200) for (const item of reply.body) keep(session, item);
-      else if (reply.status !== 404 && reply.status !== 422) throw unexpected(reply, `the commit ${sha}`);
+      if (reply.status === 200) return reply.body.map((item) => keep(session, item)).find((commit) => commit.sha === sha);
+      if (reply.status !== 404 && reply.status !== 422) throw unexpected(reply, `the commit ${sha}`);
+      return undefined;
     });
-    return session.commits.get(sha);
+    if (!found) session.memo.delete(key);
+    return found;
   }
 
   async function head(session: Session, branch: string): Promise<Head> {
@@ -110,7 +113,7 @@ export function createHistory(configuration: Configuration, github: GitHub) {
     for (let commit = from; commit !== undefined; ) {
       const { sha } = commit;
       if (until.some((each) => each.sha === sha) || Date.parse(commit.committedAt) < limit) return;
-      session.known.add(sha);
+      note(session.known, sha);
       yield commit;
       const [parent] = commit.parents;
       if (parent === undefined) return;

@@ -131,6 +131,24 @@ describe('The requests the driver makes to GitHub', () => {
     assert.equal(github.made(/\/repos\/example\/reference-data$/, 304), 1);
   });
 
+  it('fail when GitHub gives the next page of a list at an address that is not its API', async () => {
+    github.answerNext(/^GET .*\/pulls\?state=open/, [200, [], { Link: '<https://api.github.com.example.org/repositories/1000/pulls?page=2>; rel="next"' }]);
+    await assert.rejects(world.driver.listDrafts({ session, server: 'development', page }), /^Error: GitHub gave the address of a next page that is not at https:\/\/api\.github\.com$/);
+    assert.equal(accepted(await world.driver.listDrafts({ session, server: 'development', page })).items.length, 1);
+  });
+
+  it('forget what an idle session read when another user asks, without a sign-in', async () => {
+    const read = () => world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page });
+    const other = await world.signIn('ben');
+    await read();
+    world.clock.now += 3_600_000;
+    accepted(await world.driver.whoAmI({ session: other }));
+    github.forget();
+    await read();
+    assert.ok(github.requests().length > 0);
+    assert.deepEqual(github.requests().filter(({ conditional }) => conditional), []);
+  });
+
   it('fail with the time the limit resets when GitHub limits them', async () => {
     github.limit(true);
     await assert.rejects(world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page }), /GitHub is limiting requests until 2026-11-01T10:00:00\.000Z/);
@@ -138,10 +156,23 @@ describe('The requests the driver makes to GitHub', () => {
     accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page }));
   });
 
+  it('read once more when GitHub fails a read, and never repeat a write', async () => {
+    const draft = String(github.open({ base: 'development', user: 'ben', title: 'Lodges', draft: true, changes: { 'migrations/0005.lodges.yaml': '- lodges' } }));
+    github.forget();
+    github.answerNext(/^GET .*\/commits\?sha=development/, [502, { message: 'Bad Gateway' }]);
+    assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 3);
+    assert.deepEqual([github.made(/\/commits\?sha=development/, 502), github.made(/\/commits\?sha=development/, 200)], [1, 1]);
+    github.answerNext(/^POST \/graphql Ready$/, [502, { message: 'Bad Gateway' }]);
+    await assert.rejects(world.driver.proposeDraft({ session, server: 'development', draft }), /GitHub answered 502/);
+    assert.equal(github.requests().filter(({ method, body }) => method === 'POST' && String(body?.query).startsWith('mutation Ready')).length, 1);
+    assert.equal(github.pull(Number(draft)).draft, true);
+  });
+
   it('fail when GitHub fails, and work again when it recovers', async () => {
     github.fail(502);
     await assert.rejects(world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page }), /GitHub answered 502/);
     await assert.rejects(world.driver.access({ session, server: 'development' }), /GitHub answered 502/);
+    assert.equal(github.made(/\/repos\/example\/reference-data$/, 502), 4);
     github.fail(undefined);
     assert.equal(accepted(await world.driver.listChanges({ session, server: 'development', listing: ChangeListing.PRESENT, page })).items.length, 3);
   });

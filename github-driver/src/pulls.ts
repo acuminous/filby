@@ -57,7 +57,7 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
 
   async function ask<Data>(session: Session, query: string, variables: Record<string, unknown>): Promise<Data> {
     const { data, errors } = await github.graphql<Data>(session, query, { owner, name, ...variables });
-    if (!data) throw new Error(`GitHub did not say whether a pull request is approved${errors?.[0] ? `: ${errors[0].message}` : ''}`);
+    if (errors?.length || !data) throw new Error(`GitHub did not say whether a pull request is approved${errors?.[0] ? `: ${errors[0].message}` : ''}`);
     return data;
   }
 
@@ -241,6 +241,12 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     return undefined;
   }
 
+  async function earlierRelease(session: Session, server: Server, number: number): Promise<ApiPull | undefined> {
+    let earliest: ApiPull | undefined;
+    for await (const found of pulls(session, server.branch, 'open')) if (!found.draft && found.number < number && !(earliest && earliest.number < found.number)) earliest = found;
+    return earliest;
+  }
+
   async function findRelease(session: Session, server: Server, id: string): Promise<ApiPull | undefined> {
     const found = server.upstream === undefined ? undefined : await pull(session, id);
     return found && !found.draft && found.base.ref === server.branch ? found : undefined;
@@ -251,5 +257,5 @@ export function createPulls(configuration: Configuration, github: GitHub, histor
     return found && found.base.ref === server.branch ? found : undefined;
   }
 
-  return { pulls, drafts, openDraft, findDraft, draft, draftHints, releases, release, releaseHints, openRelease, findRelease, reviews, review };
+  return { author, pulls, drafts, openDraft, findDraft, draft, draftHints, releases, release, releaseHints, openRelease, earlierRelease, findRelease, reviews, review };
 }

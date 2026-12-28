@@ -1,14 +1,21 @@
-import type { Change, Draft, Release, Result } from '@filby/driver-interface';
+import type { Approval, Change, Draft, Release, Result, User } from '@filby/driver-interface';
 import { RefusalReason } from '@filby/driver-interface';
 import type { ApiPull, Changes } from './changes.js';
+import { compact } from './changes.js';
 import type { GitHub, GraphAnswer } from './github.js';
-import type { History } from './history.js';
+import type { ApiFile, History } from './history.js';
 import { toTrailer } from './message.js';
 import { refPath } from './history.js';
 import type { Pulls } from './pulls.js';
 import type { Refused } from './results.js';
 import { answer, refuse } from './results.js';
 import type { Account, Configuration, Reply, Server, Session } from './types.js';
+
+type Signed = {
+  author?: User;
+  approvals: Approval[];
+  trailers: string[];
+};
 
 type Said = {
   message?: unknown;
@@ -32,12 +39,16 @@ function wordsOf(body: unknown): string {
 export function createActions(configuration: Configuration, github: GitHub, history: History, changes: Changes, pulls: Pulls) {
   const { repo } = history;
   const { repository } = configuration;
+  const advice = {
+    draft: `A draft is merged by squashing it, so allow squash merging in the settings of ${repository} and in the rules of the branch`,
+    release: `A release must be merged with a merge commit, so allow merge commits in the settings of ${repository} and in the rules of the branch`,
+  };
 
-  function declined(reply: Reply<unknown>, purpose: string, link: string): Refused {
+  function declined(reply: Reply<unknown>, purpose: string, link: string, advised?: string): Refused {
     const words = wordsOf(reply.body);
     const message = `GitHub would not ${purpose}: ${words === '' ? `it answered ${reply.status}` : words}`;
     if (reply.status === 403 || reply.status === 404 || /approve your own/i.test(words)) return refuse(RefusalReason.NOT_PERMITTED, message, link);
-    if (reply.status === 405 && /not allowed on this repository/i.test(words)) return refuse(RefusalReason.OTHER, `${message} A release must be merged with a merge commit, so allow merge commits in the settings of ${repository} and in the rules of the branch`, link);
+    if (reply.status === 405 && advised !== undefined && /not allowed on this repository/i.test(words)) return refuse(RefusalReason.OTHER, `${message} ${advised}`, link);
     if (reply.status === 405 || reply.status === 409) return refuse(RefusalReason.WRONG_STATE, message, link);
     if (reply.status === 422 && /pull request already exists/i.test(words)) return refuse(RefusalReason.PROPOSAL_OPEN, message, link);
     return refuse(RefusalReason.OTHER, message, link);
@@ -72,11 +83,26 @@ export function createActions(configuration: Configuration, github: GitHub, hist
     return toTrailer(key, name, account, configuration.addresses);
   }
 
-  async function messageOf(session: Session, found: ApiPull): Promise<string> {
-    const author = found.user ? [trailer('Authored-by', (await changes.person(session, found.user)).name, found.user)] : [];
-    const approvers = await Promise.all((await changes.standing(session, found.number)).map(async ({ user }) => trailer('Approved-by', (await changes.person(session, user)).name, user)));
-    const trailers = [...author, ...approvers, `Draft: ${found.html_url}`].join('\n');
-    return [(found.body ?? '').trim(), trailers].filter((part) => part !== '').join('\n\n');
+  async function signed(session: Session, found: ApiPull): Promise<Signed> {
+    const author = found.user ? await changes.person(session, found.user) : undefined;
+    const approved = await Promise.all((await changes.standing(session, found.number)).map(async ({ user, submitted_at }) => ({ user, approver: await changes.person(session, user), approvedAt: submitted_at })));
+    const trailers = [...(found.user && author ? [trailer('Authored-by', author.name, found.user)] : []), ...approved.map(({ user, approver }) => trailer('Approved-by', approver.name, user)), `Draft: ${found.html_url}`];
+    return { ...(author && { author }), approvals: approved.map(({ approver, approvedAt }) => ({ approver, approvedAt })), trailers };
+  }
+
+  function messageOf(found: ApiPull, { trailers }: Signed): string {
+    return [(found.body ?? '').trim(), trailers.join('\n')].filter((part) => part !== '').join('\n\n');
+  }
+
+  async function mergedAs(session: Session, found: ApiPull, sha: string, { author, approvals: [approval] }: Signed): Promise<Change> {
+    try {
+      const commit = await history.load(session, sha);
+      if (commit) return await changes.change(session, { commit });
+    } catch {}
+    console.warn(`The pull request ${found.number} of ${repository} was merged as ${sha}, and GitHub did not return that commit, so the change was described from the pull request`);
+    const files = await github.all<ApiFile>(session, `${repo}/pulls/${found.number}/files?per_page=100`).catch(() => undefined);
+    const classified = changes.classify(files?.status === 200 ? files.body : [], `${configuration.addresses.site}/${repository}/blob/${sha}`);
+    return compact({ id: sha, title: found.title, comment: (found.body ?? '').trim(), ...classified, link: found.html_url, author: author ?? (await pulls.author(session, null)), approver: approval?.approver, approvedAt: approval?.approvedAt, since: new Date(configuration.now()).toISOString() });
   }
 
   function isOwn(found: ApiPull): boolean {
@@ -84,19 +110,25 @@ export function createActions(configuration: Configuration, github: GitHub, hist
   }
 
   async function removeBranch(session: Session, branch: string) {
-    await github.write(session, 'DELETE', `${repo}/git/refs/heads/${refPath(branch)}`);
+    const failure = await github.write(session, 'DELETE', `${repo}/git/refs/heads/${refPath(branch)}`).then(
+      (reply) => (reply.status === 204 || reply.status === 422 ? undefined : wordsOf(reply.body) || `it answered ${reply.status}`),
+      (error: Error) => error.message,
+    );
+    if (failure !== undefined) console.warn(`GitHub did not delete the branch ${branch} of ${repository}, which a release no longer needs: ${failure}`);
   }
 
-  async function approve(session: Session, found: ApiPull, what: string): Promise<Refused | undefined> {
-    if ((await pulls.review(session, found.number)).approvedByViewer) return refuse(RefusalReason.WRONG_STATE, `${session.user.name} has already approved the ${what}`, found.html_url);
+  async function approve(session: Session, found: ApiPull, what: 'draft' | 'release'): Promise<Refused | undefined> {
+    const { approved, approvedByViewer } = await pulls.review(session, found.number);
+    if (approvedByViewer) return refuse(RefusalReason.WRONG_STATE, `${session.user.name} has already approved the ${what}`, found.html_url);
+    if (approved && what === 'draft') return refuse(RefusalReason.WRONG_STATE, 'The draft has already been approved', found.html_url);
     const reply = await github.write(session, 'POST', `${repo}/pulls/${found.number}/reviews`, { event: 'APPROVE', commit_id: found.head.sha });
     return reply.status === 200 ? undefined : declined(reply, `approve the ${what}`, found.html_url);
   }
 
-  async function merge(session: Session, found: ApiPull, what: string, body: Record<string, string>): Promise<Result<string>> {
+  async function merge(session: Session, found: ApiPull, what: 'draft' | 'release', body: Record<string, string>): Promise<Result<string>> {
     if (!(await pulls.review(session, found.number)).approved) return refuse(RefusalReason.WRONG_STATE, `The ${what} has not been approved`, found.html_url);
     const reply = await github.write<{ sha?: string; merged?: boolean }>(session, 'PUT', `${repo}/pulls/${found.number}/merge`, { ...body, sha: found.head.sha });
-    return reply.status === 200 && reply.body?.merged === true && typeof reply.body.sha === 'string' ? answer(reply.body.sha) : declined(reply, `merge the ${what}`, found.html_url);
+    return reply.status === 200 && reply.body?.merged === true && typeof reply.body.sha === 'string' ? answer(reply.body.sha) : declined(reply, `merge the ${what}`, found.html_url, advice[what]);
   }
 
   async function proposeDraft(session: Session, server: Server, id: string): Promise<Result<Draft>> {
@@ -119,11 +151,9 @@ export function createActions(configuration: Configuration, github: GitHub, hist
     const found = await pulls.openDraft(session, server, id);
     if (!found) return noDraft(server, id);
     if (found.draft) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been proposed', found.html_url);
-    const merged = await merge(session, found, 'draft', { merge_method: 'squash', commit_title: found.title, commit_message: await messageOf(session, found) });
-    if (!merged.ok) return merged;
-    const commit = await history.load(session, merged.value);
-    if (!commit) throw new Error(`GitHub did not return the commit ${merged.value}, which merged the pull request ${id}`);
-    return answer(await changes.change(session, { commit }));
+    const signatures = await signed(session, found);
+    const merged = await merge(session, found, 'draft', { merge_method: 'squash', commit_title: found.title, commit_message: messageOf(found, signatures) });
+    return merged.ok ? answer(await mergedAs(session, found, merged.value, signatures)) : merged;
   }
 
   async function withdrawDraft(session: Session, server: Server, id: string): Promise<Result<Draft>> {
@@ -160,7 +190,12 @@ export function createActions(configuration: Configuration, github: GitHub, hist
       if (created.status === 201) await removeBranch(session, branch);
       return declined(opened, 'open a pull request for the release', link);
     }
-    return toRelease(session, server, String(opened.body.number));
+    const earlier = await pulls.earlierRelease(session, server, opened.body.number);
+    if (!earlier) return toRelease(session, server, String(opened.body.number));
+    const closed = await github.write(session, 'PATCH', `${repo}/pulls/${opened.body.number}`, { state: 'closed' });
+    if (closed.status !== 200) return declined(closed, 'withdraw the release it proposed while another was open', opened.body.html_url);
+    await removeBranch(session, branch);
+    return refuse(RefusalReason.PROPOSAL_OPEN, `Another release to ${server.branch} is awaiting approval or merge`, earlier.html_url);
   }
 
   async function openRelease(session: Session, server: Server, id: string): Promise<Result<ApiPull>> {

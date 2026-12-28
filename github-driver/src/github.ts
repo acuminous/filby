@@ -1,13 +1,14 @@
-import { createFetch } from './http.js';
+import { createFetch, twice } from './http.js';
 import { heldIn, sessionKey, sessionRecord } from './sessions.js';
 import type { Configuration, Reply, Session, Tokens } from './types.js';
 
 const REFRESH_MARGIN = 60_000;
-const CACHE_LIMIT = 2000;
 const PERMISSIONS_FOR = 30_000;
 const EXCHANGE_ATTEMPTS = 3;
+const REFUSED = 'bad_refresh_token';
 
 export const AT_ONCE = 8;
+export const HELD_LIMIT = 2000;
 
 export class SignedOut extends Error {
   constructor() {
@@ -51,6 +52,18 @@ export async function mapLimited<Item, Value>(items: Item[], limit: number, map:
   return values;
 }
 
+export function hold<Key, Value>(held: Map<Key, Value>, key: Key, value: Value) {
+  held.delete(key);
+  held.set(key, value);
+  if (held.size > HELD_LIMIT) held.delete(held.keys().next().value as Key);
+}
+
+export function note<Value>(noted: Set<Value>, value: Value) {
+  noted.delete(value);
+  noted.add(value);
+  if (noted.size > HELD_LIMIT) noted.delete(noted.values().next().value as Value);
+}
+
 export function unexpected(reply: Reply<unknown>, what: string): Error {
   const message = (reply.body as { message?: unknown } | undefined)?.message;
   return new Error(`GitHub answered ${reply.status} when reading ${what}${typeof message === 'string' ? `: ${message}` : ''}`);
@@ -80,18 +93,21 @@ type Sent = {
 export function createGitHub({ clientId, clientSecret, repository, addresses, now, sessionStore, requestTimeout }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now' | 'sessionStore' | 'requestTimeout'>) {
   const { rest } = addresses;
   const fetch = createFetch(requestTimeout);
+  const read = twice(fetch);
 
   async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
     const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
     const answer = await response.json().catch(() => undefined);
-    if (typeof answer !== 'object' || answer === null) throw new Error(`GitHub answered ${response.status} to a sign-in request`);
+    if (response.status >= 500 || typeof answer !== 'object' || answer === null) throw new Error(`GitHub answered ${response.status} to a sign-in request`);
     return answer as Answer;
   }
 
   function nextOf(link: string | null): string | undefined {
     const next = link?.split(',').find((part) => /rel="next"/.test(part));
     const url = next?.match(/<([^>]+)>/)?.[1];
-    return url?.startsWith(rest) ? url.slice(rest.length) : undefined;
+    if (url === undefined) return undefined;
+    if (!url.startsWith(`${rest}/`)) throw new Error(`GitHub gave the address of a next page that is not at ${rest}`);
+    return url.slice(rest.length);
   }
 
   function toTokens(answer: TokenAnswer): Tokens {
@@ -106,7 +122,9 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
   async function swap({ refreshToken, refreshExpiresAt }: Tokens): Promise<Tokens | undefined> {
     if (refreshToken === undefined || (refreshExpiresAt !== undefined && now() >= refreshExpiresAt)) return undefined;
     const answer = await post<TokenAnswer>(addresses.token, { client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken });
-    return answer.access_token === undefined ? undefined : toTokens(answer);
+    if (answer.access_token !== undefined) return toTokens(answer);
+    if (answer.error === REFUSED) return undefined;
+    throw new Error(`GitHub did not renew the session: ${answer.error_description ?? answer.error ?? 'it gave no token'}`);
   }
 
   async function exchange(session: Session): Promise<boolean> {
@@ -158,14 +176,12 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
   }
 
   function remember(session: Session, path: string, etag: string, reply: Reply<unknown>) {
-    session.cache.delete(path);
-    session.cache.set(path, { etag, reply });
-    if (session.cache.size > CACHE_LIMIT) session.cache.delete(session.cache.keys().next().value as string);
+    hold(session.cache, path, { etag, reply });
   }
 
   async function request(session: Session, path: string, { url = `${rest}${path}`, method = 'GET', etag, body }: Sent, retry = true): Promise<Response> {
     const used = await token(session);
-    const response = await fetch(url, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+    const response = await (method === 'GET' ? read : fetch)(url, { method, headers: { ...headersFor(used, etag), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
     if (response.status === 401) {
       if (!retry) return end(session);
       if (session.tokens.accessToken === used && !(await renew(session))) return end(session);
@@ -235,25 +251,29 @@ export function createGitHub({ clientId, clientSecret, repository, addresses, no
     const held = session.memo.get(key);
     if (held) return held as Promise<Value>;
     const reading = read();
-    session.memo.set(key, reading);
+    hold(session.memo, key, reading);
     reading.catch(() => session.memo.delete(key));
     return reading;
   }
 
   async function fetchUser(tokens: Tokens): Promise<Reply<unknown>> {
-    const response = await fetch(`${rest}/user`, { headers: headersFor(tokens.accessToken) });
+    const response = await read(`${rest}/user`, { headers: headersFor(tokens.accessToken) });
     return { status: response.status, body: await response.json().catch(() => undefined) };
   }
 
   async function revoke(session: Session): Promise<void> {
+    if (clientSecret !== undefined) await revokeToken(await token(session));
+  }
+
+  async function revokeToken(accessToken: string): Promise<void> {
     if (clientSecret === undefined) return;
-    const accessToken = await token(session);
     const headers = { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'filby-github-driver', Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` };
     await fetch(`${rest}/applications/${clientId}/token`, { method: 'DELETE', headers, body: JSON.stringify({ access_token: accessToken }) });
   }
 
   return {
     revoke,
+    revokeToken,
     get,
     all,
     once,

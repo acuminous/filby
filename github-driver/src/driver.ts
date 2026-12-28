@@ -17,6 +17,9 @@ import type { Account, Configuration, Server, Session, Tokens } from './types.js
 const NAME = 'GitHub';
 const DEFAULT_INTERVAL = 5;
 const IDLE_FOR = 3_600_000;
+const SWEEP_EVERY = 60_000;
+
+type Granted = { granted: Tokens };
 
 const reads = [Access.READ_CHANGES, Access.READ_DRAFTS];
 const draftActions = [Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
@@ -51,10 +54,12 @@ export function createOperations(configuration: Configuration): Driver {
   const actions = createActions(configuration, github, history, changes, pulls);
   const sessions = new Map<string, Session>();
   const polling = new Map<string, Promise<Result<SignInStep>>>();
+  let swept = now();
   const repositoryLink = `${configuration.addresses.site}/${repository}`;
 
   async function sessionOf(id: string | undefined): Promise<Session | undefined> {
     if (id === undefined) return undefined;
+    if (now() - swept >= SWEEP_EVERY) sweep();
     const record = await sessionStore.get(sessionKey(id));
     const known = sessions.get(id);
     if (!record || known?.ended) {
@@ -141,6 +146,7 @@ export function createOperations(configuration: Configuration): Driver {
   }
 
   function sweep() {
+    swept = now();
     for (const [id, session] of sessions) if (session.ended || now() - session.seenAt >= IDLE_FOR || (session.tokens.refreshExpiresAt !== undefined && now() >= session.tokens.refreshExpiresAt)) sessions.delete(id);
   }
 
@@ -160,7 +166,16 @@ export function createOperations(configuration: Configuration): Driver {
     return answer({ status: SignInStatus.SIGNED_IN, session: session.id, user });
   }
 
-  async function poll(id: string, held: HeldSessionRecord): Promise<Result<SignInStep> | Error> {
+  async function complete(tokens: Tokens): Promise<Result<SignInStep>> {
+    try {
+      return await begin(tokens);
+    } catch (error) {
+      await github.revokeToken(tokens.accessToken).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async function poll(id: string, held: HeldSessionRecord): Promise<Result<SignInStep> | Error | Granted> {
     const attempt = attemptIn(held.record);
     if (now() >= attempt.expiresAt) {
       await held.delete();
@@ -169,7 +184,7 @@ export function createOperations(configuration: Configuration): Driver {
     const outcome: TokenAnswer = await github.pollDevice(attempt.deviceCode);
     if (outcome.access_token !== undefined) {
       await held.delete();
-      return begin(github.toTokens(outcome));
+      return { granted: github.toTokens(outcome) };
     }
     if (outcome.error === 'authorization_pending') return awaiting(id, attempt);
     if (outcome.error === 'slow_down') {
@@ -189,10 +204,9 @@ export function createOperations(configuration: Configuration): Driver {
 
   async function advance(id: string): Promise<Result<SignInStep>> {
     const outcome = await sessionStore.exclusively(attemptKey(id), (held) => poll(id, held));
-    if (outcome.held && outcome.value instanceof Error) throw outcome.value;
-    if (outcome.held) return outcome.value as Result<SignInStep>;
-    if (outcome.record) return awaiting(id, attemptIn(outcome.record));
-    return refuse(RefusalReason.NOT_FOUND, 'That sign-in was never started, or has finished. Sign in again');
+    if (!outcome.held) return outcome.record ? awaiting(id, attemptIn(outcome.record)) : refuse(RefusalReason.NOT_FOUND, 'That sign-in was never started, or has finished. Sign in again');
+    if (outcome.value instanceof Error) throw outcome.value;
+    return 'granted' in outcome.value ? complete(outcome.value.granted) : outcome.value;
   }
 
   return {

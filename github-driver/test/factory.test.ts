@@ -31,13 +31,19 @@ describe('The factory that Filby UI calls', () => {
     rejects({ ...options, repository: 'https://github.com/example/reference-data' }, servers, /repository must name/);
     rejects({ repository: options.repository }, servers, /clientId must be the client id of your GitHub App/);
     rejects({ ...options, branch: 'main' }, servers, /the options hold 'branch', which the driver does not read/);
-    for (const requestTimeout of ['soon', '0s', '-5s', 30, '']) rejects({ ...options, requestTimeout }, servers, /requestTimeout must be a positive duration, such as '30s'/);
+    for (const requestTimeout of ['soon', '0s', '-5s', 30, '', '999ms', '1000.5ms', '300001ms', '6m', '1h']) rejects({ ...options, requestTimeout }, servers, /requestTimeout must be a whole number of milliseconds from 1 second to 5 minutes, such as '30s'/);
     rejects({ ...options, migrations: [] }, servers, /migrations must be a folder, or a list of folders/);
     rejects({ ...options, migrations: '../elsewhere' }, servers, /must be a path within the repository/);
     rejects({ ...options, migrations: [{ folder: 'a' }, { folder: 'b' }] }, servers, /two migrations folders have the namespace 'default'/);
     rejects({ ...options, migrations: [{ folder: 'a' }, { folder: 'a/b', namespace: 'b' }] }, servers, /is listed twice, or is inside another/);
     rejects({ ...options, migrations: [{ namespace: 'a' }] }, servers, /the folder of each entry of migrations must be a path/);
     rejects({ ...options, packageFile: 7 }, servers, /packageFile must be a path/);
+    for (const migrations of ['migrations#1', 'migrations?', [{ folder: 'data/a#b' }]]) rejects({ ...options, migrations }, servers, /must not contain '#' or '\?'/);
+    for (const packageFile of ['c#/package.json', 'package.json?ref=main']) rejects({ ...options, packageFile }, servers, /packageFile must not contain '#' or '\?', and '.+' does/);
+  });
+
+  it('accepts a request timeout from one second to five minutes', () => {
+    for (const requestTimeout of ['1s', '1000ms', '1.5s', '45s', '5m', '300000ms']) create({ options: { ...options, requestTimeout }, servers });
   });
 
   it('accepts the host of a GitHub Enterprise installation, and refuses an address or anything else that is not a host name', () => {
@@ -58,5 +64,16 @@ describe('The factory that Filby UI calls', () => {
     rejects(options, [{ ...first, source: { branch: 'development', repository: 'example/other' } }, second], /the source of the server 'Development' holds 'repository'/);
     rejects(options, [first, { ...second, source: { branch: 'development' } }], /two servers have the branch 'development'/);
     rejects(options, [first, { id: 'other', name: 'Other', source: { branch: 'other' } }], /2 servers have no upstream/);
+  });
+
+  it('refuses a server whose upstream is not among the servers, two servers with one upstream, and upstreams that lead round in a circle', () => {
+    const [first, second] = servers as [DriverServer, DriverServer];
+    const third = { id: 'production', name: 'Production', source: { branch: 'production' } };
+    rejects(options, [first, { ...second, upstream: 'elsewhere' }], /the upstream of the server 'Staging' is 'elsewhere', which is not a server that names the driver in its source/);
+    rejects(options, [first, second, { ...third, upstream: 'development' }], /two servers have the upstream 'development'/);
+    rejects(options, [first, { ...second, upstream: 'production' }, { ...third, upstream: 'staging' }], /the servers must form one pipeline, and the upstreams of the server 'Staging' never lead to the first server/);
+    rejects(options, [first, second, { ...third, upstream: 'production' }], /the upstreams of the server 'Production' never lead to the first server/);
+    rejects(options, [{ ...first, upstream: 'staging' }, second], /0 servers have no upstream/);
+    create({ options, servers: [{ ...third, upstream: 'staging' }, second, first] });
   });
 });

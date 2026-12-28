@@ -3,6 +3,7 @@ import { ChangeType } from '@filby/driver-interface';
 import type { GitHub } from './github.js';
 import { AT_ONCE, mapLimited, unexpected } from './github.js';
 import type { ApiCommit, ApiFile, Carried, History, Labels } from './history.js';
+import { refPath } from './history.js';
 import { fromTrailer, isLink, parseMessage, pullNumber } from './message.js';
 import type { Account, Commit, Configuration, Server, Session } from './types.js';
 
@@ -78,7 +79,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
       }
       const name = file.filename.slice(folder.path.length + 1);
       const level = levelOf(name);
-      if (file.status === 'added' && level !== undefined) found.push({ order, migration: { namespace: folder.namespace, level, name, link: `${blobs}/${encodeURI(file.filename)}` } });
+      if (file.status === 'added' && level !== undefined) found.push({ order, migration: { namespace: folder.namespace, level, name, link: `${blobs}/${refPath(file.filename)}` } });
     }
     const migrations = found.sort((a, b) => a.order - b.order || a.migration.level - b.migration.level).map(({ migration }) => migration);
     return { migrations, changeTypes: [...(migrations.length > 0 ? [ChangeType.MIGRATIONS] : []), ...(code ? [ChangeType.CODE] : [])] };
@@ -176,7 +177,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
 
   async function version(session: Session, sha: string): Promise<string | undefined> {
     return github.once(session, `version ${sha}`, async () => {
-      const reply = await github.get<{ content?: string; encoding?: string }>(session, `${repo}/contents/${encodeURI(configuration.packageFile)}?ref=${sha}`, false);
+      const reply = await github.get<{ content?: string; encoding?: string }>(session, `${repo}/contents/${refPath(configuration.packageFile)}?ref=${sha}`, false);
       if (reply.status === 404) return undefined;
       if (reply.status !== 200) throw unexpected(reply, `${configuration.packageFile} at ${sha}`);
       if (reply.body.encoding !== 'base64' || typeof reply.body.content !== 'string') return undefined;
@@ -213,7 +214,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     if (!folder || !from) return undefined;
     const top = from.sha;
     const entries = await github.once(session, `folder ${top} ${folder.path}`, async () => {
-      const reply = await github.get<{ name: string; path: string; type: string }[]>(session, `${repo}/contents/${encodeURI(folder.path)}?ref=${top}`, false);
+      const reply = await github.get<{ name: string; path: string; type: string }[]>(session, `${repo}/contents/${refPath(folder.path)}?ref=${top}`, false);
       if (reply.status === 404) return [];
       if (reply.status !== 200 || !Array.isArray(reply.body)) throw unexpected(reply, `the folder ${folder.path}`);
       return reply.body;
@@ -223,7 +224,7 @@ export function createChanges(configuration: Configuration, github: GitHub, hist
     const added = await adding(session, top, file.path);
     if (!added) return undefined;
     const { migrations, author, authoredAt, approver, approvedAt, link } = await core(session, added.sha);
-    const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `${addresses.site}/${repository}/blob/${added.sha}/${encodeURI(file.path)}` };
+    const migration = migrations.find((each) => each.namespace === namespace && each.level === level) ?? { namespace, level, name: file.name, link: `${addresses.site}/${repository}/blob/${added.sha}/${refPath(file.path)}` };
     const merge = await carrier(session, server.upstream === undefined ? undefined : { server, base: from }, added);
     return compact({ migration, author, authoredAt, approver, approvedAt, release: merge && (await released(session, merge, server.branch)), link });
   }
