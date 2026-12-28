@@ -16,9 +16,9 @@ const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
 export function createUi(options = {}, environment = {}) {
   validateUiOptions(options);
-  const { servers, drivers, sessions, hooks, releases, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
+  const { servers, drivers, sessions, hooks, releases, requestTimeout, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
-  const list = createServers(servers);
+  const list = createServers(servers, requestTimeout);
   const stores = createSessionStores(sessions, environment);
   const loaded = createDrivers(list, drivers, stores);
   const timings = createReleases(releases);

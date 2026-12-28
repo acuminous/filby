@@ -36,7 +36,8 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@filby/driver-interface": "^0.1.0"
+    "@filby/driver-interface": "^0.1.0",
+    "parse-duration": "^2.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

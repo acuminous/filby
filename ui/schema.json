@@ -203,6 +203,12 @@
       },
       "additionalProperties": false
     },
+    "requestTimeout": {
+      "description": "How long Filby UI waits for a Filby server to answer a request in full, before treating the server as unreachable. Use a positive duration such as 10s.",
+      "type": "string",
+      "format": "positive-human-duration",
+      "default": "10s"
+    },
     "timeFormat": {
       "description": "Show times on Releases and Hooks as relative times (for example, 3 hours ago) or precise dates and times.",
       "enum": ["relative", "precise"],

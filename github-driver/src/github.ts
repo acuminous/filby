@@ -1,3 +1,4 @@
+import { createFetch } from './http.js';
 import { heldIn, sessionKey, sessionRecord } from './sessions.js';
 import type { Configuration, Reply, Session, Tokens } from './types.js';
 
@@ -76,15 +77,16 @@ type Sent = {
   body?: unknown;
 };
 
-async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
-  const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
-  const answer = await response.json().catch(() => undefined);
-  if (typeof answer !== 'object' || answer === null) throw new Error(`GitHub answered ${response.status} to a sign-in request`);
-  return answer as Answer;
-}
-
-export function createGitHub({ clientId, clientSecret, repository, addresses, now, sessionStore }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now' | 'sessionStore'>) {
+export function createGitHub({ clientId, clientSecret, repository, addresses, now, sessionStore, requestTimeout }: Pick<Configuration, 'clientId' | 'clientSecret' | 'repository' | 'addresses' | 'now' | 'sessionStore' | 'requestTimeout'>) {
   const { rest } = addresses;
+  const fetch = createFetch(requestTimeout);
+
+  async function post<Answer>(url: string, fields: Record<string, string>): Promise<Answer> {
+    const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'filby-github-driver' }, body: new URLSearchParams(fields) });
+    const answer = await response.json().catch(() => undefined);
+    if (typeof answer !== 'object' || answer === null) throw new Error(`GitHub answered ${response.status} to a sign-in request`);
+    return answer as Answer;
+  }
 
   function nextOf(link: string | null): string | undefined {
     const next = link?.split(',').find((part) => /rel="next"/.test(part));

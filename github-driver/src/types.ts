@@ -12,6 +12,7 @@ export type FactoryOptions = {
   host?: string;
   migrations?: string | MigrationsFolder[];
   packageFile?: string;
+  requestTimeout?: string;
 };
 
 export type Environment = {
@@ -41,6 +42,7 @@ export type Configuration = {
   now: () => number;
   clientSecret?: string;
   sessionStore: SessionStore;
+  requestTimeout: number;
 };
 
 export type Tokens = {

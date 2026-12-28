@@ -70,6 +70,7 @@ export interface UiOptions {
   sessions?: SessionsOptions;
   hooks?: HooksOptions;
   releases?: ReleasesOptions;
+  requestTimeout?: string;
   timeFormat?: 'relative' | 'precise';
   basePath?: string;
   dist?: string;

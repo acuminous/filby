@@ -398,6 +398,41 @@ describe('createUi', () => {
       expect(JSON.parse(body)).toEqual({ error: "Server 'Production' could not be reached" });
       expect(body).not.toContain(String(port));
     });
+
+    it('answers 502 after the request timeout when the server accepts a request and never answers', async () => {
+      const { server, port } = await listen(() => new Promise<Response>(() => {}));
+      const slow = createUi({ dist: DIST, requestTimeout: '100ms', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const response = await get(slow, '/servers/production/api/projections');
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "Server 'Production' could not be reached" });
+      await close(server);
+      await slow.close();
+    });
+
+    it('gives up after the request timeout on an answer that stops part way through', async () => {
+      const stalled = () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new TextEncoder().encode('{"projections":')) }), { headers: { 'Content-Type': 'application/json' } });
+      const { server, port } = await listen(stalled);
+      const slow = createUi({ dist: DIST, requestTimeout: '100ms', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const response = await get(slow, '/servers/production/api/projections');
+      await expect(response.text()).rejects.toThrow();
+      await close(server);
+      await slow.close();
+    });
+
+    it('stops waiting for the server when the browser gives up on its request', async () => {
+      const { server, port } = await listen(() => new Promise<Response>(() => {}));
+      const patient = createUi({ dist: DIST, requestTimeout: '1m', servers: [{ name: 'Production', url: `http://localhost:${port}` }] });
+      const browser = new AbortController();
+      const answering = patient.fetch(new Request('http://ui.test/servers/production/api/projections', { signal: browser.signal }));
+      browser.abort();
+      expect((await answering).status).toBe(502);
+      await close(server);
+      await patient.close();
+    });
+
+    it('refuses a request timeout that is not a positive duration', () => {
+      for (const requestTimeout of ['soon', '0s', 10]) expect(() => createUi({ dist: DIST, requestTimeout, servers: [{ name: 'Production', url: 'http://localhost:1' }] } as never)).toThrow('/requestTimeout');
+    });
   });
 
   describe('a server given as a filby instance', () => {
