@@ -28,6 +28,6 @@ export const PAGES = [
     title: 'How Filby works',
     heading: 'From one change to every system',
     menu: 'How it works',
-    description: 'How Filby takes an approved change from GitHub, stores every version in PostgreSQL and serves it to your systems over HTTP as JSON or CSV.',
+    description: 'How Filby takes an approved change from your SCM system, stores every version in PostgreSQL and serves it to your systems over HTTP as JSON or CSV.',
   },
 ];

@@ -25,7 +25,7 @@ export const FAQS = [
   },
   {
     question: 'What does Filby need to run?',
-    answer: 'A Node.js web server and a PostgreSQL database. Filby UI uses GitHub to manage changes.',
+    answer: 'A Node.js web server and a PostgreSQL database. Filby requires an SCM such as GitHub to manage changes.',
   },
   {
     question: 'Who was Filby?',
