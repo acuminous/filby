@@ -36,4 +36,8 @@ describe('home', () => {
     assert.equal(html.match(/<span[^>]*class="[^"]*\bon\b[^"]*"/g).length, 3);
     assert.match(text(html), /What’s coming on 1 [A-Z][a-z]+\?/);
   });
+
+  it('says which kind of system Filby needs to manage changes', () => {
+    assert.match(page('/'), /Filby requires an SCM such as GitHub to manage changes\./);
+  });
 });
