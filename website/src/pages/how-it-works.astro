@@ -6,7 +6,7 @@ import Page from '../layouts/Page.astro';
 import yaml from '../plans.yaml?raw';
 
 const IDEAS = [
-  ['Drafts', 'Proposed changes. Your team reviews and approves them on screen, and your SCM system keeps the record.'],
+  ['Drafts', 'Proposed changes. Your team reviews and approves them on screen, and your source control keeps the record.'],
   ['Change sets', 'A group of approved changes that take effect together, on one date.'],
   ['Snapshots', 'All of your data as it stands at one change set. Filby keeps past, present and future snapshots, so you can ask for any date.'],
   ['Projections', 'Versioned views of a snapshot, served over HTTP as JSON or CSV. Each view of a snapshot stays the same, so it can be cached forever.'],
@@ -17,7 +17,7 @@ const highlighted = yaml.trim().replace(/operation: (\w+)/g, 'operation: <b>$1</
 <Page path="/how-it-works/">
   <section class="panel opening">
     <h1>From one change to every system</h1>
-    <p class="intro">Your data files live in your SCM system. Filby loads them into PostgreSQL and serves them to your systems, for any date.</p>
+    <p class="intro">Your data files live in your source control. Filby loads them into PostgreSQL and serves them to your systems, for any date.</p>
     <FlowDiagram />
     <div class="ideas">
       {IDEAS.map(([name, explanation], index) => <div><h3><b>{index + 1}</b> {name}</h3><p>{explanation}</p></div>)}

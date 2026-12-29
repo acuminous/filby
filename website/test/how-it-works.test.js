@@ -18,11 +18,11 @@ describe('how it works', () => {
   });
 
   it('describes the diagram in words', () => {
-    assert.match(html, /<svg[^>]*role="img"[^>]*aria-label="Drafts \(1\) go from Filby to your SCM system, and approved change sets \(2\) come back\. Filby keeps snapshots \(3\) in PostgreSQL\. It serves projections \(4\) to your website, billing, partner, analytics and other systems, and sends them notifications \(5\)\."/);
+    assert.match(html, /<svg[^>]*role="img"[^>]*aria-label="Drafts \(1\) go from Filby to your source control, and approved change sets \(2\) come back\. Filby keeps snapshots \(3\) in PostgreSQL\. It serves projections \(4\) to your website, billing, partner, analytics and other systems, and sends them notifications \(5\)\."/);
   });
 
-  it('names no particular SCM system', () => {
-    assert.match(html, /class="t"[^>]*>SCM System<\/text>/);
+  it('names no particular source control system', () => {
+    assert.match(html, /class="t"[^>]*>Source Control<\/text>/);
     assert.doesNotMatch(text(between('<h1', 'class="next"')), /GitHub/);
     assert.doesNotMatch(html.match(/<meta name="description"[^>]*>/)[0], /GitHub/);
   });
