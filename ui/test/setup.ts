@@ -1,5 +1,5 @@
 import { cleanup } from '@testing-library/preact';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 
 import { reset as resetSession } from '../src/session';
 import { reset } from '../src/store';
@@ -20,3 +20,10 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
   Reflect.deleteProperty(document, 'execCommand');
 });
+
+function letTimersFromTheLastTestRun() {
+  vi.useRealTimers();
+  return new Promise((resolve) => setTimeout(resolve));
+}
+
+afterAll(letTimersFromTheLastTestRun);
