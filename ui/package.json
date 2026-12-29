@@ -43,7 +43,7 @@
     "coverage": "vitest run --coverage",
     "prestart": "npm run interface",
     "start": "node bin/filby-ui.js",
-    "prepack": "npm run build"
+    "prepack": "npm run drivers && npm run build"
   },
   "dependencies": {
     "@acuminous/ajv-formats-human-duration": "^1.0.0",
