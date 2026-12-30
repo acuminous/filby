@@ -102,6 +102,13 @@ export default library()
       await expect.poll(() => positionOf(page), { message: 'The tabs move when she asks for earlier ones' }).toBeLessThan(before);
     }
   })
+  .then('$EntityName is marked as changed', async ({ page }, name: string) => {
+    await expect(tab(page, name).getByRole('img', { name: 'Has changes' }), `The mark on the tab ${name}`).toBeVisible();
+  })
+  .then('$EntityName is not marked as changed', async ({ page }, name: string) => {
+    await expect(tab(page, name), `The tab ${name}`).toBeVisible();
+    await expect(tab(page, name).getByRole('img', { name: 'Has changes' }), `The mark on the tab ${name}`).toHaveCount(0);
+  })
   .when('she discards the workbook', async ({ page }) => {
     await page.getByRole('button', { name: 'Discard', exact: true }).click();
   })
@@ -190,7 +197,7 @@ function tabs(page: Page) {
 }
 
 function tab(page: Page, name: string) {
-  return page.getByRole('tablist', { name: 'Entities' }).getByRole('tab', { name, exact: true });
+  return page.getByRole('tablist', { name: 'Entities' }).getByRole('tab', { name: new RegExp(`^${name}( Has changes)?$`) });
 }
 
 async function boxOf(locator: Locator) {

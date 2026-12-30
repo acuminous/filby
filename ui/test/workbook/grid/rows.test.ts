@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { HEAD, RowLines, drawnAt, heightOf, linesOf, pageFrom, rowAt, totalOf } from '../../../src/workbook/grid/rows';
+import { HEAD, RowLines, drawnAt, heightOf, linesIn, linesOf, pageFrom, rowAt, totalOf } from '../../../src/workbook/grid/rows';
 
 const tops = (...lines: number[]) => new RowLines().tops(lines.map((_, row) => row), (row) => lines[row] ?? 1);
 
@@ -114,5 +114,51 @@ describe('a page up or down', () => {
     expect(pageFrom(even, 95, 1, 280)).toBe(99);
     expect(pageFrom(even, 3, -1, 280)).toBe(0);
     expect(pageFrom(tops(), 0, 1, 280)).toBe(0);
+  });
+});
+
+describe('row heights after an edit', () => {
+  const laidOut = (heights: number[]) => {
+    const lines = new RowLines();
+    lines.tops(
+      heights.map((_, row) => row),
+      (row) => heights[row] ?? 1,
+    );
+    return lines;
+  };
+
+  it('counts the lines of one cell', () => {
+    expect(linesIn(null)).toBe(1);
+    expect(linesIn('one')).toBe(1);
+    expect(linesIn('one\ntwo\nthree')).toBe(3);
+  });
+
+  it('stay as they were when the edited cell has as many lines as its row, without counting the row again', () => {
+    const lines = laidOut([1, 3, 1]);
+    const inRow = vi.fn(() => 9);
+    expect(lines.resized([{ row: 0, column: 2 }], () => 1, inRow)).toBe(false);
+    expect(lines.resized([{ row: 1, column: 2 }], () => 3, inRow)).toBe(false);
+    expect(inRow).not.toHaveBeenCalled();
+  });
+
+  it('grow to the lines of the edited cell, without counting the row again', () => {
+    const lines = laidOut([1, 3, 1]);
+    const inRow = vi.fn(() => 9);
+    expect(lines.resized([{ row: 0, column: 2 }], () => 2, inRow)).toBe(true);
+    expect(inRow).not.toHaveBeenCalled();
+    expect([...lines.tops([0, 1, 2], () => 9)]).toEqual([0, heightOf(2), heightOf(2) + heightOf(3), heightOf(2) + heightOf(3) + heightOf(1)]);
+  });
+
+  it('count the row again when the edited cell has fewer lines than the row had', () => {
+    const lines = laidOut([1, 3, 1]);
+    expect(lines.resized([{ row: 1, column: 2 }], () => 1, () => 3)).toBe(false);
+    expect(lines.resized([{ row: 1, column: 2 }], () => 1, () => 2)).toBe(true);
+    expect([...lines.tops([1], () => 9)]).toEqual([0, heightOf(2)]);
+  });
+
+  it('ignore a row that has not been laid out', () => {
+    const lines = laidOut([1]);
+    expect(lines.resized([{ row: 7, column: 0 }], () => 4, () => 4)).toBe(false);
+    expect([...lines.tops([7], () => 2)]).toEqual([0, heightOf(2)]);
   });
 });

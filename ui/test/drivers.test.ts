@@ -72,12 +72,19 @@ describe('drivers', () => {
 
     it('tells the browser the row limit of the Workbook that the configuration sets, and rejects one that is not a whole number above zero', async () => {
       const told = async (workbook?: object) => (await (await send(createUi({ dist: DIST, spaces: [parks(staging, production)], drivers: { '@example/repository': stubDriver(interfaceVersion) }, ...(workbook && { workbook }) } as never), '/config.json')).json()).workbook;
-      expect(await told({ rowLimit: 250000 })).toEqual({ rowLimit: 250000 });
-      expect(await told({})).toEqual({ rowLimit: 100000 });
+      expect(await told({ rowLimit: 250000 })).toEqual({ rowLimit: 250000, keepAlive: 120000 });
+      expect(await told({})).toEqual({ rowLimit: 100000, keepAlive: 120000 });
       await expect(told({ rowLimit: 0 })).rejects.toThrow('Invalid config: /workbook/rowLimit must be >= 1');
       await expect(told({ rowLimit: 1.5 })).rejects.toThrow('Invalid config: /workbook/rowLimit must be integer');
       await expect(told({ rowLimit: '100000' })).rejects.toThrow('Invalid config: /workbook/rowLimit must be integer');
       await expect(told({ limit: 5 })).rejects.toThrow("Invalid config: /workbook must NOT have additional property 'limit'");
+    });
+
+    it('tells the browser to say that the user is active once in each tenth of the idle timeout, and no more than once a second', async () => {
+      const told = async (idleTimeout: string) => (await (await send(createUi({ dist: DIST, spaces: [parks(staging, production)], drivers: { '@example/repository': stubDriver(interfaceVersion) }, sessions: { idleTimeout } } as never), '/config.json')).json()).workbook.keepAlive;
+      expect(await told('1h')).toBe(360000);
+      expect(await told('45s')).toBe(4500);
+      expect(await told('5s')).toBe(1000);
     });
 
     it('says nothing of the Workbook to the browser when no space has a source', async () => {
@@ -102,7 +109,7 @@ describe('drivers', () => {
           { id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' },
         ],
         releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 },
-        workbook: { rowLimit: 100000 },
+        workbook: { rowLimit: 100000, keepAlive: 120000 },
       });
       for (const kept of ['token', 'hunter2', 'reference-data', 'branch', 'main', '@example']) expect(body, kept).not.toContain(kept);
     });

@@ -1,6 +1,6 @@
 export const IDLE_HEADER = 'X-Filby-UI-Idle';
 
-const WRITES_PER_TIMEOUT = 10;
+export const WRITES_PER_TIMEOUT = 10;
 const REMEMBERED = 1000;
 
 export function createActivity(stores, now = Date.now) {

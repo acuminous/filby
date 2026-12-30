@@ -25,7 +25,7 @@ export function createUi(options = {}, environment = {}) {
   const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize, createActivity(stores, environment.now));
   stores.onSweep(driverRoutes.expire);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings, workbook: createWorkbook(workbook) }), ...(timeFormat !== 'relative' && { timeFormat }) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings, workbook: createWorkbook(workbook, stores.idleLimit) }), ...(timeFormat !== 'relative' && { timeFormat }) });
 
   async function respond(request) {
     const url = new URL(request.url);

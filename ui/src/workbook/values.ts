@@ -128,6 +128,36 @@ export function failureOf(column: Column, value: Cell): Failure | undefined {
   return 'error' in read ? { kind: 'json', message: read.error } : undefined;
 }
 
+function lastItem(text: string) {
+  return text.slice(text.lastIndexOf(',') + 1).trim();
+}
+
+export function choicesFor(column: Column, text: string): { options: string[]; picked: number } | undefined {
+  if (!column.allowed) return undefined;
+  const every = [...column.allowed];
+  const typed = (column.list ? lastItem(text) : text.trim()).toLowerCase();
+  const exact = every.findIndex((option) => option.toLowerCase() === typed);
+  if (exact !== -1) return { options: every, picked: exact };
+  const narrowed = typed === '' ? [] : every.filter((option) => option.toLowerCase().startsWith(typed));
+  return narrowed.length > 0 ? { options: narrowed, picked: 0 } : { options: every, picked: -1 };
+}
+
+export function completed(column: Column, text: string, option: string) {
+  if (!column.list) return option;
+  const before = splitList(text.slice(0, text.lastIndexOf(',') + 1));
+  return [...before, option].join(', ');
+}
+
+export function spelled(column: Column, text: string) {
+  const { allowed } = column;
+  if (!allowed) return text;
+  const declared = (item: string) => [...allowed].find((option) => option.toLowerCase() === item.trim().toLowerCase());
+  if (!column.list) return declared(text) ?? text;
+  return splitList(text)
+    .map((item) => declared(item) ?? item)
+    .join(', ');
+}
+
 export function compareCells(column: Column, a: string, b: string) {
   if (column.kind === 'number' && !column.list) {
     const difference = Number(a) - Number(b);

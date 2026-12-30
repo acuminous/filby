@@ -7,6 +7,7 @@ import { ApiError } from '../../api/http';
 import { Notice } from '../../components/Notice';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { plural, timeZone } from '../../format';
+import { useKeepAlive } from '../../keepAlive';
 import { useLists } from '../../model';
 import { useServer } from '../../server';
 import { useDrivers } from '../../session';
@@ -25,6 +26,7 @@ export function WorkbookScreen() {
   const server = useServer();
   const [session] = useDrivers([server], server.id);
   const lists = useLists(server.id);
+  useKeepAlive(server.driver, server.workbook?.keepAlive);
   if (!server.workbook || !session) return <NoScreen />;
   if (session.state.status === 'error') return <ErrorMessage error={session.state.error} />;
   if (lists.status === 'error') return <ErrorMessage error={lists.error} />;
