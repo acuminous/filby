@@ -76,6 +76,18 @@ Rule: A text field suggests the values of its column that start with what she ty
         Nottinghamshire
         ------
 
+    Scenario: F2 suggests nothing until she changes the text
+
+        Given she has changed the county of RP to Devonshire
+        When she selects the county of DC
+        And she presses F2
+        Then the cell suggests nothing
+        When she types s
+        Then the cell suggests
+        ------
+        Devonshire
+        ------
+
     Scenario: Nothing is suggested when no value starts with what she typed
 
         When she selects the county of DC

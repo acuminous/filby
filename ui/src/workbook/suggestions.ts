@@ -54,7 +54,7 @@ class Index {
   }
 
   offer(text: string, own: Cell): Suggested | undefined {
-    if (text === '') return undefined;
+    if (text === '' || text === own) return undefined;
     const answer = this.#answer;
     if (answer && answer.text === text && answer.own === own) return answer.found;
     const found = first(this.#matching(text.toLowerCase()), text, own);

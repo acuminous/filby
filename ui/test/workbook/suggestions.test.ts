@@ -72,6 +72,13 @@ describe('the values a cell suggests', () => {
     expect(offered(parks(), 0, COUNTY, '')).toBeUndefined();
   });
 
+  it('are none while the text is the value the cell holds, as it is when an edit begins with F2', () => {
+    const sheet = towns(['Ayr', 'Ayrton', 'Ayr']);
+    expect(offered(sheet, 0, TOWN, 'Ayr')).toBeUndefined();
+    expect(offered(sheet, 0, TOWN, 'Ayrt')?.options).toEqual(['Ayrton']);
+    expect(offered(sheet, 0, TOWN, 'Ay')?.options).toEqual(['Ayr', 'Ayrton']);
+  });
+
   it('are none when no value starts with what was typed', () => {
     expect(offered(parks(), 0, COUNTY, 'Z')).toBeUndefined();
     expect(offered(parks(), 0, COUNTY, 'orfolk')).toBeUndefined();
@@ -191,22 +198,41 @@ describe('a column of many values', () => {
         FIELDS,
         Array.from({ length: ROWS }, (_, row) => ({ Code: `K${row}`, Town: `Town ${String(row).padStart(6, '0')}`, County: `County ${row % 5000}` })),
       );
+      let read = 0;
+      const counted = {
+        columns: sheet.columns,
+        keyCount: sheet.keyCount,
+        get rows() {
+          return sheet.rows;
+        },
+        get version() {
+          return sheet.version;
+        },
+        value(row: number, column: number) {
+          read++;
+          return sheet.value(row, column);
+        },
+      };
       const timed = (column: number, text: string) => {
+        const before = read;
         const started = performance.now();
-        const found = offered(sheet, 7, column, text);
-        return { found, took: performance.now() - started };
+        const found = suggestionsFor(counted, 7, column)?.(text);
+        return { found, took: performance.now() - started, read: read - before };
       };
 
       const first = timed(TOWN, 'T');
       expect(first.found).toEqual({ options: ['Town 000000', 'Town 000001', 'Town 000002', 'Town 000003', 'Town 000004'], more: ROWS - 6 });
+      expect(first.read).toBe(ROWS + 1);
       expect(first.took).toBeLessThan(LIMIT);
 
       const next = timed(TOWN, 'Town 0999');
       expect(next.found).toEqual({ options: ['Town 099900', 'Town 099901', 'Town 099902', 'Town 099903', 'Town 099904'], more: 95 });
+      expect(next.read).toBe(1);
       expect(next.took).toBeLessThan(LIMIT);
 
       const counties = timed(COUNTY, 'county 49');
       expect(counties.found).toEqual({ options: ['County 49', 'County 490', 'County 4900', 'County 4901', 'County 4902'], more: 106 });
+      expect(counties.read).toBe(ROWS + 1);
       expect(counties.took).toBeLessThan(LIMIT);
     },
     20_000,

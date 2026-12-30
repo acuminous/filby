@@ -38,13 +38,16 @@ function type(text: string) {
 }
 
 describe('a cell of a text field', () => {
-  it('offers nothing until she types', () => {
-    shown();
-    select(LAST, NAME);
+  it('offers nothing when an edit begins with F2, until she changes the text', () => {
+    shown(['Devon', 'Devon Cliffs', 'Seashore']);
+    select(0, NAME);
     press('F2');
     expect(editing()).toBe(true);
+    expect(editor().value).toBe('Devon');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(editor().getAttribute('aria-autocomplete')).toBe('list');
+    enter('Devon ');
+    expect(options()).toEqual(['Devon Cliffs']);
   });
 
   it('offers the values of its column that start with what she typed, with none picked', () => {
