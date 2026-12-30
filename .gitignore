@@ -5,6 +5,7 @@ examples/holiday-park/dist
 .env
 .claude/worktrees
 ui/dist
+ui/test-results
 driver-interface/dist
 driver-interface/build
 driver-interface/src/version.ts

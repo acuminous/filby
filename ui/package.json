@@ -41,6 +41,8 @@
     "test": "vitest run",
     "precoverage": "npm run drivers && npm run build",
     "coverage": "vitest run --coverage",
+    "pretest:browser": "node ../scripts/database.js check && npm run drivers && npm run build",
+    "test:browser": "playwright test --config test/browser/playwright.config.ts",
     "prestart": "npm run interface",
     "start": "node bin/filby-ui.js",
     "prepack": "npm run drivers && npm run build"
@@ -63,16 +65,20 @@
   },
   "devDependencies": {
     "@filby/in-memory-driver": "*",
+    "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/preact": "^3.2.4",
+    "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.0.5",
     "daisyui": "^5.7.50",
     "happy-dom": "^21.0.4",
+    "pg": "^8.23.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "yadda": "^3.2.0"
   },
   "repository": {
     "type": "git",
