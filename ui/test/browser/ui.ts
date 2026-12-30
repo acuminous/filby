@@ -50,6 +50,9 @@ export const test = base.extend({
       if (location.origin === 'null') return;
       for (const id of ids) localStorage.setItem(`filby-ui:tour:${id}`, 'offered');
     }, SERVER_IDS);
+    const errors: Error[] = [];
+    context.on('weberror', (thrown) => errors.push(thrown.error()));
     await use(context);
+    if (errors.length > 0) throw new Error(`The page threw ${errors.length === 1 ? 'an uncaught error' : `${errors.length} uncaught errors`}\n${errors.map((error) => error.stack || error.message).join('\n')}`);
   },
 });
