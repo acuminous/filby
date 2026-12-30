@@ -26,6 +26,13 @@ export function isFillDown({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed,
   return key.toLowerCase() === 'd' && !shiftKey && !altKey && (mac ? metaKey && !ctrlKey : ctrlKey && !metaKey);
 }
 
+export function findingFor({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean): 'find' | 'replace' | undefined {
+  if (altKey || (mac ? ctrlKey || !metaKey : metaKey || !ctrlKey)) return undefined;
+  const letter = key.toLowerCase();
+  if (letter === 'f' && !shiftKey) return 'find';
+  return letter === 'h' && shiftKey === mac ? 'replace' : undefined;
+}
+
 export function actionFor(event: Pressed, { mode, offering }: { mode: Mode; offering: boolean }): Action | undefined {
   const { key, shiftKey, altKey, metaKey, ctrlKey } = event;
   if (key === 'Enter') return altKey ? { type: 'break' } : { type: 'commit', rows: shiftKey ? -1 : 1, columns: 0 };

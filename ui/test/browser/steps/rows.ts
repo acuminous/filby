@@ -71,6 +71,9 @@ export default library()
   .given('she has chosen to see changed rows only', async ({ page }) => {
     await page.getByRole('switch', { name: 'Changed rows only' }).check();
   })
+  .when('she chooses to see every row', async ({ page }) => {
+    await page.getByRole('switch', { name: 'Changed rows only' }).uncheck();
+  })
   .given('she has scrolled to the end of the sheet', async ({ page }) => {
     await page.locator('.sheet-scroller').evaluate((element: HTMLElement) => element.scrollTo({ top: element.scrollHeight }));
     await expect(numbered(page, 1), 'The number of row 1').not.toBeInViewport();

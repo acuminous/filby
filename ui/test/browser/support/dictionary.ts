@@ -20,7 +20,7 @@ const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D' };
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D' };
 const UNWANTED = {
   'with a space at the end': (text: string) => `${text} `,
   'with non-breaking spaces': (text: string) => text.replaceAll(' ', '\u00A0'),
@@ -83,6 +83,9 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Cells: [BLOCK, async (text: string): Promise<Cells> => text.split('\n').map((line) => line.split('|').map((cell) => cell.trim()))],
   UnwantedText: [new RegExp(`(.+) ${oneOf(Object.keys(UNWANTED)).source}`), async (text: string, how: string) => UNWANTED[how as keyof typeof UNWANTED](text)],
   UnwantedClass: [oneOf(UNWANTED_CLASSES)],
+  Sought: [/(.+)/],
+  Replacement: [/(.+)/],
+  MatchCount: [/(\d+ of \d+)/],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

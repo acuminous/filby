@@ -14,12 +14,6 @@ export default library()
     await row.evaluate((element, by) => element.closest('.sheet-scroller')?.scrollBy({ top: by }), await beneath());
     await expect.poll(beneath, { message: `How far the foot of the row of ${key} is beneath the foot of the sheet's window` }).toBe(0);
   })
-  .when('she presses the down arrow', async ({ page }) => {
-    await page.keyboard.press('ArrowDown');
-  })
-  .when('she presses the up arrow', async ({ page }) => {
-    await page.keyboard.press('ArrowUp');
-  })
   .when('she picks $Suggestion from the list', async ({ page }, value: string) => {
     await list(page).getByRole('option', { name: value, exact: true }).click();
   })
