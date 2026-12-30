@@ -190,6 +190,11 @@
   ],
   "drivers": {
     "@filby/in-memory-driver": {
+      "migrations": [
+        {
+          "folder": "examples/migrations"
+        }
+      ],
       "users": [
         {
           "userName": "rose",
@@ -220,6 +225,8 @@
           "rose": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",
@@ -235,6 +242,8 @@
           "donna": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",
@@ -250,6 +259,8 @@
           "sarah": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",

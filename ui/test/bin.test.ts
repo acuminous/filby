@@ -408,7 +408,9 @@ describe('bin', () => {
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Park DB \(Staging\), Park DB \(Production\)$/);
       expect(match, line).not.toBeNull();
-      const [{ environments }] = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8')).spaces;
+      const example = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
+      const [{ environments, drafts }] = example.spaces;
+      expect(example.drivers['@filby/in-memory-driver'].migrations).toEqual([{ folder: drafts.migrations }]);
       const server = { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: environments[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver', drafts: true };
       expect(server.tour.steps.length).toBeGreaterThan(0);
       const production = { id: 'park-db-production', name: 'Park DB (Production)', space: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };

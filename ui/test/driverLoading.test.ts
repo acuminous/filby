@@ -131,7 +131,7 @@ describe('loading drivers', () => {
         const response = await made.fetch(new Request('http://ui.test/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName, password: userName }) }));
         expect(await response.json()).toMatchObject({ ok: true, value: { status: 'SIGNED_IN', user: { id: userName } } });
         const Cookie = (response.headers.get('Set-Cookie') ?? '').split('; ')[0] as string;
-        expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT']);
+        expect(await (await made.fetch(new Request('http://ui.test/servers/park-db-staging/access', { headers: { Cookie } }))).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'UPDATE_DRAFT', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT']);
       }
     });
 
