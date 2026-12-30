@@ -755,6 +755,22 @@ describe('what is stored', () => {
     expect(again.canUndo).toBe(false);
   });
 
+  it('puts back rows added in several places, each where it was, in one step', () => {
+    const sheet = loadedSheet();
+    added(sheet, null, { [NAME]: 'First' });
+    added(sheet, DC, { [NAME]: 'After Devon Cliffs' });
+    added(sheet, PR, { [NAME]: 'Last' });
+    const first = added(sheet, GS, { [NAME]: 'After Golden Sands' });
+    added(sheet, first, { [NAME]: 'And another' });
+    const again = loadedSheet();
+    const changes: number[] = [];
+    again.subscribe(({ added }) => changes.push(added.length));
+    expect(again.restore(sheet.stored())).toBe(0);
+    expect(again.rows.map((row) => again.value(row, NAME))).toEqual(['First', 'Devon Cliffs', 'After Devon Cliffs', 'Golden Sands', 'After Golden Sands', 'And another', null, 'Last']);
+    expect(changes).toEqual([5]);
+    expect(again.changedRows()).toHaveLength(5);
+  });
+
   it('says how much of the stored work has no place in the rows now in force', () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);

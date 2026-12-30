@@ -21,6 +21,7 @@ export default library()
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'The time zone of her computer').toBe(zone);
   })
   .given('she has opened the Workbook', openWorkbook)
+  .when('she opens the Workbook', openWorkbook)
   .given('she has started a workbook that takes effect on $Day', start)
   .when('she starts a workbook that takes effect on $Day', start)
   .when('she says that the workbook takes effect on $Day', async ({ page }, date: string) => {
@@ -71,6 +72,8 @@ export default library()
     await expect(adder(page), 'The way to add an entity').toBeVisible();
     await expect(tabs(page), 'The tabs of the workbook').toHaveCount(0);
   })
+  .given('she has turned to $EntityName', turnTo)
+  .when('she turns to $EntityName', turnTo)
   .then('$EntityName is the tab on show', async ({ page }, name: string) => {
     await expect(tab(page, name), `The tab ${name}`).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tabpanel'), 'The entity on show').toHaveAccessibleName(name);
@@ -161,6 +164,11 @@ async function start(context: Context, date: string) {
 async function openWorkbook({ page, world }: Context) {
   await chooseFromMenu(page, environmentOf(world), 'Workbook');
   await expect(page.getByRole('heading', { name: 'Workbook', exact: true }), 'The Workbook').toBeVisible();
+}
+
+async function turnTo({ page }: Context, name: string) {
+  await tab(page, name).click();
+  await expect(page.getByRole('tabpanel'), 'The entity on show').toHaveAccessibleName(name);
 }
 
 async function maximise({ page }: Context) {

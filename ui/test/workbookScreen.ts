@@ -57,7 +57,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
       if (route === '/entities') return answer(entities.map(({ declaration: { name, version, description } }) => ({ name, version, description })));
       const [, name, part] = route.match(/^\/entities\/([^/]+)\/v1(?:\/(.+))?$/) ?? [];
       const found = entities.find(({ declaration }) => declaration.name === decodeURIComponent(name ?? ''));
-      if (!found) return answer([]);
+      if (!found) return name === undefined ? answer([]) : answer({ error: `Entity ${decodeURIComponent(name)} v1 was not found` }, {}, 404);
       if (part === undefined) return answer(found.declaration);
       if (part === 'change-sets') return answer(found.changeSets);
       const [changeSetId, page, asking] = ['fby_change_set_id', 'fby_page', 'fby_page_size'].map((key) => Number(searchParams.get(key)));
@@ -80,7 +80,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
     await waitFor(() => expect(held.some((each) => each.entity === name && each.page === number)).toBe(true));
     return held.find((each) => each.entity === name && each.page === number) as Held;
   };
-  return { ...browser, held, asked, page, workbook: () => workbookOf(FIRST, USER, rowLimit ?? 100000) };
+  return { ...browser, held, asked, page, workbook: () => workbookOf(FIRST, 'filby-in-memory-driver', USER, rowLimit ?? 100000) };
 }
 
 export function menu() {

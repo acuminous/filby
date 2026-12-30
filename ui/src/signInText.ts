@@ -13,5 +13,6 @@ export const SIGN_IN_TEXT = {
   help: 'Help',
   signedIn: 'Signed in',
   signOut: 'Sign out',
+  losing: (rows: number) => `Do you really want to sign out? You will lose changes to ${rows === 1 ? '1 row' : `${rows} rows`}.`,
   close: 'Close',
 };

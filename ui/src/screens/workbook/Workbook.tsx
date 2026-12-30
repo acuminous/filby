@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks
 
 import './workbook.css';
 import { ApiError } from '../../api/http';
+import { Ask, type Asking } from '../../components/Ask';
 import { Notice } from '../../components/Notice';
 import { ErrorMessage, Loading } from '../../components/Status';
 import { plural, timeZone } from '../../format';
@@ -12,11 +13,9 @@ import { useLists } from '../../model';
 import { useServer } from '../../server';
 import { useDrivers } from '../../session';
 import type { EntitySummary } from '../../types';
-import { MIDNIGHT, type Refusal, type Tab, type Workbook, changesIn, keyOf, shownZone, titleOf, workbookOf } from './store';
+import { MIDNIGHT, type Refusal, type Tab, type Workbook, changesIn, dropFailed, keyOf, shownZone, titleOf, workbookOf } from './store';
 import { SheetView } from '../../workbook/grid';
 import { zoneNamed, zoneNames } from '../../workbook/zones';
-
-type Asking = { heading: string; line: string; verb: string; act: () => void };
 
 type Draft = { date: string; time: string; zone: string };
 
@@ -33,7 +32,7 @@ export function WorkbookScreen() {
   if (session.state.status === 'loading' || lists.status === 'loading') return <Loading />;
   const user = session.state.user?.id;
   if (!user || lists.data.entities.length === 0) return <NoScreen />;
-  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, user, server.workbook.rowLimit)} entities={lists.data.entities} />;
+  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook.rowLimit)} entities={lists.data.entities} />;
 }
 
 function NoScreen() {
@@ -44,6 +43,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
   const state = workbook.state.value;
   const maxed = useSignal(false);
   const asking = useSignal<Asking | undefined>(undefined);
+  useEffect(() => () => dropFailed(workbook), [workbook]);
   useEffect(() => {
     shownZone.value = state.zone;
     return () => {
@@ -60,17 +60,41 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
     asking.value = { heading: 'Discard workbook', line: 'Do you really want to discard the workbook?', verb: 'Discard', act: () => workbook.discard() };
   };
 
+  const heading = (
+    <header class="page-header compact">
+      <div class="title">
+        <h1>Workbook</h1>
+      </div>
+    </header>
+  );
   const active = state.tabs.find(({ key }) => key === state.active);
   const offered = entities.filter((entity) => !state.tabs.some(({ key }) => key === keyOf(entity)));
   const ready = workbook.effective !== undefined && state.description.trim() !== '';
 
+  const { stage } = state;
+  if (stage.status !== 'open') {
+    return (
+      <div class="workbook">
+        {heading}
+        {stage.status === 'opening' && <Loading />}
+        {stage.status === 'failed' && <ErrorMessage error={stage.error} />}
+        {stage.status === 'changed' && (
+          <p class="workbook-refusal unrestored">
+            <Notice kind="error" role="alert">
+              The workbook was not restored. {listed(stage.entities)} {stage.entities.length === 1 ? 'has' : 'have'} different rows in force.
+            </Notice>
+            <button type="button" class="btn btn-sm" onClick={() => workbook.forget()}>
+              Dismiss
+            </button>
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div class={maxed.value ? 'workbook maxed' : 'workbook'}>
-      <header class="page-header compact">
-        <div class="title">
-          <h1>Workbook</h1>
-        </div>
-      </header>
+      {heading}
       {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
       <Properties workbook={workbook} onDiscard={discard} />
       {state.refusal && (
@@ -308,38 +332,14 @@ function Body({ tab }: { tab: Tab }) {
   );
 }
 
-function Ask({ asking, onDone }: { asking: Asking; onDone: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  const confirm = () => {
-    asking.act();
-    onDone();
-  };
-  return (
-    <dialog ref={dialog} class="confirm workbook-ask" aria-labelledby="workbook-ask-heading" onClose={onDone}>
-      <h2 id="workbook-ask-heading">{asking.heading}</h2>
-      <p class="line">
-        <TriangleAlert size={16} aria-hidden="true" />
-        {asking.line}
-      </p>
-      <div class="actions">
-        <button type="button" class="btn btn-sm btn-ghost" autofocus onClick={onDone}>
-          Cancel
-        </button>
-        <button type="button" class="btn btn-sm btn-error" onClick={confirm}>
-          {asking.verb}
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
 function refusalText(refusal: Refusal) {
   if (refusal.kind === 'failed') return refusal.error.message;
   if (refusal.kind === 'limit') return `${refusal.entity} has ${count(refusal.total)} rows. The limit is ${count(refusal.limit)}.`;
   return `${refusal.entities.join(', ')} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force on that date`;
+}
+
+function listed(names: string[]) {
+  return new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names);
 }
 
 function count(value: number) {
