@@ -1,0 +1,178 @@
+Feature: Workbook
+
+The Workbook is where someone enters a change set by hand.
+She says when the change takes effect and what it is for, then opens each entity she wants to change in a tab of its own.
+
+Background:
+
+    Given Rose is using the Staging environment of Park DB
+
+Rule: The Workbook is offered in the first environment of a space, to someone who has signed in
+
+    Scenario: Someone who has not signed in is not offered the Workbook
+
+        Given she has not signed in
+        Then the Staging environment of Park DB does not offer her the Workbook
+
+    Scenario: Signing in offers the Workbook in the first environment only
+
+        When she signs in
+        Then the Staging environment of Park DB offers her the Workbook
+        But the Production environment of Park DB does not offer her the Workbook
+
+Rule: A workbook says when its change takes effect and what it is for before it holds any entity
+
+    Background:
+
+        Given she has signed in
+        And she has opened the Workbook
+
+    Scenario: A new workbook takes effect at midnight, in her own time zone
+
+        Then the workbook takes effect at 00:00 in Europe/London
+
+    Scenario: No entity can be added until the workbook has a date and a description
+
+        Then she cannot add an entity
+        When she says that the workbook takes effect on 1 June 2027
+        Then she still cannot add an entity
+        When she describes the workbook as 2027 prices
+        Then she can add an entity
+
+    Scenario: Times are shown in the time zone of the workbook
+
+        When she says that the workbook is in America/New_York
+        Then she is told that times are shown in America/New_York
+
+Rule: Each entity opens in a tab
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+
+    Scenario: A workbook starts with no tabs
+
+        Then the workbook has no tabs
+
+    Scenario: An entity opens in a new tab after the others, and its tab is the one on show
+
+        When she adds Park
+        And she adds Beach
+        Then the workbook has the tabs
+        ------
+        Park
+        Beach
+        ------
+        And Beach is the tab on show
+
+    Scenario: An entity that is open is not offered again
+
+        When she adds Park
+        Then she is not offered Park
+        But she is offered Beach
+
+    Scenario: Dragging a tab past another puts it there
+
+        Given she has added Park, Beach and Grade
+        When she drags Park past Grade
+        Then the workbook has the tabs
+        ------
+        Beach
+        Grade
+        Park
+        ------
+
+    Scenario: A tab with no changes is removed without asking
+
+        Given she has added Park and Beach
+        When she removes Park
+        Then the workbook has the tabs
+        ------
+        Beach
+        ------
+
+    Scenario: Tabs that do not fit are brought back one at a time
+
+        Given she has added Accessory, Amenity, Beach, Beach Route, Grade, Grade Attribute, Grade Model, Manufacturer, Model, Park, Park Amenity, Park Model and Park Offer
+        Then Accessory is out of view
+        And Park Offer is in view
+        When she moves back through the tabs to Accessory
+        Then Accessory is in view
+        But Park Offer is out of view
+
+Rule: The effective date can move only while every open entity would start from the same rows
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+        And she has added Park
+
+    Scenario: A date at which Park had the same rows is accepted
+
+        When she says that the workbook takes effect on 1 July 2027
+        Then the workbook takes effect on 1 July 2027
+
+    Scenario: A date at which Park had other rows is refused
+
+        When she says that the workbook takes effect on 1 January 2026
+        Then she is told that Park has different rows in force on that date
+        And the workbook takes effect on 1 June 2027
+
+Rule: Discarding the workbook always asks first
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+        And she has added Park
+
+    Scenario: Discarding empties the workbook
+
+        When she discards the workbook
+        Then she is asked, under Discard workbook, Do you really want to discard the workbook?
+        When she answers Discard
+        Then the workbook has no tabs
+        And she cannot add an entity
+
+    Scenario: Changing her mind keeps the workbook
+
+        When she discards the workbook
+        And she answers Cancel
+        Then the workbook has the tabs
+        ------
+        Park
+        ------
+
+Rule: The workbook can be given more room
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+        And she has added Park
+
+    Scenario: Maximising hides everything but the tabs and the entity on show
+
+        When she maximises the workbook
+        Then she sees nothing but the workbook
+
+    Scenario: Escape does not leave a maximised workbook
+
+        Given she has maximised the workbook
+        When she presses Escape
+        Then she sees nothing but the workbook
+
+    Scenario: Restoring brings back what maximising hid
+
+        Given she has maximised the workbook
+        When she restores the workbook
+        Then she sees the menu beside the workbook
+
+    Scenario: Collapsing the menu leaves only the way to bring it back
+
+        When she collapses the menu
+        Then the menu holds nothing but the way to expand it
+        When she expands the menu
+        Then she sees the menu beside the workbook
