@@ -1,4 +1,4 @@
-import type { Document, EntityDeclaration, EnumDeclaration } from '../types';
+import type { Document, EntityDeclaration, EnumDeclaration, Reference } from '../types';
 import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, failureOf, normalise, same, toCell } from './values';
 
 export type Selection = { rows: readonly number[] | 'all'; columns: readonly number[] | 'all' };
@@ -25,7 +25,7 @@ export type StoredSheet = {
   added: { after: string[] | null; cells: Record<string, string> }[];
 };
 
-export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'>; enums: EnumDeclaration[]; effective: string };
+export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'> & Partial<Reference>; enums: EnumDeclaration[]; effective: string };
 
 type Run = { after: number | null; rows: { row: number; cells: Cell[] }[] };
 
@@ -41,6 +41,7 @@ export class Sheet {
   readonly columns: readonly Column[];
   readonly keyCount: number;
   readonly effective: string;
+  readonly entity: Reference | undefined;
 
   #base: Cell[][] = [];
   #order: number[] = [];
@@ -65,6 +66,7 @@ export class Sheet {
     this.columns = columnsOf(entity, enums);
     this.keyCount = this.columns.filter(({ key }) => key).length;
     this.effective = effective;
+    this.entity = entity.name !== undefined && entity.version !== undefined ? { name: entity.name, version: entity.version } : undefined;
     this.#judged = this.columns.flatMap((column, index) => (column.allowed || (column.kind === 'json' && !column.list) ? [index] : []));
   }
 
