@@ -33,7 +33,7 @@ const paths = {
     post: {
       operationId: 'preprocessEntityRows',
       summary: 'Preprocess rows',
-      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set them, and writes nothing. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are no failures it compares each row with the entity as it stands at the effective date',
+      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set them, and writes nothing. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
       parameters: ENTITY_PARAMETERS,
       requestBody: requestBody('PreprocessRequest'),
       responses: responses('The failures, or the comparison when there are none', 'PreprocessResult'),
@@ -43,15 +43,25 @@ const paths = {
 
 const schemas = {
   PreprocessQuestionsRequest: object({ fields: FIELDS, rows: ROWS }),
-  PreprocessRequest: object({ effective: { type: 'string', format: 'date-time', description: 'When the rows would take effect, with a time zone offset' }, fields: FIELDS, rows: ROWS }),
+  PreprocessRequest: {
+    type: 'object',
+    properties: {
+      effective: { type: 'string', format: 'date-time', description: 'When the rows would take effect, with a time zone offset. Required unless compare is false' },
+      compare: { type: 'boolean', default: true, description: 'Whether to compare the rows with the entity when there are no failures' },
+      fields: FIELDS,
+      rows: ROWS,
+    },
+    required: ['fields', 'rows'],
+    additionalProperties: false,
+  },
   PreprocessQuestions: object({ questions: { type: 'array', items: { $ref: '#/components/schemas/PreprocessQuestion' } } }),
   PreprocessQuestion: object({ type: { enum: ['time zone'] }, field: STRING }),
   PreprocessResult: {
     type: 'object',
     properties: {
       failures: { type: 'array', items: { $ref: '#/components/schemas/PreprocessFailure' }, description: 'Ordered by row, then by the order of the fields in the request' },
-      rows: { type: 'array', items: { enum: ['new', 'changed', 'identical'] }, description: 'How each row of the request compares with the entity, in the order of the request. Present when there are no failures' },
-      missing: { type: 'array', items: { type: 'object' }, description: 'The key of each record of the entity that no row of the request has, ordered by key. Present when there are no failures' },
+      rows: { type: 'array', items: { enum: ['new', 'changed', 'identical'] }, description: 'How each row of the request compares with the entity, in the order of the request. Present when there are no failures and the rows were compared' },
+      missing: { type: 'array', items: { type: 'object' }, description: 'The key of each record of the entity that no row of the request has, ordered by key. Present when there are no failures and the rows were compared' },
     },
     required: ['failures'],
     additionalProperties: false,
@@ -98,7 +108,8 @@ async function preprocess(filby, match, _instance, _url, request) {
   return filby.withTransaction(async (tx) => {
     const entity = await loadEntity(tx, match);
     const upload = getUpload(entity, body);
-    if (!isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
+    const compared = getCompare(body);
+    if (compared && !isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
     const converted = await convert(tx, entity, upload);
     const failures = [
       ...converted.failures,
@@ -108,8 +119,14 @@ async function preprocess(filby, match, _instance, _url, request) {
       ...await repeatedKeys(tx, entity, upload, converted.records),
     ];
     if (failures.length) return { failures: inOrder(failures, upload) };
+    if (!compared) return { failures };
     return { failures, ...await compare(tx, entity, upload, converted.records, body.effective) };
   });
+}
+
+function getCompare({ compare: compared = true }) {
+  if (typeof compared !== 'boolean') throw new HttpError(400, "'compare' must be a boolean");
+  return compared;
 }
 
 function getUpload(entity, body) {

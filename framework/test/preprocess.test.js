@@ -368,6 +368,56 @@ describe('Preprocess', () => {
     });
   });
 
+  describe('Without the comparison', () => {
+
+    it('should return only the failures, and none of the comparison, when compare is false', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH, setPitches('2026 Pitches', '2026-01-01T00:00:00Z', [{ 'Park Code': 'DC', Number: 1, 'Pitch Name': 'One' }, { 'Park Code': 'DC', Number: 2, 'Pitch Name': 'Two' }]));
+      const fields = ['park_code', 'number', 'pitch_name', 'length'];
+
+      const clean = await post(PITCH, { compare: false, effective: EFFECTIVE, fields, rows: [['DC', '1', 'Renamed', '10']] });
+      eq(clean.status, 200);
+      deq(await clean.json(), { failures: [] });
+
+      const failing = await post(PITCH, { compare: false, effective: EFFECTIVE, fields, rows: [['DC', 'one', 'One', '4']] });
+      eq(failing.status, 200);
+      deq(await failing.json(), {
+        failures: [
+          { row: 0, field: 'number', message: 'invalid input syntax for type integer: "one"' },
+          { row: 0, field: 'length', message: "Fails the check 'long_enough'" },
+        ],
+      });
+    });
+
+    it('should need no effective date, and ignore one, when compare is false', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH);
+
+      for (const effective of [undefined, null, 'whenever', EFFECTIVE]) {
+        const response = await post(PITCH, { compare: false, effective, fields: ['park_code', 'number'], rows: [['DC', '1']] });
+        eq(response.status, 200, effective);
+        deq(await response.json(), { failures: [] }, effective);
+      }
+    });
+
+    it('should compare when compare is true or absent', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH);
+
+      for (const compare of [undefined, true]) {
+        deq(await (await post(PITCH, { compare, effective: EFFECTIVE, fields: ['park_code', 'number'], rows: [['DC', '1']] })).json(), { failures: [], rows: ['new'], missing: [] });
+        eq((await post(PITCH, { compare, fields: ['park_code', 'number'], rows: [] })).status, 400);
+      }
+    });
+
+    it('should respond with 400 for a compare that is not a boolean', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH);
+
+      for (const compare of [null, 'false', 0, 1, []]) {
+        const response = await post(PITCH, { compare, effective: EFFECTIVE, fields: ['park_code', 'number'], rows: [] });
+        eq(response.status, 400, JSON.stringify(compare));
+        deq(await response.json(), { error: "'compare' must be a boolean" });
+      }
+    });
+  });
+
   describe('Errors', () => {
 
     it('should respond with 400 for a body that is not JSON', async (t) => {
@@ -505,7 +555,9 @@ describe('Preprocess', () => {
       const body = { effective: EFFECTIVE, fields: ['park_code', 'number', 'pitch_name', 'length'], rows: [['DC', '1', 'One', null], ['DC', '3', 'Three', null]] };
       const failing = { ...body, rows: [['DC', 'one', 'One', '1'], ['DC', '3', 'Three', '1']] };
       eq(request(body), true, JSON.stringify(request.errors));
-      eq(request({ ...body, effective: undefined }), false);
+      eq(request({ ...body, effective: undefined, compare: false }), true, JSON.stringify(request.errors));
+      eq(request({ ...body, compare: 'no' }), false);
+      eq(result({ failures: [] }), true, JSON.stringify(result.errors));
       eq(request({ ...body, rows: [['DC', 1, 'One', null]] }), false);
       const compared = await (await post(PITCH, body)).json();
       deq(compared, { failures: [], rows: ['identical', 'new'], missing: [{ park_code: 'DC', number: 2 }] });
