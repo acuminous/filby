@@ -68,12 +68,17 @@ export interface HooksOptions {
   refreshInterval?: string;
 }
 
+export interface WorkbookOptions {
+  rowLimit?: number;
+}
+
 export interface UiOptions {
   spaces: Space[];
   drivers?: Record<string, SuppliedDriver>;
   sessions?: SessionsOptions;
   hooks?: HooksOptions;
   releases?: ReleasesOptions;
+  workbook?: WorkbookOptions;
   requestTimeout?: string;
   timeFormat?: 'relative' | 'precise';
   basePath?: string;

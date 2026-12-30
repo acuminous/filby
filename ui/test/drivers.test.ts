@@ -70,6 +70,21 @@ describe('drivers', () => {
       expect(setups.second).toEqual([{ options: {}, servers: [{ id: 'offers-preview', name: 'Offers (Preview)', source: { project: 7 } }], sessionStore: expect.objectContaining({ get: expect.any(Function), exclusively: expect.any(Function) }) }]);
     });
 
+    it('tells the browser the row limit of the Workbook that the configuration sets, and rejects one that is not a whole number above zero', async () => {
+      const told = async (workbook?: object) => (await (await send(createUi({ dist: DIST, spaces: [parks(staging, production)], drivers: { '@example/repository': stubDriver(interfaceVersion) }, ...(workbook && { workbook }) } as never), '/config.json')).json()).workbook;
+      expect(await told({ rowLimit: 250000 })).toEqual({ rowLimit: 250000 });
+      expect(await told({})).toEqual({ rowLimit: 100000 });
+      await expect(told({ rowLimit: 0 })).rejects.toThrow('Invalid config: /workbook/rowLimit must be >= 1');
+      await expect(told({ rowLimit: 1.5 })).rejects.toThrow('Invalid config: /workbook/rowLimit must be integer');
+      await expect(told({ rowLimit: '100000' })).rejects.toThrow('Invalid config: /workbook/rowLimit must be integer');
+      await expect(told({ limit: 5 })).rejects.toThrow("Invalid config: /workbook must NOT have additional property 'limit'");
+    });
+
+    it('says nothing of the Workbook to the browser when no space has a source', async () => {
+      const made = createUi({ dist: DIST, spaces: [local], workbook: { rowLimit: 5 } });
+      expect(await (await send(made, '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' }] });
+    });
+
     it('uses a driver that is passed ready made', async () => {
       const { driver, ui: made } = ui();
       expect(await (await send(made, '/drivers/example-repository/capabilities')).json()).toEqual({ name: 'Example Repository', signIn: 'PASSWORD' });
@@ -87,6 +102,7 @@ describe('drivers', () => {
           { id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' },
         ],
         releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 },
+        workbook: { rowLimit: 100000 },
       });
       for (const kept of ['token', 'hunter2', 'reference-data', 'branch', 'main', '@example']) expect(body, kept).not.toContain(kept);
     });

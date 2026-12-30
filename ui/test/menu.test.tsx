@@ -28,7 +28,8 @@ function menu() {
 
 function servers() {
   return menu()
-    .getAllByRole('button')
+    .queryAllByRole('button')
+    .filter((button) => button.classList.contains('server'))
     .map((button) => [button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent, button.getAttribute('aria-expanded')]);
 }
 
@@ -57,9 +58,9 @@ describe('Menu', () => {
     stubApi({ ...production(pending()), ...staging() });
     renderAt('/production/entities');
     expect(await kinds('Production')).toEqual([
-      { label: 'Projections', count: '2', warning: undefined, href: '/production/projections' },
-      { label: 'Entities', count: '3', warning: undefined, href: '/production/entities' },
       { label: 'Enums', count: '1', warning: undefined, href: '/production/enums' },
+      { label: 'Entities', count: '3', warning: undefined, href: '/production/entities' },
+      { label: 'Projections', count: '2', warning: undefined, href: '/production/projections' },
       { label: 'Hooks', count: '2', warning: undefined, href: '/production/hooks' },
     ]);
     expect(servers()).toEqual([
@@ -121,9 +122,9 @@ describe('Menu', () => {
     renderAt('/production/projections');
     fireEvent.click(await menu().findByRole('button', { name: 'Staging' }));
     expect((await kinds('Staging')).map(({ label, count }) => [label, count])).toEqual([
-      ['Projections', '1'],
-      ['Entities', '1'],
       ['Enums', '0'],
+      ['Entities', '1'],
+      ['Projections', '1'],
       ['Hooks', '1'],
     ]);
     fireEvent.click(menu().getByRole('button', { name: /^Production/ }));
@@ -156,13 +157,13 @@ describe('Menu', () => {
       within(list)
         .getAllByRole('link')
         .map((link) => link.getAttribute('aria-current')),
-    ).toEqual(['page', null, null, null]);
+    ).toEqual([null, null, 'page', null]);
   });
 
   it('opens the first server at /', async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/');
-    expect((await kinds('Production'))[0]).toMatchObject({ label: 'Projections', count: '2' });
+    expect((await kinds('Production'))[2]).toMatchObject({ label: 'Projections', count: '2' });
     expect(menu().getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/production/projections');
   });
 
@@ -182,7 +183,7 @@ describe('Menu', () => {
       within(list)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Projections', 'Entities', 'Enums', 'Hooks']);
+    ).toEqual(['Enums', 'Entities', 'Projections', 'Hooks']);
   });
 
   it('never shows an address or a header from the server list', async () => {
@@ -200,7 +201,7 @@ describe('Menu', () => {
     stubApi({ '/config.json': { status: 502, body: { error: 'Bad Gateway' } } });
     renderAt('/production/projections');
     expect((await screen.findByRole('alert')).textContent).toBe('Error 502 Bad Gateway');
-    expect(menu().queryAllByRole('button')).toEqual([]);
+    expect(servers()).toEqual([]);
   });
 
   describe('with several spaces', () => {

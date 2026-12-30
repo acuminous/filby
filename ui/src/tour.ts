@@ -3,6 +3,7 @@ import type { DriveStep, Driver } from 'driver.js';
 
 import type { User } from './api/drivers';
 import { basePath } from './base';
+import { collapseMenu, isCollapsed } from './menu';
 import { openSignIn, userOf } from './session';
 import type { Server, TourStep } from './types';
 
@@ -25,6 +26,7 @@ export async function startTour(server: Server, route: (url: string) => void) {
   const steps = server.tour?.steps ?? [];
   declineTour(server);
   stopTour();
+  if (isCollapsed()) collapseMenu(false);
   const start = ++starts;
   const { driver } = await import('./tourDriver');
   if (start !== starts) return;

@@ -225,6 +225,33 @@ describe('Tour', () => {
     });
   });
 
+  it('expands a collapsed menu when it starts, since its steps point at the menu', async () => {
+    toured();
+    localStorage.setItem('filby-ui:menu-collapsed', 'true');
+    renderAt('/production/projections');
+    expect(menu().queryByRole('navigation')).toBeNull();
+    fireEvent.click((await offer()).getByRole('button', { name: 'Start tour' }));
+    expect(await menu().findByRole('navigation', { name: 'Spaces' })).toBeTruthy();
+    expect(menu().getByRole('button', { name: 'Collapse menu' })).toBeTruthy();
+  });
+
+  it('collapses and expands the menu when the browser refuses storage', async () => {
+    toured();
+    const refuse = () => {
+      throw new Error('The operation is insecure');
+    };
+    const { getItem, setItem, removeItem } = Storage.prototype;
+    Object.assign(Storage.prototype, { getItem: refuse, setItem: refuse, removeItem: refuse });
+    try {
+      renderAt('/production/projections');
+      fireEvent.click(await menu().findByRole('button', { name: 'Collapse menu' }));
+      fireEvent.click(await menu().findByRole('button', { name: 'Expand menu' }));
+      expect(await menu().findByRole('navigation', { name: 'Spaces' })).toBeTruthy();
+    } finally {
+      Object.assign(Storage.prototype, { getItem, setItem, removeItem });
+    }
+  });
+
   it('works when the browser refuses storage', async () => {
     toured();
     const refuse = () => {

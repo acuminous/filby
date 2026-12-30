@@ -25,7 +25,7 @@ export type StoredSheet = {
   added: { after: string[] | null; cells: Record<string, string> }[];
 };
 
-export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'> & Partial<Reference>; enums: EnumDeclaration[]; effective: string };
+export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'> & Partial<Reference>; enums: EnumDeclaration[] };
 
 type Run = { after: number | null; rows: { row: number; cells: Cell[] }[] };
 
@@ -40,7 +40,6 @@ const newStep = (): Step => ({ ops: [], rows: new Set(), cells: [], structure: f
 export class Sheet {
   readonly columns: readonly Column[];
   readonly keyCount: number;
-  readonly effective: string;
   readonly entity: Reference | undefined;
 
   #base: Cell[][] = [];
@@ -62,10 +61,9 @@ export class Sheet {
   #loading = true;
   #version = 0;
 
-  constructor({ entity, enums, effective }: SheetOptions) {
+  constructor({ entity, enums }: SheetOptions) {
     this.columns = columnsOf(entity, enums);
     this.keyCount = this.columns.filter(({ key }) => key).length;
-    this.effective = effective;
     this.entity = entity.name !== undefined && entity.version !== undefined ? { name: entity.name, version: entity.version } : undefined;
     this.#judged = this.columns.flatMap((column, index) => (column.allowed || (column.kind === 'json' && !column.list) ? [index] : []));
   }

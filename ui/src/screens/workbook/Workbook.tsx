@@ -1,0 +1,345 @@
+import { useSignal } from '@preact/signals';
+import { ChevronLeft, ChevronRight, GripVertical, Maximize, Minimize, Plus, Trash2, TriangleAlert, X } from 'lucide-preact';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+
+import './workbook.css';
+import { ApiError } from '../../api/http';
+import { Notice } from '../../components/Notice';
+import { ErrorMessage, Loading } from '../../components/Status';
+import { plural, timeZone } from '../../format';
+import { useLists } from '../../model';
+import { useServer } from '../../server';
+import { useDrivers } from '../../session';
+import type { EntitySummary } from '../../types';
+import { MIDNIGHT, type Refusal, type Tab, type Workbook, changesIn, keyOf, shownZone, titleOf, workbookOf } from './store';
+import { SheetView } from '../../workbook/grid';
+import { zoneNamed, zoneNames } from '../../workbook/zones';
+
+type Asking = { heading: string; line: string; verb: string; act: () => void };
+
+type Draft = { date: string; time: string; zone: string };
+
+const DRAG_THRESHOLD = 6;
+
+export function WorkbookScreen() {
+  const server = useServer();
+  const [session] = useDrivers([server], server.id);
+  const lists = useLists(server.id);
+  if (!server.workbook || !session) return <NoScreen />;
+  if (session.state.status === 'error') return <ErrorMessage error={session.state.error} />;
+  if (lists.status === 'error') return <ErrorMessage error={lists.error} />;
+  if (session.state.status === 'loading' || lists.status === 'loading') return <Loading />;
+  const user = session.state.user?.id;
+  if (!user || lists.data.entities.length === 0) return <NoScreen />;
+  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, user, server.workbook.rowLimit)} entities={lists.data.entities} />;
+}
+
+function NoScreen() {
+  return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
+}
+
+function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySummary[] }) {
+  const state = workbook.state.value;
+  const maxed = useSignal(false);
+  const asking = useSignal<Asking | undefined>(undefined);
+  useEffect(() => {
+    shownZone.value = state.zone;
+    return () => {
+      shownZone.value = undefined;
+    };
+  }, [state.zone]);
+
+  const remove = (tab: Tab) => {
+    const count = changesIn(tab);
+    if (count === 0) return workbook.remove(tab.key);
+    asking.value = { heading: 'Remove entity', line: `Do you really want to remove ${titleOf(tab)} from the workbook? You will lose changes to ${plural(count, 'row')}.`, verb: 'Remove', act: () => workbook.remove(tab.key) };
+  };
+  const discard = () => {
+    asking.value = { heading: 'Discard workbook', line: 'Do you really want to discard the workbook?', verb: 'Discard', act: () => workbook.discard() };
+  };
+
+  const active = state.tabs.find(({ key }) => key === state.active);
+  const offered = entities.filter((entity) => !state.tabs.some(({ key }) => key === keyOf(entity)));
+  const ready = workbook.effective !== undefined && state.description.trim() !== '';
+
+  return (
+    <div class={maxed.value ? 'workbook maxed' : 'workbook'}>
+      <header class="page-header compact">
+        <div class="title">
+          <h1>Workbook</h1>
+        </div>
+      </header>
+      {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
+      <Properties workbook={workbook} onDiscard={discard} />
+      {state.refusal && (
+        <p class="workbook-refusal">
+          <Notice kind="error" role="alert">
+            {refusalText(state.refusal)}
+          </Notice>
+        </p>
+      )}
+      <div class="workbook-tabs">
+        <span class={ready && offered.length > 0 ? 'add' : 'add none'}>
+          <Plus size={16} aria-hidden="true" />
+          <select
+            aria-label="Add an entity"
+            title="Add an entity"
+            disabled={!ready || offered.length === 0}
+            value=""
+            onChange={(event) => {
+              const entity = offered.find((candidate) => keyOf(candidate) === event.currentTarget.value);
+              event.currentTarget.value = '';
+              if (entity) workbook.add(entity);
+            }}
+          >
+            <option value="">Add an entity</option>
+            {offered.map((entity) => (
+              <option key={keyOf(entity)} value={keyOf(entity)}>
+                {titleOf(entity)}
+              </option>
+            ))}
+          </select>
+        </span>
+        <Strip workbook={workbook} onRemove={remove} />
+        <span class="spacer" />
+        <button type="button" class="slide" aria-label={maxed.value ? 'Restore' : 'Maximise'} title={maxed.value ? 'Restore' : 'Maximise'} aria-pressed={maxed.value} onClick={() => (maxed.value = !maxed.value)}>
+          {maxed.value ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        </button>
+      </div>
+      {active && <Body key={active.key} tab={active} />}
+    </div>
+  );
+}
+
+function Properties({ workbook, onDiscard }: { workbook: Workbook; onDiscard: () => void }) {
+  const state = workbook.state.value;
+  const zones = useMemo(() => zoneNames(timeZone()), []);
+  const list = useId();
+  const typed = useSignal<Partial<Draft>>({});
+  const shown = { date: state.date, time: state.time, zone: state.zone, ...typed.value };
+  const schedule = async (change: Partial<Draft>) => {
+    typed.value = change;
+    await workbook.schedule(change);
+    typed.value = {};
+  };
+  const rezone = (text: string, settled: boolean) => {
+    const zone = zoneNamed(text, zones);
+    const longer = zones.some((name) => name.length > text.length && name.toLowerCase().startsWith(text.trim().toLowerCase()));
+    if (zone && (settled || !longer)) return schedule({ zone });
+    typed.value = settled ? {} : { zone: text };
+  };
+  return (
+    <div class="workbook-properties">
+      <label>
+        Effective from
+        <input type="date" class="input input-sm" required disabled={state.checking} value={shown.date} onChange={(event) => schedule({ date: event.currentTarget.value })} />
+      </label>
+      <label>
+        Time
+        <input type="time" class="input input-sm" required disabled={state.checking} value={shown.time} onChange={(event) => schedule({ time: event.currentTarget.value || MIDNIGHT })} />
+      </label>
+      <label>
+        Time zone
+        <input type="text" class="input input-sm zone" list={list} autocomplete="off" spellcheck={false} disabled={state.checking} value={shown.zone} onInput={(event) => rezone(event.currentTarget.value, false)} onChange={(event) => rezone(event.currentTarget.value, true)} />
+        <datalist id={list}>
+          {zones.map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
+      </label>
+      <label class="wide">
+        Description
+        <input type="text" class="input input-sm" required value={state.description} onInput={(event) => workbook.describe(event.currentTarget.value)} />
+      </label>
+      <button type="button" class="btn btn-sm" disabled={!workbook.started} onClick={onDiscard}>
+        <Trash2 size={14} aria-hidden="true" />
+        Discard
+      </button>
+    </div>
+  );
+}
+
+function Strip({ workbook, onRemove }: { workbook: Workbook; onRemove: (tab: Tab) => void }) {
+  const { tabs, active } = workbook.state.value;
+  const strip = useRef<HTMLDivElement>(null);
+  const over = useSignal({ left: false, right: false });
+  const carried = useSignal<string | undefined>(undefined);
+  const dragging = useRef<{ key: string; from: number; moved: boolean } | undefined>(undefined);
+
+  const measure = () => {
+    const element = strip.current;
+    if (!element) return;
+    const left = element.scrollLeft > 1;
+    const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+    if (left !== over.value.left || right !== over.value.right) over.value = { left, right };
+  };
+  const boxes = () => [...(strip.current?.querySelectorAll<HTMLElement>('.tab') ?? [])];
+  const slide = (direction: 1 | -1) => {
+    const element = strip.current;
+    if (!element) return;
+    const from = element.getBoundingClientRect().left;
+    const to = from + element.clientWidth;
+    const next = direction === 1 ? boxes().find((tab) => tab.getBoundingClientRect().right > to + 1) : boxes().findLast((tab) => tab.getBoundingClientRect().left < from - 1);
+    next?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, []);
+  useEffect(() => {
+    strip.current?.querySelector('.tab.current')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    measure();
+  }, [active, tabs.length]);
+
+  const grab = (event: MouseEvent, key: string) => {
+    if (event.button !== 0) return;
+    dragging.current = { key, from: event.clientX, moved: false };
+    const onMove = (moving: MouseEvent) => {
+      const drag = dragging.current;
+      if (!drag) return;
+      if (!drag.moved && Math.abs(moving.clientX - drag.from) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      carried.value = drag.key;
+      const at = workbook.state.value.tabs.findIndex((tab) => tab.key === drag.key);
+      const rects = boxes().map((tab) => tab.getBoundingClientRect());
+      const index = rects.findIndex((box) => moving.clientX >= box.left && moving.clientX <= box.right);
+      const box = rects[index];
+      if (!box || index === at) return;
+      const middle = (box.left + box.right) / 2;
+      if (index > at ? moving.clientX > middle : moving.clientX < middle) workbook.move(drag.key, index);
+    };
+    const onUp = () => {
+      removeEventListener('mousemove', onMove);
+      removeEventListener('mouseup', onUp);
+      carried.value = undefined;
+      setTimeout(() => {
+        dragging.current = undefined;
+      });
+    };
+    addEventListener('mousemove', onMove);
+    addEventListener('mouseup', onUp);
+  };
+
+  return (
+    <>
+      {over.value.left && (
+        <button type="button" class="slide" aria-label="Earlier tabs" title="Earlier tabs" onClick={() => slide(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+      )}
+      <div class="strip" role="tablist" aria-label="Entities" ref={strip} onScroll={measure}>
+        {tabs.map((tab) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: the whole tab is the handle for dragging it, and its buttons do everything else
+          <span key={tab.key} class={['tab', tab.key === active && 'current', carried.value === tab.key && 'carried'].filter(Boolean).join(' ')} onMouseDown={(event) => grab(event, tab.key)}>
+            <GripVertical class="grip" size={12} aria-hidden="true" />
+            <button type="button" role="tab" aria-selected={tab.key === active} onClick={() => !dragging.current?.moved && workbook.select(tab.key)}>
+              {titleOf(tab)}
+              <Marker tab={tab} />
+            </button>
+            <button type="button" class="close" aria-label={`Remove ${titleOf(tab)}`} title={`Remove ${titleOf(tab)}`} onClick={() => onRemove(tab)}>
+              <X size={12} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+      </div>
+      {over.value.right && (
+        <button type="button" class="slide" aria-label="Later tabs" title="Later tabs" onClick={() => slide(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      )}
+    </>
+  );
+}
+
+function Marker({ tab }: { tab: Tab }) {
+  const { load } = tab;
+  const sheet = load.status === 'ready' ? load.sheet : undefined;
+  const changed = useSignal(false);
+  useEffect(() => {
+    const read = () => {
+      changed.value = changesIn(tab) > 0;
+    };
+    read();
+    return sheet?.subscribe(read);
+  }, [sheet]);
+  return (
+    <span class="marker">
+      {load.status === 'loading' && <Ring tab={tab} loaded={load.loaded} total={load.total} />}
+      {load.status === 'error' && <TriangleAlert class="failed" size={12} role="img" aria-label="Could not be loaded" />}
+      {load.status === 'ready' && changed.value && <span class="dot" role="img" aria-label="Has changes" />}
+    </span>
+  );
+}
+
+function Ring({ tab, loaded, total }: { tab: Tab; loaded: number; total: number | undefined }) {
+  const share = total ? loaded / total : 0;
+  return (
+    <svg class="ring" viewBox="0 0 12 12" role="progressbar" aria-label={`Loading ${titleOf(tab)}`} aria-valuemin={0} aria-valuenow={loaded} aria-valuemax={total}>
+      <circle cx="6" cy="6" r="4.5" pathLength={100} />
+      <circle class="done" cx="6" cy="6" r="4.5" pathLength={100} stroke-dasharray={`${share * 100} 100`} />
+    </svg>
+  );
+}
+
+function Body({ tab }: { tab: Tab }) {
+  const { load } = tab;
+  return (
+    <div class="workbook-body" role="tabpanel" aria-label={titleOf(tab)}>
+      {load.status === 'loading' && (
+        <p class="workbook-progress">
+          <progress class="progress progress-primary" value={load.total ? load.loaded : undefined} max={load.total || undefined} />
+          {load.total !== undefined && (
+            <span>
+              {count(load.loaded)} of {count(load.total)} {load.total === 1 ? 'row' : 'rows'}
+            </span>
+          )}
+        </p>
+      )}
+      {load.status === 'error' && <ErrorMessage error={load.error} />}
+      {load.status === 'ready' && (
+        <div class="workbook-sheet">
+          <SheetView sheet={load.sheet} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Ask({ asking, onDone }: { asking: Asking; onDone: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const confirm = () => {
+    asking.act();
+    onDone();
+  };
+  return (
+    <dialog ref={dialog} class="confirm workbook-ask" aria-labelledby="workbook-ask-heading" onClose={onDone}>
+      <h2 id="workbook-ask-heading">{asking.heading}</h2>
+      <p class="line">
+        <TriangleAlert size={16} aria-hidden="true" />
+        {asking.line}
+      </p>
+      <div class="actions">
+        <button type="button" class="btn btn-sm btn-ghost" autofocus onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" class="btn btn-sm btn-error" onClick={confirm}>
+          {asking.verb}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function refusalText(refusal: Refusal) {
+  if (refusal.kind === 'failed') return refusal.error.message;
+  if (refusal.kind === 'limit') return `${refusal.entity} has ${count(refusal.total)} rows. The limit is ${count(refusal.limit)}.`;
+  return `${refusal.entities.join(', ')} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force on that date`;
+}
+
+function count(value: number) {
+  return new Intl.NumberFormat(navigator.language).format(value);
+}

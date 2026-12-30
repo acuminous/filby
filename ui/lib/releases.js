@@ -4,8 +4,14 @@ const DEFAULTS = { refreshInterval: '1m', retryInterval: '10s', retryTimeout: '1
 
 export const PAGE_SIZE_MAX = 100;
 
+const ROW_LIMIT = 100000;
+
 export function createHooks({ refreshInterval = DEFAULTS.refreshInterval } = {}) {
   return { refreshInterval: parseDuration(refreshInterval) };
+}
+
+export function createWorkbook({ rowLimit = ROW_LIMIT } = {}) {
+  return { rowLimit };
 }
 
 export function createReleases(releases = {}) {

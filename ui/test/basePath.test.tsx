@@ -22,7 +22,7 @@ describe('Under a base path', () => {
     const link = await within(screen.getByRole('main')).findByRole('link', { name: 'Parks v1' });
     expect(link.getAttribute('href')).toBe('/filby/production/projections/Parks/v1');
     const menu = within(screen.getByRole('complementary'));
-    expect(menu.getAllByRole('link').map((item) => item.getAttribute('href'))).toEqual(['/filby/', '/filby/production/projections', '/filby/production/entities', '/filby/production/enums', '/filby/production/hooks']);
+    expect(menu.getAllByRole('link').map((item) => item.getAttribute('href'))).toEqual(['/filby/', '/filby/production/enums', '/filby/production/entities', '/filby/production/projections', '/filby/production/hooks']);
     expect(menu.getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/filby/production/projections');
     fireEvent.click(link);
     await waitFor(() => expect(location.pathname).toBe('/filby/production/projections/Parks/v1'));

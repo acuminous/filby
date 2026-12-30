@@ -30,6 +30,10 @@ export function releasesPath(server: string) {
   return `${basePath()}/${encodeURIComponent(server)}/releases`;
 }
 
+export function workbookPath(server: string) {
+  return `${basePath()}/${encodeURIComponent(server)}/workbook`;
+}
+
 export function entityPath(server: string, name: string, version: number, tab: EntityTab = 'timeline', query?: URLSearchParams) {
   return `${indexPath(server, 'entities')}/${encodeURIComponent(name)}/v${version}${tab === 'timeline' ? '' : `/${tab}`}${search(query)}`;
 }
@@ -69,6 +73,10 @@ export function kindIn(path: string) {
 
 export function releasesIn(path: string) {
   return segments(path)[1] === 'releases';
+}
+
+export function workbookIn(path: string) {
+  return segments(path)[1] === 'workbook';
 }
 
 export function parseVersion(segment: string) {
