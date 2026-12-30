@@ -70,7 +70,7 @@
   width: 14rem;
 }
 
-.workbook-properties input.zone:read-only {
+.workbook-properties input.zone[readonly] {
   width: auto;
   padding-inline: 0;
   border-color: transparent;

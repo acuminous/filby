@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { isDataRoute } from '../lib/create-ui.js';
 import { createUi } from '../lib/index.js';
+import { createServers } from '../lib/servers.js';
 import { ADA, AUTHORIZE_LINK, CODE, DEVICE_LINK, type Method, PASSWORD, REJECTION, type StubDriver, stubDriver } from './stubDriver.js';
 import { instance } from './upstream.js';
 
@@ -77,11 +78,13 @@ describe('drivers', () => {
       const made = (options: object, spaces: object[] = [drafted(), local]) => createUi({ dist: DIST, spaces, drivers: { '@example/repository': stubDriver(interfaceVersion) }, ...options } as never);
       const told = async (options: object, spaces?: object[]) => (await send(made(options, spaces), '/config.json')).json();
 
-      it('tells the browser the drafting settings, with their defaults, and the migrations folder of the first environment of a space that has drafts', async () => {
-        const { drafting, servers } = await told({ drafting: { timezone: 'Europe/London' } });
+      it('tells the browser the drafting settings, with their defaults, and that the first environment of a space that has drafts takes them, and not where they go', async () => {
+        const body = await (await send(made({ drafting: { timezone: 'Europe/London' } }), '/config.json')).text();
+        const { drafting, servers } = JSON.parse(body);
+        expect(body).not.toContain('migrations');
         expect(drafting).toEqual({ timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 100000, keepAlive: 120000 });
-        expect(servers.map(({ id, drafts }: { id: string; drafts?: object }) => [id, drafts])).toEqual([
-          ['parks-staging', { migrations: 'db/migrations' }],
+        expect(servers.map(({ id, drafts }: { id: string; drafts?: boolean }) => [id, drafts])).toEqual([
+          ['parks-staging', true],
           ['parks-production-eu', undefined],
           ['demo-local', undefined],
         ]);
@@ -123,12 +126,12 @@ describe('drivers', () => {
         expect(() => made({ drafting: { rowLimit: 5 } })).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
       });
 
-      it.each(['Mars/Phobos', 'London', 'GMT', 'BST', '+01:00', 'utc', ''])('rejects the drafting time zone %j', (timezone) => {
+      it.each(['Mars/Phobos', 'London', 'GMT', 'BST', '+01:00', 'Europe', ''])('rejects the drafting time zone %j', (timezone) => {
         expect(() => made({ drafting: { timezone } })).toThrow(ZONE);
         expect(() => made({ drafting: { timezone } }, [local])).toThrow(ZONE);
       });
 
-      it.each(['Europe/London', 'America/Argentina/Buenos_Aires', 'Etc/GMT-9', 'UTC'])('accepts the drafting time zone %j', (timezone) => {
+      it.each(['Europe/London', 'America/Argentina/Buenos_Aires', 'Etc/GMT-9', 'UTC', 'utc', 'europe/london'])('accepts the drafting time zone %j', (timezone) => {
         expect(() => made({ drafting: { timezone } })).not.toThrow();
       });
 
@@ -146,8 +149,9 @@ describe('drivers', () => {
         ['db/migrations', 'db/migrations'],
         ['db/migrations/', 'db/migrations'],
         ['.config/reference data/..migrations', '.config/reference data/..migrations'],
-      ])('accepts the migrations folder %j', async (migrations, kept) => {
-        expect((await told({ drafting: { timezone: 'UTC' } }, [drafted(migrations)])).servers[0].drafts).toEqual({ migrations: kept });
+      ])('accepts the migrations folder %j, and keeps it for the first environment of the space alone', (migrations, kept) => {
+        expect(() => made({ drafting: { timezone: 'UTC' } }, [drafted(migrations)])).not.toThrow();
+        expect(createServers([drafted(migrations)]).map(({ drafts }: { drafts?: object }) => drafts)).toEqual([{ migrations: kept }, undefined]);
       });
 
       it('rejects drafts and drafting settings of the wrong shape', () => {

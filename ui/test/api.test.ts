@@ -37,18 +37,18 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/entities', 'http://localhost/servers/production/admin/entities/Park%20Season/v2']);
   });
 
-  it('gives the drafting settings and the migrations folder to an environment that takes drafts, as the settings of its Workbook, and to no other', async () => {
+  it('gives the drafting settings to an environment that takes drafts, as the settings of its Workbook, and to no other', async () => {
     const [staging, production] = SERVERS;
     const drafting = { timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 5000, keepAlive: 120000 };
     const servers = [
-      { ...staging, driver: 'example-repository', drafts: { migrations: 'db/migrations' } },
+      { ...staging, driver: 'example-repository', drafts: true },
       { ...production, driver: 'example-repository', upstream: 'staging' },
       { id: 'offers-preview', name: 'Offers (Preview)', space: 'Offers', environment: 'Preview', driver: 'example-repository' },
       { id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' },
     ];
     stubApi({ '/config.json': { body: { servers, drafting } } });
     expect((await getServers()).map(({ id, workbook }) => [id, workbook])).toEqual([
-      [staging?.id, { ...drafting, migrations: 'db/migrations' }],
+      [staging?.id, drafting],
       [production?.id, undefined],
       ['offers-preview', undefined],
       ['demo-local', undefined],

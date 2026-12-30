@@ -59,7 +59,7 @@ export function isDataRoute(pathname) {
 }
 
 function describe({ id, name, space, environment, apiUrl, tour, drafts }, placed) {
-  return { id, name, space, environment, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream, drafts };
+  return { id, name, space, environment, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream, drafts: drafts && true };
 }
 
 function within(pathname, base) {
