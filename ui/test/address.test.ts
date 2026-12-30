@@ -128,6 +128,13 @@ describe('address', () => {
       expect(String(canonical(query('name=a%2Bb')))).toBe('name=a%2Bb');
     });
 
+    it('keeps the values of a Filby parameter that takes one value as they were sent', () => {
+      expect(String(canonical(query('type=a&fby_page=3&fby_page=2&fby_page=3&above=1')))).toBe('above=1&fby_page=3&fby_page=2&fby_page=3&type=a');
+      expect(String(canonical(query('fby_page_size=9&fby_format=json&fby_page_size=10&fby_format=csv&fby_format=json')))).toBe('fby_format=json&fby_format=csv&fby_format=json&fby_page_size=9&fby_page_size=10');
+      expect(String(canonical(query('fby_change_set_id=7&fby_at=b&fby_change_set_id=3&fby_at=a')))).toBe('fby_at=b&fby_at=a&fby_change_set_id=7&fby_change_set_id=3');
+      expect(String(canonical(query('fby_include=b&fby_exclude=d&fby_include=a&fby_include=b&fby_exclude=c')))).toBe('fby_exclude=c&fby_exclude=d&fby_include=a&fby_include=b');
+    });
+
     it('keeps an empty value and an empty query', () => {
       expect(String(canonical(query('b=&a')))).toBe('a=&b=');
       expect(String(canonical(query('')))).toBe('');

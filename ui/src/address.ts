@@ -59,9 +59,12 @@ export function arrange(query: URLSearchParams, parameters: ProjectionParameter[
   return new URLSearchParams([...declared, ...others, ...last].flatMap((key) => query.getAll(key).map((value) => [key, value])));
 }
 
+// Filby reads the first value of a parameter that takes one, so a repeat of one keeps the order it was sent in.
+const SINGLE = ['fby_at', 'fby_change_set_id', 'fby_format', 'fby_page', 'fby_page_size'];
+
 export function canonical(query: URLSearchParams) {
-  const entries = [...query].sort(([name, value], [otherName, otherValue]) => compare(name, otherName) || compare(value, otherValue));
-  return new URLSearchParams(entries.filter(([name, value], index) => name !== entries[index - 1]?.[0] || value !== entries[index - 1]?.[1]));
+  const entries = [...query].sort(([name, value], [otherName, otherValue]) => compare(name, otherName) || (SINGLE.includes(name) ? 0 : compare(value, otherValue)));
+  return new URLSearchParams(entries.filter(([name, value], index) => SINGLE.includes(name) || name !== entries[index - 1]?.[0] || value !== entries[index - 1]?.[1]));
 }
 
 function compare(a: string, b: string) {

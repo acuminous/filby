@@ -36,6 +36,13 @@ describe('Canonical query', () => {
     eq(canonical('name=a%2Bb'), 'name=a%2Bb');
   });
 
+  it('should keep the values of a Filby parameter that takes one value as they were sent', () => {
+    eq(canonical('type=a&fby_page=3&fby_page=2&fby_page=3&above=1'), 'above=1&fby_page=3&fby_page=2&fby_page=3&type=a');
+    eq(canonical('fby_page_size=9&fby_format=json&fby_page_size=10&fby_format=csv&fby_format=json'), 'fby_format=json&fby_format=csv&fby_format=json&fby_page_size=9&fby_page_size=10');
+    eq(canonical('fby_change_set_id=7&fby_at=b&fby_change_set_id=3&fby_at=a'), 'fby_at=b&fby_at=a&fby_change_set_id=7&fby_change_set_id=3');
+    eq(canonical('fby_include=b&fby_exclude=d&fby_include=a&fby_include=b&fby_exclude=c'), 'fby_exclude=c&fby_exclude=d&fby_include=a&fby_include=b');
+  });
+
   it('should keep an empty value and an empty query', () => {
     eq(canonical('b=&a'), 'a=&b=');
     eq(canonical(''), '');

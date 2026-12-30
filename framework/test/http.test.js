@@ -563,16 +563,27 @@ describe('HTTP', () => {
     it('should redirect requests that differ in the order of a repeated parameter to one address', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
-      const expected = `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_include=park&fby_include=seasons.rates&kinds=reduced&kinds=standard`;
+      const expected = `/projections/VAT%20Rates/v1?above=0.05&fby_change_set_id=${changeSetId}&types=reduced&types=standard&types=zero`;
 
-      for (const query of ['kinds=standard&fby_include=seasons.rates&kinds=reduced&fby_include=park', 'fby_include=park&kinds=reduced&kinds=standard&fby_include=seasons.rates', 'kinds=standard&kinds=reduced&kinds=standard&fby_include=park&fby_include=seasons.rates&fby_include=park']) {
+      for (const query of ['types=zero&above=0.05&types=standard&types=reduced', 'types=reduced&types=standard&types=zero&above=0.05', 'types=standard&types=zero&types=standard&above=0.05&types=reduced&types=zero']) {
         const response = await get(`/projections/VAT%20Rates/v1?${query}`);
         eq(response.status, 307, query);
         eq(response.headers.get('Location'), expected, query);
+        eq((await get(response.headers.get('Location'))).status, 200, query);
       }
+    });
 
-      const excluded = await get('/projections/VAT%20Rates/v1?fby_exclude=seasons&fby_exclude=park');
-      eq(excluded.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_exclude=park&fby_exclude=seasons`);
+    it('should redirect to a destination that serves the page and format the request would have been served', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const redirect = await get('/projections/VAT%20Rates/v1?fby_page_size=1&fby_page=3&fby_format=json&fby_page=2&fby_page_size=2&fby_format=csv&fby_page=3');
+      eq(redirect.status, 307);
+      eq(redirect.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=json&fby_format=csv&fby_page=3&fby_page=2&fby_page=3&fby_page_size=1&fby_page_size=2`);
+
+      const response = await get(redirect.headers.get('Location'));
+      eq(response.status, 200);
+      deq((await response.json()).map(({ type }) => type), ['c']);
     });
 
     it('should redirect requests that differ in their encoding to one address', async (t) => {
