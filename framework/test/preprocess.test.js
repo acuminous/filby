@@ -28,8 +28,8 @@ const ADD_PITCH = YAML.stringify([
       Number: 'INTEGER',
       'Pitch Name': { type: 'TEXT', nullable: false },
       Surface: 'Surface',
-      Length: 'NUMERIC(4,1)',
-      Width: 'NUMERIC(4,1)',
+      Length: { type: 'NUMERIC(4,1)', json: 'string' },
+      Width: { type: 'NUMERIC(4,1)', json: 'string' },
       Opens: 'TIMESTAMP WITH TIME ZONE',
       Checked: 'TIMESTAMP(0) WITH TIME ZONE',
       Visitors: { type: 'BIGINT', json: 'number' },
@@ -43,7 +43,7 @@ const ADD_PITCH = YAML.stringify([
 ]);
 
 const ADD_TARIFF = YAML.stringify([
-  { operation: 'ADD_ENTITY', name: 'Tariff', version: 1, fields: { Code: 'TEXT', Price: 'NUMERIC', Notes: 'JSON' }, key: ['Code'] },
+  { operation: 'ADD_ENTITY', name: 'Tariff', version: 1, fields: { Code: 'TEXT', Price: { type: 'NUMERIC', json: 'string' }, Notes: 'JSON' }, key: ['Code'] },
 ]);
 
 const PITCH = '/entities/Pitch/v1/preprocess';
@@ -511,7 +511,7 @@ describe('Preprocess', () => {
       deq(compared, { failures: [], rows: ['identical', 'new'], missing: [{ park_code: 'DC', number: 2 }] });
       eq(result(compared), true, JSON.stringify(result.errors));
       const failed = await (await post(PITCH, failing)).json();
-      eq(failed.failures.length, 2);
+      eq(failed.failures.length, 3);
       eq(result(failed), true, JSON.stringify(result.errors));
       eq(result({ failures: [{ row: 0 }] }), false);
       eq(result({ ...compared, rows: ['missing', 'new'] }), false);
