@@ -45,6 +45,8 @@ declare class Filby {
     #private;
 }
 
+declare function getTouchedEntities(filename: string, content: string): TouchedEntities;
+
 type PoolConfig = pg.PoolConfig;
 type Config = {
     database?: PoolConfig;
@@ -154,10 +156,32 @@ type Bundle = {
     changeSets: BundleChangeSet[];
     documents: Record<string, Record<string, unknown>[]>;
 };
+type TouchedEntity = {
+    name: string;
+    version: number;
+};
+type ChangeSetTouch = {
+    operation: "ADD_CHANGE_SET";
+    description: string;
+    effective: Date;
+    entities: TouchedEntity[];
+};
+type EntityTouch = {
+    operation: "ALTER_ENTITY" | "DROP_ENTITY";
+    entities: TouchedEntity[];
+};
+type KnownTouchedEntities = {
+    known: true;
+    operations: (ChangeSetTouch | EntityTouch)[];
+};
+type UnknownTouchedEntities = {
+    known: false;
+};
+type TouchedEntities = KnownTouchedEntities | UnknownTouchedEntities;
 type Documents<T> = {
     documents: T[];
     total: number;
 };
 
-export { Filby };
-export type { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, HandlerContext, Hook, InstanceRecord, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection, StaleInstanceReaped };
+export { Filby, getTouchedEntities };
+export type { Bundle, BundleChangeSet, ChangeSet, ChangeSetTouch, Config, DocumentOptions, Documents, EntityTouch, FetchOptions, HandlerContext, Hook, InstanceRecord, KnownTouchedEntities, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection, StaleInstanceReaped, TouchedEntities, TouchedEntity, UnknownTouchedEntities };

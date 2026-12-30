@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, Filby, HandlerContext, Hook, InstanceRecord, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, StaleInstanceReaped, PoolConfig, Projection } from '../../index.js';
+import { Bundle, BundleChangeSet, ChangeSet, Config, DocumentOptions, Documents, FetchOptions, Filby, HandlerContext, Hook, InstanceRecord, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, StaleInstanceReaped, PoolConfig, Projection, ChangeSetTouch, EntityTouch, TouchedEntities, TouchedEntity, getTouchedEntities } from '../../index.js';
 
 const database: PoolConfig = { host: 'localhost', port: 5432 };
 
@@ -98,4 +98,19 @@ async function usage(): Promise<void> {
   const admin: Response = await filby.fetchAdmin(new Request('http://localhost/admin/projections'), fetchOptions);
 
   await filby.stop();
+
+  const touched: TouchedEntities = getTouchedEntities('001.rates.yaml', '- operation: DROP_ENTITY');
+  if (!touched.known) return;
+  for (const touch of touched.operations) {
+    const entities: TouchedEntity[] = touch.entities;
+    const { name, version }: { name: string; version: number } = entities[0];
+    if (touch.operation === 'ADD_CHANGE_SET') {
+      const changeSetTouch: ChangeSetTouch = touch;
+      const instant: Date = changeSetTouch.effective;
+      const touchDescription: string = changeSetTouch.description;
+    } else {
+      const entityTouch: EntityTouch = touch;
+      const operation: 'ALTER_ENTITY' | 'DROP_ENTITY' = entityTouch.operation;
+    }
+  }
 }
