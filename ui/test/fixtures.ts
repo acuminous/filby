@@ -6,8 +6,8 @@ export type Stub = { status?: number; body?: unknown; text?: string; headers?: R
 export type Routes = Record<string, Stub | ((url: URL) => Stub)>;
 
 export const SERVERS: Server[] = [
-  { id: 'production', name: 'Production' },
-  { id: 'staging', name: 'Staging' },
+  { id: 'production', name: 'Example (Production)', space: 'Example', environment: 'Production' },
+  { id: 'staging', name: 'Example (Staging)', space: 'Example', environment: 'Staging' },
 ];
 
 export function projection(overrides: Partial<ProjectionSummary> = {}): ProjectionSummary {

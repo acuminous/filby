@@ -10,7 +10,7 @@ import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, park, pollin
 import { applied, declaration } from './projectionFixtures';
 
 describe('api', () => {
-  it('lists the servers, keeping only their ids and names', async () => {
+  it('lists the servers, keeping only their ids, names, spaces and environments', async () => {
     const requests = stubApi({ '/config.json': { body: { servers: SERVERS.map((server) => ({ ...server, url: 'https://example.com' })) } } });
     expect(await getServers()).toEqual(SERVERS);
     expect(requests.map(String)).toEqual(['http://localhost/config.json']);
@@ -21,7 +21,7 @@ describe('api', () => {
     stubApi({ '/config.json': { body: { servers: [{ ...SERVERS[0], ...addresses, headers: { Authorization: 'Bearer secret' } }, SERVERS[1]] } } });
     const servers = await getServers();
     expect(servers).toEqual([{ ...SERVERS[0], ...addresses }, SERVERS[1]]);
-    expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name']);
+    expect(Object.keys(servers[1] ?? {})).toEqual(['id', 'name', 'space', 'environment']);
   });
 
   it('lists the projections of a server from its admin handler', async () => {

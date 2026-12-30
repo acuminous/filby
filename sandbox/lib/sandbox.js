@@ -8,7 +8,7 @@ import { listScenarios, loadScenario, SCENARIOS } from './scenarios.js';
 import { createStubServer } from './stub-server.js';
 
 export const DRIVER = '@filby/in-memory-driver';
-export const SERVICE = 'Park DB';
+export const SPACE = 'Park DB';
 export const PORTS = { ui: 4100, control: 4101, stubs: 4102 };
 
 const HOST = '127.0.0.1';
@@ -51,7 +51,7 @@ export function createSandbox({ scenario = 'up-to-date', directory = SCENARIOS, 
 
     const uiFor = (urls) =>
       createUi({
-        servers: loaded.servers.map(({ name: environment, url, branch, upstream }, index) => ({ name: SERVICE, environment, url: url ?? urls[index], source: { driver: DRIVER, ...(branch !== undefined && { branch }) }, ...(upstream !== undefined && { upstream: loaded.servers.find(({ id }) => id === upstream).name }) })),
+        spaces: [{ name: SPACE, source: { driver: DRIVER }, environments: loaded.servers.map(({ name, url, branch }, index) => ({ name, url: url ?? urls[index], ...(branch !== undefined && { branch }) })) }],
         drivers: { [DRIVER]: addressed(driver, loaded.servers) },
         ...loaded.ui,
         ...(dist !== undefined && { dist }),
@@ -299,7 +299,7 @@ function toRow({ namespace, level, name, link }, at) {
 }
 
 function pageOf({ name }) {
-  return toSlug(`${SERVICE} ${name}`);
+  return toSlug(`${SPACE} ${name}`);
 }
 
 function addressed(driver, servers) {

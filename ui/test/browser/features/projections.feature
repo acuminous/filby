@@ -1,11 +1,11 @@
 Feature: Projections
 
 A projection is a view of the reference data that an application can request.
-Filby UI lists the projections of a server, and shows the documents of each one as they stood at any change set.
+Filby UI lists the projections of an environment, and shows the documents of each one as they stood at any change set.
 
 Background:
 
-    Given Rose is using the Park DB Staging server
+    Given Rose is using the Staging environment of Park DB
 
 Rule: A projection is found in the list of projections and opened from its row
 

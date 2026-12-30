@@ -12,9 +12,10 @@ const DIST = path.resolve('test/fixtures/dist');
 const ORIGIN = 'http://ui.test';
 const DRIVER = '@filby/in-memory-driver';
 
-const staging = { name: 'Parks', environment: 'Staging', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
-const production = { name: 'Parks', environment: 'Production', filby: instance(), source: { driver: DRIVER }, upstream: 'Staging' };
-const local = { name: 'Local', filby: instance() };
+const staging = { name: 'Staging', filby: instance(), branch: 'main' };
+const production = { name: 'Production', filby: instance() };
+const local = { name: 'Demo', environments: [{ name: 'Local', filby: instance() }] };
+const parks = (...environments: { name: string; filby: ReturnType<typeof instance>; branch?: string }[]) => ({ name: 'Parks', source: { driver: DRIVER }, environments });
 
 function change(number: number, since: Record<string, string>) {
   const name = `${String(number).padStart(4, '0')}.change.yaml`;
@@ -30,7 +31,7 @@ function ui(changes: unknown[] = [], basePath = '') {
     access: { nobody: { 'parks-staging': ['READ_CHANGES'] }, users: { ada: { 'parks-staging': ['READ_CHANGES'], 'parks-production': ['READ_CHANGES'] } } },
     seed: { changes },
   };
-  return createUi({ dist: DIST, basePath, servers: [production, staging, local], drivers: { [DRIVER]: { factory: createFilbyDriver, options } } });
+  return createUi({ dist: DIST, basePath, spaces: [parks(staging, production), local], drivers: { [DRIVER]: { factory: createFilbyDriver, options } } });
 }
 
 function send(to: Ui, route: string, init: RequestInit = {}) {
@@ -73,7 +74,7 @@ describe('the routes of the Releases page', () => {
       const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { 'parks-staging': new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
       const driver = createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { 'parks-staging': ['READ_CHANGES'] } }, seed: { changes } }, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }] });
       const listed = vi.spyOn(driver, 'listChanges');
-      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } });
+      const made = createUi({ dist: DIST, spaces: [parks(staging)], drivers: { [DRIVER]: driver } });
       const response = await send(made, '/servers/parks-staging/changes?page=2&size=10');
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
@@ -131,7 +132,7 @@ describe('the routes of the Releases page', () => {
 
   describe('/servers/<id>/package-versions', () => {
     const versioned = (number: number, packageVersion: string | undefined, since: Record<string, string> = { 'parks-staging': `2026-12-0${number}T09:00:00.000Z` }) => ({ ...change(number, since), ...(packageVersion && { packageVersion }) });
-    const reading = (driver: ReturnType<typeof createFilbyDriver>) => createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: driver } });
+    const reading = (driver: ReturnType<typeof createFilbyDriver>) => createUi({ dist: DIST, spaces: [parks(staging, production)], drivers: { [DRIVER]: driver } });
     const memory = (changes: unknown[]) => createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { 'parks-staging': ['READ_CHANGES'], 'parks-production': ['READ_CHANGES'] } }, seed: { changes } } as never, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }, { id: 'parks-production', name: 'Production', source: {}, upstream: 'parks-staging' }] });
 
     it('gives the package version of each change asked for, in the order asked, with one request to the driver for each', async () => {
@@ -214,7 +215,7 @@ describe('the routes of the Releases page', () => {
 
     it('reads as the signed-in user', async () => {
       const driver = createFilbyDriver({ options: { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { users: { ada: { 'parks-staging': ['READ_CHANGES'] } } }, seed: { changes: [versioned(1, '1.4.2')] } } as never, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }] });
-      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } });
+      const made = createUi({ dist: DIST, spaces: [parks(staging)], drivers: { [DRIVER]: driver } });
       expect((await (await send(made, '/servers/parks-staging/package-versions?change=change-1')).json()).value.items).toEqual([{ id: 'change-1', version: null }]);
       expect((await (await send(made, '/servers/parks-staging/package-versions?change=change-1', { headers: await signedIn(made, 'ada') })).json()).value.items).toEqual([{ id: 'change-1', version: '1.4.2' }]);
     });
@@ -232,7 +233,7 @@ describe('the routes of the Releases page', () => {
       expect((await send(made, '/servers/parks-staging/package-versions?change=')).status).toBe(400);
       expect((await send(made, asking(10))).status).toBe(200);
       expect((await send(made, `${asking(10)}&change=change-0`)).status).toBe(200);
-      const small = createUi({ dist: DIST, servers: [production, staging], drivers: { [DRIVER]: memory([versioned(1, '1.4.2')]) }, releases: { pageSize: 5 } });
+      const small = createUi({ dist: DIST, spaces: [parks(staging, production)], drivers: { [DRIVER]: memory([versioned(1, '1.4.2')]) }, releases: { pageSize: 5 } });
       expect([(await send(small, asking(5))).status, (await send(small, asking(6))).status]).toEqual([200, 400]);
     });
   });
@@ -240,8 +241,8 @@ describe('the routes of the Releases page', () => {
   it.each(['branches', 'changes', 'package-versions'])('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
     const missing = await send(ui(), `/servers/preview/${route}`);
     expect([missing.status, await missing.json()]).toEqual([404, { error: "Server 'preview' does not exist" }]);
-    const unsourced = await send(ui(), `/servers/local/${route}`);
-    expect([unsourced.status, await unsourced.json()]).toEqual([404, { error: "Server 'local' has no source" }]);
+    const unsourced = await send(ui(), `/servers/demo-local/${route}`);
+    expect([unsourced.status, await unsourced.json()]).toEqual([404, { error: "Server 'demo-local' has no source" }]);
   });
 
   it.each(['branches', 'changes', 'package-versions'])('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
@@ -255,13 +256,13 @@ describe('the routes of the Releases page', () => {
       throw new Error('The repository is down');
     };
     const driver = { ...createFilbyDriver({ options: { users: [] }, servers: [{ id: 'parks-staging', name: 'Staging', source: {} }] }), branch: failing, listChanges: failing };
-    const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: driver } });
+    const made = createUi({ dist: DIST, spaces: [parks(staging)], drivers: { [DRIVER]: driver } });
     const response = await send(made, `/servers/parks-staging/${route}`);
     expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
   });
 
   describe('the hooks option', () => {
-    const config = async (hooks?: unknown) => (await (await send(createUi({ dist: DIST, servers: [local], hooks } as never), '/config.json')).json()).hooks;
+    const config = async (hooks?: unknown) => (await (await send(createUi({ dist: DIST, spaces: [local], hooks } as never), '/config.json')).json()).hooks;
 
     it('tells the browser to read the hook status every minute, whether or not a server has a source, unless the option says otherwise', async () => {
       expect(await config()).toEqual({ refreshInterval: 60000 });
@@ -271,13 +272,13 @@ describe('the routes of the Releases page', () => {
     });
 
     it('rejects an interval that is not a duration, and an option it does not know', () => {
-      expect(() => createUi({ dist: DIST, servers: [local], hooks: { refreshInterval: 'often' } } as never)).toThrow('Invalid config: /hooks/refreshInterval must match format "human-duration"');
-      expect(() => createUi({ dist: DIST, servers: [local], hooks: { retryInterval: '10s' } } as never)).toThrow("Invalid config: /hooks must NOT have additional property 'retryInterval'");
+      expect(() => createUi({ dist: DIST, spaces: [local], hooks: { refreshInterval: 'often' } } as never)).toThrow('Invalid config: /hooks/refreshInterval must match format "human-duration"');
+      expect(() => createUi({ dist: DIST, spaces: [local], hooks: { retryInterval: '10s' } } as never)).toThrow("Invalid config: /hooks must NOT have additional property 'retryInterval'");
     });
   });
 
   describe('the releases option', () => {
-    const config = async (releases?: unknown) => (await (await send(createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } }, releases } as never), '/config.json')).json()).releases;
+    const config = async (releases?: unknown) => (await (await send(createUi({ dist: DIST, spaces: [parks(staging)], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } }, releases } as never), '/config.json')).json()).releases;
 
     it('tells the browser to retry a server that is not responding every 10 seconds for 1 minute, unless the options say otherwise', async () => {
       expect(await config()).toEqual({ refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 });
@@ -296,16 +297,16 @@ describe('the routes of the Releases page', () => {
     it('gives as many changes as the option says when no page size is asked for', async () => {
       const changes = Array.from({ length: 45 }, (_, index) => change(index + 1, { 'parks-staging': new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString() }));
       const options = { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: { 'parks-staging': ['READ_CHANGES'] } }, seed: { changes } };
-      const made = createUi({ dist: DIST, servers: [staging], drivers: { [DRIVER]: { factory: createFilbyDriver, options } }, releases: { pageSize: 7 } } as never);
+      const made = createUi({ dist: DIST, spaces: [parks(staging)], drivers: { [DRIVER]: { factory: createFilbyDriver, options } }, releases: { pageSize: 7 } } as never);
       expect((await (await send(made, '/servers/parks-staging/changes')).json()).value.items).toHaveLength(7);
     });
 
     it('tells the browser nothing about releases when no server has a source', async () => {
-      expect(await (await send(createUi({ dist: DIST, servers: [local], releases: { retryInterval: '2s' } }), '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'local', name: 'Local' }] });
+      expect(await (await send(createUi({ dist: DIST, spaces: [local], releases: { retryInterval: '2s' } }), '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' }] });
     });
 
     it('rejects a releases option that is not an object, or holds something it does not know', () => {
-      const made = (releases: unknown) => () => createUi({ dist: DIST, servers: [local], releases } as never);
+      const made = (releases: unknown) => () => createUi({ dist: DIST, spaces: [local], releases } as never);
       expect(made([])).toThrow('Invalid config: /releases must be object');
       expect(made('10s')).toThrow('Invalid config: /releases must be object');
       expect(made(null)).toThrow('Invalid config: /releases must be object');
@@ -333,7 +334,7 @@ describe('the routes of the Releases page', () => {
       ['pageSize', '10', 'must be integer'],
       ['pageSize', null, 'must be integer'],
     ])('stops as it starts when %s is %j, naming the option and what is allowed', (key, value, problem) => {
-      expect(() => createUi({ dist: DIST, servers: [local], releases: { [key]: value } } as never)).toThrow(`Invalid config: /releases/${key} ${problem}`);
+      expect(() => createUi({ dist: DIST, spaces: [local], releases: { [key]: value } } as never)).toThrow(`Invalid config: /releases/${key} ${problem}`);
     });
   });
 

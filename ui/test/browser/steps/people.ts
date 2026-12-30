@@ -1,14 +1,14 @@
 import { expect } from '@playwright/test';
 
-import type { Person, Server } from '../support/holidayPark.js';
+import type { Environment, Person } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { addresses } from '../support/navigation.js';
 import { type Context, personOf } from '../support/world.js';
 
 export default library()
-  .given('$Person is using the $Server server', async ({ page, world }, person: Person, server: Server) => {
-    Object.assign(world, { person, server });
-    await page.goto(addresses.projections(server));
+  .given('$Person is using the $Environment', async ({ page, world }, person: Person, environment: Environment) => {
+    Object.assign(world, { person, environment });
+    await page.goto(addresses.projections(environment));
   })
   .given('she has not signed in', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Sign in to / }), 'She is offered the chance to sign in').toBeVisible();

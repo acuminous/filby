@@ -23,7 +23,7 @@ export function usage() {
     'Serves a UI for the Filby applications that the file lists.',
     'The file holds the configuration as JSON:',
     '',
-    '  { "servers": [{ "name": "Production", "url": "https://refdata.example.com" }] }',
+    '  { "spaces": [{ "name": "Park DB", "environments": [{ "name": "Production", "url": "https://refdata.example.com" }] }] }',
     '',
     'A relative path is taken from the working directory.',
     'Use --env to name a file of environment variables, such as the secrets a driver or a session store reads.',
@@ -67,7 +67,7 @@ async function read(file, location) {
 }
 
 async function withDrivers(config, file, location) {
-  const names = [...new Set(config.servers.flatMap((server) => server.source?.driver ?? []))];
+  const names = [...new Set(config.spaces.flatMap((space) => space.source?.driver ?? []))];
   if (names.length === 0) return config;
   const drivers = {};
   for (const name of names) drivers[name] = { factory: await importFactory(name, file, location), options: config.drivers?.[name] ?? {} };

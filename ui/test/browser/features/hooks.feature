@@ -1,11 +1,11 @@
 Feature: Hooks
 
 A hook notifies an application when a projection it reads has changed.
-Filby UI lists the hooks of a server, and shows the projections each hook notifies of.
+Filby UI lists the hooks of an environment, and shows the projections each hook notifies of.
 
 Background:
 
-    Given Rose is using the Park DB Staging server
+    Given Rose is using the Staging environment of Park DB
 
 Scenario: Each hook is listed with the event that fires it and the projections it watches
 

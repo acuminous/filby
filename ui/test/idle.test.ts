@@ -18,9 +18,9 @@ const START = Date.parse('2026-12-01T09:00:00Z');
 const KEY = Buffer.alloc(32, 7).toString('base64');
 const NOT_SIGNED_IN = { ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } };
 
-const servers = [
-  { name: 'Staging', filby: instance(), source: { driver: '@example/repository', branch: 'main' } },
-  { name: 'Local', filby: instance() },
+const spaces = [
+  { name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Staging', filby: instance(), branch: 'main' }] },
+  { name: 'Demo', environments: [{ name: 'Local', filby: instance() }] },
 ];
 
 function keeping() {
@@ -51,7 +51,7 @@ function keeping() {
 }
 
 function world<Supplied extends StubDriver | ((setup: DriverSetup) => StubDriver) = StubDriver>(sessions?: { idleTimeout?: string; store?: SessionStore }, driver = stubDriver(interfaceVersion) as Supplied, clock = { now: START }) {
-  const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': driver }, sessions: { idleTimeout: '10m', ...sessions } } as never, { now: () => clock.now, env: { [KEY_VARIABLE]: KEY } });
+  const ui = createUi({ dist: DIST, spaces, drivers: { '@example/repository': driver }, sessions: { idleTimeout: '10m', ...sessions } } as never, { now: () => clock.now, env: { [KEY_VARIABLE]: KEY } });
   return { ui, driver, clock };
 }
 
@@ -71,7 +71,7 @@ async function user(ui: Ui, cookie: string, idle?: number) {
 describe('a session that is not used', () => {
   it('lasts twenty minutes when the configuration gives no idle timeout', async () => {
     const clock = { now: START };
-    const ui = createUi({ dist: DIST, servers, drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never, { now: () => clock.now });
+    const ui = createUi({ dist: DIST, spaces, drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never, { now: () => clock.now });
     const cookie = await signedIn(ui);
     clock.now = START + 20 * MINUTE - 1;
     expect(await user(ui, cookie)).toEqual({ ok: true, value: ADA });
@@ -96,14 +96,14 @@ describe('a session that is not used', () => {
     for (let minute = 1; minute < 10; minute += 1) {
       clock.now = START + minute * MINUTE;
       expect(await user(ui, cookie, minute * 60)).toEqual({ ok: true, value: ADA });
-      expect(await (await ask(ui, '/servers/staging/access', cookie, minute * 60)).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS']);
+      expect(await (await ask(ui, '/servers/parks-staging/access', cookie, minute * 60)).json()).toEqual(['READ_CHANGES', 'READ_DRAFTS']);
     }
     clock.now = START + 10 * MINUTE;
     driver.calls.length = 0;
-    expect(await (await ask(ui, '/servers/staging/access', cookie, 600)).json()).toEqual(['READ_CHANGES']);
+    expect(await (await ask(ui, '/servers/parks-staging/access', cookie, 600)).json()).toEqual(['READ_CHANGES']);
     expect(driver.calls).toEqual([
       { operation: 'signOut', request: { session: 'session 1;=' } },
-      { operation: 'access', request: { server: 'staging' } },
+      { operation: 'access', request: { server: 'parks-staging' } },
     ]);
     const response = await ask(ui, '/drivers/example-repository/user', cookie, 600);
     expect(await response.json()).toEqual(NOT_SIGNED_IN);

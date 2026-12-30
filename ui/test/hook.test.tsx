@@ -88,7 +88,7 @@ describe('Hook', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('httpbin/add-change-set/*');
     expect(main().getByText('Tells httpbin about every new change set')).toBeTruthy();
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(trail.textContent).toBe('ProductionHookshttpbin/add-change-set/*');
+    expect(trail.textContent).toBe('ExampleProductionHookshttpbin/add-change-set/*');
     expect(within(trail).getByRole('link', { name: 'Hooks' }).getAttribute('href')).toBe('/production/hooks');
     expect(main().queryByRole('tablist')).toBeNull();
   });
@@ -259,7 +259,7 @@ describe('Hook', () => {
     const requests = stubApi({ ...production(), ...serverRoutes('staging', { projections: [projection(VAT_RATES)], hooks: [EVERY] }) });
     renderAt('/staging/hooks/httpbin%2Fadd-change-set%2F*');
     expect((await notifications()).rows).toEqual([[undefined, '', 'VAT Rates v1', '', '', 'OK']]);
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingHookshttpbin/add-change-set/*');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleStagingHookshttpbin/add-change-set/*');
     expect(hookRequests(requests)).toEqual(['/servers/staging/admin/hooks/httpbin%2Fadd-change-set%2F*']);
   });
 

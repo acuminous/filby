@@ -49,8 +49,8 @@ describe('Enums', () => {
         ['VAT Code', 'vat_code', 'Standard', '2 fields'],
       ],
     });
-    expect(screen.getByRole('heading').textContent).toBe('Enums');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Enums');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
   });
 
   it('lists the enums of the server in the address', async () => {

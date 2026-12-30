@@ -43,7 +43,7 @@ describe('Under a base path', () => {
     for (const url of ['/filby', '/filby/']) {
       const { unmount } = renderAt(url);
       expect(await within(screen.getByRole('main')).findByRole('link', { name: 'Parks v1' })).toBeTruthy();
-      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
       unmount();
     }
   });

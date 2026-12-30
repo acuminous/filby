@@ -4,7 +4,7 @@ import type { Row, Versioned } from '../support/dictionary.js';
 import { library } from '../support/library.js';
 import { expectRows, expectRowsAmong, rowNamed } from '../support/listings.js';
 import { addresses, chooseFromMenu } from '../support/navigation.js';
-import { type Context, serverOf } from '../support/world.js';
+import { type Context, environmentOf } from '../support/world.js';
 
 export default library()
   .given('she has listed the hooks', list)
@@ -19,10 +19,10 @@ export default library()
   .then('she is shown the $Hook hook, fired by $Event', async ({ page, world }, hook: string, event: string) => {
     await expect(page.getByRole('heading', { level: 1 }), 'The hook she is shown').toHaveText(hook);
     await expect(page.locator('main dl.facts dd'), `The event that fires ${hook}`).toHaveText(event);
-    await expect(page, `She is at the ${hook} hook`).toHaveURL(addresses.hook(serverOf(world), hook));
+    await expect(page, `She is at the ${hook} hook`).toHaveURL(addresses.hook(environmentOf(world), hook));
   })
   .when('she looks at the $Hook hook', async ({ page, world }, hook: string) => {
-    await page.goto(addresses.hook(serverOf(world), hook));
+    await page.goto(addresses.hook(environmentOf(world), hook));
   })
   .then('she sees that it notifies of $Projection alone', async ({ page }, { name, version }: Versioned) => {
     await expectRows(notifications(page), [{ Projection: `${name} v${version}` }], 'The projections the hook notifies of');
@@ -37,7 +37,7 @@ export default library()
   });
 
 async function list({ page, world }: Context) {
-  await chooseFromMenu(page, serverOf(world), 'Hooks');
+  await chooseFromMenu(page, environmentOf(world), 'Hooks');
 }
 
 function notifications(page: Context['page']) {

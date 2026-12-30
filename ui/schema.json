@@ -8,94 +8,19 @@
       "description": "Path or URL of the Filby UI schema used by editors for validation and completion.",
       "type": "string"
     },
-    "servers": {
-      "description": "Filby servers to connect to. The first server supplies the projections shown when you open Filby UI.",
+    "spaces": {
+      "description": "Spaces to show. A space is one set of reference data, with the Filby service that serves it in each environment. The first environment of the first space supplies the projections shown when you open Filby UI.",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "name": {
-            "description": "Name of the service, for example Park DB. Use the same name for all its environments. The name and environment determine the server ID.",
+            "description": "Name of the space, for example Park DB.",
             "type": "string",
             "pattern": "[A-Za-z0-9]"
-          },
-          "environment": {
-            "description": "Environment in which the service runs, for example Staging or Production. Give each environment of the same service a distinct name.",
-            "type": "string",
-            "pattern": "[A-Za-z0-9]"
-          },
-          "url": {
-            "description": "Base URL of the Filby service, including http:// or https://. Filby UI appends the projection and admin API paths.",
-            "type": "string",
-            "format": "web-address"
-          },
-          "apiPath": {
-            "description": "Path to the projection API relative to the server URL.",
-            "type": "string",
-            "default": "/api"
-          },
-          "adminPath": {
-            "description": "Path to the admin API relative to the server URL.",
-            "type": "string",
-            "default": "/admin"
-          },
-          "headers": {
-            "description": "HTTP headers to send with every API request to this server. Use FILBY_UI_<ID>_AUTHORIZATION for credentials.",
-            "type": "object",
-            "additionalProperties": { "type": "string" }
-          },
-          "tour": {
-            "description": "Guided tour offered when a user first opens this server in Filby UI.",
-            "type": "object",
-            "properties": {
-              "steps": {
-                "description": "One or more steps in the order the user should follow them.",
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "description": "Page to open within this server, for example /projections. Omit the UI base path and server ID.",
-                      "type": "string",
-                      "pattern": "^/"
-                    },
-                    "target": {
-                      "description": "CSS selector of the element to highlight on this page.",
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "title": {
-                      "description": "Heading for this step of the tour.",
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "text": {
-                      "description": "Instructions to display for this step, in plain text.",
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "environment": {
-                      "description": "Environment of the same service whose page this step opens, for example Production. Omit it for a page on this server.",
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "signIn": {
-                      "description": "ID of the source control user the following steps need. The step asks the reader to sign in as this user and waits until they have. The tour skips it when that user is already signed in.",
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "required": ["path", "title", "text"],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": ["steps"],
-            "additionalProperties": false
           },
           "source": {
-            "description": "Connect this server to source control to manage releases. Specify a driver and its settings for this server, such as the branch.",
+            "description": "Connect this space to source control to manage releases. Specify a driver, with any settings the driver reads for every environment of the space. Each environment adds its branch. Omit the source for a space that is read only.",
             "type": "object",
             "properties": {
               "driver": {
@@ -106,16 +31,100 @@
             },
             "required": ["driver"]
           },
-          "upstream": {
-            "description": "Environment of the same service that supplies releases to this server. For example, set this to Staging on the Production server. Omit it on the first server in a pipeline.",
-            "type": "string",
-            "pattern": "[A-Za-z0-9]"
+          "environments": {
+            "description": "Environments of the space, in the order that releases pass through them. Each environment receives its releases from the one before it.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Name of the environment, for example Staging or Production. Give each environment of a space a distinct name. The names of the space and the environment determine the environment ID.",
+                  "type": "string",
+                  "pattern": "[A-Za-z0-9]"
+                },
+                "url": {
+                  "description": "Base URL of the Filby service, including http:// or https://. Filby UI appends the projection and admin API paths.",
+                  "type": "string",
+                  "format": "web-address"
+                },
+                "apiPath": {
+                  "description": "Path to the projection API relative to the environment URL.",
+                  "type": "string",
+                  "default": "/api"
+                },
+                "adminPath": {
+                  "description": "Path to the admin API relative to the environment URL.",
+                  "type": "string",
+                  "default": "/admin"
+                },
+                "headers": {
+                  "description": "HTTP headers to send with every API request to this environment. Use FILBY_UI_<ID>_AUTHORIZATION for credentials.",
+                  "type": "object",
+                  "additionalProperties": { "type": "string" }
+                },
+                "branch": {
+                  "description": "Branch in source control that holds the releases of this environment, for example main. Give it only when the space has a source.",
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "tour": {
+                  "description": "Guided tour offered when a user first opens this environment in Filby UI.",
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "One or more steps in the order the user should follow them.",
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "description": "Page to open within this environment, for example /projections. Omit the UI base path and environment ID.",
+                            "type": "string",
+                            "pattern": "^/"
+                          },
+                          "target": {
+                            "description": "CSS selector of the element to highlight on this page.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "title": {
+                            "description": "Heading for this step of the tour.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "text": {
+                            "description": "Instructions to display for this step, in plain text.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "environment": {
+                            "description": "Name of another environment of the same space whose page this step opens, for example Production. Omit it for a page in this environment.",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "signIn": {
+                            "description": "ID of the source control user the following steps need. The step asks the reader to sign in as this user and waits until they have. The tour skips it when that user is already signed in.",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": ["path", "title", "text"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["steps"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["name", "url"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["name", "url"],
-        "dependencies": {
-          "upstream": ["source", "environment"]
-        },
+        "required": ["name", "environments"],
         "additionalProperties": false
       }
     },
@@ -125,7 +134,7 @@
       "pattern": "^(/|$)"
     },
     "drivers": {
-      "description": "Options shared by all servers using a driver, keyed by the package name in source.driver.",
+      "description": "Options shared by all spaces using a driver, keyed by the package name in source.driver.",
       "type": "object",
       "additionalProperties": { "type": "object" }
     },
@@ -160,7 +169,7 @@
       "additionalProperties": false
     },
     "hooks": {
-      "description": "Settings for monitoring hook notifications across all servers.",
+      "description": "Settings for monitoring hook notifications across all environments.",
       "type": "object",
       "properties": {
         "refreshInterval": {
@@ -173,7 +182,7 @@
       "additionalProperties": false
     },
     "releases": {
-      "description": "Settings for loading changes and monitoring deployments across all servers.",
+      "description": "Settings for loading changes and monitoring deployments across all environments.",
       "type": "object",
       "properties": {
         "refreshInterval": {
@@ -183,7 +192,7 @@
           "default": "1m"
         },
         "retryInterval": {
-          "description": "Delay between retries when Filby UI cannot read migrations from a server or changes from a driver. Use a positive duration such as 10s.",
+          "description": "Delay between retries when Filby UI cannot read migrations from an environment or changes from a driver. Use a positive duration such as 10s.",
           "type": "string",
           "format": "positive-human-duration",
           "default": "10s"
@@ -205,7 +214,7 @@
       "additionalProperties": false
     },
     "requestTimeout": {
-      "description": "How long Filby UI waits for a Filby server to answer a request in full, before treating the server as unreachable. Use a duration from 1s to 5m, in whole milliseconds, such as 30s.",
+      "description": "How long Filby UI waits for a Filby service to answer a request in full, before treating it as unreachable. Use a duration from 1s to 5m, in whole milliseconds, such as 30s.",
       "type": "string",
       "format": "positive-human-duration",
       "default": "30s"
@@ -216,6 +225,6 @@
       "default": "relative"
     }
   },
-  "required": ["servers"],
+  "required": ["spaces"],
   "additionalProperties": false
 }

@@ -81,13 +81,19 @@ export async function open({ changes = [], drafts = [], releases = [], applied: 
     access: { nobody, users: Object.fromEntries(Object.keys(NAMES).map((userName) => [userName, access[userName as UserName] ?? { 'parks-development': FIRST, 'parks-staging': LATER }])) },
     seed: { changes: changes.map((each) => ({ packageVersion: UNSTATED, ...each })), drafts: drafts.map((each) => ({ packageVersion: UNSTATED, ...each })), releases },
   };
-  const servers = [
-    { name: 'Parks', environment: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
-    { name: 'Parks', environment: 'Staging', filby: filby(staging), source: { driver: DRIVER }, upstream: 'Development' },
+  const spaces = [
+    {
+      name: 'Parks',
+      source: { driver: DRIVER },
+      environments: [
+        { name: 'Development', filby: filby(development), branch: 'main' },
+        { name: 'Staging', filby: filby(staging) },
+      ],
+    },
   ];
   const driver = createFilbyDriver({ options: settings as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'parks-development', name: 'Development', source: { branch: 'main' } }, { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' }] });
   alter?.(driver);
-  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: driver }, ...(options && { releases: options }), ...(hookOptions && { hooks: hookOptions }) } as never));
+  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: driver }, ...(options && { releases: options }), ...(hookOptions && { hooks: hookOptions }) } as never));
   if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
   renderAt(url);
   const acting = async (userName: UserName) => {

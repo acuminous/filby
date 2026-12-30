@@ -39,8 +39,8 @@ describe('Entities', () => {
         ['Park Season v2\n2 versions', 'park_code, customer_type', '3', 'Parks (Detailed)'],
       ],
     });
-    expect(screen.getByRole('heading').textContent).toBe('Entities');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Entities');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
   });
 
   it('marks an entity that no projection reads', async () => {

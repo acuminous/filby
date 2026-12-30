@@ -66,7 +66,7 @@ describe('Projection', () => {
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAT Rates');
       expect(screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent).toBe('v1');
       expect(screen.getByText('The VAT rates that apply to models')).toBeTruthy();
-      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionProjectionsVAT Rates v1');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProductionProjectionsVAT Rates v1');
       expect(screen.queryByRole('navigation', { name: 'Version' })).toBeNull();
     });
 

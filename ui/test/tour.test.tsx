@@ -69,7 +69,7 @@ describe('Tour', () => {
     it('offers the tour of the server on screen the first time the UI is used', async () => {
       toured();
       renderAt('/production/entities');
-      expect((await offer()).getByText('Take a tour of Production?')).toBeTruthy();
+      expect((await offer()).getByText('Take a tour of Example (Production)?')).toBeTruthy();
     });
 
     it('makes no offer for a server without a tour, and shows no way to start one', async () => {

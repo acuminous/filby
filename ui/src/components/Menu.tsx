@@ -32,13 +32,12 @@ export function Menu({ servers, viewed, section }: Props) {
         <Layers size={18} strokeWidth={2.25} aria-hidden="true" />
         Filby
       </a>
-      <nav aria-label="Servers">
-        {groupsOf(servers).map(({ service, members }) => {
+      <nav aria-label="Spaces">
+        {groupsOf(servers).map(({ space, members }) => {
           const entries = members.map((server) => <Entry key={server.id} server={server} open={isOpen(server)} current={server.id === viewed?.id ? section : undefined} onToggle={() => (chosen.value = { ...chosen.value, [server.id]: !isOpen(server) })} />);
-          if (service === undefined) return entries;
           return (
-            <section key={`service/${service}`} class="service" aria-label={service}>
-              <h2>{service}</h2>
+            <section key={space} class="space" aria-label={space}>
+              <h2>{space}</h2>
               {entries}
             </section>
           );
@@ -72,7 +71,7 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
             </span>
           )}
         </span>
-        <span>{server.environment ?? server.name}</span>
+        <span>{server.environment}</span>
         {marker && <span class="sr-only">{MARKERS[marker]}</span>}
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
@@ -82,11 +81,11 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
 }
 
 function groupsOf(servers: Server[]) {
-  const groups: { service: string | undefined; members: Server[] }[] = [];
+  const groups: { space: string; members: Server[] }[] = [];
   for (const server of servers) {
-    const group = server.environment === undefined ? undefined : groups.find(({ service }) => service === server.service);
+    const group = groups.find(({ space }) => space === server.space);
     if (group) group.members.push(server);
-    else groups.push({ service: server.environment === undefined ? undefined : server.service, members: [server] });
+    else groups.push({ space: server.space, members: [server] });
   }
   return groups;
 }
@@ -116,7 +115,7 @@ function Kinds({ server, current, trouble, releases }: { server: Server; current
   const lists = useLists(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
   return (
-    <ul aria-label={server.environment ?? server.name}>
+    <ul aria-label={server.environment}>
       {KINDS.map((kind) => {
         const Icon = ICONS[kind];
         return (

@@ -141,7 +141,7 @@ describe('Menu', () => {
     fireEvent.click(within(await menu().findByRole('list', { name: 'Staging' })).getByText('Entities'));
     await waitFor(() => expect(location.pathname).toBe('/staging/entities'));
     expect(await screen.findByRole('heading', { name: 'Entities' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Staging');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleStaging');
     expect(servers()).toEqual([
       ['Production', 'true'],
       ['Staging', 'true'],
@@ -203,12 +203,11 @@ describe('Menu', () => {
     expect(menu().queryAllByRole('button')).toEqual([]);
   });
 
-  describe('with servers that have an environment', () => {
+  describe('with several spaces', () => {
     const PARKS = [
-      { id: 'park-db-staging', name: 'Park DB (staging)', service: 'Park DB', environment: 'staging' },
-      { id: 'prices', name: 'Prices' },
-      { id: 'park-db-production', name: 'Park DB (production)', service: 'Park DB', environment: 'production' },
-      { id: 'offers-live', name: 'Offers (live)', service: 'Offers', environment: 'live' },
+      { id: 'park-db-staging', name: 'Park DB (staging)', space: 'Park DB', environment: 'staging' },
+      { id: 'park-db-production', name: 'Park DB (production)', space: 'Park DB', environment: 'production' },
+      { id: 'offers-live', name: 'Offers (live)', space: 'Offers', environment: 'live' },
     ];
 
     function routes(): Routes {
@@ -216,19 +215,18 @@ describe('Menu', () => {
       return Object.assign({ '/config.json': { body: { servers: PARKS } } }, ...each);
     }
 
-    it('groups them under their name, where each is a row named by its environment, and leaves a server without one as a row of its own', async () => {
+    it('groups the environments under the name of their space, where each is a row named by its own name', async () => {
       stubApi(routes());
       renderAt('/park-db-production/entities');
       await kinds('production');
-      const blocks = [...(menu().getByRole('navigation', { name: 'Servers' }).children as HTMLCollectionOf<HTMLElement>)].map((block) => [block.getAttribute('aria-label'), block.querySelector('h2')?.textContent, ...within(block).getAllByRole('button').map((button) => button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent)]);
+      const blocks = [...(menu().getByRole('navigation', { name: 'Spaces' }).children as HTMLCollectionOf<HTMLElement>)].map((block) => [block.getAttribute('aria-label'), block.querySelector('h2')?.textContent, ...within(block).getAllByRole('button').map((button) => button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent)]);
       expect(blocks).toEqual([
         ['Park DB', 'Park DB', 'staging', 'production'],
-        [null, undefined, 'Prices'],
         ['Offers', 'Offers', 'live'],
       ]);
     });
 
-    it('starts the breadcrumb with the name and then the environment', async () => {
+    it('starts the breadcrumb with the space and then the environment', async () => {
       stubApi(routes());
       renderAt('/park-db-production/entities');
       await kinds('production');

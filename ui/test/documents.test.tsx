@@ -175,7 +175,7 @@ describe('Documents', () => {
     renderAt(`${AT}/2`);
     expect(await screen.findByText('1–2 of 5')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Parks');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionProjectionsParks v1Change set 2');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProductionProjectionsParks v1Change set 2');
     expect((await picker()).getByRole('button').textContent).toBe('#22021 ParksJan 1, 2021, 12:00 AMlive');
     expect(sent(requests)).toEqual([request('fby_change_set_id=2')]);
   });

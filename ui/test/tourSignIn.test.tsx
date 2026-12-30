@@ -19,11 +19,8 @@ const STEPS = [
 
 function open(steps: unknown[] = STEPS) {
   const source = { driver: '@example/repository' };
-  const servers = [
-    { name: 'Parks', environment: 'Staging', filby: emptyFilby(), source, tour: { steps } },
-    { name: 'Parks', environment: 'Production', filby: emptyFilby(), source, upstream: 'Staging' },
-  ];
-  browse(createUi({ dist: DIST, servers, drivers: { '@example/repository': stubDriver(interfaceVersion, 'PASSWORD', 'Example Repository') } } as never));
+  const spaces = [{ name: 'Parks', source, environments: [{ name: 'Staging', filby: emptyFilby(), tour: { steps } }, { name: 'Production', filby: emptyFilby() }] }];
+  browse(createUi({ dist: DIST, spaces, drivers: { '@example/repository': stubDriver(interfaceVersion, 'PASSWORD', 'Example Repository') } } as never));
   renderAt('/parks-staging/entities');
 }
 

@@ -50,8 +50,8 @@ describe('Projections', () => {
         ['VAT Rates v1', '', 'VAT Rate v1', '0'],
       ],
     });
-    expect(screen.getByRole('heading').textContent).toBe('Projections');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Projections');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
     expect(requests.map(String)).toContain('http://localhost/servers/production/api/changelog?projection=VAT+Rates&version=1');
     expect(requests.filter(({ pathname }) => pathname.startsWith('/servers/staging/')).map(({ pathname }) => pathname)).toEqual(['/servers/staging/admin/status']);
   });
@@ -70,14 +70,14 @@ describe('Projections', () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/staging/projections');
     expect((await table()).rows).toEqual([['Beaches v1', 'The beaches the parks reach', 'Beach v1', '1']]);
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Staging');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleStaging');
   });
 
   it("lists the first server's projections at /", async () => {
     stubApi({ ...production(), ...staging() });
     renderAt('/');
     expect((await table()).rows.map(([name]) => name)).toEqual(['Parks v1', 'Summary v3', 'VAT Rates v1']);
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
   });
 
   it('shows a projection with versions 1 and 2 once, as version 2 with its number of versions', async () => {

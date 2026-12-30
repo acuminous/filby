@@ -9,8 +9,8 @@ export const CONFIG = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 
 
 export type Person = { userName: string; password: string; name: string; firstName: string };
 
-export type Server = { id: string; name: string; environment: string };
+export type Environment = { id: string; name: string; space: string; called: string };
 
 export const PEOPLE: Person[] = CONFIG.drivers[DRIVER].users.map((user: { userName: string; password: string; name: string }) => ({ ...user, firstName: user.name.split(' ')[0] }));
 
-export const SERVERS: Server[] = CONFIG.servers.map((server: { name: string; environment: string }) => ({ id: toId(fullName(server)), name: `${server.name} ${server.environment}`, environment: server.environment }));
+export const ENVIRONMENTS: Environment[] = CONFIG.spaces.flatMap((space: { name: string; environments: { name: string }[] }) => space.environments.map(({ name }) => ({ id: toId(fullName(space.name, name)), name, space: space.name, called: `${name} environment of ${space.name}` })));

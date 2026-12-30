@@ -152,7 +152,7 @@ describe('Entity', () => {
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
       expect(main().getByText('When each park opens to guests and owners')).toBeTruthy();
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-      expect(trail.textContent).toBe('ProductionEntitiesPark Season v2');
+      expect(trail.textContent).toBe('ExampleProductionEntitiesPark Season v2');
       expect(within(trail).getByRole('link', { name: 'Entities' }).getAttribute('href')).toBe('/production/entities');
     });
 
@@ -204,7 +204,7 @@ describe('Entity', () => {
       expect(main().getByRole('link', { name: 'Seasons v1' })).toBeTruthy();
       expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Park Season');
-      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ProductionEntitiesPark Season v1');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProductionEntitiesPark Season v1');
       expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual([
         '/servers/production/admin/entities/Park%20Photo/v1',
         '/servers/production/admin/entities/Park%20Season/v2',
@@ -238,7 +238,7 @@ describe('Entity', () => {
       renderAt('/staging/entities/Beach/v1/design');
       await section('Fields');
       expect(fieldNames()).toEqual(['code', 'name']);
-      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingEntitiesBeach v1');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleStagingEntitiesBeach v1');
       expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/entities/'))).toEqual(['/servers/staging/admin/entities/Beach/v1/change-sets', '/servers/staging/admin/entities/Beach/v1']);
     });
 

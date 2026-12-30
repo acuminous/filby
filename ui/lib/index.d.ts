@@ -23,27 +23,29 @@ export interface Source {
   [key: string]: unknown;
 }
 
-export interface UrlServer {
+export interface UrlEnvironment {
   name: string;
-  environment?: string;
   url: string;
   apiPath?: string;
   adminPath?: string;
   headers?: Record<string, string>;
+  branch?: string;
   tour?: Tour;
-  source?: Source;
-  upstream?: string;
   filby?: never;
 }
 
-export interface FilbyServer {
+export interface FilbyEnvironment {
   name: string;
-  environment?: string;
   filby: FilbyHandlers;
+  branch?: string;
   tour?: Tour;
-  source?: Source;
-  upstream?: string;
   url?: never;
+}
+
+export interface Space {
+  name: string;
+  source?: Source;
+  environments: Array<UrlEnvironment | FilbyEnvironment>;
 }
 
 export type SuppliedDriver = Driver | DriverFactory<never> | { factory: DriverFactory<never>; options?: unknown };
@@ -67,7 +69,7 @@ export interface HooksOptions {
 }
 
 export interface UiOptions {
-  servers: Array<UrlServer | FilbyServer>;
+  spaces: Space[];
   drivers?: Record<string, SuppliedDriver>;
   sessions?: SessionsOptions;
   hooks?: HooksOptions;

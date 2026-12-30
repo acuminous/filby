@@ -1,11 +1,11 @@
 Feature: Releases
 
-Filby UI lists the changes made to a server, with the author of each one.
+Filby UI lists the changes made to an environment, with the author of each one.
 A change begins as a draft, which is shown only to the people who may read it, with what each of them can do next.
 
 Background:
 
-    Given Rose is looking at the releases of the Park DB Staging server
+    Given Rose is looking at the releases of the Staging environment of Park DB
 
 Rule: A draft is shown only to someone who has signed in
 

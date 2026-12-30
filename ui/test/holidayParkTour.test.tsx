@@ -18,7 +18,8 @@ const CONFIG = path.resolve(import.meta.dirname, '../../examples/holiday-park/fi
 const RECORDING = path.resolve(import.meta.dirname, 'fixtures/holiday-park.json');
 const KEPT = ['content-type', 'x-total-count', 'link'];
 
-const [{ name, tour }] = JSON.parse(readFileSync(CONFIG, 'utf8')).servers as [{ name: string; tour: Tour }];
+const [space] = JSON.parse(readFileSync(CONFIG, 'utf8')).spaces as [{ name: string; environments: [{ name: string; tour: Tour }] }];
+const [{ name: environment, tour }] = space.environments;
 const source = process.env.FILBY_UI_RECORD;
 const recorded: Record<string, Recorded> = source ? {} : JSON.parse(readFileSync(RECORDING, 'utf8'));
 
@@ -27,7 +28,7 @@ describe('The holiday park tour', () => {
     vi.stubGlobal('fetch', async (input: string | URL) => {
       const url = new URL(String(input), 'http://localhost');
       const key = `${url.pathname}${url.search}`;
-      if (url.pathname === '/config.json') return respond({ status: 200, headers: {}, body: { servers: [{ id: 'example', name, tour }] } });
+      if (url.pathname === '/config.json') return respond({ status: 200, headers: {}, body: { servers: [{ id: 'example', name: `${space.name} (${environment})`, space: space.name, environment, tour }] } });
       if (source && !recorded[key]) recorded[key] = await record(`${source}${key}`);
       return respond(recorded[key] ?? { status: 404, headers: {}, body: { error: `No recorded response for ${key}` } });
     });

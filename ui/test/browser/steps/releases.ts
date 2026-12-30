@@ -1,15 +1,15 @@
 import { expect } from '@playwright/test';
 
-import type { Person, Server } from '../support/holidayPark.js';
+import type { Environment, Person } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { rowsIn } from '../support/listings.js';
 import { addresses } from '../support/navigation.js';
 import { type Context, changeOf } from '../support/world.js';
 
 export default library()
-  .given('$Person is looking at the releases of the $Server server', async ({ page, world }, person: Person, server: Server) => {
-    Object.assign(world, { person, server });
-    await page.goto(addresses.releases(server));
+  .given('$Person is looking at the releases of the $Environment', async ({ page, world }, person: Person, environment: Environment) => {
+    Object.assign(world, { person, environment });
+    await page.goto(addresses.releases(environment));
   })
   .then(['she sees the change $Change, by $Person', 'she sees the draft $Change, by $Person'], async ({ page }, change: string, author: Person) => {
     await expect(rowFor(page, change).locator('.author .who'), `The author of ${change}`).toHaveText(author.name);
