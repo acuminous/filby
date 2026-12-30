@@ -1,5 +1,5 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { plural } from '../../format';
@@ -9,8 +9,10 @@ import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch } from './Editor';
-import { type Mode, actionFor, historyFor, isClearing, isFillDown, isTyping } from './editing';
+import { type Mode, actionFor, findingFor, historyFor, isClearing, isFillDown, isTyping } from './editing';
 import { fillEdits, stretched } from './filling';
+import { type Asked, FindBar } from './FindBar';
+import { type Match, NOTHING, type Replaced, foundIn } from './finding';
 import './grid.css';
 import { landing } from './landing';
 import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto } from './pasting';
@@ -83,6 +85,9 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const [filling, setFilling] = useState<Point | null>(null);
   const [warned, setWarned] = useState<Warned | null>(null);
   const [pasted, setPasted] = useState<{ written: number; cells: number } | null>(null);
+  const [finding, setFinding] = useState<Asked | null>(null);
+  const [found, setFound] = useState(NOTHING);
+  const [replaced, setReplaced] = useState<Replaced | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const session = useRef<{ row: number; column: number; mode: Mode } | null>(null);
   const draft = useSignal('');
@@ -133,6 +138,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const copiable = rows.length > 0 && current.kind !== 'columns' && current.kind !== 'all';
   const preview = filling ? stretched(range, filling) : undefined;
   const handled = current.kind === 'cells' && !editing;
+  const lit = useMemo(() => foundIn(found, drawn.start, drawn.end), [found, drawn.start, drawn.end]);
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -189,6 +195,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         );
       if (resized) setLayout((count) => count + 1);
       setPasted(null);
+      setReplaced(null);
       redraw((count) => count + 1);
     });
   }, [sheet, lines]);
@@ -368,6 +375,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     const held = session.current;
     const element = area.current;
     if (!held || !element || event.isComposing) return;
+    if (seek(event)) return;
     const offered = offeredBy(sheet.columns[held.column], element.value, pick.peek());
     const action = actionFor(event, { mode: held.mode, offering: offered !== undefined });
     if (!action) return;
@@ -509,6 +517,36 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     if (event.type === 'cut') cut();
   };
 
+  const seek = (event: KeyboardEvent) => {
+    const box = findingFor(event, mac);
+    if (!box) return false;
+    event.preventDefault();
+    setFinding({ box });
+    return true;
+  };
+
+  const closeFind = () => {
+    setFinding(null);
+    setFound(NOTHING);
+    rest();
+  };
+
+  const goTo = ({ position, column }: Match) => {
+    select(cellAt({ row: position, column: Math.max(0, unhide(column, column).indexOf(column)) }));
+    wanted.current = true;
+  };
+
+  const onReplaced = (done: Replaced) => {
+    const written = new Set(done.columns.map((column) => sheet.columns[column]?.name));
+    const hidden = latest.current.view.hidden.filter((name) => !written.has(name));
+    if (hidden.length < latest.current.view.hidden.length) {
+      const shown = sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
+      select(remapped(clamped(chosen.current, bounds), visible, shown));
+      update({ hidden });
+    }
+    setReplaced(done.written < done.cells ? done : null);
+  };
+
   const fill = (source: Rect, target: Rect) => sheet.edit(fillEdits(sheet, shownRows(), visible, source, target), 'pasted');
 
   const fillDown = () => {
@@ -534,6 +572,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (seek(event)) return;
     const history = historyFor(event, mac);
     if (history) {
       event.preventDefault();
@@ -700,7 +739,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         <Tool icon={RotateCcw} label="Revert" disabled={editing || !revertable} onClick={revert} />
         <span class="sheet-rule" />
         <Tool icon={ArrowDownToLine} label="Fill down" keys={mac ? '⌘D' : 'Ctrl+D'} disabled={editing || range.top === range.bottom} onClick={fillDown} />
+        <span class="sheet-rule" />
+        <Tool icon={Search} label="Find" keys={mac ? '⌘F' : 'Ctrl+F'} onClick={() => (finding ? closeFind() : setFinding({ box: 'find' }))} />
       </Toolbar>
+      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onFound={setFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
       <div class="sheet-bar">
         <span class="sheet-name">
           {declared?.name}
@@ -802,7 +844,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                             aria-selected={chosen ? 'true' : undefined}
                             aria-readonly={sheet.isReadOnly(row, index) ? 'true' : undefined}
                             aria-invalid={failing ? 'true' : undefined}
-                            class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '') + (corner ? ' corner' : '') + (ahead ? ' filling' : '')}
+                            class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '') + (corner ? ' corner' : '') + (ahead ? ' filling' : '') + (lit.has(position * found.width + index) ? ' found' : '')}
                             style={stuck[column]}
                           >
                             {cells[index]}
@@ -883,6 +925,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         {pasted && (
           <span class="sheet-pasted" role="status" aria-label="Pasted">
             {pasted.written.toLocaleString()} of {pasted.cells.toLocaleString()} {pasted.cells === 1 ? 'cell' : 'cells'} pasted
+          </span>
+        )}
+        {replaced && (
+          <span class="sheet-pasted" role="status" aria-label="Replaced">
+            {replaced.written.toLocaleString()} of {replaced.cells.toLocaleString()} {replaced.cells === 1 ? 'cell' : 'cells'} replaced
           </span>
         )}
         <span class="sheet-zoom">
