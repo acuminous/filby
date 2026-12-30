@@ -1,19 +1,15 @@
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 
 import { createFilbyDriver } from '@filby/in-memory-driver';
 import { serve } from '@hono/node-server';
 import { test as base } from '@playwright/test';
 
 import { createUi } from '../../lib/index.js';
-import { fullName, toId } from '../../lib/servers.js';
+import { CONFIG, DRIVER, SERVERS } from './support/holidayPark.js';
 
-const DRIVER = '@filby/in-memory-driver';
-const CONFIG = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '..', '..', '..', 'examples', 'holiday-park', 'filby-ui.json'), 'utf8'));
-const SERVER_IDS: string[] = CONFIG.servers.map((server: { name: string; environment: string }) => toId(fullName(server)));
+const SERVER_IDS = SERVERS.map(({ id }) => id);
 
 function options() {
   const { $schema, ...config } = CONFIG;
