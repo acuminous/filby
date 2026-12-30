@@ -1,5 +1,5 @@
 import { projectionArguments, parameterHint } from '../../naming.js';
-import { MissingFunctionError } from '../../errors.js';
+import { MissingFunctionError, RelationError } from '../../errors.js';
 import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, getTimestamp, json } from '../handler.js';
 import { getChangeSetInForce } from '../../change-sets/get-change-set-in-force.js';
 import { toChangeSet } from '../../mappers.js';
@@ -8,7 +8,7 @@ import { getColumns, csv } from './csv.js';
 import { notInForce } from './change-set.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
-const RESERVED = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format'];
+const RESERVED = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format', 'fby_include', 'fby_exclude'];
 const FORMATS = ['json', 'csv'];
 
 const routes = [
@@ -26,10 +26,9 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
     const parameters = getParameters(url, projection, declaration);
     const { page, size } = getPaging(url, declaration);
     const format = getFormat(url);
-    const columns = format === 'csv' && declaration.root_entity_id ? await getColumns(tx, projection, changeSet.id) : undefined;
-    const load = (pageOffset, pageSize) => loadDocuments(tx, projection, changeSet.id, { parameters, pageOffset, pageSize }).catch((err) => {
-      throw err instanceof MissingFunctionError ? new HttpError(500, err.message) : err;
-    });
+    const relations = getRelations(url);
+    const columns = format === 'csv' && declaration.root_entity_id ? await getColumns(tx, projection, changeSet.id, relations).catch(refuse) : undefined;
+    const load = (pageOffset, pageSize) => loadDocuments(tx, projection, changeSet.id, { parameters, pageOffset, pageSize, ...relations }).catch(refuse);
     const { documents, total } = await loadPage(load, page, size);
     const headers = {
       ETag: `"${changeSet.entityTag}"`,
@@ -75,6 +74,23 @@ function getParameters(url, projection, declaration) {
     if (!array && values.length > 1) throw new HttpError(400, `Query parameter '${name}' must not be repeated`);
     return [name, array ? values : values[0]];
   }));
+}
+
+function getRelations(url) {
+  if (url.searchParams.has('fby_include') && url.searchParams.has('fby_exclude')) throw new HttpError(400, "Query parameter 'fby_include' cannot be combined with 'fby_exclude'");
+  const [include, exclude] = ['fby_include', 'fby_exclude'].map((name) => {
+    if (!url.searchParams.has(name)) return undefined;
+    const values = url.searchParams.getAll(name);
+    if (values.includes('')) throw new HttpError(400, `Query parameter '${name}' must not be empty`);
+    return values;
+  });
+  return { include, exclude };
+}
+
+function refuse(err) {
+  if (err instanceof RelationError) throw new HttpError(400, err.message);
+  if (err instanceof MissingFunctionError) throw new HttpError(500, err.message);
+  throw err;
 }
 
 function getPaging(url, declaration) {
