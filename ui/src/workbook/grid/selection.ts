@@ -1,4 +1,7 @@
 import type { Selection } from '../sheet';
+import { type Pressed, type ShortcutId, shortcutFor } from './shortcuts';
+
+export type { Pressed } from './shortcuts';
 
 export type Point = { row: number; column: number };
 
@@ -17,8 +20,6 @@ export type Move =
   | { type: 'end'; sheet: boolean; extend: boolean }
   | { type: 'page'; direction: 1 | -1; extend: boolean }
   | { type: 'all' };
-
-export type Pressed = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey'>;
 
 const ORIGIN: Point = { row: 0, column: 0 };
 
@@ -67,20 +68,38 @@ export function holds({ top, bottom, left, right }: Rect, row: number, column: n
   return row >= top && row <= bottom && column >= left && column <= right;
 }
 
+const MOVES: Partial<Record<ShortcutId, (key: string) => Move>> = {
+  move: (key) => by('step', key, false),
+  extend: (key) => by('step', key, true),
+  edge: (key) => by('edge', key, false),
+  extendEdge: (key) => by('edge', key, true),
+  right: () => ({ type: 'step', rows: 0, columns: 1, extend: false }),
+  left: () => ({ type: 'step', rows: 0, columns: -1, extend: false }),
+  down: () => ({ type: 'step', rows: 1, columns: 0, extend: false }),
+  up: () => ({ type: 'step', rows: -1, columns: 0, extend: false }),
+  rowStart: () => ({ type: 'home', sheet: false, extend: false }),
+  rowEnd: () => ({ type: 'end', sheet: false, extend: false }),
+  first: () => ({ type: 'home', sheet: true, extend: false }),
+  last: () => ({ type: 'end', sheet: true, extend: false }),
+  pageDown: () => ({ type: 'page', direction: 1, extend: false }),
+  pageUp: () => ({ type: 'page', direction: -1, extend: false }),
+  extendRowStart: () => ({ type: 'home', sheet: false, extend: true }),
+  extendRowEnd: () => ({ type: 'end', sheet: false, extend: true }),
+  extendFirst: () => ({ type: 'home', sheet: true, extend: true }),
+  extendLast: () => ({ type: 'end', sheet: true, extend: true }),
+  extendPageDown: () => ({ type: 'page', direction: 1, extend: true }),
+  extendPageUp: () => ({ type: 'page', direction: -1, extend: true }),
+  all: () => ({ type: 'all' }),
+};
+
+function by(type: 'step' | 'edge', key: string, extend: boolean): Move {
+  const [rows, columns] = ARROWS[key] as [number, number];
+  return { type, rows, columns, extend };
+}
+
 export function moveFor(event: Pressed, mac: boolean): Move | undefined {
-  const mod = mac ? event.metaKey : event.ctrlKey;
-  if (event.altKey || (mac ? event.ctrlKey : event.metaKey)) return undefined;
-  const extend = event.shiftKey;
-  const arrow = ARROWS[event.key];
-  if (arrow) return { type: mod ? 'edge' : 'step', rows: arrow[0], columns: arrow[1], extend };
-  if (event.key === 'Home') return { type: 'home', sheet: mod, extend };
-  if (event.key === 'End') return { type: 'end', sheet: mod, extend };
-  if (mod) return event.key.toLowerCase() === 'a' && !extend ? { type: 'all' } : undefined;
-  if (event.key === 'Tab') return { type: 'step', rows: 0, columns: extend ? -1 : 1, extend: false };
-  if (event.key === 'Enter') return { type: 'step', rows: extend ? -1 : 1, columns: 0, extend: false };
-  if (event.key === 'PageDown') return { type: 'page', direction: 1, extend };
-  if (event.key === 'PageUp') return { type: 'page', direction: -1, extend };
-  return undefined;
+  const pressed = shortcutFor('sheet', event, mac);
+  return pressed && MOVES[pressed]?.(event.key);
 }
 
 function target(focus: Point, move: Exclude<Move, { type: 'all' }>, { rows, columns }: Bounds, page: (row: number, direction: 1 | -1) => number): Point {

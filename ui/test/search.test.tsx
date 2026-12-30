@@ -322,4 +322,16 @@ describe('Search', () => {
     fireEvent.keyDown(window, { key: '/' });
     expect(document.activeElement).toBe(box());
   });
+
+  it('leaves the focus where it is when the / has already put it in a text box, as typing over a cell of the Workbook does', async () => {
+    stubApi(production());
+    renderAt('/production/projections');
+    const area = document.body.appendChild(document.createElement('textarea'));
+    const cell = document.body.appendChild(document.createElement('table'));
+    cell.addEventListener('keydown', () => area.focus());
+    expect(fireEvent.keyDown(cell, { key: '/' })).toBe(true);
+    expect(document.activeElement).toBe(area);
+    area.remove();
+    cell.remove();
+  });
 });
