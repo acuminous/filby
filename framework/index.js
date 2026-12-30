@@ -1,4 +1,5 @@
 import { Filby } from './lib/Filby.js';
+import { renderMigrationFile } from './lib/migrations/render-migration-file.js';
 import { getTouchedEntities } from './lib/migrations/touched-entities.js';
 
 /**
@@ -138,4 +139,5 @@ import { getTouchedEntities } from './lib/migrations/touched-entities.js';
 export {
   Filby,
   getTouchedEntities,
+  renderMigrationFile,
 };

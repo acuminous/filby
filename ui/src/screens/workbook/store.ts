@@ -3,6 +3,7 @@ import { type Signal, signal } from '@preact/signals';
 import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax, preprocessRows } from '../../api/entities';
 import { listEnums } from '../../api/enums';
 import { ApiError } from '../../api/http';
+import { createDraft, getAccess, getApplied, getUndeployed } from '../../api/releases';
 import { basePath } from '../../base';
 import { toApiError } from '../../hooks';
 import { resolveChangeSet } from '../../resolveChangeSet';
@@ -10,8 +11,10 @@ import { setUser, userOf } from '../../session';
 import type { ChangeSet, EntityDeclaration, Reference } from '../../types';
 import { checkSheet } from '../../workbook/check';
 import { type Progress, type Source, createQueue, loadSheet } from '../../workbook/load';
-import { Sheet, type StoredSheet } from '../../workbook/sheet';
+import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
+import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
+import { type Frame, frameOf, unwritable, writeChangeSet } from '../../workbook/write';
 import { instantOf } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
@@ -24,7 +27,15 @@ export type Properties = { date: string; time: string; zone: string; description
 
 export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: number };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError };
+export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
+
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] };
+
+export type Later = { id: number; description: string; effective: string };
+
+export type Summary = { entities: { key: string; title: string; counts: Counts }[]; later: Later[]; mayPropose: boolean };
+
+export type Created = { status: 'created'; draft: string } | { status: 'unready' } | { status: 'refused'; message: string };
 
 export type Stage = { status: 'opening' } | { status: 'open' } | { status: 'changed'; entities: string[] } | { status: 'failed'; error: ApiError };
 
@@ -34,6 +45,7 @@ export const MIDNIGHT = '00:00';
 export const SAVE_DELAY = 250;
 
 const CHANNEL = 'filby-ui:workbook';
+const APPLIED_TIMEOUT = 30000;
 const OPEN: Stage = { status: 'open' };
 
 export const shownZone = signal<string | undefined>(undefined);
@@ -296,6 +308,84 @@ export class Workbook {
     }
   }
 
+  get creatable() {
+    const { description, tabs } = this.state.value;
+    return this.effective !== undefined && description.trim() !== '' && this.changes > 0 && tabs.every(({ load }) => load.status === 'ready');
+  }
+
+  async prepare(): Promise<Summary | undefined> {
+    const prepared = await this.#prepare();
+    return prepared?.summary;
+  }
+
+  async create(proposed: boolean): Promise<Created> {
+    const prepared = await this.#prepare();
+    if (!prepared) return { status: 'unready' };
+    const { date, time, zone, description } = this.state.value;
+    try {
+      const answer = await createDraft(this.#server, { ...writeChangeSet({ date, time, zone, description }, prepared.frames), proposed });
+      if (!answer.ok) return { status: 'refused', message: answer.refusal.message };
+      await this.discard();
+      return { status: 'created', draft: answer.value.id };
+    } catch (err) {
+      return { status: 'refused', message: toApiError(err).message };
+    }
+  }
+
+  async #prepare(): Promise<{ summary: Summary; frames: Frame[] } | undefined> {
+    const { effective } = this;
+    if (!effective || !this.creatable) return undefined;
+    this.#put({ refusal: undefined });
+    const refuse = (refusal: Refusal, key?: string) => {
+      this.#put({ refusal, ...(key !== undefined && { active: key }) });
+      return undefined;
+    };
+    try {
+      for (const { key } of this.state.value.tabs) {
+        if ((await this.#passes(key)) !== 0) {
+          this.select(key);
+          return undefined;
+        }
+      }
+      const tabs = this.state.value.tabs.flatMap((tab) => (tab.load.status === 'ready' ? [{ tab, sheet: tab.load.sheet, base: tab.load.base }] : []));
+      if (tabs.length !== this.state.value.tabs.length || effective.getTime() !== this.effective?.getTime()) return undefined;
+      const written = tabs.flatMap(({ tab, sheet }) => {
+        const frame = frameOf(sheet);
+        return frame ? [{ tab, frame }] : [];
+      });
+      if (written.length === 0) return undefined;
+      for (const { tab, frame } of written) {
+        const fields = unwritable(frame);
+        if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
+      }
+      const changeSets = await Promise.all(tabs.map(({ tab }) => getEntityChangeSets(this.#server, tab.name, tab.version)));
+      const stale = tabs.filter(({ base }, index) => baseAt(changeSets[index] ?? [], effective) !== base);
+      if (stale.length > 0) return refuse({ kind: 'stale', entities: stale.map(({ tab }) => titleOf(tab)) });
+      const undeployed = await getUndeployed(this.#server, highestApplied(await getApplied(this.#server, APPLIED_TIMEOUT)));
+      if (!undeployed.ok) return refuse({ kind: 'failed', error: new ApiError(0, undeployed.refusal.message) });
+      const counting = countingAgainst(undeployed.value.items, written.map(({ frame }) => frame.entity), effective);
+      if (counting.length > 0) return refuse({ kind: 'undeployed', migrations: counting.map(awaiting) });
+      const access = await getAccess(this.#server);
+      const later = new Map<number, Later>();
+      for (const [index, { tab }] of tabs.entries()) {
+        if (!written.some((each) => each.tab === tab)) continue;
+        for (const { id, description, effective: from } of changeSets[index] ?? []) if (Date.parse(from) > effective.getTime()) later.set(id, { id, description, effective: from });
+      }
+      return {
+        frames: written.map(({ frame }) => frame),
+        summary: { entities: written.map(({ tab, frame }) => ({ key: tab.key, title: titleOf(tab), counts: frame.counts })), later: [...later.values()].sort((a, b) => Date.parse(a.effective) - Date.parse(b.effective) || a.id - b.id), mayPropose: access.includes('PROPOSE_DRAFT') },
+      };
+    } catch (err) {
+      return refuse({ kind: 'failed', error: toApiError(err) });
+    }
+  }
+
+  async #passes(key: string) {
+    const tab = this.state.value.tabs.find((each) => each.key === key);
+    if (tab?.load.status === 'ready' && tab.checked?.status === 'passed' && tab.checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return 0;
+    return this.check(key);
+  }
+
   dismiss() {
     this.#put({ refusal: undefined });
   }
@@ -469,6 +559,10 @@ export class Workbook {
       show({ status: 'error', error: toApiError(err) });
     }
   }
+}
+
+function awaiting({ name, link, entities }: Counting): Awaiting {
+  return { name, ...(link !== undefined && { link }), entities: entities?.map(titleOf) };
 }
 
 function baseOf(tab: Tab) {

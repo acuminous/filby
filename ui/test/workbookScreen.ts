@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { createFilbyDriver } from '@filby/in-memory-driver';
+import { createControlledDriver } from '@filby/in-memory-driver';
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 
 import { expect } from 'vitest';
@@ -15,7 +15,11 @@ const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
 const DRIVER = '@filby/in-memory-driver';
 const USER = 'ada';
 const ACCESS = ['READ_CHANGES', 'READ_DRAFTS'];
-const SETTINGS = { users: [{ userName: USER, name: 'Ada Okafor', password: USER }], access: { nobody: { 'parks-development': ['READ_CHANGES'], 'parks-staging': ['READ_CHANGES'] }, users: { [USER]: { 'parks-development': ACCESS, 'parks-staging': ['READ_CHANGES'] } } }, seed: { changes: [], drafts: [], releases: [] } };
+const SERVERS = [{ name: 'parks-development' }, { name: 'parks-staging', upstream: 'parks-development' }];
+
+function settings(access: string[]) {
+  return { users: [{ userName: USER, name: 'Ada Okafor', password: USER }], servers: SERVERS, access: { nobody: { 'parks-development': ['READ_CHANGES'], 'parks-staging': ['READ_CHANGES'] }, users: { [USER]: { 'parks-development': access, 'parks-staging': ['READ_CHANGES'] } } } };
+}
 
 export const FIRST = 'parks-development';
 export const SECOND = 'parks-staging';
@@ -27,7 +31,7 @@ export type Park = { declaration: EntityDeclaration; changeSets: EntityChangeSet
 
 export type Preprocess = (entity: string, body: { effective: string; compare: boolean; fields: string[]; rows: (string | null)[][] }) => Response | Promise<Response>;
 
-export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; timezone?: string; lockTimezone?: boolean; drafts?: boolean; idleTimeout?: string; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean; preprocess?: Preprocess };
+export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; timezone?: string; lockTimezone?: boolean; drafts?: boolean; idleTimeout?: string; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean; preprocess?: Preprocess; access?: string[]; applied?: { namespace: string; level: number }[]; proposeNow?: boolean };
 
 export function rows(count: number, prefix = 'P'): Document[] {
   return Array.from({ length: count }, (_, index) => ({ code: `${prefix}${String(index + 1).padStart(3, '0')}`, name: `Park ${index + 1}` }));
@@ -45,7 +49,7 @@ function openApi(pageMax: number) {
   return { paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters: [{ name: 'fby_change_set_id' }, { name: 'fby_page_size', schema: { type: 'integer', maximum: pageMax } }] } } } };
 }
 
-export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, timezone = 'UTC', lockTimezone = false, drafts = true, idleTimeout, pageMax = 1000, hold = false, failing = () => false, preprocess = () => answer({ failures: [] }) }: Setup = {}) {
+export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, timezone = 'UTC', lockTimezone = false, drafts = true, idleTimeout, pageMax = 1000, hold = false, failing = () => false, preprocess = () => answer({ failures: [] }), access = ACCESS, applied = [], proposeNow }: Setup = {}) {
   const held: Held[] = [];
   const asked: { entity: string; changeSetId: number; page: number; size: number }[] = [];
   const attempts = new Map<string, number>();
@@ -56,6 +60,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
       const route = pathname.slice(pathname.indexOf('/admin') + '/admin'.length);
       if (route === '/status') return answer({ hooks: [], notifications: { instance: polling() } });
       if (route === '/openapi.json') return pageMax === null ? answer({ error: 'No route' }, {}, 404) : answer(openApi(pageMax));
+      if (route === '/migrations') return answer(applied.map((each) => ({ ...each, applied: '2026-12-10T08:00:00.000Z', comment: '', file: null })), { 'X-Total-Count': String(applied.length) });
       if (route === '/entities') return answer(entities.map(({ declaration: { name, version, description } }) => ({ name, version, description })));
       const [, name, part] = route.match(/^\/entities\/([^/]+)\/v1(?:\/(.+))?$/) ?? [];
       const found = entities.find(({ declaration }) => declaration.name === decodeURIComponent(name ?? ''));
@@ -76,14 +81,15 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
     },
   };
   const spaces = [{ name: 'Parks', source: { driver: DRIVER }, ...(drafts && { drafts: { migrations: 'migrations' } }), environments: [{ name: 'Development', filby }, { name: 'Staging', filby: emptyFilby() }] }];
-  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: SETTINGS } }, drafting: { timezone, lockTimezone, ...(rowLimit !== undefined && { rowLimit }) }, ...(idleTimeout !== undefined && { sessions: { idleTimeout } }) }));
+  const { driver, controller } = createControlledDriver(settings(access) as never);
+  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: driver }, drafting: { timezone, lockTimezone, ...(rowLimit !== undefined && { rowLimit }), ...(proposeNow !== undefined && { proposeNow }) }, ...(idleTimeout !== undefined && { sessions: { idleTimeout } }) } as never));
   if (signedIn) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: USER, password: USER }) });
   renderAt(url);
   const page = async (name: string, number: number) => {
     await waitFor(() => expect(held.some((each) => each.entity === name && each.page === number)).toBe(true));
     return held.find((each) => each.entity === name && each.page === number) as Held;
   };
-  return { ...browser, held, asked, page, workbook: () => workbookOf(FIRST, 'filby-in-memory-driver', USER, { timezone, lockTimezone, rowLimit: rowLimit ?? 100000 }) };
+  return { ...browser, held, asked, page, controller, workbook: () => workbookOf(FIRST, 'filby-in-memory-driver', USER, { timezone, lockTimezone, rowLimit: rowLimit ?? 100000 }) };
 }
 
 export function menu() {

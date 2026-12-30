@@ -22,6 +22,10 @@ export default library()
     world.change = change;
     await expect(rowFor(page, change).locator('.standing > div').first(), `The status of ${change}`).toHaveText(status);
   })
+  .then('it adds the migration $Migration', async ({ page, world }, migration: string) => {
+    const change = changeOf(world);
+    await expect(rowFor(page, change).locator('.change').getByText(migration, { exact: true }), `The migration that ${change} adds`).toBeVisible();
+  })
   .then('it offers her $Actions', async ({ page, world }, actions: string[]) => {
     const change = changeOf(world);
     const offered = () => rowFor(page, change).locator('.acts button').allInnerTexts();

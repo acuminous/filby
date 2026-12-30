@@ -2,6 +2,8 @@ import type { Access, Change, Draft, Refusal, Waiting } from '@filby/driver-inte
 
 import { basePath } from '../base';
 import type { Applied, Proposal, Unlinked } from '../releases';
+import type { Applied as Deployed, Undeployed } from '../workbook/undeployed';
+import type { ChangeSetFiles } from '../workbook/write';
 import type { Answer } from './drivers';
 import { ApiError, adminUrl, get, getJson, getPage, post } from './http';
 
@@ -52,6 +54,17 @@ export function getUnlinked(server: string) {
 
 export function getWaiting(server: string) {
   return getJson<Answer<Waiting>>(serverUrl(server, '/waiting'));
+}
+
+export function getUndeployed(server: string, deployed: Deployed[]) {
+  const query = new URLSearchParams(deployed.map(({ namespace, level }) => ['deployed', `${namespace}@${level}`]));
+  return getJson<Answer<{ items: Undeployed[] }>>(serverUrl(server, `/undeployed${query.size ? `?${query}` : ''}`));
+}
+
+export async function createDraft(server: string, draft: ChangeSetFiles & { proposed: boolean }): Promise<Answer<{ id: string; state: Draft['state'] }>> {
+  const answer = await (await post(serverUrl(server, '/create-draft'), draft)).json().catch(() => undefined);
+  if ((answer?.ok === true && typeof answer.value?.id === 'string') || (answer?.ok === false && typeof answer.refusal?.message === 'string')) return answer;
+  throw new MalformedError(0, 'The answer could not be read');
 }
 
 export async function act(server: string, verb: 'propose' | 'approve' | 'merge' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {

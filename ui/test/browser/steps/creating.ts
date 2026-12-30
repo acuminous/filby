@@ -1,0 +1,107 @@
+import { type Page, expect } from '@playwright/test';
+
+import type { Row } from '../support/dictionary.js';
+import type { Environment } from '../support/holidayPark.js';
+import { library } from '../support/library.js';
+import { expectRows } from '../support/listings.js';
+import { addresses } from '../support/navigation.js';
+import { type Context, environmentOf } from '../support/world.js';
+
+const REISSUED = ['Change set', 'Effective from'];
+
+export default library()
+  .then('she cannot create a change set', async ({ page }) => {
+    await expect(creator(page), 'The way to create a change set').toBeDisabled();
+  })
+  .then('she can create a change set', async ({ page }) => {
+    await expect(creator(page), 'The way to create a change set').toBeEnabled();
+    await expect(creator(page), 'The way to create a change set').toBeInViewport({ ratio: 1 });
+  })
+  .given('she has asked for a change set', async ({ page }) => {
+    await creator(page).click();
+    await expect(asked(page), 'What the change set will change').toBeVisible();
+  })
+  .when('she asks for a change set', async ({ page }) => {
+    await creator(page).click();
+  })
+  .then('she is shown what it will change\n$RowCounts', async ({ page }, counts: Row[]) => {
+    await expectRows(asked(page).locator('table.counts'), counts, 'The rows the change set adds, changes and deletes in each entity');
+  })
+  .then('she is not shown what it will change', async ({ page }) => {
+    await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('tabpanel').getByRole('group', { name: 'Failures', exact: true })), 'Why no change set was offered').toBeVisible();
+    await expect(asked(page), 'What the change set will change').toHaveCount(0);
+  })
+  .then('she is warned that it re-issues\n$Reissued', async ({ page }, reissued: Row[]) => {
+    const listed = () => asked(page).getByRole('table', { name: 'Re-issued', exact: true }).locator('tbody tr').evaluateAll((rows, columns) => rows.map((row) => Object.fromEntries([...row.children].map((cell, index) => [columns[index], (cell.textContent ?? '').trim().replace(' at ', ', ')]))), REISSUED);
+    await expect.poll(listed, { message: 'The later change sets that the change set re-issues, earliest first' }).toEqual(reissued);
+  })
+  .then('she is not warned that it re-issues any change set', async ({ page }) => {
+    await expect(asked(page).locator('table.counts'), 'What the change set will change').toBeVisible();
+    await expect(asked(page).getByRole('table', { name: 'Re-issued', exact: true }), 'The later change sets that the change set re-issues').toHaveCount(0);
+  })
+  .then('it will be created with the status $Status', async ({ page }, status: string) => {
+    await expect(asked(page).getByRole('status'), 'The status the change set will be created with').toHaveText(status);
+  })
+  .when('she chooses not to propose it now', async ({ page }) => {
+    await asked(page).getByRole('checkbox', { name: 'Propose now', exact: true }).uncheck();
+  })
+  .given('she has created it', create)
+  .when('she creates it', create)
+  .given('she has created a change set', async (context) => {
+    await creator(context.page).click();
+    await create(context);
+  })
+  .when('she tries to create it', async ({ page }) => {
+    await confirm(page);
+  })
+  .then('she is taken to the releases of the $Environment', async ({ page }, environment: Environment) => {
+    await expect(page, 'The page she is taken to').toHaveURL(new RegExp(`${addresses.releases(environment)}$`));
+  })
+  .given('the $Environment takes no drafts at the moment', async ({ filbyUi }) => {
+    filbyUi.refuseDrafts();
+  })
+  .then('she is told that it was not created', async ({ page }) => {
+    await expect(asked(page).getByRole('alert'), 'Why the change set was not created').toHaveText(/\S/);
+  })
+  .when('she cancels the change set', async ({ page }) => {
+    await asked(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(asked(page), 'What the change set will change').toHaveCount(0);
+  })
+  .given('$Migration has been merged but not deployed, with a change set for $EntityName that takes effect on $Day', async ({ world, filbyUi }, name: string, entity: string, date: string) => {
+    const content = ['- operation: ADD_CHANGE_SET', `  description: ${entity} changes`, `  effective: ${date}T00:00:00Z`, '  changes:', `    - entity: ${entity}@1`, '      action: SET', '      data:', '        - code: MERGED', ''].join('\n');
+    filbyUi.merge(environmentOf(world).id, { name, title: `${entity} changes`, content });
+  })
+  .given('the SQL migration $Migration has been merged but not deployed', async ({ world, filbyUi }, name: string) => {
+    filbyUi.merge(environmentOf(world).id, { name, title: 'Indexes', content: 'CREATE INDEX park_name ON park_v1 (name);\n' });
+  })
+  .then('she is told that $Migration is awaiting deployment and changes $EntityName', async ({ page }, migration: string, entity: string) => {
+    await expect(refusal(page), 'Why no change set was offered').toHaveText(`${migration} is awaiting deployment and changes ${entity}.`);
+  })
+  .then('she is told that $Migration is awaiting deployment, and that Filby cannot tell what it changes', async ({ page }, migration: string) => {
+    await expect(refusal(page), 'Why no change set was offered').toHaveText(`${migration} is awaiting deployment, and Filby cannot tell what it changes.`);
+  })
+  .then('she is told that $EntityName has different rows in force since the workbook loaded them', async ({ page }, name: string) => {
+    await expect(refusal(page), 'Why no change set was offered').toHaveText(`${name} has different rows in force since the workbook loaded them`);
+  });
+
+async function create({ page, world }: Context) {
+  await confirm(page);
+  await expect(page, 'The page she is taken to').toHaveURL(new RegExp(`${addresses.releases(environmentOf(world))}$`));
+  await expect(page.getByRole('heading', { name: 'Releases', exact: true }), 'The releases').toBeVisible();
+}
+
+async function confirm(page: Page) {
+  await asked(page).getByRole('button', { name: 'Create', exact: true }).click();
+}
+
+function creator(page: Page) {
+  return page.getByRole('button', { name: 'Create change set', exact: true }).last();
+}
+
+function asked(page: Page) {
+  return page.getByRole('dialog', { name: 'Create change set', exact: true });
+}
+
+function refusal(page: Page) {
+  return page.getByRole('main').getByRole('alert');
+}

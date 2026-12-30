@@ -1,0 +1,65 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { match, throws } from 'node:assert';
+import { describe, it, beforeEach, afterEach } from 'node:test';
+
+import { renderMigrationFile } from '../index.js';
+
+const CHANGE_SET = [
+  '- operation: ADD_CHANGE_SET',
+  '  description: 2024 Rates',
+  '  effective: 2024-04-05T00:00:00Z',
+  '  changes:',
+  '    - entity: VAT Rate@1',
+  '      source: ./rates.csv',
+].join('\n');
+
+describe('renderMigrationFile', () => {
+
+  let directory;
+
+  beforeEach(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-render-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  function write(files) {
+    for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(directory, name), content);
+  }
+
+  it('should render a change set with the rows of its csv file', () => {
+    write({ 'rates.yaml': CHANGE_SET, 'rates.csv': 'fby_action,type,rate\nSET,standard,0.20\nDELETE,reduced,\n' });
+    const sql = renderMigrationFile(directory, 'rates.yaml');
+    match(sql, /"action":"SET","data":\{"type":"standard","rate":"0.20"\}/);
+    match(sql, /"action":"DELETE","data":\{"type":"reduced","rate":null\}/);
+  });
+
+  it('should render a sql migration as it is written', () => {
+    write({ 'custom.sql': 'DELETE FROM vat_rate_v1;' });
+    match(renderMigrationFile(directory, 'custom.sql'), /^DELETE FROM vat_rate_v1;$/);
+  });
+
+  it('should reject a migration the schema refuses', () => {
+    write({ 'rates.yaml': CHANGE_SET.replace('  effective: 2024-04-05T00:00:00Z\n', '') });
+    throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: "rates.yaml: /0 must have required property 'effective'" });
+  });
+
+  it('should reject a csv file with a row of too few fields', () => {
+    write({ 'rates.yaml': CHANGE_SET, 'rates.csv': 'fby_action,type,rate\nSET,standard\n' });
+    throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 3 fields but parsed 2` });
+  });
+
+  it('should reject a csv file with no action', () => {
+    write({ 'rates.yaml': CHANGE_SET, 'rates.csv': 'type,rate\nstandard,0.20\n' });
+    throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Frame for entity 'VAT Rate v1' does not specify an action and ${path.join(directory, 'rates.csv')} has no fby_action column` });
+  });
+
+  it('should reject a csv file that is missing', () => {
+    write({ 'rates.yaml': CHANGE_SET });
+    throws(() => renderMigrationFile(directory, 'rates.yaml'), /ENOENT/);
+  });
+});

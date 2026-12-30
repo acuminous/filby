@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EntityField } from '../../src/types';
+import { Sheet } from '../../src/workbook/sheet';
+import { effectiveOf, frameOf, slugOf, unwritable, writeChangeSet } from '../../src/workbook/write';
+import { ENUMS, NAME, added, loadedSheet } from './fixtures';
+
+const [DC, GS] = [0, 1];
+const JUNE = { description: '2027 prices', date: '2027-06-01', time: '00:00', zone: 'Europe/London' };
+
+const field = (name: string, type: string, key = false): EntityField => ({ name, type, key, nullable: !key, since: null });
+
+function sheetOf(name: string, fields: EntityField[], records: Record<string, unknown>[] = [], version = 1) {
+  const sheet = new Sheet({ entity: { name, version, fields }, enums: ENUMS });
+  sheet.append(records);
+  sheet.finish();
+  return sheet;
+}
+
+function parks() {
+  return sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('opened', 'DATE')], [
+    { code: 'DC', name: 'Devon Cliffs', opened: '1955-05-28' },
+    { code: 'GA', name: 'Greenacres', opened: null },
+    { code: 'KP', name: 'Kiln Park', opened: '1961-06-03' },
+  ]);
+}
+
+function frame(sheet: Sheet) {
+  const found = frameOf(sheet);
+  if (!found) throw new Error('The sheet has no changes');
+  return found;
+}
+
+describe('the frame of a sheet', () => {
+  it('holds each added and changed row whole, and the key of each deleted row', () => {
+    const sheet = parks();
+    sheet.edit([{ row: 0, column: 1, value: 'Devon Cliffs Resort' }]);
+    sheet.deleteRows([1]);
+    added(sheet, 2, { 0: 'SB', 1: 'Saltwick Bay' });
+    expect(frame(sheet)).toMatchObject({ entity: { name: 'Park', version: 1 }, set: [['DC', 'Devon Cliffs Resort', '1955-05-28'], ['SB', 'Saltwick Bay', null]], deleted: [['GA']], counts: { added: 1, changed: 1, deleted: 1 } });
+  });
+
+  it('is nothing for a sheet with no changes', () => {
+    expect(frameOf(parks())).toBeUndefined();
+  });
+
+  it('is nothing for a sheet that names no entity', () => {
+    const sheet = loadedSheet();
+    sheet.edit([{ row: DC, column: NAME, value: 'Devon' }]);
+    expect(frameOf(sheet)).toBeUndefined();
+  });
+});
+
+describe('the file name built from a description', () => {
+  it.each([
+    ['2027 prices', '2027-prices'],
+    ['  Summer   Offers!  ', 'summer-offers'],
+    ['Café & crèche: opening hours', 'cafe-creche-opening-hours'],
+    ['VAT 20% -> 17.5%', 'vat-20-17-5'],
+    ['../../etc/passwd', 'etc-passwd'],
+    ['Park_Opening.Dates', 'park-opening-dates'],
+    ['ﬁnal ２０２７', 'final-2027'],
+  ])('%j becomes %s', (description, slug) => {
+    expect(slugOf(description, 'change-set')).toBe(slug);
+  });
+
+  it('is the fallback for a description with no letter or digit', () => {
+    for (const description of ['', '   ', '!!!', '—', '日本語']) expect(slugOf(description, 'change-set')).toBe('change-set');
+  });
+
+  it('keeps at most 60 characters, and never ends with a hyphen', () => {
+    expect(slugOf(`${'a'.repeat(59)} b c`, 'change-set')).toBe('a'.repeat(59));
+    expect(slugOf('x'.repeat(200), 'change-set')).toHaveLength(60);
+  });
+});
+
+describe('the effective date written', () => {
+  it('is the calendar date alone at midnight in a named zone', () => {
+    expect(effectiveOf(JUNE)).toEqual({ instant: new Date('2027-05-31T23:00:00Z'), text: '2027-06-01' });
+    expect(effectiveOf({ ...JUNE, zone: 'UTC' })).toEqual({ instant: new Date('2027-06-01T00:00:00Z'), text: '2027-06-01' });
+    expect(effectiveOf({ ...JUNE, time: '' }).text).toBe('2027-06-01');
+  });
+
+  it('is the date and time with the offset of the zone at any other time', () => {
+    expect(effectiveOf({ ...JUNE, time: '09:30' })).toEqual({ instant: new Date('2027-06-01T08:30:00Z'), text: '2027-06-01T09:30:00+01:00' });
+    expect(effectiveOf({ ...JUNE, date: '2027-01-15', time: '09:30' }).text).toBe('2027-01-15T09:30:00+00:00');
+    expect(effectiveOf({ ...JUNE, time: '18:00', zone: 'America/New_York' }).text).toBe('2027-06-01T18:00:00-04:00');
+    expect(effectiveOf({ ...JUNE, time: '06:15', zone: 'Asia/Kolkata' }).text).toBe('2027-06-01T06:15:00+05:30');
+    expect(effectiveOf({ ...JUNE, time: '09:30:45' }).text).toBe('2027-06-01T09:30:00+01:00');
+  });
+
+  it('carries its offset at midnight in a zone Filby does not read as a calendar zone', () => {
+    expect(effectiveOf({ ...JUNE, zone: 'Japan' })).toEqual({ instant: new Date('2027-05-31T15:00:00Z'), text: '2027-06-01T00:00:00+09:00' });
+  });
+
+  it('is the moment itself where the clocks skip or repeat midnight, so that it is the moment the rows were loaded for', () => {
+    const skipped = effectiveOf({ ...JUNE, date: '2027-03-14', zone: 'America/Havana' });
+    const repeated = effectiveOf({ ...JUNE, date: '2027-11-07', zone: 'America/Havana' });
+    expect([skipped.text, repeated.text].map((text) => text.length)).toEqual([25, 25]);
+    expect([skipped, repeated].map(({ instant, text }) => new Date(text).getTime() - instant.getTime())).toEqual([0, 0]);
+    expect(effectiveOf({ ...JUNE, date: '2027-03-15', zone: 'America/Havana' }).text).toBe('2027-03-15');
+  });
+
+  it('is the calendar date alone on a day when the clocks change after midnight', () => {
+    expect(effectiveOf({ ...JUNE, date: '2027-03-28' })).toEqual({ instant: new Date('2027-03-28T00:00:00Z'), text: '2027-03-28' });
+    expect(effectiveOf({ ...JUNE, date: '2027-10-31' })).toEqual({ instant: new Date('2027-10-30T23:00:00Z'), text: '2027-10-31' });
+  });
+
+  it('is one moment in the hour the clocks repeat', () => {
+    const { instant, text } = effectiveOf({ ...JUNE, date: '2027-10-31', time: '01:30' });
+    expect(new Date(text)).toEqual(instant);
+    expect(text.slice(0, 19)).toBe('2027-10-31T01:30:00');
+  });
+
+  it('is refused for a date or a zone that cannot be read', () => {
+    expect(() => effectiveOf({ ...JUNE, date: '' })).toThrow(' 00:00 is not a date and time in Europe/London');
+    expect(() => effectiveOf({ ...JUNE, zone: 'Mars/Olympus_Mons' })).toThrow('2027-06-01 00:00 is not a date and time in Mars/Olympus_Mons');
+  });
+});
+
+describe('the files written for a change set', () => {
+  it('are one migration with one change set, and one CSV file for each entity', () => {
+    const park = parks();
+    park.edit([{ row: 0, column: 1, value: 'Devon Cliffs Resort' }]);
+    park.deleteRows([1]);
+    added(park, 2, { 0: 'SB', 1: 'Saltwick Bay' });
+    const beach = sheetOf('Beach Hut', [field('code', 'TEXT', true), field('name', 'TEXT')], [{ code: 'B1', name: 'Hut 1' }], 2);
+    beach.edit([{ row: 0, column: 1, value: 'Hut One' }]);
+    expect(writeChangeSet(JUNE, [frame(park), frame(beach)])).toEqual({
+      title: '2027 prices',
+      comment: 'Effective 2027-06-01 00:00 Europe/London. Park: 1 added, 1 changed, 1 deleted. Beach Hut v2: 1 changed.',
+      migration: {
+        name: '2027-prices.yaml',
+        content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices.beach-hut-v2.csv"', ''].join('\n'),
+      },
+      files: [
+        { name: '2027-prices.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs Resort,1955-05-28\nSET,SB,Saltwick Bay,\nDELETE,GA,,\n' },
+        { name: '2027-prices.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut One\n' },
+      ],
+    });
+  });
+
+  it('writes the time and its offset when the change set does not take effect at midnight', () => {
+    const park = parks();
+    park.deleteRows([0]);
+    const { comment, migration } = writeChangeSet({ ...JUNE, time: '09:30' }, [frame(park)]);
+    expect(migration.content).toContain('\n  effective: 2027-06-01T09:30:00+01:00\n  timezone: Europe/London\n');
+    expect(comment).toBe('Effective 2027-06-01 09:30 Europe/London. Park: 1 deleted.');
+  });
+
+  it('trims the description, and quotes it so that YAML reads it as text', () => {
+    const park = parks();
+    park.deleteRows([0]);
+    for (const [description, written] of [
+      ['  2027  ', '"2027"'],
+      ['true', '"true"'],
+      ['Prices: "summer" #1', '"Prices: \\"summer\\" #1"'],
+      ['- a\\b', '"- a\\\\b"'],
+    ]) {
+      const { title, migration } = writeChangeSet({ ...JUNE, description: description as string }, [frame(park)]);
+      expect(title).toBe((description as string).trim());
+      expect(migration.content.split('\n')[1]).toBe(`  description: ${written}`);
+    }
+  });
+
+  it('names the files change-set when the description has no letter or digit', () => {
+    const park = parks();
+    park.deleteRows([0]);
+    const { migration, files } = writeChangeSet({ ...JUNE, description: '!!!' }, [frame(park)]);
+    expect([migration.name, ...files.map(({ name }) => name)]).toEqual(['change-set.yaml', 'change-set.park.csv']);
+  });
+
+  it('gives each entity a file name of its own', () => {
+    const frames = [sheetOf('Park Type', [field('code', 'TEXT', true)], [{ code: 'A' }]), sheetOf('Park-Type', [field('code', 'TEXT', true)], [{ code: 'A' }]), sheetOf('Park Type', [field('code', 'TEXT', true)], [{ code: 'A' }], 2), sheetOf('日本', [field('code', 'TEXT', true)], [{ code: 'A' }])].map((sheet) => {
+      sheet.deleteRows([0]);
+      return frame(sheet);
+    });
+    expect(writeChangeSet(JUNE, frames).files.map(({ name }) => name)).toEqual(['2027-prices.park-type.csv', '2027-prices.park-type-2.csv', '2027-prices.park-type-v2.csv', '2027-prices.entity.csv']);
+  });
+
+  it('writes a blank cell as an empty value, and quotes a value that holds a comma, a quote, a line break or a space at either end', () => {
+    const sheet = sheetOf('Note', [field('code', 'TEXT', true), field('text', 'TEXT'), field('more', 'TEXT')], [{ code: 'A', text: 'kept', more: 'gone' }]);
+    sheet.edit([{ row: 0, column: 2, value: null }]);
+    added(sheet, 0, { 0: 'B', 1: 'one, two', 2: 'say "hello"' });
+    added(sheet, 0, { 0: 'C', 1: 'line one\nline two', 2: ' padded ' });
+    added(sheet, 0, { 0: 'D', 1: "it's", 2: 'a;b|c\td' });
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe(['fby_action,code,text,more', 'SET,A,kept,', 'SET,D,it\'s,a;b|c\td', 'SET,C,"line one\nline two"," padded "', 'SET,B,"one, two","say ""hello"""', ''].join('\n'));
+  });
+
+  it('quotes a field name that holds a comma or a quote', () => {
+    const sheet = sheetOf('Odd', [field('code', 'TEXT', true), field('first, last', 'TEXT'), field('the "one"', 'TEXT')], [{ code: 'A' }]);
+    sheet.deleteRows([0]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,"first, last","the ""one"""\nDELETE,A,,\n');
+  });
+
+  it('writes a list as a PostgreSQL array, a number and a boolean as typed, and a value with a time zone completed', () => {
+    const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('at', 'TIMETZ'), field('tags', 'TEXT[]')], []);
+    added(sheet, null, { 0: 'A', 1: 'A, C', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '09:00', 6: 'sea view, "quiet"' });
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,at,tags\nSET,A,"{""A"",""C""}",1.50,yes,2027-06-01 09:00 Europe/London,09:00 +01:00,"{""sea view"",""\\""quiet\\""""}"\n');
+  });
+
+  it('writes every key field of a deleted row and nothing else', () => {
+    const sheet = loadedSheet();
+    const named = new Sheet({ entity: { name: 'Pitch', version: 1, fields: sheet.columns.map(({ field: each }) => each) }, enums: ENUMS });
+    named.append([{ Code: 'DC', Season: 2026, Name: 'Devon Cliffs', Grade: 'A', Price: '10.50', Open: true, Details: null, Tags: ['sea'] }]);
+    named.finish();
+    named.deleteRows([0]);
+    expect(writeChangeSet(JUNE, [frame(named)]).files[0]?.content).toBe('fby_action,Code,Season,Name,Grade,Price,Open,Details,Tags\nDELETE,DC,2026,,,,,,\n');
+  });
+});
+
+describe('a frame that a CSV file cannot carry', () => {
+  function pitches() {
+    const sheet = loadedSheet();
+    const named = new Sheet({ entity: { name: 'Pitch', version: 1, fields: sheet.columns.map(({ field: each }) => each) }, enums: ENUMS });
+    named.append([
+      { Code: 'DC', Season: 2026, Name: 'Devon Cliffs', Grade: 'A', Price: '10.50', Open: true, Details: { pool: true }, Tags: ['sea'] },
+      { Code: 'GS', Season: 2026, Name: 'Golden Sands', Grade: 'B', Price: '8.00', Open: false, Details: null, Tags: [] },
+    ]);
+    named.finish();
+    return named;
+  }
+
+  it('names each JSON field that holds a value in a row it sets', () => {
+    const sheet = pitches();
+    sheet.edit([{ row: DC, column: NAME, value: 'Devon' }]);
+    expect(unwritable(frame(sheet))).toEqual(['Details']);
+  });
+
+  it('is none when the JSON field of every row it sets is blank, or the row is deleted', () => {
+    const sheet = pitches();
+    sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
+    sheet.deleteRows([DC]);
+    expect(unwritable(frame(sheet))).toEqual([]);
+  });
+
+  it('is none for an entity with no JSON field', () => {
+    const sheet = parks();
+    sheet.edit([{ row: 0, column: 1, value: 'Devon' }]);
+    expect(unwritable(frame(sheet))).toEqual([]);
+  });
+});
+
+describe('what a row written whole loses', () => {
+  it('writes an empty string in force as a blank cell, which Filby reads as NULL', () => {
+    const sheet = sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('nickname', 'TEXT')], [{ code: 'PR', name: 'Primrose', nickname: '' }]);
+    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname\nSET,PR,Primrose Valley,\n');
+  });
+
+  it('writes an empty list in force as a blank cell, which Filby reads as NULL', () => {
+    const sheet = sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('tags', 'TEXT[]')], [{ code: 'PR', name: 'Primrose', tags: [] }]);
+    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,tags\nSET,PR,Primrose Valley,\n');
+  });
+});

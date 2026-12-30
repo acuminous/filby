@@ -47,6 +47,8 @@ declare class Filby {
 
 declare function getTouchedEntities(filename: string, content: string): TouchedEntities;
 
+declare function renderMigrationFile(directory: string, filename: string): string;
+
 type PoolConfig = pg.PoolConfig;
 type Config = {
     database?: PoolConfig;
@@ -183,5 +185,5 @@ type Documents<T> = {
     total: number;
 };
 
-export { Filby, getTouchedEntities };
+export { Filby, getTouchedEntities, renderMigrationFile };
 export type { Bundle, BundleChangeSet, ChangeSet, ChangeSetTouch, Config, DocumentOptions, Documents, EntityTouch, FetchOptions, HandlerContext, Hook, InstanceRecord, KnownTouchedEntities, MaxAttemptsExhausted, Notification, NotificationError, NotificationStatus, PoolConfig, Projection, StaleInstanceReaped, TouchedEntities, TouchedEntity, UnknownTouchedEntities };
