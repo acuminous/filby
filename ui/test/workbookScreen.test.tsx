@@ -186,6 +186,21 @@ describe('loading a tab', () => {
     expect(sheetOf(workbook(), 'Park').size).toBe(25);
   });
 
+  it('loads again when a backdated change set arrives during the load, since Filby re-issues the later change sets under new ids', async () => {
+    const entity = park('Park', 3, sold());
+    const { page, held, workbook } = await open({ entities: [entity], hold: true });
+    await describeWorkbook('2027-01-15');
+    add('Park');
+    const first = await page('Park', 1);
+    expect(first.changeSetId).toBe(10);
+    entity.changeSets = reissued();
+    first.release();
+    await waitFor(() => expect(held.map(({ changeSetId }) => changeSetId)).toEqual([10, 21]));
+    held[1]?.release();
+    await loaded('Park');
+    expect(workbook().state.value.tabs[0]?.load).toMatchObject({ status: 'ready', base: 21 });
+  });
+
   it('stops loading a tab that is removed', async () => {
     const { page, held } = await open({ entities: [park('Park', 25)], pageMax: 10, hold: true });
     await describeWorkbook();
@@ -307,6 +322,18 @@ describe('the tabs of the workbook', () => {
 });
 
 describe('changing the effective date with tabs open', () => {
+  it('refuses a new date when a backdated change set has arrived since the tab loaded, although the same change set would be the last in force', async () => {
+    const entity = park('Park', 3, sold());
+    const { workbook } = await open({ entities: [entity] });
+    await describeWorkbook('2027-01-15');
+    add('Park');
+    await loaded('Park');
+    entity.changeSets = reissued();
+    fireEvent.change(box('Effective from'), { target: { value: '2026-12-01' } });
+    await waitFor(() => expect(alert()).toBe('Park has different rows in force on that date'));
+    expect(workbook().effective?.toISOString()).toBe('2027-01-15T00:00:00.000Z');
+  });
+
   it('keeps the new date while every open tab would start from the same rows', async () => {
     const { workbook } = await open();
     await describeWorkbook('2027-01-01');
@@ -411,6 +438,14 @@ describe('the workbook as a whole', () => {
     expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
   });
 });
+
+function sold() {
+  return [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 8, effective: '2026-03-01T00:00:00.000Z' }), touching({ id: 10, effective: '2026-07-01T00:00:00.000Z' })];
+}
+
+function reissued() {
+  return [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 15, effective: '2025-01-01T00:00:00.000Z' }), touching({ id: 19, effective: '2026-03-01T00:00:00.000Z' }), touching({ id: 21, effective: '2026-07-01T00:00:00.000Z' })];
+}
 
 describe('the menu', () => {
   it('collapses to a strip with one button and no Filby icon, and expands again', async () => {
