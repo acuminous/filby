@@ -14,37 +14,38 @@ const NAMED_ZONE = /\/|^UTC$/i;
  */
 export function getTouchedEntities(filename, content) {
   if (path.extname(filename) === '.sql') return { known: false };
-  const operations = parseMigration({ filename, script: content }).flatMap((instruction, index) => toTouch(filename, instruction, index));
-  return { known: true, operations };
+  const operations = parseMigration({ filename, script: content }).flatMap(toTouch);
+  return operations.some(({ effective }) => effective === null) ? { known: false } : { known: true, operations };
 }
 
-function toTouch(filename, instruction, index) {
+function toTouch(instruction) {
   switch (instruction.operation) {
-    case 'ADD_CHANGE_SET': return [toChangeSetTouch(instruction, `${filename}: /${index}`)];
+    case 'ADD_CHANGE_SET': return [toChangeSetTouch(instruction)];
     case 'ALTER_ENTITY':
     case 'DROP_ENTITY': return [{ operation: instruction.operation, entities: [{ name: instruction.name, version: instruction.version }] }];
     default: return [];
   }
 }
 
-function toChangeSetTouch({ operation, description, effective, timezone, changes, frames }, location) {
+function toChangeSetTouch({ operation, description, effective, timezone, changes, frames }) {
   const entities = new Map();
   for (const frame of changes ?? frames) {
     const { entity: name, version } = normaliseReference('entity', frame);
     entities.set(`${name}@${version}`, { name, version });
   }
-  return { operation, description, effective: toInstant(effective, timezone, location), entities: [...entities.values()] };
+  return { operation, description, effective: toInstant(effective, timezone), entities: [...entities.values()] };
 }
 
-function toInstant(effective, timezone, location) {
-  if (isBareDate(effective)) return toLocalMidnight(effective, timezone, location);
+function toInstant(effective, timezone) {
+  if (isBareDate(effective)) return toLocalMidnight(effective, timezone);
   const [, year, month, day, hours, minutes, seconds, fraction = '', sign, offsetHours = 0, offsetMinutes = 0] = DATE_TIME.exec(effective);
   const offset = (sign === '-' ? -1 : 1) * (Number(offsetHours) * 60 + Number(offsetMinutes)) * 60 * 1000;
   return new Date(toWallTime(year, month, day, hours, minutes, seconds) + Number(fraction.padEnd(3, '0').slice(0, 3)) - offset);
 }
 
-function toLocalMidnight(date, timezone, location) {
-  const format = toFormat(timezone, location);
+function toLocalMidnight(date, timezone) {
+  const format = toFormat(timezone);
+  if (format === null) return null;
   const [year, month, day] = date.split('-');
   const wallTime = toWallTime(year, month, day);
   const before = getOffset(format, wallTime - DAY);
@@ -52,12 +53,12 @@ function toLocalMidnight(date, timezone, location) {
   return new Date(wallTime - (getOffset(format, wallTime - after) === after ? after : before));
 }
 
-function toFormat(timezone, location) {
+function toFormat(timezone) {
+  if (!NAMED_ZONE.test(timezone)) return null;
   try {
-    if (!NAMED_ZONE.test(timezone)) throw new RangeError(`Not a named timezone: ${timezone}`);
     return new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', era: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-  } catch (cause) {
-    throw new Error(`${location}/timezone '${timezone}' is not a timezone that can be resolved`, { cause });
+  } catch {
+    return null;
   }
 }
 

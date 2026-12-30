@@ -228,21 +228,12 @@ describe('Touched Entities', () => {
     )), /is a calendar date in the change set's timezone, but the change set has no timezone/);
   });
 
-  it('should reject an unknown timezone', () => {
-    throws(() => getTouchedEntities('002.rates.yaml', yaml(
-      '- operation: ADD_CHANGE_SET',
-      '  description: 2024 Rates',
-      '  effective: 2024-04-05',
-      '  timezone: Europe/Atlantis',
-      '  frames:',
-      '    - entity: VAT Rate@1',
-      '      source: ./rates-2024.csv',
-    )), { message: "002.rates.yaml: /0/timezone 'Europe/Atlantis' is not a timezone that can be resolved" });
-  });
-
-  it('should reject a timezone that is an offset or an abbreviation', () => {
-    for (const timezone of ['+01:00', 'CET', 'BST']) {
-      throws(() => getTouchedEntities('002.rates.yaml', yaml(
+  it('should say that the contents are unknown when a timezone is an offset, an abbreviation or not known', () => {
+    for (const timezone of ['+01:00', 'CET', 'BST', 'Europe/Atlantis']) {
+      const touched = getTouchedEntities('002.rates.yaml', yaml(
+        '- operation: DROP_ENTITY',
+        '  name: Country',
+        '  version: 2',
         '- operation: ADD_CHANGE_SET',
         '  description: 2024 Rates',
         '  effective: 2024-04-05',
@@ -250,8 +241,75 @@ describe('Touched Entities', () => {
         '  frames:',
         '    - entity: VAT Rate@1',
         '      source: ./rates-2024.csv',
-      )), { message: `002.rates.yaml: /0/timezone '${timezone}' is not a timezone that can be resolved` });
+      ));
+      deq(touched, { known: false }, timezone);
     }
+  });
+
+  it('should not need to resolve the timezone of a change set whose effective date has an offset', () => {
+    const [{ effective }] = getTouchedEntities('002.rates.yaml', yaml(
+      '- operation: ADD_CHANGE_SET',
+      '  description: 2024 Rates',
+      '  effective: 2024-04-05T00:00:00Z',
+      '  timezone: CET',
+      '  frames:',
+      '    - entity: VAT Rate@1',
+      '      source: ./rates-2024.csv',
+    )).operations;
+    deq(effective, new Date('2024-04-05T00:00:00Z'));
+  });
+
+  it('should reject a frame that gives no version for its entity', () => {
+    throws(() => getTouchedEntities('002.rates.yaml', yaml(
+      '- operation: ADD_CHANGE_SET',
+      '  description: 2024 Rates',
+      '  effective: 2024-04-05T00:00:00Z',
+      '  frames:',
+      '    - entity: VAT Rate',
+      '      source: ./rates-2024.csv',
+    )), { message: "002.rates.yaml: /0/frames/0 must have required property 'version'" });
+  });
+
+  it('should reject a frame that gives the version of its entity twice', () => {
+    throws(() => getTouchedEntities('002.rates.yaml', yaml(
+      '- operation: ADD_CHANGE_SET',
+      '  description: 2024 Rates',
+      '  effective: 2024-04-05T00:00:00Z',
+      '  frames:',
+      '    - entity: VAT Rate@1',
+      '      version: 1',
+      '      source: ./rates-2024.csv',
+    )), { message: "Reference 'VAT Rate@1' must not also specify a version" });
+  });
+
+  it('should reject an altered or dropped entity that gives no version', () => {
+    throws(() => getTouchedEntities('003.schema.yaml', yaml(
+      '- operation: DROP_ENTITY',
+      '  name: Country',
+    )), { message: "003.schema.yaml: /0 must have required property 'version'" });
+    throws(() => getTouchedEntities('003.schema.yaml', yaml(
+      '- operation: ALTER_ENTITY',
+      '  name: Country',
+      '  add:',
+      '    note: TEXT',
+    )), { message: "003.schema.yaml: /0 must have required property 'version'" });
+  });
+
+  it('should report the name of an altered or dropped entity as written, because only a frame can refer to an entity as name@version', () => {
+    const { operations } = getTouchedEntities('003.schema.yaml', yaml(
+      '- operation: ALTER_ENTITY',
+      '  name: Country@2',
+      '  version: 1',
+      '  add:',
+      '    note: TEXT',
+      '- operation: DROP_ENTITY',
+      '  name: Country@2',
+      '  version: 1',
+    ));
+    deq(operations, [
+      { operation: 'ALTER_ENTITY', entities: [{ name: 'Country@2', version: 1 }] },
+      { operation: 'DROP_ENTITY', entities: [{ name: 'Country@2', version: 1 }] },
+    ]);
   });
 
   it('should reject an unsupported file type', () => {
