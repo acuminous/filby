@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 
-import { type FieldValue, type Request, type Row, type Versioned, sorted } from '../support/dictionary.js';
+import type { FieldValue, Request, Row, Versioned } from '../support/dictionary.js';
 import { library } from '../support/library.js';
 import { cellOf, expectRows, expectRowsAmong, rowNamed } from '../support/listings.js';
 import { addresses, chooseFromMenu } from '../support/navigation.js';
@@ -43,7 +43,7 @@ export default library()
   .then('she is shown the request $Request', async ({ page }, request: Request) => {
     const shown = async () => {
       const url = new URL((await page.locator('main .request .url').textContent()) ?? '');
-      return { verb: await page.locator('main .request .verb').textContent(), path: url.pathname, query: sorted(url.searchParams) };
+      return { verb: await page.locator('main .request .verb').textContent(), path: url.pathname, query: url.search.slice(1) };
     };
     await expect.poll(shown, { message: 'The request an application would make' }).toEqual(request);
   })

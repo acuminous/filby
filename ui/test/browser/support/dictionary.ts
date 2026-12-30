@@ -6,7 +6,7 @@ const { converters } = Yadda;
 
 export type Versioned = { name: string; version: number };
 export type FieldValue = { field: string; value: string };
-export type Request = { verb: string; path: string; query: [string, string][] };
+export type Request = { verb: string; path: string; query: string };
 export type Row = Record<string, string>;
 
 const VERSIONED = /(\S.*?) v(\d+)/;
@@ -22,7 +22,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   ProjectionNames: [BLOCK, converters.list],
   ProjectionPart: [oneOf(Object.keys(COLUMNS)), async (text: string) => COLUMNS[text as keyof typeof COLUMNS]],
   Documents: [BLOCK, converters.table],
-  Request: [/([A-Z]+) (\/[^\s?]*)(?:\?(\S+))?/, async (verb: string, path: string, query: string): Promise<Request> => ({ verb, path, query: sorted(new URLSearchParams(query)) })],
+  Request: [/([A-Z]+) (\/[^\s?]*)(?:\?(\S+))?/, async (verb: string, path: string, query: string): Promise<Request> => ({ verb, path, query })],
   Entity: [VERSIONED, versioned],
   Records: [BLOCK, converters.table],
   FieldValue: [/the (\w+) (\S+)/, async (field: string, value: string): Promise<FieldValue> => ({ field, value })],
@@ -41,10 +41,6 @@ export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, conver
 
 export function isTerm(name: string) {
   return name in TERMS;
-}
-
-export function sorted(query: URLSearchParams) {
-  return [...query].sort(([a], [b]) => a.localeCompare(b));
 }
 
 async function versioned(name: string, version: string): Promise<Versioned> {

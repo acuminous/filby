@@ -6,6 +6,7 @@ import { toChangeSet } from '../../mappers.js';
 import { sql } from '../../database/sql.js';
 import { getColumns, csv } from './csv.js';
 import { notInForce } from './change-set.js';
+import { canonicalQuery } from './canonical-query.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
 const RESERVED = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format', 'fby_include', 'fby_exclude'];
@@ -48,7 +49,7 @@ async function redirectToChangeSetInForce(tx, url, projection) {
   const target = new URL(url);
   target.searchParams.delete('fby_at');
   target.searchParams.set('fby_change_set_id', changeSet.id);
-  return new Response(null, { status: 307, headers: { Location: `${target.pathname}${target.search}`, 'Cache-Control': 'no-cache' } });
+  return new Response(null, { status: 307, headers: { Location: `${target.pathname}?${canonicalQuery(target.searchParams)}`, 'Cache-Control': 'no-cache' } });
 }
 
 async function findChangeSet(tx, changeSetId) {
@@ -123,7 +124,7 @@ function links(url, page, size, count, total) {
 function link(url, page, rel) {
   const target = new URL(url);
   target.searchParams.set('fby_page', page);
-  return `<${target.pathname}${target.search}>; rel="${rel}"`;
+  return `<${target.pathname}?${canonicalQuery(target.searchParams)}>; rel="${rel}"`;
 }
 
 function getPositiveInteger(url, name) {

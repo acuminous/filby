@@ -49,7 +49,7 @@ Filby UI's browser tests are in `ui/test/browser` and run with `npm run test:bro
 
 ## Documentation is written from a prompt
 
-Do not edit a README, REFERENCE, tutorial or CHANGELOG as part of a code change, and tell any agent you start the same. The maintainer writes documentation separately. Instead, post one comment on the issue with a prompt for writing it, link the comment from the PR, and list in the PR which documents are out of date until the prompt is run.
+Do not edit a README, REFERENCE, tutorial or CHANGELOG as part of a code change, and tell any agent you start the same. The maintainer writes documentation separately. Instead, write a prompt for writing it to a file in `.superpowers/documentation-prompts/` in the main checkout, named `<issue>-<slug>.md`, and add a row for it to the `README.md` in that folder. The folder is not committed, so an agent in a worktree writes there by absolute path. Do not post the prompt on GitHub. List in the PR which documents are out of date until the prompt is run.
 
 The prompt must stand alone, because its reader cannot see the code. Give:
 

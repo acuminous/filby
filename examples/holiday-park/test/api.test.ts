@@ -601,12 +601,12 @@ describe('API', () => {
       const response = await get('/api/projections/Models/v1?fby_change_set_id=7&heating=Gas&heating=Electric&berths_from=6&fby_page=1&fby_page_size=5');
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '11');
-      eq(response.headers.get('Link'), '</api/projections/Models/v1?fby_change_set_id=7&heating=Gas&heating=Electric&berths_from=6&fby_page=2&fby_page_size=5>; rel="next"');
+      eq(response.headers.get('Link'), '</api/projections/Models/v1?berths_from=6&fby_change_set_id=7&fby_page=2&fby_page_size=5&heating=Electric&heating=Gas>; rel="next"');
       const models = await response.json();
       deq(models.map((model: any) => model.code), ['AMB', 'ARZ', 'BEV', 'FES', 'MOO']);
 
       const lastPage = await get('/api/projections/Models/v1?fby_change_set_id=7&heating=Gas&heating=Electric&berths_from=6&fby_page=3&fby_page_size=5');
-      eq(lastPage.headers.get('Link'), '</api/projections/Models/v1?fby_change_set_id=7&heating=Gas&heating=Electric&berths_from=6&fby_page=2&fby_page_size=5>; rel="prev"');
+      eq(lastPage.headers.get('Link'), '</api/projections/Models/v1?berths_from=6&fby_change_set_id=7&fby_page=2&fby_page_size=5&heating=Electric&heating=Gas>; rel="prev"');
       deq((await lastPage.json()).map((model: any) => model.code), ['RIO']);
     });
 

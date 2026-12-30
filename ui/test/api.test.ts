@@ -5,7 +5,7 @@ import { getEntity, listEntities } from '../src/api/entities';
 import { getEnum, listEnums } from '../src/api/enums';
 import { getHook, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
-import { documentsUrl, getChangeLog, getChangeSets, getDocuments, getProjection, listProjections } from '../src/api/projections';
+import { documentsRoute, documentsUrl, getChangeLog, getChangeSets, getDocuments, getProjection, listProjections } from '../src/api/projections';
 import { SERVERS, changeSet, entity, enumeration, hook, hookStatus, park, polling, projection, stubApi } from './fixtures';
 import { applied, declaration } from './projectionFixtures';
 
@@ -83,9 +83,10 @@ describe('api', () => {
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/projections/VAT%20Rates/v2', 'http://localhost/servers/production/admin/projections/VAT%20Rates/v2/change-sets']);
   });
 
-  it('builds the URL of the documents at a change set, with the change set first', () => {
-    const query = new URLSearchParams([['types', 'a'], ['types', 'b'], ['fby_page', '2']]);
-    expect(documentsUrl('production', 'VAT Rates', 1, 3, query)).toBe('/servers/production/api/projections/VAT%20Rates/v1?fby_change_set_id=3&types=a&types=b&fby_page=2');
+  it('builds the URL of the documents at a change set, with its query in alphabetical order', () => {
+    const query = new URLSearchParams([['types', 'b'], ['types', 'a'], ['fby_page', '2'], ['above', '0.1'], ['types', 'b']]);
+    expect(documentsUrl('production', 'VAT Rates', 1, 3, query)).toBe('/servers/production/api/projections/VAT%20Rates/v1?above=0.1&fby_change_set_id=3&fby_page=2&types=a&types=b');
+    expect(documentsRoute('VAT Rates', 1, 3, query)).toBe('/projections/VAT%20Rates/v1?above=0.1&fby_change_set_id=3&fby_page=2&types=a&types=b');
     expect(documentsUrl('production', 'Parks', 1, 3, new URLSearchParams())).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
   });
 
