@@ -5,10 +5,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { plural } from '../../format';
 import { formatClipboard, parseClipboard } from '../clipboard';
 import type { Change, Sheet } from '../sheet';
+import { suggestionsFor } from '../suggestions';
 import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
-import { Editor, offeredBy, stretch } from './Editor';
+import { Editor, offeredBy, stretch, takesArrow } from './Editor';
 import { type Mode, actionFor, historyFor, isClearing, isFillDown, isTyping } from './editing';
 import { fillEdits, stretched } from './filling';
 import './grid.css';
@@ -319,12 +320,14 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     rest();
   };
 
+  const suggesting = () => (session.current ? suggestionsFor(sheet, session.current.row, session.current.column) : undefined);
+
   const complete = () => {
     const held = session.current;
     const element = area.current;
     const field = held ? sheet.columns[held.column] : undefined;
     if (!element || !field) return false;
-    const offered = offeredBy(field, element.value, pick.peek());
+    const offered = offeredBy(field, element.value, pick.peek(), suggesting());
     const option = offered?.options[offered.picked];
     if (option === undefined) return false;
     const before = spelled(field, element.value);
@@ -368,8 +371,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     const held = session.current;
     const element = area.current;
     if (!held || !element || event.isComposing) return;
-    const offered = offeredBy(sheet.columns[held.column], element.value, pick.peek());
-    const action = actionFor(event, { mode: held.mode, offering: offered !== undefined });
+    const offered = offeredBy(sheet.columns[held.column], element.value, pick.peek(), suggesting());
+    const action = actionFor(event, { mode: held.mode, offering: takesArrow(offered, event.key) });
     if (!action) return;
     event.preventDefault();
     if (action.type === 'cancel') return cancel();
@@ -823,6 +826,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
               on={editing}
               box={box}
               column={declared}
+              suggest={editing ? suggesting() : undefined}
               draft={draft}
               pick={pick}
               refused={refused}
