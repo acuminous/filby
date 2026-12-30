@@ -5005,6 +5005,24 @@ describe('DSL', () => {
       });
     });
 
+    it('should reject an added nest or lookup with a reserved name, at the root and beneath a nest', async (t) => {
+      const rates = { entity: 'rate@1', on: { park_code: 'park_code', season_type: 'type' } };
+      const twin = { entity: 'park@1', on: { code: 'code' } };
+      const park = { entity: 'park@1', on: { code: 'park_code' } };
+      const additions = [
+        [{ nest: { fby_root_only: { entity: 'season@1', on: { park_code: 'code' } } } }, "nest 'fby_root_only'"],
+        [{ lookup: { 'FBY Twin': twin } }, "lookup 'FBY Twin'"],
+        [{ nest: { seasons: { nest: { 'Fby Rates': rates } } } }, "nest 'seasons.Fby Rates'"],
+        [{ nest: { seasons: { lookup: { fby_park: park } } } }, "lookup 'seasons.fby_park'"],
+      ];
+      for (const [add, subject] of additions) {
+        await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.add', add)), (err) => {
+          eq(err.message, `Projection 'Parks v1' ${subject} uses a reserved name`);
+          return true;
+        });
+      }
+    });
+
     it('should reject an added parameter with the same name as a bound of a range parameter', async (t) => {
       const projection = transform(ADD_NESTED_PROJECTION).set('0.parameters', { started: { field: 'seasons.start', match: 'range' } });
       await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, transform(ALTER_PARKS).set('0.add', { parameters: { started_from: { field: 'name' } } })), (err) => {
