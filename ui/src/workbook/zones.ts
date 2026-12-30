@@ -29,7 +29,7 @@ export function instantOf(date: string, time: string, zone: string): Date | unde
   return new Date(wall - offsetAt(zone, first));
 }
 
-function offsetAt(zone: string, instant: number) {
+export function offsetAt(zone: string, instant: number) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(instant);
   const part = (type: string) => Number(parts.find((each) => each.type === type)?.value);
   const shown = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));

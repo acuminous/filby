@@ -6,7 +6,7 @@ export type Kind = 'text' | 'number' | 'boolean' | 'json';
 
 export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; allowed: ReadonlySet<string> | null };
 
-export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json'; message: string };
+export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check'; message: string };
 
 const NUMBER = /^(smallint|integer|bigint|int[248]?|numeric|decimal|real|double precision|float[48]?)\b/i;
 const BOOLEAN = /^bool(ean)?$/i;

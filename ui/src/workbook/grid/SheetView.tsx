@@ -1,16 +1,19 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Keyboard, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Keyboard, ListChecks, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { Notice } from '../../components/Notice';
 import { plural } from '../../format';
 import { formatClipboard, parseClipboard } from '../clipboard';
-import type { Change, Sheet } from '../sheet';
+import type { Change, Failed, Sheet } from '../sheet';
 import { suggestionsFor } from '../suggestions';
 import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch, takesArrow } from './Editor';
 import { type Mode, actionFor, findingFor, historyFor, isClearing, isEditing, isFillDown, isReverting, isTyping } from './editing';
+import { FailureBar } from './FailureBar';
+import { beside, hiddenWithout, indexAt } from './failures';
 import { fillEdits, stretched } from './filling';
 import { type Asked, FindBar } from './FindBar';
 import { type Match, NOTHING, type Replaced, foundIn } from './finding';
@@ -30,6 +33,8 @@ type Boxed = { row: number; column: number; text: string; edit: boolean };
 
 type Warned = { block: string[][]; found: Record<UnwantedClass, number> };
 
+export type Check = { run: () => void; state?: { status: 'checking' } | { status: 'passed'; version: number } | { status: 'failed'; error: Error; version: number } };
+
 type Hit = { type: 'all' } | { type: 'cell'; row: number; column: number } | { type: 'row'; row: number } | { type: 'column'; column: number };
 
 const ICON = 14;
@@ -40,6 +45,7 @@ const MARKS = { added: 'Added', changed: 'Changed', deleted: 'Deleted' };
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
 const ids = new WeakMap<Sheet, number>();
+const checksSeen = new WeakMap<Sheet, number>();
 let made = 0;
 
 function idOf(sheet: Sheet) {
@@ -58,12 +64,12 @@ function hitOf(target: EventTarget | null): Hit | undefined {
   return { type: 'column', column: Number(c) };
 }
 
-export function SheetView({ sheet }: { sheet: Sheet }) {
+export function SheetView({ sheet, check }: { sheet: Sheet; check?: Check }) {
   const id = idOf(sheet);
-  return <Grid key={id} id={id} sheet={sheet} />;
+  return <Grid key={id} id={id} sheet={sheet} check={check} />;
 }
 
-function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
+function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | undefined }) {
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const frame = useRef<number | null>(null);
@@ -97,6 +103,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const draft = useSignal('');
   const pick = useSignal<number | undefined>(undefined);
   const refused = useSignal(false);
+  const objection = useSignal<string | undefined>(undefined);
 
   const mac = isMac(navigator.platform);
   const scale = view.zoom / 100;
@@ -143,6 +150,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const preview = filling ? stretched(range, filling) : undefined;
   const handled = current.kind === 'cells' && !editing;
   const lit = useMemo(() => foundIn(found, drawn.start, drawn.end), [found, drawn.start, drawn.end]);
+  const failures = sheet.failures();
+  const whole = current.kind === 'rows';
+  const failing = indexAt(failures, { row: activeRow, column: activeColumn, whole });
+  const checked = check?.state;
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -294,6 +305,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     draft.value = text;
     pick.value = undefined;
     refused.value = false;
+    objection.value = undefined;
     stretch(element, placed.current);
   };
 
@@ -322,6 +334,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const stop = () => {
     session.current = null;
     refused.value = false;
+    objection.value = undefined;
     setEditing(false);
   };
 
@@ -351,8 +364,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     const field = held ? sheet.columns[held.column] : undefined;
     if (!held || !element || !field) return true;
     const change = sheet.edit([{ row: held.row, column: held.column, value: spelled(field, element.value) }]);
-    if (change.refused.length > 0) {
+    const [refusal] = change.refused;
+    if (refusal) {
       refused.value = true;
+      objection.value = refusal.message;
       return false;
     }
     stop();
@@ -564,6 +579,42 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     setReplaced(done.written < done.cells ? done : null);
   };
 
+  const showFailing = (failed: readonly Failed[]) => {
+    const hidden = hiddenWithout(sheet, latest.current.view.hidden, failed);
+    if (hidden !== latest.current.view.hidden) update({ hidden: [...hidden] });
+    return sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
+  };
+
+  const toFailure = (failed: Failed, shown: readonly Failed[] = [failed]) => {
+    const every = changedOnly && !sheet.changedRows().includes(failed.row);
+    if (every) setChangedOnly(false);
+    const position = (changedOnly && !every ? sheet.changedRows() : sheet.rows).indexOf(failed.row);
+    const columns = showFailing(shown);
+    if (position === -1) return;
+    select(failed.column === undefined ? rowsAt(position) : cellAt({ row: position, column: Math.max(0, columns.indexOf(failed.column)) }));
+    wanted.current = true;
+  };
+
+  const step = (direction: 1 | -1) => {
+    const { row, column } = here();
+    const next = beside(sheet, failures, { row, column, whole: clamped(chosen.current, bounds).kind === 'rows' }, direction);
+    if (next) toFailure(next);
+  };
+
+  const runCheck = () => {
+    leave();
+    check?.run();
+  };
+
+  useLayoutEffect(() => {
+    if ((checksSeen.get(sheet) ?? 0) === sheet.checks) return;
+    checksSeen.set(sheet, sheet.checks);
+    const [first] = failures;
+    if (!first) return;
+    if (session.current) showFailing(failures);
+    else toFailure(first, failures);
+  }, [sheet.checks]);
+
   const fill = (source: Rect, target: Rect) => sheet.edit(fillEdits(sheet, shownRows(), visible, source, target), 'pasted');
 
   const fillDown = () => {
@@ -766,8 +817,18 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         <Tool icon={ArrowDownToLine} label="Fill down" keys={written('fillDown', mac)} disabled={editing || range.top === range.bottom} onClick={fillDown} />
         <span class="sheet-rule" />
         <Tool icon={Search} label="Find" keys={written('find', mac)} onClick={() => (finding ? closeFind() : setFinding({ box: 'find' }))} />
+        {check && <span class="sheet-rule" />}
+        {check && <Tool icon={ListChecks} label="Check" busy={checked?.status === 'checking'} disabled={checked?.status === 'checking'} onClick={runCheck} />}
       </Toolbar>
       {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} onFound={setFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
+      {checked?.status === 'failed' && checked.version === version && (
+        <p class="sheet-refusal">
+          <Notice kind="error" role="alert">
+            {checked.error.message}
+          </Notice>
+        </p>
+      )}
+      <FailureBar count={failures.length} index={failing} message={failures[failing]?.failure.message} refused={objection} onGo={step} />
       <div class="sheet-bar">
         <span class="sheet-name">
           {declared?.name}
@@ -845,9 +906,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                   const cells = sheet.cells(row);
                   const within = position >= range.top && position <= range.bottom;
                   const status = sheet.status(row);
+                  const failed = sheet.rowFailure(row) !== undefined;
                   return (
-                    <tr key={row} data-status={status} aria-rowindex={position + 2} style={{ height: `${(tops[position + 1] ?? 0) - (tops[position] ?? 0)}px` }}>
-                      <th scope="row" data-r={position} class={within ? 'lit' : ''}>
+                    <tr key={row} data-status={status} data-failing={failed ? '' : undefined} aria-rowindex={position + 2} style={{ height: `${(tops[position + 1] ?? 0) - (tops[position] ?? 0)}px` }}>
+                      <th scope="row" data-r={position} aria-invalid={failed ? 'true' : undefined} class={(within ? 'lit' : '') + (failed ? ' failing' : '')}>
                         {status !== 'inForce' && <span class={`sheet-mark ${status}`} role="img" aria-label={MARKS[status]} />}
                         {position + 1}
                       </th>
@@ -951,6 +1013,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         {pasted && (
           <span class="sheet-pasted" role="status" aria-label="Pasted">
             {pasted.written.toLocaleString()} of {pasted.cells.toLocaleString()} {pasted.cells === 1 ? 'cell' : 'cells'} pasted
+          </span>
+        )}
+        {checked?.status === 'passed' && checked.version === version && (
+          <span class="sheet-checked" role="status" aria-label="Checked">
+            0 failures
           </span>
         )}
         {replaced && (

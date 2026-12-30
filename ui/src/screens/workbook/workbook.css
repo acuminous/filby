@@ -239,7 +239,8 @@
   background: var(--color-primary);
 }
 
-.workbook-tabs .tab .marker .failed {
+.workbook-tabs .tab .marker .failed,
+.workbook-tabs .tab .marker .failing {
   color: var(--color-error);
 }
 

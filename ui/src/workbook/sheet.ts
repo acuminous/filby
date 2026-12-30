@@ -11,9 +11,11 @@ export type CellEdit = { row: number; column: number; value: string | null };
 
 export type Refusal = { row: number; column: number; reason: 'key' | 'deleted' | 'enum' | 'json'; message?: string };
 
-export type Change = { rows: ReadonlySet<number>; cells: readonly { row: number; column: number }[]; structure: boolean; added: readonly number[]; refused: readonly Refusal[] };
+export type Change = { rows: ReadonlySet<number>; cells: readonly { row: number; column: number }[]; structure: boolean; added: readonly number[]; refused: readonly Refusal[]; marked: boolean };
 
 export type CellFailure = { row: number; column: number; failure: Failure };
+
+export type Failed = { row: number; column?: number; failure: Failure };
 
 export type Counts = { added: number; changed: number; deleted: number };
 
@@ -31,11 +33,11 @@ type Run = { after: number | null; rows: { row: number; cells: Cell[] }[] };
 
 type Op = { type: 'cell'; row: number; column: number; before: Cell; after: Cell } | { type: 'rows'; present: boolean; run: Run } | { type: 'deleted'; row: number; deleted: boolean };
 
-type Step = { ops: Op[]; rows: Set<number>; cells: { row: number; column: number }[]; structure: boolean; added: number[]; refused: Refusal[] };
+type Step = { ops: Op[]; rows: Set<number>; cells: { row: number; column: number }[]; structure: boolean; added: number[]; refused: Refusal[]; marked: boolean };
 
 const DUPLICATE: Failure = { kind: 'duplicate', message: 'Another row has this key' };
 
-const newStep = (): Step => ({ ops: [], rows: new Set(), cells: [], structure: false, added: [], refused: [] });
+const newStep = (): Step => ({ ops: [], rows: new Set(), cells: [], structure: false, added: [], refused: [], marked: false });
 
 export class Sheet {
   readonly columns: readonly Column[];
@@ -51,6 +53,10 @@ export class Sheet {
   #duplicates = new Set<number>();
   #failing = new Map<number, Map<number, Failure>>();
   #failingCells = 0;
+  #marks = new Map<number, Map<number, Failure>>();
+  #rowMarks = new Map<number, Failure>();
+  #listed: { version: number; failures: readonly Failed[] } | undefined;
+  #checks = 0;
   #judged: number[];
   #changed: number[] | undefined = [];
   #done: Op[][] = [];
@@ -89,7 +95,11 @@ export class Sheet {
   }
 
   get failureCount() {
-    return this.#failingCells + this.#duplicates.size * this.keyCount;
+    return this.failures().length;
+  }
+
+  get checks() {
+    return this.#checks;
   }
 
   get canUndo() {
@@ -172,7 +182,47 @@ export class Sheet {
   }
 
   failure(row: number, column: number): Failure | undefined {
-    return this.#failing.get(row)?.get(column) ?? (column < this.keyCount && this.#duplicates.has(row) ? DUPLICATE : undefined);
+    return this.#failing.get(row)?.get(column) ?? this.#marks.get(row)?.get(column) ?? (column < this.keyCount && this.#duplicates.has(row) ? DUPLICATE : undefined);
+  }
+
+  rowFailure(row: number): Failure | undefined {
+    return this.#rowMarks.get(row);
+  }
+
+  failures(): readonly Failed[] {
+    if (this.#listed?.version === this.#version) return this.#listed.failures;
+    const failures: Failed[] = [];
+    if (this.#failingCells + this.#duplicates.size + this.#marks.size + this.#rowMarks.size > 0) {
+      for (const row of this.#order) {
+        const [failing, marks, whole] = [this.#failing.get(row), this.#marks.get(row), this.#rowMarks.get(row)];
+        const duplicate = this.#duplicates.has(row);
+        if (!failing && !marks && !whole && !duplicate) continue;
+        const columns = new Set([...(failing?.keys() ?? []), ...(marks?.keys() ?? []), ...(duplicate ? Array.from({ length: this.keyCount }, (_, column) => column) : [])]);
+        for (const column of [...columns].sort((a, b) => a - b)) failures.push({ row, column, failure: this.failure(row, column) as Failure });
+        if (whole) failures.push({ row, failure: whole });
+      }
+    }
+    this.#listed = { version: this.#version, failures };
+    return failures;
+  }
+
+  mark(failed: readonly Failed[]): Change {
+    return this.#unrecorded((step) => {
+      for (const row of [...this.#marks.keys(), ...this.#rowMarks.keys()]) step.rows.add(row);
+      this.#marks.clear();
+      this.#rowMarks.clear();
+      for (const { row, column, failure } of failed) {
+        if (!this.has(row) || this.#deleted.has(row) || (column !== undefined && !this.columns[column])) continue;
+        const [cells, whole] = [this.#marks.get(row), this.#rowMarks.get(row)];
+        if (column === undefined) this.#rowMarks.set(row, whole ? { kind: whole.kind, message: `${whole.message}\n${failure.message}` } : failure);
+        else if (cells) cells.set(column, failure);
+        else this.#marks.set(row, new Map([[column, failure]]));
+        step.rows.add(row);
+      }
+      this.#checks++;
+      this.#listed = undefined;
+      step.marked = true;
+    });
   }
 
   failed(): CellFailure[] {
@@ -432,7 +482,7 @@ export class Sheet {
   }
 
   #publish(step: Step): Change {
-    if (step.rows.size > 0 || step.structure) this.#version++;
+    if (step.rows.size > 0 || step.structure || step.marked) this.#version++;
     for (const listener of this.#listeners) listener(step);
     return step;
   }
@@ -497,6 +547,7 @@ export class Sheet {
       }
     }
     this.#judge(row, column, declared);
+    this.#unmark(row, column);
     const step = this.#now();
     step.ops.push({ type: 'cell', row, column, before, after: this.value(row, column) });
     step.rows.add(row);
@@ -514,10 +565,17 @@ export class Sheet {
     else this.#failing.set(row, new Map([[column, failure]]));
   }
 
+  #unmark(row: number, column?: number) {
+    this.#rowMarks.delete(row);
+    const marks = this.#marks.get(row);
+    if (column === undefined || (marks?.delete(column) && marks.size === 0)) this.#marks.delete(row);
+  }
+
   #setDeleted(row: number, deleted: boolean) {
     if (this.#deleted.has(row) === deleted) return;
     if (deleted) this.#deleted.add(row);
     else this.#deleted.delete(row);
+    this.#unmark(row);
     this.#changed = undefined;
     const step = this.#now();
     step.ops.push({ type: 'deleted', row, deleted });
@@ -603,6 +661,7 @@ export class Sheet {
       this.#unindex(row, cells);
       this.#failingCells -= this.#failing.get(row)?.size ?? 0;
       this.#failing.delete(row);
+      this.#unmark(row);
       this.#added.delete(row);
       step.rows.add(row);
     }

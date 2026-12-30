@@ -88,6 +88,8 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Sought: [/(.+)/],
   Replacement: [/(.+)/],
   MatchCount: [/(\d+ of \d+)/],
+  FailureNumber: [/(\d+ of \d+)/],
+  Reason: [/(.+)/],
   Computer: [oneOf(Object.keys(COMPUTERS)), async (text: string): Promise<Computer> => COMPUTERS[text as keyof typeof COMPUTERS]],
   Shortcuts: [BLOCK, converters.table],
 };

@@ -12,6 +12,9 @@ const DEFAULT_REQUEST_TIMEOUT = '30s';
 const SHORTEST_REQUEST_TIMEOUT = 1000;
 const LONGEST_REQUEST_TIMEOUT = 300000;
 const RETRIED = ['GET', 'HEAD'];
+const JSON_BODY = { 'Content-Type': 'application/json' };
+
+export const BODY_LIMIT = 32 * 1024 * 1024;
 
 export function createServers(spaces, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
   const within = createFetch(toTimeout(requestTimeout));
@@ -85,9 +88,9 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: gi
   const paths = { api: join(base, apiPath), admin: join(base, adminPath) };
   const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
   const retrying = twice(within);
-  const send = async (request, kind, prefix, rest) => {
+  const send = async (request, kind, prefix, rest, body) => {
     const condition = request.headers.get('If-None-Match');
-    const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...headers }, redirect: 'manual', signal: request.signal };
+    const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...(body && JSON_BODY), ...headers }, redirect: 'manual', signal: request.signal, ...(body && { body }) };
     const response = await (RETRIED.includes(request.method) ? retrying : within)(`${urls[kind]}${rest}`, init).catch(() => undefined);
     return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
@@ -102,15 +105,17 @@ function credentialed(name, headers = {}) {
 }
 
 function local(filby) {
-  const send = async (request, kind, prefix) => {
-    const response = await filby[HANDLERS[kind]](request, { basePath: prefix });
+  const send = async (request, kind, prefix, _, body) => {
+    const response = await filby[HANDLERS[kind]](body ? new Request(request.url, { method: request.method, headers: JSON_BODY, body }) : request, { basePath: prefix });
     return { response, rewrite: (value) => value };
   };
   return { send };
 }
 
 async function relay(request, send, kind, prefix, rest) {
-  const { response, rewrite, own } = await send(request, kind, prefix, rest);
+  const body = request.method === 'POST' ? await read(request) : undefined;
+  if (body === null) return json(413, { error: `The request body is larger than ${BODY_LIMIT} bytes` }, 'no-store');
+  const { response, rewrite, own } = await send(request, kind, prefix, rest, body);
   if (own) return response;
   const headers = new Headers();
   for (const name of PASSTHROUGH) {
@@ -124,8 +129,28 @@ async function relay(request, send, kind, prefix, rest) {
   return new Response(response.body, { status: response.status, headers });
 }
 
+async function read(request) {
+  if (Number(request.headers.get('Content-Length')) > BODY_LIMIT) return null;
+  const reader = request.body?.getReader();
+  const chunks = [];
+  let size = 0;
+  for (let part = await reader?.read(); part && !part.done; part = await reader.read()) {
+    size += part.value.byteLength;
+    if (size > BODY_LIMIT) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(part.value);
+  }
+  return Buffer.concat(chunks);
+}
+
 function unreachable(name) {
-  return new Response(JSON.stringify({ error: `Server '${name}' could not be reached` }), { status: 502, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
+  return json(502, { error: `Server '${name}' could not be reached` }, 'no-cache');
+}
+
+function json(status, body, caching) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': caching, ...FRAMING } });
 }
 
 function join(pathname, path) {
