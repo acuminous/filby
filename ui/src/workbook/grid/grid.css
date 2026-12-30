@@ -507,3 +507,77 @@ dialog.sheet-box .refusal {
   font-size: 0.8125rem;
   color: var(--color-error);
 }
+
+.sheet-canvas td.corner:not(.frozen) {
+  position: relative;
+}
+
+.sheet-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  border-top: 1px solid var(--color-base-100);
+  border-left: 1px solid var(--color-base-100);
+  background: var(--color-primary);
+  cursor: crosshair;
+}
+
+.sheet-canvas td.filling {
+  background: color-mix(in oklab, var(--color-primary) 5%, var(--color-base-100));
+  outline: 1px dashed color-mix(in oklab, var(--color-primary) 55%, transparent);
+  outline-offset: -1px;
+}
+
+.sheet-pasted {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-warning-content);
+  background: var(--color-warning);
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+dialog.sheet-unwanted {
+  width: min(34rem, 90vw);
+}
+
+dialog.sheet-unwanted table {
+  width: 100%;
+  margin-top: 0.75rem;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+dialog.sheet-unwanted th,
+dialog.sheet-unwanted td {
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+dialog.sheet-unwanted thead th {
+  border-bottom: 1px solid var(--color-base-300);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+dialog.sheet-unwanted tbody th {
+  font-weight: 600;
+}
+
+dialog.sheet-unwanted .examples {
+  display: block;
+  font-weight: 400;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+dialog.sheet-unwanted th:last-child,
+dialog.sheet-unwanted .count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

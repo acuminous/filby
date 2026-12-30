@@ -25,7 +25,24 @@ describe('parseClipboard', () => {
   });
 
   it('keeps a quote that does not start a cell', () => {
-    expect(parseClipboard('6" pitch\t"')).toEqual([['6" pitch', '']]);
+    expect(parseClipboard('6" pitch\t"')).toEqual([['6" pitch', '"']]);
+  });
+
+  it('keeps the quotes of a cell that starts with one the spreadsheet did not add', () => {
+    expect(parseClipboard('"Lodge" bar\tnext\n"unfinished\tnext\nlast')).toEqual([
+      ['"Lodge" bar', 'next'],
+      ['"unfinished', 'next'],
+      ['last'],
+    ]);
+  });
+
+  it('takes one line break at the end as the spreadsheet\'s, so a last row of one blank cell needs a second', () => {
+    expect(parseClipboard('DC\n')).toEqual([['DC']]);
+    expect(parseClipboard('DC\n\n')).toEqual([['DC'], ['']]);
+    expect(parseClipboard('DC\t1\n\t')).toEqual([
+      ['DC', '1'],
+      ['', ''],
+    ]);
   });
 
   it('reads blank cells', () => {
@@ -51,6 +68,15 @@ describe('formatClipboard', () => {
     expect(formatClipboard([['a\tb', 'line one\nline two', 'say "hello"', 'plain']])).toBe('"a\tb"\t"line one\nline two"\t"say ""hello"""\tplain');
   });
 
+  it('ends with a line break when the last row is one blank cell, so that the row is read back', () => {
+    expect(formatClipboard([['DC'], [null]])).toBe('DC\n\n');
+    expect(parseClipboard(formatClipboard([['DC'], [null]]))).toEqual([['DC'], ['']]);
+    expect(formatClipboard([[null]])).toBe('\n');
+    expect(parseClipboard(formatClipboard([[null]]))).toEqual([['']]);
+    expect(formatClipboard([])).toBe('');
+    expect(formatClipboard([['DC'], ['GS']])).toBe('DC\nGS');
+  });
+
   it('writes what it reads', () => {
     const rows = [
       ['a\tb', 'one\ntwo', '"quoted"', ''],
@@ -59,3 +85,31 @@ describe('formatClipboard', () => {
     expect(parseClipboard(formatClipboard(rows))).toEqual(rows);
   });
 });
+
+describe('what a spreadsheet puts on the clipboard', () => {
+  const RANGE = [
+    ['Devon Cliffs', 'Sandy Bay, Exmouth', ''],
+    ['The "Lodge" bar', 'Line one\nLine two', ''],
+    ['Says "hi"\ntwice', '6" pitch', ''],
+  ];
+
+  it('reads a range as Excel on Windows writes it', () => {
+    expect(parseClipboard(EXCEL_WINDOWS)).toEqual(RANGE);
+  });
+
+  it('reads the same range with carriage returns between the rows', () => {
+    expect(parseClipboard(CARRIAGE_RETURNS)).toEqual(RANGE);
+  });
+
+  it('reads a range as Google Sheets writes it', () => {
+    expect(parseClipboard(GOOGLE_SHEETS)).toEqual(RANGE);
+  });
+
+  it('writes the range so that it reads back the same', () => {
+    expect(parseClipboard(formatClipboard(RANGE))).toEqual(RANGE);
+  });
+});
+
+const EXCEL_WINDOWS = 'Devon Cliffs\tSandy Bay, Exmouth\t\r\nThe "Lodge" bar\t"Line one\nLine two"\t\r\n"Says ""hi""\ntwice"\t6" pitch\t\r\n';
+const CARRIAGE_RETURNS = 'Devon Cliffs\tSandy Bay, Exmouth\t\rThe "Lodge" bar\t"Line one\nLine two"\t\r"Says ""hi""\ntwice"\t6" pitch\t\r';
+const GOOGLE_SHEETS = 'Devon Cliffs\tSandy Bay, Exmouth\t\nThe "Lodge" bar\t"Line one\nLine two"\t\n"Says ""hi""\ntwice"\t6" pitch\t';

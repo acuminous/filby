@@ -1,7 +1,7 @@
 import type { Change, Sheet } from '../sheet';
 import { type Point, type Selected, cellAt, rowsAt } from './selection';
 
-function spanOf(list: readonly number[], rows: ReadonlySet<number>) {
+export function spanOf(list: readonly number[], rows: ReadonlySet<number>) {
   let top = -1;
   let bottom = -1;
   let missing = rows.size;

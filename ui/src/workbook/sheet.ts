@@ -462,15 +462,12 @@ export class Sheet {
     const declared = this.columns[column];
     if (!declared || !this.has(row)) return;
     const step = this.#now();
-    if (this.#deleted.has(row)) {
-      step.refused.push({ row, column, reason: 'deleted' });
-      return;
-    }
-    if (row >= 0 && declared.key) {
-      step.refused.push({ row, column, reason: 'key' });
-      return;
-    }
     const value = normalise(declared, text);
+    const fixed = this.#deleted.has(row) ? 'deleted' : row >= 0 && declared.key ? 'key' : undefined;
+    if (fixed) {
+      if (!same(declared, this.value(row, column), value)) step.refused.push({ row, column, reason: fixed });
+      return;
+    }
     const failure = origin === 'typed' ? failureOf(declared, value) : undefined;
     if (failure && (failure.kind === 'enum' || failure.kind === 'json')) step.refused.push({ row, column, reason: failure.kind, message: failure.message });
     else this.#write(row, column, value);
