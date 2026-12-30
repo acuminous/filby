@@ -10,6 +10,33 @@
   height: 100%;
 }
 
+.sheet-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sheet-tools .btn {
+  flex: none;
+  font-weight: 500;
+}
+
+.sheet-tools .btn svg {
+  flex: none;
+}
+
+.sheet-tools.icons .sheet-tool-label {
+  display: none;
+}
+
+.sheet-tools.icons .btn {
+  width: 2rem;
+  padding: 0;
+}
+
 .sheet-bar {
   flex: none;
   display: flex;
@@ -56,6 +83,24 @@
 }
 
 .sheet-value.mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.sheet-was {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  padding: 0.125rem 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-decoration: line-through;
+  color: var(--sheet-grey);
+}
+
+.sheet-was.mono {
   font-family: var(--font-mono);
   font-size: 0.75rem;
 }
@@ -213,6 +258,74 @@
   background: var(--color-base-100);
 }
 
+.sheet-editor {
+  position: absolute;
+  z-index: 2;
+  visibility: hidden;
+}
+
+.sheet-editor.on {
+  visibility: visible;
+}
+
+.sheet-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  max-width: 640px;
+  overflow: hidden;
+  resize: none;
+  padding: 2px 6px;
+  border: 2px solid var(--color-primary);
+  outline: 0;
+  background: var(--color-base-100);
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--color-base-content) 20%, transparent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: pre;
+  color: var(--color-base-content);
+}
+
+.sheet-editor textarea[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+.sheet-choices {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: max-content;
+  min-width: 10rem;
+  max-height: 14rem;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: 0.25rem;
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.375rem;
+  background: var(--color-base-100);
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--color-base-content) 18%, transparent);
+}
+
+.sheet-choices.above {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 2px;
+}
+
+.sheet-choices [role="option"] {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.sheet-choices [role="option"]:hover,
+.sheet-choices [role="option"][aria-selected="true"] {
+  background: var(--sheet-tint);
+}
+
 .sheet-resizer {
   position: absolute;
   top: 0;
@@ -343,4 +456,18 @@ dialog.sheet-box textarea {
 dialog.sheet-box textarea.mono {
   font-family: var(--font-mono);
   white-space: pre;
+}
+
+dialog.sheet-box textarea[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+dialog.sheet-box textarea:not([readonly]) {
+  background: var(--color-base-100);
+}
+
+dialog.sheet-box .refusal {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-error);
 }

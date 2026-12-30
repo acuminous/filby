@@ -25,7 +25,7 @@ export type Held = { entity: string; changeSetId: number; page: number; size: nu
 
 export type Park = { declaration: EntityDeclaration; changeSets: EntityChangeSet[]; rows: (changeSetId: number) => Document[] };
 
-export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean };
+export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; idleTimeout?: string; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean };
 
 export function rows(count: number, prefix = 'P'): Document[] {
   return Array.from({ length: count }, (_, index) => ({ code: `${prefix}${String(index + 1).padStart(3, '0')}`, name: `Park ${index + 1}` }));
@@ -43,7 +43,7 @@ function openApi(pageMax: number) {
   return { paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters: [{ name: 'fby_change_set_id' }, { name: 'fby_page_size', schema: { type: 'integer', maximum: pageMax } }] } } } };
 }
 
-export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, pageMax = 1000, hold = false, failing = () => false }: Setup = {}) {
+export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, idleTimeout, pageMax = 1000, hold = false, failing = () => false }: Setup = {}) {
   const held: Held[] = [];
   const asked: { entity: string; changeSetId: number; page: number; size: number }[] = [];
   const attempts = new Map<string, number>();
@@ -73,7 +73,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
     },
   };
   const spaces = [{ name: 'Parks', source: { driver: DRIVER }, environments: [{ name: 'Development', filby }, { name: 'Staging', filby: emptyFilby() }] }];
-  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: SETTINGS } }, ...(rowLimit !== undefined && { workbook: { rowLimit } }) }));
+  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: SETTINGS } }, ...(rowLimit !== undefined && { workbook: { rowLimit } }), ...(idleTimeout !== undefined && { sessions: { idleTimeout } }) }));
   if (signedIn) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: USER, password: USER }) });
   renderAt(url);
   const page = async (name: string, number: number) => {

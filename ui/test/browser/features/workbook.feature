@@ -102,6 +102,48 @@ Rule: Each entity opens in a tab
         Then Accessory is in view
         But Park Offer is out of view
 
+Rule: A tab that holds changes is marked, and removing it asks first
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+        And she has added Park and Beach
+
+    Scenario: A tab is marked once a value in it has changed
+
+        Then Beach is not marked as changed
+        When she changes the name of HEADS_OF_AYR to Heads of Ayr Bay
+        Then Beach is marked as changed
+        But Park is not marked as changed
+
+    Scenario: The mark goes when the value in force is typed back
+
+        Given she has changed the name of HEADS_OF_AYR to Heads of Ayr Bay
+        When she changes the name of HEADS_OF_AYR to Heads of Ayr
+        Then Beach is not marked as changed
+
+    Scenario: Removing a tab with changes says how many rows she would lose
+
+        Given she has changed the name of BLACK_ROCK_SANDS to Black Rock
+        And she has changed the name of HEADS_OF_AYR to Ayr Heads
+        And she has changed the name of ROCKLEY_POINT to Rockley
+        When she removes Beach
+        Then she is asked "Do you really want to remove Beach from the workbook? You will lose changes to 3 rows."
+        When she answers Remove
+        Then the workbook has the tabs
+        ------
+        Park
+        ------
+
+    Scenario: Changing her mind keeps the tab and its changes
+
+        Given she has changed the name of HEADS_OF_AYR to Ayr Heads
+        When she removes Beach
+        And she answers Cancel
+        Then Beach is the tab on show
+        And the name of HEADS_OF_AYR reads Ayr Heads
+
 Rule: The effective date can move only while every open entity would start from the same rows
 
     Background:

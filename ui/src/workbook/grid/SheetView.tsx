@@ -1,15 +1,21 @@
-import { ArrowDownAZ, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-preact';
+import { type Signal, useSignal } from '@preact/signals';
+import { ArrowDownAZ, ChevronLeft, ChevronRight, Eraser, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { plural } from '../../format';
 import type { Sheet } from '../sheet';
-import { formatJson } from '../values';
-import { WIDTH, NARROWEST, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
+import { type Cell, completed, formatJson, spelled } from '../values';
+import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
+import { Editor, offeredBy, stretch } from './Editor';
+import { type Mode, actionFor, isClearing, isTyping } from './editing';
 import './grid.css';
-import { HEAD, LINE, RowLines, drawnAt, linesOf, pageFrom } from './rows';
-import { EVERYTHING, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt } from './selection';
+import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
+import { EVERYTHING, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt, toSheet } from './selection';
+import { Tool, Toolbar } from './Toolbar';
 import { ValueBox } from './ValueBox';
 import { type View, ZOOMS, readView, writeView, zoomFrom } from './view';
+
+type Boxed = { row: number; column: number; text: string; edit: boolean };
 
 type Hit = { type: 'all' } | { type: 'cell'; row: number; column: number } | { type: 'row'; row: number } | { type: 'column'; column: number };
 
@@ -58,7 +64,14 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
   const [size, setSize] = useState({ width: 0, height: 0, bar: 0 });
   const [resizing, setResizing] = useState<{ name: string; width: number } | null>(null);
-  const [boxed, setBoxed] = useState(false);
+  const [boxed, setBoxed] = useState<Boxed | null>(null);
+  const [layout, setLayout] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const session = useRef<{ row: number; column: number; mode: Mode } | null>(null);
+  const draft = useSignal('');
+  const pick = useSignal<number | undefined>(undefined);
+  const refused = useSignal(false);
 
   const mac = isMac(navigator.platform);
   const scale = view.zoom / 100;
@@ -66,7 +79,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const tall = useMemo(() => visible.filter((index) => sheet.columns[index]?.kind !== 'json' || sheet.columns[index]?.list), [sheet, visible]);
   const lines = useMemo(() => new RowLines(), [tall]);
   const rows = changedOnly ? sheet.changedRows() : sheet.rows;
-  const tops = useMemo(() => lines.tops(rows, (row) => linesOf(sheet.cells(row), tall)), [lines, rows, sheet.version]);
+  const tops = useMemo(() => lines.tops(rows, (row) => linesOf(sheet.cells(row), tall)), [lines, rows, layout]);
   const widths = visible.map((index) => {
     const name = sheet.columns[index]?.name ?? '';
     return resizing?.name === name ? resizing.width : (view.widths[name] ?? WIDTH);
@@ -81,6 +94,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const declared = activeColumn === undefined ? undefined : sheet.columns[activeColumn];
   const value = activeRow === undefined || activeColumn === undefined ? null : sheet.value(activeRow, activeColumn);
   const json = declared?.kind === 'json' && !declared.list;
+  const fixed = activeRow === undefined || activeColumn === undefined || sheet.isReadOnly(activeRow, activeColumn);
+  const was = activeRow !== undefined && activeColumn !== undefined && activeRow >= 0 && sheet.isChanged(activeRow, activeColumn) ? sheet.inForce(activeRow, activeColumn) : null;
   const height = Math.min(size.height, innerHeight) / scale;
   const drawn = drawnAt(tops, scroll.top / scale - HEAD, height);
   const across = { left: scroll.left / scale, width: size.width / scale };
@@ -88,6 +103,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const activeId = `sheet-${id}-active`;
   const activeDrawn = activeRow !== undefined && focus.row >= drawn.start && focus.row < drawn.end;
   const hideable = current.kind === 'rows' || current.kind === 'all' ? [] : visible.slice(range.left, range.right + 1).filter((index) => !sheet.columns[index]?.key);
+  const cell = boxOf(shape, tops, focus.row, focus.column);
+  const box = focus.column < shape.frozen ? { ...cell, left: cell.left + scroll.left / scale } : cell;
+  const placed = useRef(box);
+  placed.current = box;
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -128,14 +147,24 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     settle();
   };
 
-  useEffect(
-    () =>
-      sheet.subscribe((change) => {
-        lines.forget(change.rows);
-        redraw((count) => count + 1);
-      }),
-    [sheet, lines],
-  );
+  useEffect(() => {
+    const counted = new Set(tall);
+    const edited = function* (cells: readonly { row: number; column: number }[]) {
+      for (const each of cells) if (counted.has(each.column)) yield each;
+    };
+    return sheet.subscribe((change) => {
+      if (change.structure) lines.forget(change.rows);
+      const resized =
+        change.structure ||
+        lines.resized(
+          edited(change.cells),
+          (row, column) => linesIn(sheet.value(row, column)),
+          (row) => linesOf(sheet.cells(row), tall),
+        );
+      if (resized) setLayout((count) => count + 1);
+      redraw((count) => count + 1);
+    });
+  }, [sheet, lines]);
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -200,7 +229,149 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     });
   };
 
+  const here = () => {
+    const at = clamped(chosen.current, bounds).focus;
+    return { row: rows[at.row], column: visible[at.column] };
+  };
+
+  const write = (text: string) => {
+    const element = area.current;
+    if (!element) return;
+    if (element.value !== text) element.value = text;
+    draft.value = text;
+    pick.value = undefined;
+    refused.value = false;
+    stretch(element, placed.current);
+  };
+
+  const begin = (mode: Mode, typed?: string) => {
+    const { row, column } = here();
+    const field = column === undefined ? undefined : sheet.columns[column];
+    const element = area.current;
+    if (row === undefined || column === undefined || !field || !element || sheet.isReadOnly(row, column)) return false;
+    const held = sheet.value(row, column) ?? '';
+    if (field.kind === 'json' && !field.list) {
+      setBoxed({ row, column, text: typed ?? formatJson(held), edit: true });
+      return true;
+    }
+    const text = mode === 'edit' ? held : '';
+    session.current = { row, column, mode };
+    element.parentElement?.classList.add('on');
+    element.value = text;
+    element.focus({ preventScroll: true });
+    element.setSelectionRange(text.length, text.length);
+    write(text);
+    setEditing(true);
+    wanted.current = true;
+    return true;
+  };
+
+  const stop = () => {
+    session.current = null;
+    refused.value = false;
+    setEditing(false);
+  };
+
+  const cancel = () => {
+    stop();
+    rest();
+  };
+
+  const complete = () => {
+    const held = session.current;
+    const element = area.current;
+    const field = held ? sheet.columns[held.column] : undefined;
+    if (!element || !field) return false;
+    const offered = offeredBy(field, element.value, pick.peek());
+    const option = offered?.options[offered.picked];
+    if (option === undefined) return false;
+    const before = spelled(field, element.value);
+    write(completed(field, element.value, option));
+    return field.list && element.value !== before;
+  };
+
+  const store = () => {
+    const held = session.current;
+    const element = area.current;
+    const field = held ? sheet.columns[held.column] : undefined;
+    if (!held || !element || !field) return true;
+    const change = sheet.edit([{ row: held.row, column: held.column, value: spelled(field, element.value) }]);
+    if (change.refused.length > 0) {
+      refused.value = true;
+      return false;
+    }
+    stop();
+    return true;
+  };
+
+  const leave = () => {
+    if (!session.current) return;
+    complete();
+    if (!store()) stop();
+  };
+
+  const go = (row: number, by: { rows: number; columns: number }) => {
+    const from = clamped(chosen.current, bounds).focus;
+    const list = changedOnly ? sheet.changedRows() : sheet.rows;
+    const at = changedOnly ? list.indexOf(row) : from.row;
+    const base = at === -1 ? from.row - (by.rows > 0 ? 1 : 0) : at;
+    select(clamped(cellAt({ row: base + by.rows, column: from.column + by.columns }), { rows: list.length, columns: visible.length }));
+    wanted.current = true;
+    rest();
+  };
+
+  const onInput = () => write(area.current?.value ?? '');
+
+  const onEditKey = (event: KeyboardEvent) => {
+    const held = session.current;
+    const element = area.current;
+    if (!held || !element || event.isComposing) return;
+    const offered = offeredBy(sheet.columns[held.column], element.value, pick.peek());
+    const action = actionFor(event, { mode: held.mode, offering: offered !== undefined });
+    if (!action) return;
+    event.preventDefault();
+    if (action.type === 'cancel') return cancel();
+    if (action.type === 'mode') held.mode = held.mode === 'enter' ? 'edit' : 'enter';
+    if (action.type === 'pick' && offered) pick.value = Math.max(-1, Math.min(offered.options.length - 1, offered.picked + action.by));
+    if (action.type === 'break') {
+      element.setRangeText('\n', element.selectionStart, element.selectionEnd, 'end');
+      write(element.value);
+    }
+    if (action.type !== 'commit' || complete()) return;
+    if (store()) go(held.row, action);
+  };
+
+  const choose = (option: string) => {
+    const held = session.current;
+    const element = area.current;
+    const field = held ? sheet.columns[held.column] : undefined;
+    if (!held || !element || !field) return;
+    write(completed(field, element.value, option));
+    if (!field.list && store()) go(held.row, { rows: 1, columns: 0 });
+  };
+
+  const clear = () => {
+    sheet.clear(toSheet(clamped(chosen.current, bounds), rows, visible, !changedOnly));
+  };
+
+  const saveBox = (text: string) => {
+    if (!boxed) return undefined;
+    const [refusal] = sheet.edit([{ row: boxed.row, column: boxed.column, value: text.trim() }]).refused;
+    return refusal ? (refusal.message ?? '') : undefined;
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'F2' || isClearing(event) || isTyping(event)) {
+      const { row, column } = here();
+      const field = column === undefined ? undefined : sheet.columns[column];
+      const boxing = field?.kind === 'json' && !field.list;
+      if (event.key === 'F2') begin('edit');
+      else if (isClearing(event)) clear();
+      else if (boxing) begin('enter', event.key.length === 1 ? event.key : '');
+      else if (begin('enter')) return;
+      if (row === undefined || event.key === 'F2' || event.key === ' ' || boxing || isClearing(event)) event.preventDefault();
+      return;
+    }
     const move = moveFor(event, mac);
     if (!move) return;
     const page = Math.max(LINE, height - HEAD);
@@ -225,6 +396,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     const hit = hitOf(event.target);
     if (!hit) return;
     event.preventDefault();
+    if (session.current) {
+      complete();
+      if (!store()) return;
+    }
     rest();
     const from = event.shiftKey ? clamped(chosen.current, bounds) : undefined;
     if (hit.type === 'all') select(EVERYTHING);
@@ -268,6 +443,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const onDblClick = (event: MouseEvent) => {
     const resizer = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-resize]') : null;
     if (resizer) fitColumns(Number(resizer.dataset.resize));
+    else if (hitOf(event.target)?.type === 'cell') begin('edit');
   };
 
   const keep = (next: readonly number[]) => {
@@ -315,16 +491,30 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
 
   return (
     <div class="sheet-view">
+      <Toolbar>
+        <Tool icon={Eraser} label="Clear" keys={mac ? '⌫' : 'Delete'} disabled={editing || (fixed && range.top === range.bottom && range.left === range.right)} onClick={clear} />
+      </Toolbar>
       <div class="sheet-bar">
         <span class="sheet-name">
           {declared?.name}
           {declared?.key && <span class="sheet-key">KEY</span>}
           <span class="sheet-type">{declared?.field.type}</span>
         </span>
-        <span class={`sheet-value${json ? ' mono' : ''}`} role="status" aria-label="Selected cell">
-          {value ?? ''}
-        </span>
-        <button type="button" {...STAY} class="btn btn-xs btn-square btn-ghost" aria-label="Show in a larger box" title="Show in a larger box" disabled={value === null} onClick={() => setBoxed(true)}>
+        <Shown editing={editing} draft={draft} value={value} mono={json} />
+        {was !== null && was !== undefined && (
+          <span class={`sheet-was${json ? ' mono' : ''}`} role="status" aria-label="Value in force">
+            {was}
+          </span>
+        )}
+        <button
+          type="button"
+          {...STAY}
+          class="btn btn-xs btn-square btn-ghost"
+          aria-label="Show in a larger box"
+          title="Show in a larger box"
+          disabled={editing || activeRow === undefined || activeColumn === undefined || value === null}
+          onClick={() => activeRow !== undefined && activeColumn !== undefined && setBoxed({ row: activeRow, column: activeColumn, text: json ? formatJson(value ?? '') : (value ?? ''), edit: false })}
+        >
           <Maximize2 size={12} aria-hidden="true" />
         </button>
       </div>
@@ -398,6 +588,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                             data-r={position}
                             data-c={column}
                             aria-selected={chosen ? 'true' : undefined}
+                            aria-readonly={sheet.isReadOnly(row, index) ? 'true' : undefined}
                             class={state + kind + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '')}
                             style={stuck[column]}
                           >
@@ -413,6 +604,22 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                 </tr>
               </tbody>
             </table>
+            <Editor
+              area={area}
+              on={editing}
+              box={box}
+              column={declared}
+              draft={draft}
+              pick={pick}
+              refused={refused}
+              onKeyDown={onEditKey}
+              onInput={onInput}
+              onBlur={leave}
+              onMouseDown={() => {
+                if (session.current) session.current.mode = 'edit';
+              }}
+              onChoose={choose}
+            />
           </div>
         </div>
         <span class={`sheet-shade left${scroll.left > 0 ? ' on' : ''}`} style={{ left: `${shape.edge * scale}px` }} />
@@ -430,7 +637,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
           </button>
         )}
       </div>
-      <div class="sheet-foot">
+      <div class="sheet-foot" onMouseDownCapture={leave}>
         <span class="sheet-tally">
           {rows.length.toLocaleString()} {rows.length === 1 ? 'row' : 'rows'}
         </span>
@@ -471,7 +678,15 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
           </button>
         </span>
       </div>
-      {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={json ? formatJson(value ?? '') : (value ?? '')} mono={json} onClose={() => setBoxed(false)} />}
+      {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={boxed.text} mono={json} keys={mac ? '⌘Return' : 'Ctrl+Enter'} onSave={boxed.edit ? saveBox : undefined} onClose={() => setBoxed(null)} />}
     </div>
+  );
+}
+
+function Shown({ editing, draft, value, mono }: { editing: boolean; draft: Signal<string>; value: Cell; mono: boolean }) {
+  return (
+    <span class={`sheet-value${mono ? ' mono' : ''}`} role="status" aria-label="Selected cell">
+      {editing ? draft.value : (value ?? '')}
+    </span>
   );
 }

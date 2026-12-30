@@ -10,11 +10,14 @@ export type Request = { verb: string; path: string; query: string };
 export type Row = Record<string, string>;
 export type WindowSize = { width: number; height: number };
 export type Side = 'left' | 'right';
+export type SheetCell = { field: string; key: string };
+export type Shade = 'grey' | 'dark';
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter' };
 const COLUMNS = { name: 'Projection', description: 'Description', 'number of change sets': 'Change sets' };
 
 const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
@@ -45,7 +48,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   TimeOfDay: [/(\d\d:\d\d)/],
   TimeZone: [/([A-Z][A-Za-z_]+(?:\/[A-Za-z_]+)+)/],
   Description: [/(.+)/],
-  Question: [/(.+\?)/],
+  Question: [/(.+[?.])/],
   Answer: [/(Cancel|Discard|Remove)/],
   Field: [/([a-z][a-z_]*)/],
   Fields: [/([a-z][a-z_]*(?:, [a-z][a-z_]*)* and [a-z][a-z_]*)/, async (text: string) => text.split(/, | and /)],
@@ -54,6 +57,13 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Zoom: [/(\d+)%/, converters.integer],
   WindowSize: [/(\d+) by (\d+)/, async (width: string, height: string): Promise<WindowSize> => ({ width: Number(width), height: Number(height) })],
   Side: [/(left|right)/],
+  SheetCell: [/the ([a-z][a-z_]*) of ([A-Z][A-Z0-9_]*)/, async (field: string, key: string): Promise<SheetCell> => ({ field, key })],
+  RowKey: [/([A-Z][A-Z0-9_]*)/],
+  Shade: [/(grey|dark)/],
+  Key: [oneOf(Object.keys(KEYS)), async (text: string) => KEYS[text as keyof typeof KEYS]],
+  EnumValue: [/([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*)/],
+  EnumValues: [BLOCK, converters.list],
+  Lines: [BLOCK, converters.list],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

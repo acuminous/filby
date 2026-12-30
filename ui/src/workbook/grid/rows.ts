@@ -13,16 +13,20 @@ export type Tops = Float64Array;
 
 export type Drawn = { start: number; end: number };
 
+export function linesIn(text: Cell | undefined) {
+  if (text === null || text === undefined) return 1;
+  let lines = 1;
+  for (let at = 0; at < text.length; at++) {
+    const code = text.charCodeAt(at);
+    if (code === LINE_FEED || code === LINE_SEPARATOR || code === PARAGRAPH_SEPARATOR) lines++;
+  }
+  return lines;
+}
+
 export function linesOf(cells: readonly Cell[], columns: readonly number[]) {
   let most = 1;
   for (const column of columns) {
-    const text = cells[column];
-    if (text === null || text === undefined) continue;
-    let lines = 1;
-    for (let at = 0; at < text.length; at++) {
-      const code = text.charCodeAt(at);
-      if (code === LINE_FEED || code === LINE_SEPARATOR || code === PARAGRAPH_SEPARATOR) lines++;
-    }
+    const lines = linesIn(cells[column]);
     if (lines > most) most = lines;
   }
   return most;
@@ -38,6 +42,21 @@ export class RowLines {
   forget(rows?: Iterable<number>) {
     if (!rows) this.#held.clear();
     else for (const row of rows) this.#held.delete(row);
+  }
+
+  resized(cells: Iterable<{ row: number; column: number }>, inCell: (row: number, column: number) => number, inRow: (row: number) => number) {
+    let resized = false;
+    for (const { row, column } of cells) {
+      const held = this.#held.get(row);
+      if (held === undefined) continue;
+      const lines = inCell(row, column);
+      if (lines === held) continue;
+      const now = lines > held ? lines : inRow(row);
+      if (now === held) continue;
+      this.#held.set(row, now);
+      resized = true;
+    }
+    return resized;
   }
 
   tops(rows: readonly number[], count: (row: number) => number): Tops {

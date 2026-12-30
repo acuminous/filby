@@ -4,7 +4,7 @@ export type Tour = { steps: TourStep[] };
 
 export type ReleaseTimings = { refreshInterval: number; retryInterval: number; retryTimeout: number; pageSize: number };
 
-export type WorkbookSettings = { rowLimit: number };
+export type WorkbookSettings = { rowLimit: number; keepAlive?: number };
 
 export type HookTimings = { refreshInterval: number };
 
