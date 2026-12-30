@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import type { Sheet } from '../sheet';
 import { findingFor } from './editing';
+import { shortcutFor, written } from './shortcuts';
 import { type Found, type Match, type Query, type Replaced, beside, indexOf, matchAt, replace, search, searching } from './finding';
 
 export type Asked = { box: 'find' | 'replace' };
@@ -17,6 +18,7 @@ type Props = {
   mac: boolean;
   shown: () => readonly number[];
   onAsk: (box: Asked['box']) => void;
+  onList: () => void;
   onFound: (found: Found) => void;
   onGo: (match: Match) => void;
   onReplaced: (replaced: Replaced) => void;
@@ -29,7 +31,7 @@ const ICON = 14;
 const BUDGET = 8;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
-export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, onAsk, onFound, onGo, onReplaced, onClose }: Props) {
+export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, onAsk, onList, onFound, onGo, onReplaced, onClose }: Props) {
   const [text, setText] = useState('');
   const [replacement, setReplacement] = useState('');
   const [whole, setWhole] = useState(true);
@@ -107,35 +109,39 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const box = findingFor(event, mac);
-    if (!box && event.key !== 'Escape') return;
+    const box = findingFor(event, mac, 'bar');
+    const pressed = shortcutFor('bar', event, mac);
+    if (!box && pressed !== 'closeFind' && pressed !== 'shortcuts') return;
     event.preventDefault();
     if (box) onAsk(box);
+    else if (pressed === 'shortcuts') onList();
     else onClose();
   };
 
-  const onReturn = (act: () => void) => (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
+  const onReturn = (state: 'find' | 'replace') => (event: KeyboardEvent) => {
+    const pressed = event.isComposing ? undefined : shortcutFor(state, event, mac);
+    if (pressed !== 'nextMatch' && pressed !== 'previousMatch' && pressed !== 'replaceOne') return;
     event.preventDefault();
-    if (event.shiftKey) go(-1);
-    else act();
+    if (pressed === 'previousMatch') go(-1);
+    else if (pressed === 'nextMatch') go(1);
+    else replaceOne();
   };
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a browser from before 2023 gives the search element no role
     <div class="sheet-find" role="search" aria-label="Find and replace" onKeyDown={onKeyDown}>
-      <input ref={find} type="text" class="input input-sm" aria-label="Find" placeholder="Find" spellcheck={false} autocomplete="off" value={text} onInput={(event) => setText(event.currentTarget.value)} onKeyDown={onReturn(() => go(1))} />
+      <input ref={find} type="text" class="input input-sm" aria-label="Find" placeholder="Find" spellcheck={false} autocomplete="off" value={text} onInput={(event) => setText(event.currentTarget.value)} onKeyDown={onReturn('find')} />
       <span class="sheet-count" role="status" aria-label="Matches">
         {text === '' ? '' : `${(indexOf(found, at) + 1).toLocaleString()} of ${count.toLocaleString()}`}
       </span>
-      <button type="button" {...STAY} class="btn btn-sm btn-square" aria-label="Previous match" title={`Previous match (${mac ? '⇧Return' : 'Shift+Enter'})`} disabled={count === 0} onClick={() => go(-1)}>
+      <button type="button" {...STAY} class="btn btn-sm btn-square" aria-label="Previous match" title={`Previous match (${written('previousMatch', mac)})`} disabled={count === 0} onClick={() => go(-1)}>
         <ChevronUp size={ICON} aria-hidden="true" />
       </button>
-      <button type="button" {...STAY} class="btn btn-sm btn-square" aria-label="Next match" title={`Next match (${mac ? 'Return' : 'Enter'})`} disabled={count === 0} onClick={() => go(1)}>
+      <button type="button" {...STAY} class="btn btn-sm btn-square" aria-label="Next match" title={`Next match (${written('nextMatch', mac)})`} disabled={count === 0} onClick={() => go(1)}>
         <ChevronDown size={ICON} aria-hidden="true" />
       </button>
       <span class="sheet-rule" />
-      <input ref={swap} type="text" class="input input-sm" aria-label="Replace with" placeholder="Replace with" spellcheck={false} autocomplete="off" value={replacement} onInput={(event) => setReplacement(event.currentTarget.value)} onKeyDown={onReturn(replaceOne)} />
+      <input ref={swap} type="text" class="input input-sm" aria-label="Replace with" placeholder="Replace with" spellcheck={false} autocomplete="off" value={replacement} onInput={(event) => setReplacement(event.currentTarget.value)} onKeyDown={onReturn('replace')} />
       <button type="button" {...STAY} class="btn btn-sm" disabled={count === 0} onClick={replaceOne}>
         Replace
       </button>
@@ -148,7 +154,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
         <option value="column">Column {name}</option>
       </select>
       <span class="sheet-gap" />
-      <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Close find" title="Close find (Esc)" onClick={onClose}>
+      <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Close find" title={`Close find (${written('closeFind', mac)})`} onClick={onClose}>
         <X size={ICON} aria-hidden="true" />
       </button>
     </div>

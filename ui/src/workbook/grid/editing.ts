@@ -1,4 +1,4 @@
-import type { Pressed } from './selection';
+import { type Pressed, type ShortcutId, type State, shortcutFor } from './shortcuts';
 
 export type Mode = 'enter' | 'edit';
 
@@ -11,36 +11,49 @@ export function isTyping({ key, metaKey, ctrlKey, altKey }: Pressed) {
   return key.length === 1 || key === 'Dead' || key === 'Process';
 }
 
-export function isClearing({ key, metaKey, ctrlKey, altKey }: Pressed) {
-  return (key === 'Delete' || key === 'Backspace') && !metaKey && !ctrlKey && !altKey;
+export function isClearing(event: Pressed, mac = false) {
+  return shortcutFor('sheet', event, mac) === 'clear';
 }
 
-export function historyFor({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean): 'undo' | 'redo' | undefined {
-  if (altKey || (mac ? ctrlKey || !metaKey : metaKey || !ctrlKey)) return undefined;
-  const letter = key.toLowerCase();
-  if (letter === 'z') return shiftKey ? 'redo' : 'undo';
-  return letter === 'y' && !shiftKey ? 'redo' : undefined;
+export function isReverting(event: Pressed, mac: boolean) {
+  return shortcutFor('sheet', event, mac) === 'revert';
 }
 
-export function isFillDown({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean) {
-  return key.toLowerCase() === 'd' && !shiftKey && !altKey && (mac ? metaKey && !ctrlKey : ctrlKey && !metaKey);
+export function isEditing(event: Pressed, mac: boolean) {
+  return shortcutFor('sheet', event, mac) === 'edit';
 }
 
-export function findingFor({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean): 'find' | 'replace' | undefined {
-  if (altKey || (mac ? ctrlKey || !metaKey : metaKey || !ctrlKey)) return undefined;
-  const letter = key.toLowerCase();
-  if (letter === 'f' && !shiftKey) return 'find';
-  return letter === 'h' && shiftKey === mac ? 'replace' : undefined;
+export function historyFor(event: Pressed, mac: boolean): 'undo' | 'redo' | undefined {
+  const pressed = shortcutFor('sheet', event, mac);
+  return pressed === 'undo' || pressed === 'redo' ? pressed : undefined;
 }
 
-export function actionFor(event: Pressed, { mode, offering }: { mode: Mode; offering: boolean }): Action | undefined {
-  const { key, shiftKey, altKey, metaKey, ctrlKey } = event;
-  if (key === 'Enter') return altKey ? { type: 'break' } : { type: 'commit', rows: shiftKey ? -1 : 1, columns: 0 };
-  if (key === 'Tab') return { type: 'commit', rows: 0, columns: shiftKey ? -1 : 1 };
-  if (key === 'Escape') return { type: 'cancel' };
-  if (key === 'F2') return { type: 'mode' };
-  const arrow = ARROWS[key];
-  if (!arrow || shiftKey || altKey || metaKey || ctrlKey) return undefined;
-  if (offering && arrow[0] !== 0) return { type: 'pick', by: arrow[0] === 1 ? 1 : -1 };
-  return mode === 'enter' ? { type: 'commit', rows: arrow[0], columns: arrow[1] } : undefined;
+export function isFillDown(event: Pressed, mac: boolean) {
+  return shortcutFor('sheet', event, mac) === 'fillDown';
+}
+
+export function findingFor(event: Pressed, mac: boolean, state: State = 'sheet'): 'find' | 'replace' | undefined {
+  const pressed = shortcutFor(state, event, mac);
+  return pressed === 'find' || pressed === 'replace' ? pressed : undefined;
+}
+
+const ACTIONS: Partial<Record<ShortcutId, (key: string, mode: Mode) => Action | undefined>> = {
+  finishDown: () => ({ type: 'commit', rows: 1, columns: 0 }),
+  finishUp: () => ({ type: 'commit', rows: -1, columns: 0 }),
+  finishRight: () => ({ type: 'commit', rows: 0, columns: 1 }),
+  finishLeft: () => ({ type: 'commit', rows: 0, columns: -1 }),
+  finish: (key, mode) => {
+    const [rows, columns] = ARROWS[key] as [number, number];
+    return mode === 'enter' ? { type: 'commit', rows, columns } : undefined;
+  },
+  newLine: () => ({ type: 'break' }),
+  cancel: () => ({ type: 'cancel' }),
+  arrows: () => ({ type: 'mode' }),
+  nextValue: () => ({ type: 'pick', by: 1 }),
+  previousValue: () => ({ type: 'pick', by: -1 }),
+};
+
+export function actionFor(event: Pressed, { mode, offering, mac = false }: { mode: Mode; offering: boolean; mac?: boolean }): Action | undefined {
+  const pressed = (offering ? shortcutFor('choosing', event, mac) : undefined) ?? shortcutFor('editing', event, mac);
+  return pressed && ACTIONS[pressed]?.(event.key, mode);
 }

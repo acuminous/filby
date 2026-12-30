@@ -647,3 +647,79 @@ dialog.sheet-unwanted .count {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+dialog.sheet-keys {
+  width: min(72rem, calc(100vw - 2rem));
+}
+
+dialog.sheet-keys .groups {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  columns: 19rem 3;
+  column-gap: 2rem;
+}
+
+dialog.sheet-keys section {
+  padding-bottom: 0.75rem;
+  break-inside: avoid;
+}
+
+dialog.sheet-keys table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+dialog.sheet-keys caption {
+  padding-bottom: 0.25rem;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+dialog.sheet-keys th,
+dialog.sheet-keys td {
+  padding: 0.125rem 0;
+  border-top: 1px solid var(--color-base-300);
+  vertical-align: baseline;
+}
+
+dialog.sheet-keys th {
+  padding-right: 0.75rem;
+  text-align: left;
+  font-weight: 400;
+}
+
+dialog.sheet-keys td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+dialog.sheet-keys .keys {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1875rem;
+}
+
+dialog.sheet-keys .or {
+  margin: 0 0.375rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+
+dialog.sheet-keys kbd {
+  min-width: 1.375rem;
+  padding: 0 0.3125rem;
+  border: 1px solid var(--color-base-300);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  background: var(--color-base-200);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
