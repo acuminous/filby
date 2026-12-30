@@ -57,7 +57,9 @@ async function drop(database: string) {
 
 async function administer(fn: (client: Client) => Promise<unknown>) {
   const client = new Client(DATABASE_SERVER);
-  await client.connect();
+  await client.connect().catch((err) => {
+    throw new Error(`The browser tests need the fby_example PostgreSQL server on port ${DATABASE_SERVER.port}, and it cannot be reached: ${err.code ?? err.message}`);
+  });
   try {
     await fn(client);
   } finally {
