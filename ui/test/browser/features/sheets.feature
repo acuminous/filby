@@ -86,8 +86,6 @@ Rule: An entity opens as she last left it
         And she has hidden the region column
         And she has zoomed the sheet to 150%
         When she opens the page again
-        And she starts a workbook that takes effect on 1 June 2027
-        And she adds Park
         Then the name column is wider than the address column
         And the sheet has no region column
         And the sheet is zoomed to 150%

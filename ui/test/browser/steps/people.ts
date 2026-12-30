@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import type { Environment, Person } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { addresses } from '../support/navigation.js';
+import { lapse, signIn } from '../support/signingIn.js';
 import { type Context, personOf } from '../support/world.js';
 
 export default library()
@@ -13,17 +14,18 @@ export default library()
   .given('she has not signed in', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Sign in to / }), 'She is offered the chance to sign in').toBeVisible();
   })
-  .given('she has signed in', signIn)
-  .when('she signs in', signIn)
+  .given('she has signed in', signInAsHerself)
+  .when('she signs in', signInAsHerself)
+  .when('she signs out', async ({ page }) => {
+    await page.getByRole('group', { name: 'Signed in' }).getByRole('button', { name: 'Sign out', exact: true }).click();
+  })
+  .given('her session has lapsed', async ({ page }) => {
+    await lapse(page);
+  })
   .then('she is signed in as $Person', async ({ page }, person: Person) => {
     await expect(page.getByRole('group', { name: 'Signed in' }), 'The name she is signed in under').toContainText(person.name);
   });
 
-async function signIn({ page, world }: Context) {
-  const { userName, password } = personOf(world);
-  await page.getByRole('button', { name: /^Sign in to / }).click();
-  await page.getByRole('textbox', { name: 'User name' }).fill(userName);
-  await page.getByRole('textbox', { name: 'Password' }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('group', { name: 'Signed in' }), 'She is signed in').toBeVisible();
+async function signInAsHerself({ page, world }: Context) {
+  await signIn(page, personOf(world));
 }

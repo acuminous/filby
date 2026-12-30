@@ -1,5 +1,6 @@
 import Yadda from 'yadda';
 
+import { momentOf } from './clock.js';
 import { ENVIRONMENTS, PEOPLE } from './holidayPark.js';
 
 const { converters } = Yadda;
@@ -55,10 +56,11 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Tabs: [BLOCK, converters.list],
   Day: [/(\d{1,2} [A-Z][a-z]+ \d{4})/, day],
   TimeOfDay: [/(\d\d:\d\d)/],
+  Moment: [/(\d\d:\d\d) on ([A-Z][a-z]+day) (\d{1,2} [A-Z][a-z]+ \d{4})/, moment],
   TimeZone: [/([A-Z][A-Za-z_]+(?:\/[A-Za-z_]+)+)/],
   Description: [/(.+)/],
   Question: [/(.+[?.])/],
-  Answer: [/(Cancel|Discard|Remove)/],
+  Answer: [/(Cancel|Discard|Remove|Sign out)/],
   Field: [/([a-z][a-z_]*)/],
   Fields: [/([a-z][a-z_]*(?:, [a-z][a-z_]*)* and [a-z][a-z_]*)/, async (text: string) => text.split(/, | and /)],
   RowNumber: [/(\d+)/, converters.integer],
@@ -91,6 +93,10 @@ async function day(text: string) {
   const index = MONTHS.indexOf(month);
   if (index === -1) throw new Error(`'${text}' is not a date such as 1 June 2027`);
   return `${year}-${String(index + 1).padStart(2, '0')}-${date.padStart(2, '0')}`;
+}
+
+async function moment(time: string, weekday: string, date: string) {
+  return momentOf(await day(date), time, weekday);
 }
 
 async function versioned(name: string, version: string): Promise<Versioned> {

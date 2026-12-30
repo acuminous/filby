@@ -88,9 +88,8 @@ export default library()
   .then('the sheet is zoomed to $Zoom', async ({ page }, level: number) => {
     await expect(page.locator('.sheet-level'), 'The zoom of the sheet').toHaveText(`${level}%`);
   })
-  .when('she opens the page again', async ({ page }) => {
-    await page.reload();
-  })
+  .given('she has opened the page again', openAgain)
+  .when('she opens the page again', openAgain)
   .then('each heading is over its column', async ({ page }) => {
     const headings = await grid(page).locator('thead th[data-c]').all();
     expect(headings.length, 'The number of headings').toBeGreaterThan(0);
@@ -193,4 +192,8 @@ async function boxOf(locator: Locator): Promise<Box> {
     const { left, right, top, bottom } = element.getBoundingClientRect();
     return { left, right, top, bottom };
   });
+}
+
+async function openAgain({ page }: Context) {
+  await page.reload();
 }

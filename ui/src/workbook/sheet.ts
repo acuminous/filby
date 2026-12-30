@@ -399,9 +399,7 @@ export class Sheet {
         if (run) run.push(cells);
         else runs.set(anchor, [cells]);
       }
-      for (const [anchor, run] of runs) {
-        for (const [index, row] of this.#insertBlank(anchor, run.length).entries()) fill(row, run[index] ?? {});
-      }
+      for (const [row, cells] of this.#insertRuns(runs)) fill(row, cells);
     });
     this.#done = [];
     this.#undone = [];
@@ -530,6 +528,35 @@ export class Sheet {
     const rows = Array.from({ length: count }, () => ({ row: this.#nextAdded--, cells: this.columns.map((): Cell => null) }));
     if (count > 0) this.#insert({ after, rows });
     return rows.map(({ row }) => row);
+  }
+
+  #insertRuns<T>(runs: ReadonlyMap<number | null, readonly T[]>) {
+    const step = this.#now();
+    const inserted: [number, T][] = [];
+    const order: number[] = [];
+    const place = (anchor: number | null) => {
+      for (const held of runs.get(anchor) ?? []) {
+        const row = this.#nextAdded--;
+        this.#added.set(
+          row,
+          this.columns.map((): Cell => null),
+        );
+        order.push(row);
+        inserted.push([row, held]);
+        step.rows.add(row);
+        step.added.push(row);
+      }
+    };
+    place(null);
+    for (const row of this.#order) {
+      order.push(row);
+      place(row);
+    }
+    if (inserted.length === 0) return inserted;
+    this.#order = order;
+    this.#changed = undefined;
+    step.structure = true;
+    return inserted;
   }
 
   #insert(run: Run) {

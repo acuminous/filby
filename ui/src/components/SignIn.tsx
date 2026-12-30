@@ -7,9 +7,11 @@ import { type Answer, type AwaitingCode, type Capabilities, type Step, continueS
 import { basePath } from '../base';
 import { toApiError } from '../hooks';
 import { homePath, releasesIn } from '../routes';
+import { rowsAtStake, signingOut } from '../screens/workbook/store';
 import { type DriverSession, clearSignInRequest, closeSignIn, openSignIn, setUser, signInClosed, signInRequested, useDrivers } from '../session';
 import { SIGN_IN_TEXT as TEXT } from '../signInText';
 import type { Server } from '../types';
+import { Ask, type Asking } from './Ask';
 import { CopyButton } from './CopyButton';
 
 const RETURN_PARAMETER = 'fby_sign_in';
@@ -57,7 +59,16 @@ export function useAccounts(servers: Server[]) {
 
 export function Account({ id, state, several }: { id: string; state: Ready & { user: NonNullable<Ready['user']> }; several: boolean }) {
   const { user, capabilities } = state;
-  const leave = () => signOut(id).then(() => setUser(id, null));
+  const asking = useSignal<Asking | undefined>(undefined);
+  const go = async () => {
+    await signingOut(id, user.id, () => signOut(id));
+    setUser(id, null);
+  };
+  const leave = async () => {
+    const rows = await rowsAtStake(id, user.id);
+    if (rows === 0) return go();
+    asking.value = { heading: TEXT.signOut, line: TEXT.losing(rows), verb: TEXT.signOut, act: go };
+  };
   return (
     <fieldset class="account" aria-label={`${TEXT.signedIn}${several ? `, ${capabilities.name}` : ''}`}>
       <CircleUser size={18} aria-hidden="true" />
@@ -75,6 +86,7 @@ export function Account({ id, state, several }: { id: string; state: Ready & { u
           {TEXT.signOut}
         </button>
       </div>
+      {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
     </fieldset>
   );
 }
