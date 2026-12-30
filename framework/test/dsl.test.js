@@ -4286,7 +4286,9 @@ describe('DSL', () => {
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
-        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates'] } }, description: 'The nests and lookups to leave out. The property of each one named is removed from the documents, with every nest and lookup beneath it. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates', 'fby_root_only'] } }, description: 'The only nests and lookups to return. The property of every other nest and lookup is removed from the documents, except for the parents of one that is named. fby_root_only removes them all. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });

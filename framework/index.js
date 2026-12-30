@@ -29,6 +29,8 @@ import { Filby } from './lib/Filby.js';
  * @property {Record<string, unknown>} [parameters]
  * @property {number} [pageOffset]
  * @property {number} [pageSize]
+ * @property {string[]} [include]
+ * @property {string[]} [exclude]
  *
  * @typedef {object} FetchOptions
  * @property {string} [basePath]
