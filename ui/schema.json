@@ -31,6 +31,19 @@
             },
             "required": ["driver"]
           },
+          "drafts": {
+            "description": "Where the drafts made in Filby UI go. Give it to offer the Workbook in the first environment of the space, where a signed-in user enters a change set by hand. It needs a source, and a time zone in drafting.",
+            "type": "object",
+            "properties": {
+              "migrations": {
+                "description": "Folder that receives the migration of each draft, as a path from the root of the repository that the source names, for example migrations or db/migrations.",
+                "type": "string",
+                "format": "repository-folder"
+              }
+            },
+            "required": ["migrations"],
+            "additionalProperties": false
+          },
           "environments": {
             "description": "Environments of the space, in the order that releases pass through them. Each environment receives its releases from the one before it.",
             "type": "array",
@@ -213,10 +226,25 @@
       },
       "additionalProperties": false
     },
-    "workbook": {
-      "description": "Settings for the Workbook, where a signed-in user enters a change set by hand in the first environment of a space that has a source.",
+    "drafting": {
+      "description": "Settings for the change sets that signed-in users draft in Filby UI. They apply to every space that has drafts.",
       "type": "object",
       "properties": {
+        "timezone": {
+          "description": "IANA name of the time zone in which a draft's effective date is written, for example Europe/London or UTC. A new workbook starts in it. Required when any space has drafts.",
+          "type": "string",
+          "format": "time-zone"
+        },
+        "lockTimezone": {
+          "description": "Set to true to make every workbook use the drafting time zone. By default a user may choose another time zone for a workbook.",
+          "type": "boolean",
+          "default": false
+        },
+        "proposeNow": {
+          "description": "Whether Propose now starts ticked when a user creates a change set, so that the change awaits approval unless they untick it. Set to false to start it unticked, so that the change is a draft unless they tick it.",
+          "type": "boolean",
+          "default": true
+        },
         "rowLimit": {
           "description": "Largest number of rows an entity may have in force for the Workbook to open it.",
           "type": "integer",

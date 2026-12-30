@@ -70,6 +70,16 @@
   width: 14rem;
 }
 
+.workbook-properties input.zone[readonly] {
+  width: auto;
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  cursor: default;
+}
+
 .workbook-properties input[type='time'] {
   min-width: 6.5rem;
 }

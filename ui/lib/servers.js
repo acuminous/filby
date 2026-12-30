@@ -35,10 +35,12 @@ export function createServers(spaces, requestTimeout = DEFAULT_REQUEST_TIMEOUT) 
   return list;
 }
 
-function createSpace({ name, source, environments }, within) {
+function createSpace({ name, source, drafts, environments }, within) {
+  if (drafts !== undefined && source === undefined) throw new Error(`The space '${name}' has drafts, and it has no source`);
   const servers = environments.map((environment) => createServer(name, source, environment, within));
   if (source === undefined) return servers;
-  return servers.map((server, index) => ({ ...server, ...(index > 0 && { upstream: servers[index - 1].id }) }));
+  const first = drafts && { drafts: { migrations: drafts.migrations.replace(/\/$/, '') } };
+  return servers.map((server, index) => ({ ...server, ...(index > 0 ? { upstream: servers[index - 1].id } : first) }));
 }
 
 function toTimeout(requestTimeout) {

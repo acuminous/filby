@@ -13,8 +13,15 @@ export function createHooks({ refreshInterval = DEFAULTS.refreshInterval } = {})
   return { refreshInterval: parseDuration(refreshInterval) };
 }
 
-export function createWorkbook({ rowLimit = ROW_LIMIT } = {}, idleLimit) {
-  return { rowLimit, keepAlive: Math.max(KEEP_ALIVE_MIN, Math.floor(idleLimit / WRITES_PER_TIMEOUT)) };
+export function createDrafting({ timezone, lockTimezone = false, proposeNow = true, rowLimit = ROW_LIMIT } = {}, servers) {
+  const drafted = servers.find(({ drafts }) => drafts !== undefined);
+  if (!drafted) return undefined;
+  if (timezone === undefined) throw new Error(`The space '${drafted.space}' has drafts, and drafting.timezone is not set`);
+  return { timezone, lockTimezone, proposeNow, rowLimit };
+}
+
+export function keepAliveFor(idleLimit) {
+  return Math.max(KEEP_ALIVE_MIN, Math.floor(idleLimit / WRITES_PER_TIMEOUT));
 }
 
 export function createReleases(releases = {}) {

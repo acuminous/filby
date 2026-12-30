@@ -4,7 +4,6 @@ import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax, preproces
 import { listEnums } from '../../api/enums';
 import { ApiError } from '../../api/http';
 import { basePath } from '../../base';
-import { timeZone } from '../../format';
 import { toApiError } from '../../hooks';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { setUser, userOf } from '../../session';
@@ -22,6 +21,8 @@ export type Checked = { status: 'checking' } | { status: 'passed'; version: numb
 export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked?: Checked };
 
 export type Properties = { date: string; time: string; zone: string; description: string };
+
+export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: number };
 
 export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError };
 
@@ -44,11 +45,11 @@ let channel: BroadcastChannel | undefined;
 let attending: (() => void) | undefined;
 let gone = false;
 
-export function workbookOf(server: string, driver: string, user: string, limit: number) {
+export function workbookOf(server: string, driver: string, user: string, drafting: Drafting) {
   const key = `${server}/${user}`;
   const held = workbooks.get(key);
   if (held) return held;
-  const workbook = new Workbook({ scope: basePath(), server, driver, user }, limit);
+  const workbook = new Workbook({ scope: basePath(), server, driver, user }, drafting);
   workbooks.set(key, workbook);
   return workbook;
 }
@@ -160,13 +161,15 @@ export function changesIn({ load, kept }: Tab) {
   return added + changed + deleted;
 }
 
-function blank(): State {
-  return { date: '', time: MIDNIGHT, zone: timeZone(), description: '', tabs: [], active: undefined, refusal: undefined, checking: false, stage: OPEN };
+function blank(zone: string): State {
+  return { date: '', time: MIDNIGHT, zone, description: '', tabs: [], active: undefined, refusal: undefined, checking: false, stage: OPEN };
 }
 
 export class Workbook {
   readonly state: Signal<State>;
   readonly owner: Owner;
+  readonly zone: string;
+  readonly zoneLocked: boolean;
 
   #server: string;
   #limit: number;
@@ -182,11 +185,13 @@ export class Workbook {
   #held = false;
   #storingNow = 0;
 
-  constructor(owner: Owner, limit: number) {
+  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Drafting) {
     this.owner = owner;
+    this.zone = timezone;
+    this.zoneLocked = lockTimezone;
     this.#server = owner.server;
-    this.#limit = limit;
-    this.state = signal({ ...blank(), stage: stash.enabled ? { status: 'opening' } : OPEN });
+    this.#limit = rowLimit;
+    this.state = signal({ ...blank(timezone), stage: stash.enabled ? { status: 'opening' } : OPEN });
     if (stash.enabled) this.#reopen();
   }
 
@@ -210,7 +215,7 @@ export class Workbook {
 
   async schedule(when: Partial<Pick<Properties, 'date' | 'time' | 'zone'>>) {
     const before = this.state.value;
-    const wanted = { date: before.date, time: before.time, zone: before.zone, ...when };
+    const wanted = { date: before.date, time: before.time, zone: before.zone, ...when, ...(this.zoneLocked && { zone: this.zone }) };
     const effective = effectiveOf(wanted);
     const settle = (change: Partial<State>) => {
       this.#put(change);
@@ -342,7 +347,7 @@ export class Workbook {
     this.#rescheduling++;
     clearTimeout(this.#timer);
     this.#timer = undefined;
-    this.state.value = { ...blank(), stage };
+    this.state.value = { ...blank(this.zone), stage };
   }
 
   #stop(key: string) {
@@ -388,7 +393,8 @@ export class Workbook {
       const stored = await stash.read(this.owner);
       if (this.#closed) return;
       if (!stored) return this.#put({ stage: OPEN });
-      const effective = effectiveOf(stored);
+      const zone = this.zoneLocked ? this.zone : stored.zone;
+      const effective = effectiveOf({ ...stored, zone });
       const kept = effective ? stored.tabs : [];
       const changed = await Promise.all(kept.map((tab) => this.#changed(tab, effective as Date)));
       if (this.#closed) return;
@@ -397,7 +403,7 @@ export class Workbook {
       this.#edited = stored.edited;
       const tabs = kept.map((tab): Tab => ({ key: keyOf(tab), name: tab.name, version: tab.version, load: { status: 'loading', loaded: 0, total: undefined }, ...(tab.kept && { kept: tab.kept }) }));
       const active = tabs.some(({ key }) => key === stored.active) ? stored.active : tabs[0]?.key;
-      this.state.value = { ...blank(), date: stored.date, time: stored.time, zone: stored.zone, description: stored.description, tabs, active };
+      this.state.value = { ...blank(zone), date: stored.date, time: stored.time, description: stored.description, tabs, active };
       for (const tab of tabs) this.#load(tab);
     } catch (err) {
       if (!this.#closed) this.#put({ stage: { status: 'failed', error: toApiError(err) } });

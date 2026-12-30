@@ -32,7 +32,7 @@ export function WorkbookScreen() {
   if (session.state.status === 'loading' || lists.status === 'loading') return <Loading />;
   const user = session.state.user?.id;
   if (!user || lists.data.entities.length === 0) return <NoScreen />;
-  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook.rowLimit)} entities={lists.data.entities} />;
+  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook)} entities={lists.data.entities} />;
 }
 
 function NoScreen() {
@@ -139,8 +139,9 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
 
 function Properties({ workbook, onDiscard }: { workbook: Workbook; onDiscard: () => void }) {
   const state = workbook.state.value;
-  const zones = useMemo(() => zoneNames(timeZone()), []);
+  const zones = useMemo(() => zoneNames(timeZone(), workbook.zone), [workbook.zone]);
   const list = useId();
+  const locked = workbook.zoneLocked;
   const typed = useSignal<Partial<Draft>>({});
   const shown = { date: state.date, time: state.time, zone: state.zone, ...typed.value };
   const schedule = async (change: Partial<Draft>) => {
@@ -166,12 +167,14 @@ function Properties({ workbook, onDiscard }: { workbook: Workbook; onDiscard: ()
       </label>
       <label>
         Time zone
-        <input type="text" class="input input-sm zone" list={list} autocomplete="off" spellcheck={false} disabled={state.checking} value={shown.zone} onInput={(event) => rezone(event.currentTarget.value, false)} onChange={(event) => rezone(event.currentTarget.value, true)} />
-        <datalist id={list}>
-          {zones.map((zone) => (
-            <option key={zone} value={zone} />
-          ))}
-        </datalist>
+        <input type="text" class="input input-sm zone" readOnly={locked} size={locked ? shown.zone.length : undefined} list={locked ? undefined : list} autocomplete="off" spellcheck={false} disabled={state.checking} value={shown.zone} onInput={(event) => rezone(event.currentTarget.value, false)} onChange={(event) => rezone(event.currentTarget.value, true)} />
+        {!locked && (
+          <datalist id={list}>
+            {zones.map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+        )}
       </label>
       <label class="wide">
         Description

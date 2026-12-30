@@ -4,6 +4,7 @@ import type { Environment } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { chooseFromMenu } from '../support/navigation.js';
 import { type Context, environmentOf } from '../support/world.js';
+import type { Drafting } from '../ui.js';
 
 const DESCRIPTION = 'Prices for the summer';
 const STEPS_BACK = 30;
@@ -19,6 +20,12 @@ export default library()
   })
   .given('her computer keeps time in $TimeZone', async ({ page }, zone: string) => {
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'The time zone of her computer').toBe(zone);
+  })
+  .given('the drafting time zone is $TimeZone', async (context, timezone: string) => {
+    await draft(context, { timezone });
+  })
+  .given('nobody may choose the time zone of a workbook', async (context) => {
+    await draft(context, { lockTimezone: true });
   })
   .given('she has opened the Workbook', openWorkbook)
   .when('she opens the Workbook', openWorkbook)
@@ -38,6 +45,10 @@ export default library()
   .then('the workbook takes effect at $TimeOfDay in $TimeZone', async ({ page }, time: string, zone: string) => {
     await expect(page.getByLabel('Time', { exact: true }), 'The time at which the workbook takes effect').toHaveValue(time);
     await expect(page.getByLabel('Time zone'), 'The time zone of the workbook').toHaveValue(zone);
+  })
+  .then('she cannot change the time zone of the workbook', async ({ page }) => {
+    await expect(page.getByLabel('Time zone'), 'The time zone of the workbook').toBeVisible();
+    await expect(page.getByLabel('Time zone'), 'The time zone of the workbook').not.toBeEditable();
   })
   .then('the workbook takes effect on $Day', async ({ page }, date: string) => {
     await expect(page.getByLabel('Effective from'), 'The date on which the workbook takes effect').toBeEnabled();
@@ -159,6 +170,13 @@ async function start(context: Context, date: string) {
   await openWorkbook(context);
   await context.page.getByLabel('Effective from').fill(date);
   await context.page.getByLabel('Description').fill(DESCRIPTION);
+}
+
+async function draft({ page, filbyUi }: Context, change: Drafting) {
+  const address = page.url();
+  await page.goto('about:blank');
+  await filbyUi.draft(change);
+  await page.goto(address);
 }
 
 async function openWorkbook({ page, world }: Context) {
