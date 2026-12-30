@@ -78,14 +78,13 @@ describe('a sheet drawn as a grid', () => {
   });
 
   it('draws no more rows than the window can show, even before anything limits its height', async () => {
-    const height = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
-    Object.defineProperty(Element.prototype, 'clientHeight', { configurable: true, get: () => 5_000_000 });
+    Object.defineProperty(HTMLDivElement.prototype, 'clientHeight', { configurable: true, get: () => 5_000_000 });
     try {
       render(<SheetView sheet={parkSheet(many(1000))} />);
       await waitFor(() => expect(rowNumbers().length).toBeGreaterThan(9));
       expect(rowNumbers().length).toBeLessThanOrEqual(Math.ceil(innerHeight / 28) + 9);
     } finally {
-      if (height) Object.defineProperty(Element.prototype, 'clientHeight', height);
+      Reflect.deleteProperty(HTMLDivElement.prototype, 'clientHeight');
     }
   });
 
@@ -167,6 +166,15 @@ describe('moving with the keyboard', () => {
     press('ArrowDown', { shiftKey: true });
     press('End', { shiftKey: true });
     expect(selected()).toHaveLength(16);
+  });
+
+  it('lets Tab leave the grid from the last column, and Shift with Tab from the first', () => {
+    render(<SheetView sheet={parkSheet()} />);
+    expect(press('Tab', { shiftKey: true })).toBe(true);
+    expect(press('Tab')).toBe(false);
+    press('End');
+    expect(press('Tab')).toBe(true);
+    expect(selected()).toEqual(['0:7']);
   });
 
   it('follows the platform the browser reports for the edge of the data', () => {
@@ -318,6 +326,18 @@ describe('the bar below the sheet', () => {
     fireEvent.mouseDown(cell(0, 2), { shiftKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
     expect(headings()).toEqual(['Code', 'Season', 'Grade', 'Price', 'Open', 'Details', 'Tags']);
+  });
+
+  it('hides whole columns selected from their headings, and offers nothing for whole rows or the whole sheet', () => {
+    render(<SheetView sheet={parkSheet()} />);
+    fireEvent.mouseDown(within(grid()).getByRole('rowheader', { name: '2' }));
+    expect((screen.getByRole('button', { name: 'Hide column' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Select all' }));
+    expect((screen.getByRole('button', { name: 'Hide column' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.mouseDown(within(grid()).getByRole('columnheader', { name: 'Season' }));
+    fireEvent.mouseDown(within(grid()).getByRole('columnheader', { name: 'Grade' }), { shiftKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 2 columns' }));
+    expect(headings()).toEqual(['Code', 'Season', 'Price', 'Open', 'Details', 'Tags']);
   });
 
   it('does not let a hidden column make a row taller', () => {

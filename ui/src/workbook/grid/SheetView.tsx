@@ -87,7 +87,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const more = offScreen(shape, across);
   const activeId = `sheet-${id}-active`;
   const activeDrawn = activeRow !== undefined && focus.row >= drawn.start && focus.row < drawn.end;
-  const hideable = visible.slice(range.left, range.right + 1).filter((index) => !sheet.columns[index]?.key);
+  const hideable = current.kind === 'rows' || current.kind === 'all' ? [] : visible.slice(range.left, range.right + 1).filter((index) => !sheet.columns[index]?.key);
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -203,9 +203,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const onKeyDown = (event: KeyboardEvent) => {
     const move = moveFor(event, mac);
     if (!move) return;
-    event.preventDefault();
     const page = Math.max(LINE, height - HEAD);
-    const next = moved(chosen.current, move, bounds, (row, direction) => pageFrom(tops, row, direction, page));
+    const from = clamped(chosen.current, bounds);
+    const next = moved(from, move, bounds, (row, direction) => pageFrom(tops, row, direction, page));
+    if (event.key === 'Tab' && from.kind === 'cells' && next.focus.column === from.focus.column) return;
+    event.preventDefault();
     select(next);
     reveal(next);
   };
@@ -242,23 +244,23 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
 
   const fitColumns = (column: number) => {
     const several = (current.kind === 'columns' || current.kind === 'all') && column >= range.left && column <= range.right;
-    const chosen = several ? visible.slice(range.left, range.right + 1) : visible.slice(column, column + 1);
+    const fitting = several ? visible.slice(range.left, range.right + 1) : visible.slice(column, column + 1);
     const context = document.createElement('canvas').getContext('2d');
     const grid = table.current;
     if (!context || !grid) return;
     const heading = getComputedStyle(grid.querySelector('thead th[data-c]') ?? grid).fontFamily;
     const body = getComputedStyle(grid).fontFamily;
     const next = { ...view.widths };
-    for (const index of chosen) {
-      const fitting = sheet.columns[index];
-      if (!fitting) continue;
+    for (const index of fitting) {
+      const field = sheet.columns[index];
+      if (!field) continue;
       context.font = `700 12px ${heading}`;
-      const least = context.measureText(fitting.name).width + (fitting.key ? KEY_ROOM : 0);
+      const least = context.measureText(field.name).width + (field.key ? KEY_ROOM : 0);
       context.font = `500 ${CELL_FONT}px ${body}`;
       const texts = (function* () {
         for (const row of sheet.rows) yield sheet.value(row, index);
       })();
-      next[fitting.name] = fitted(widestLine(texts, (line) => context.measureText(line).width, least));
+      next[field.name] = fitted(widestLine(texts, (line) => context.measureText(line).width, least));
     }
     update({ widths: next });
   };
