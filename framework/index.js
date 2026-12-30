@@ -30,6 +30,8 @@ import { getTouchedEntities } from './lib/migrations/touched-entities.js';
  * @property {Record<string, unknown>} [parameters]
  * @property {number} [pageOffset]
  * @property {number} [pageSize]
+ * @property {string[]} [include]
+ * @property {string[]} [exclude]
  *
  * @typedef {object} FetchOptions
  * @property {string} [basePath]

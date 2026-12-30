@@ -1,11 +1,12 @@
 import { escapeIdentifier } from 'pg';
 
 import { canonicalise, aggregate, projectionFunction, projectionArguments, parameterHint } from '../naming.js';
-import { MissingFunctionError } from '../errors.js';
+import { MissingFunctionError, RelationError } from '../errors.js';
 import { fieldReader, toNumber } from '../database/type-parsers.js';
 import { sql } from '../database/sql.js';
+import { omittedRelations } from './relations.js';
 
-export async function getDocuments(tx, projection, changeSetId, { parameters = {}, pageOffset, pageSize } = {}) {
+export async function getDocuments(tx, projection, changeSetId, { parameters = {}, pageOffset, pageSize, include, exclude } = {}) {
   const { rows: [declaration] } = await tx.query(sql.projections.getSelection, [projection.name, projection.version]);
   if (!declaration) throw new Error(`Projection '${projection.key}' does not exist`);
 
@@ -13,17 +14,21 @@ export async function getDocuments(tx, projection, changeSetId, { parameters = {
   const names = declaredParameters.flatMap(projectionArguments).map(({ name }) => name);
   const unknown = Object.keys(parameters).find((name) => !names.includes(name));
   if (unknown) throw new Error(`Projection '${projection.key}' has no parameter '${unknown}'${parameterHint(names)}`);
+  if (!declaration.root_entity_id && (include !== undefined || exclude !== undefined)) throw new RelationError(`Projection '${projection.key}' is declared with dependencies, so it has no relations to include or exclude`);
   if (!declaration.root_entity_id) return getRows(tx, projection, changeSetId, pageOffset ?? 0, declaration.page_size ? Math.min(pageSize ?? declaration.page_size, declaration.page_max) : pageSize ?? null);
 
   const values = [changeSetId, ...names.map((name) => parameters[name] ?? null), pageOffset ?? 0, pageSize ?? declaration.page_size ?? null];
   const root = `${escapeIdentifier(projectionFunction(projection.name, projection.version))}(${['fby_change_set_id', ...names, 'fby_page_offset', 'fby_page_size'].map((name, index) => `${escapeIdentifier(`p_${name}`)} => $${index + 1}`).join(', ')})`;
+
+  const { rows: relations } = await tx.query(sql.nests.list, [declaration.id]);
+  const omitted = omittedRelations(projection, relations, { include, exclude });
 
   const reader = fieldReader(tx);
   const query = async (offset, size) => (await reader.query(`SELECT * FROM ${root}`, [...values.slice(0, -2), offset, size])).rows;
   const { documents, total } = await queryPage(query, values.at(-2), values.at(-1));
 
   const known = await knownFields(tx, changeSetId);
-  const { rows: declared } = await tx.query(sql.nests.list, [declaration.id, changeSetId]);
+  const declared = relations.filter(({ id, since }) => !omitted.has(id) && (since === null || since <= changeSetId));
   const nests = [];
   for (const nest of declared) {
     const { rows: on } = await tx.query(sql.nests.listJoins, [nest.id]);

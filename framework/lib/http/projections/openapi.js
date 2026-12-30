@@ -3,7 +3,7 @@ import { loadProjections, documentPath } from '../../documents/projection-tree.j
 import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, object, response, errorResponse, document } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { carriedFields } from './carried-fields.js';
-import { hasNests } from './csv.js';
+import { ROOT_ONLY } from '../../documents/relations.js';
 
 const NUMBER = { type: 'number' };
 const BOOLEAN = { type: 'boolean' };
@@ -155,7 +155,7 @@ function changeSetPath() {
 function projectionPath(projection, enums) {
   const key = `${projection.name} v${projection.version}`;
   const schema = projection.root_entity_id ? documentSchema(projection, enums) : { type: 'object' };
-  const formats = hasNests(projection) ? ['json'] : ['json', 'csv'];
+  const relations = relationPaths(projection);
   const documents = response(`The documents of ${key} at the change set`, { type: 'array', items: schema }, {
     ETag: ETAG,
     'Last-Modified': LAST_MODIFIED,
@@ -163,18 +163,18 @@ function projectionPath(projection, enums) {
     'X-Total-Count': { description: 'The number of documents that matched the parameters, whatever the page', schema: INTEGER },
     Link: { description: 'The next and previous pages, where they exist', schema: STRING },
   });
-  if (formats.includes('csv')) documents.content['text/csv'] = { schema: STRING };
+  documents.content['text/csv'] = { schema: STRING };
   return {
     get: {
       operationId: projectionFunction(projection.name, projection.version),
       summary: key,
       ...(projection.description ? { description: projection.description } : {}),
-      parameters: [queryParameter('fby_change_set_id', INTEGER), queryParameter('fby_at', DATE_TIME), ...declaredParameters(projection, enums), ...pagingParameters(projection), queryParameter('fby_format', { type: 'string', enum: formats, default: 'json' }), IF_NONE_MATCH],
+      parameters: [queryParameter('fby_change_set_id', INTEGER), queryParameter('fby_at', DATE_TIME), ...declaredParameters(projection, enums), ...pagingParameters(projection), ...relationParameters(relations), queryParameter('fby_format', { type: 'string', enum: ['json', 'csv'], default: 'json' }), IF_NONE_MATCH],
       responses: {
         200: documents,
         304: NOT_MODIFIED,
         307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set, or to the change set in force at fby_at', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
-        400: errorResponse('A missing or malformed query parameter, a change set that does not exist, or fby_at with fby_change_set_id'),
+        400: errorResponse(`A missing or malformed query parameter, a change set that does not exist, or fby_at with fby_change_set_id${relations.length ? ', or fby_include with fby_exclude, or fby_format=csv for a request that leaves a nest in the documents' : ''}`),
         404: errorResponse('The projection does not exist, or has no change set in force at the time'),
         410: errorResponse('The projection was dropped'),
       },
@@ -192,6 +192,19 @@ function declaredParameters(projection, enums) {
       const element = schema.type === 'array' ? schema.items : schema;
       return array ? queryParameter(name, { type: 'array', items: element }, { style: 'form', explode: true }) : queryParameter(name, element);
     });
+}
+
+function relationPaths({ nests = [] }, prefix = []) {
+  return nests.flatMap((nest) => [[...prefix, nest.name].join('.'), ...relationPaths(nest, [...prefix, nest.name])]);
+}
+
+function relationParameters(relations) {
+  if (!relations.length) return [];
+  const list = (names) => ({ type: 'array', items: { type: 'string', enum: names } });
+  return [
+    queryParameter('fby_exclude', list(relations), { description: 'The nests and lookups to leave out. The property of each one named is removed from the documents, with every nest and lookup beneath it. Cannot be combined with fby_include', style: 'form', explode: true }),
+    queryParameter('fby_include', list([...relations, ROOT_ONLY]), { description: `The only nests and lookups to return. The property of every other nest and lookup is removed from the documents, except for the parents of one that is named. ${ROOT_ONLY} removes them all. Cannot be combined with fby_exclude`, style: 'form', explode: true }),
+  ];
 }
 
 function pagingParameters({ page_size, page_max }) {

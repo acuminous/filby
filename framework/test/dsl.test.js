@@ -4286,7 +4286,9 @@ describe('DSL', () => {
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
-        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates'] } }, description: 'The nests and lookups to leave out. The property of each one named is removed from the documents, with every nest and lookup beneath it. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates', 'fby_root_only'] } }, description: 'The only nests and lookups to return. The property of every other nest and lookup is removed from the documents, except for the parents of one that is named. fby_root_only removes them all. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
     });
@@ -5001,6 +5003,24 @@ describe('DSL', () => {
         eq(err.message, "Projection 'Parks v1' has no nest 'seasons'; a new nest needs 'entity' and 'on'");
         return true;
       });
+    });
+
+    it('should reject an added nest or lookup with a reserved name, at the root and beneath a nest', async (t) => {
+      const rates = { entity: 'rate@1', on: { park_code: 'park_code', season_type: 'type' } };
+      const twin = { entity: 'park@1', on: { code: 'code' } };
+      const park = { entity: 'park@1', on: { code: 'park_code' } };
+      const additions = [
+        [{ nest: { fby_root_only: { entity: 'season@1', on: { park_code: 'code' } } } }, "nest 'fby_root_only'"],
+        [{ lookup: { 'FBY Twin': twin } }, "lookup 'FBY Twin'"],
+        [{ nest: { seasons: { nest: { 'Fby Rates': rates } } } }, "nest 'seasons.Fby Rates'"],
+        [{ nest: { seasons: { lookup: { fby_park: park } } } }, "lookup 'seasons.fby_park'"],
+      ];
+      for (const [add, subject] of additions) {
+        await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.add', add)), (err) => {
+          eq(err.message, `Projection 'Parks v1' ${subject} uses a reserved name`);
+          return true;
+        });
+      }
     });
 
     it('should reject an added parameter with the same name as a bound of a range parameter', async (t) => {

@@ -1940,7 +1940,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { get: operation } = paths['/projections/Parks/v1'];
-      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['fby_at', 'string'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['fby_format', 'string'], ['If-None-Match', 'string']]);
+      deq(operation.parameters.map(({ name, schema }) => [name, schema.type]), [['fby_change_set_id', 'integer'], ['fby_at', 'string'], ['code', 'string'], ['fby_page', 'integer'], ['fby_page_size', 'integer'], ['fby_exclude', 'array'], ['fby_include', 'array'], ['fby_format', 'string'], ['If-None-Match', 'string']]);
       const { schema } = operation.responses['200'].content['application/json'];
       deq(schema, {
         type: 'array',
@@ -2096,21 +2096,21 @@ describe('HTTP', () => {
       }
     });
 
-    it('should leave out the CSV response of a projection with nests', async (t) => {
+    it('should describe the CSV response of a projection with nests, which a request can leave out', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION);
 
       const { paths } = await getDocument();
       const { parameters, responses } = paths['/projections/Parks/v1'].get;
-      deq(parameters.find(({ name }) => name === 'fby_format'), { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json'], default: 'json' } });
-      deq(Object.keys(responses['200'].content), ['application/json']);
+      deq(parameters.find(({ name }) => name === 'fby_format'), { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } });
+      deq(Object.keys(responses['200'].content), ['application/json', 'text/csv']);
     });
 
-    it('should leave out the CSV response of a projection with a nest beneath a lookup', async (t) => {
+    it('should describe the CSV response of a projection with a nest beneath a lookup', async (t) => {
       const seasons = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { entity: 'park@1', on: { code: 'park_code' }, nest: { rates: { entity: 'rate@1', on: { park_code: 'code' } } } } } }]);
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, seasons);
 
       const { paths } = await getDocument();
-      deq(Object.keys(paths['/projections/Seasons/v1'].get.responses['200'].content), ['application/json']);
+      deq(Object.keys(paths['/projections/Seasons/v1'].get.responses['200'].content), ['application/json', 'text/csv']);
     });
 
     it('should publish the paging defaults and maximum of a projection declared with dependencies and paging', async (t) => {
