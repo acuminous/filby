@@ -11,12 +11,14 @@ export const WIDE: EntityDeclaration = {
   description: null,
   checks: [],
   projections: [],
-  fields: [field('Name', 'TEXT'), field('Code', 'TEXT', true), field('Season', 'INTEGER', true), field('Notes', 'TEXT'), field('Details', 'JSONB'), field('Grade', 'grade'), field('Tags', 'TEXT[]'), ...numbered(8, 'Price', 'NUMERIC(10,2)'), ...numbered(6, 'Count', 'INTEGER'), ...numbered(3, 'Opens', 'DATE'), ...numbered(2, 'Open', 'BOOLEAN'), ...numbered(4, 'Label', 'TEXT')],
+  fields: [field('Name', 'TEXT'), field('Code', 'TEXT', true), field('Season', 'INTEGER', true), field('Notes', 'TEXT'), field('Details', 'JSONB'), field('Grade', 'grade'), field('Tags', 'TEXT[]'), ...numbered(8, 'Price', 'NUMERIC(10,2)'), ...numbered(6, 'Count', 'INTEGER'), ...numbered(3, 'Opens', 'DATE'), ...numbered(2, 'Open', 'BOOLEAN'), ...numbered(4, 'Label', 'TEXT'), field('Town', 'TEXT')],
 };
 
 export const GRADES: EnumDeclaration[] = [{ name: 'grade', values: ['A', 'B', 'C'].map((value) => ({ value, since: null })) }];
 
 export const AWKWARD = ['ends with a line break\n', 'a carriage return\r\nand a line feed', 'emoji 🏖️🏕️\nand a second line 🎡', '日本語のテキスト\n二行目\n三行目', 'a line separator\u2028inside the text', 'a tab\tand a form feed\finside', 'a lone carriage return\rinside', 'a paragraph separator\u2029inside', 'a vertical tab\vand a next line\u0085inside'];
+
+export const TOWNS = 5000;
 
 const NOTES = ['One line', 'Two lines\nof notes', 'Three lines\nof notes\nfor this row', 'Four lines\nof notes\nfor this row\nand no more'];
 
@@ -35,6 +37,7 @@ export function wideRecord(row: number): Document {
   for (let index = 1; index <= 3; index++) record[`Opens ${index}`] = `202${index}-0${1 + (row % 9)}-1${row % 10}`;
   for (let index = 1; index <= 2; index++) record[`Open ${index}`] = (row + index) % 3 === 0;
   for (let index = 1; index <= 4; index++) record[`Label ${index}`] = (row + index) % 6 === 0 ? null : `label ${row} ${index}`;
+  record.Town = `Town ${(row * 7919) % TOWNS}`;
   return record;
 }
 

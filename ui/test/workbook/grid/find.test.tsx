@@ -42,6 +42,7 @@ const button = (name: string) => inBar().getByRole('button', { name }) as HTMLBu
 const count = () => inBar().getByRole('status', { name: 'Matches' }).textContent;
 const replaced = () => screen.queryByRole('status', { name: 'Replaced' })?.textContent;
 const changedOnly = () => fireEvent.click(screen.getByRole('switch', { name: 'Changed rows only' }));
+const suggested = () => [...document.querySelectorAll('.sheet-choices [role="option"]')].map((option) => option.textContent);
 const editor = () => document.querySelector('.sheet-editor textarea') as HTMLTextAreaElement;
 
 function open() {
@@ -97,6 +98,32 @@ describe('Opening find', () => {
     expect(fireEvent.keyDown(editor(), { key: 'f', ctrlKey: true })).toBe(false);
     expect(document.activeElement).toBe(findBox());
     expect(sheet.value(GS, NAME)).toBe('Golden Bay');
+  });
+
+  it('opens from a cell that is suggesting values, keeps what she typed and not a suggestion, and closes the list', () => {
+    const sheet = shown();
+    select(DC, NAME);
+    press('G');
+    fireEvent.input(editor(), { target: { value: 'G' } });
+    expect(suggested()).toEqual(['Golden Sands']);
+    expect(fireEvent.keyDown(editor(), { key: 'f', ctrlKey: true })).toBe(false);
+    expect(document.activeElement).toBe(findBox());
+    expect(suggested()).toEqual([]);
+    expect(sheet.value(DC, NAME)).toBe('G');
+  });
+
+  it('stays open when Escape gives up an edit and its list of suggestions', () => {
+    const sheet = shown();
+    look('sands');
+    select(DC, NAME);
+    press('G');
+    fireEvent.input(editor(), { target: { value: 'G' } });
+    expect(suggested()).toEqual(['Golden Sands']);
+    fireEvent.keyDown(editor(), { key: 'Escape' });
+    expect(suggested()).toEqual([]);
+    expect(sheet.value(DC, NAME)).toBe('Devon Cliffs');
+    expect(bar()).not.toBeNull();
+    expect(count()).toBe('0 of 3');
   });
 
   it('leaves the keys to the browser everywhere else', () => {

@@ -2,6 +2,7 @@ import type { Signal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
+import type { Suggest } from '../suggestions';
 import { type Column, choicesFor } from '../values';
 import type { Box } from './columns';
 
@@ -10,6 +11,7 @@ type Props = {
   on: boolean;
   box: Box;
   column: Column | undefined;
+  suggest: Suggest | undefined;
   draft: Signal<string>;
   pick: Signal<number | undefined>;
   refused: Signal<boolean>;
@@ -22,6 +24,7 @@ type Props = {
 
 const ROOM = 6;
 const SHORTEST = 60;
+const BREAKS = /\s+/g;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
 export function stretch(area: HTMLTextAreaElement, box: Box) {
@@ -32,18 +35,22 @@ export function stretch(area: HTMLTextAreaElement, box: Box) {
 }
 
 function place(list: HTMLElement, area: HTMLElement) {
-  list.classList.remove('above');
+  list.classList.remove('above', 'end');
   list.style.maxHeight = '';
   const canvas = list.closest('.sheet-canvas');
-  const within = canvas?.getBoundingClientRect();
-  if (within) {
+  const scroller = list.closest('.sheet-scroller');
+  if (canvas && scroller) {
+    const whole = canvas.getBoundingClientRect();
+    const seen = scroller.getBoundingClientRect();
     const edited = area.getBoundingClientRect();
-    const below = within.bottom - edited.bottom - ROOM;
-    const above = edited.top - within.top - (canvas?.querySelector('thead')?.offsetHeight ?? 0) - ROOM;
+    const head = canvas.querySelector('thead')?.getBoundingClientRect().bottom ?? whole.top;
+    const below = Math.min(whole.bottom, seen.top + scroller.clientHeight) - edited.bottom - ROOM;
+    const above = edited.top - Math.max(whole.top, head) - ROOM;
     const wanted = list.offsetHeight;
     if (wanted > below && above > below) list.classList.add('above');
     const room = Math.max(below, above);
     if (wanted > room) list.style.maxHeight = `${Math.max(room, SHORTEST)}px`;
+    if (list.getBoundingClientRect().right > Math.min(whole.right, seen.left + scroller.clientWidth)) list.classList.add('end');
   }
   const picked = list.querySelector<HTMLElement>('[aria-selected="true"]');
   if (!picked) return;
@@ -51,13 +58,21 @@ function place(list: HTMLElement, area: HTMLElement) {
   else if (picked.offsetTop + picked.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = picked.offsetTop + picked.offsetHeight - list.clientHeight;
 }
 
-export function offeredBy(column: Column | undefined, text: string, pick: number | undefined) {
+export type Offered = { options: string[]; picked: number; more: number; free: boolean };
+
+export function offeredBy(column: Column | undefined, text: string, pick: number | undefined, suggest?: Suggest): Offered | undefined {
   const choices = column ? choicesFor(column, text) : undefined;
-  return choices && { options: choices.options, picked: pick ?? choices.picked };
+  if (choices) return { options: choices.options, picked: pick ?? choices.picked, more: 0, free: false };
+  const suggested = suggest?.(text);
+  return suggested && { ...suggested, picked: pick ?? -1, free: true };
 }
 
-export function Editor({ area, on, box, column, draft, pick, refused, onKeyDown, onInput, onBlur, onMouseDown, onChoose }: Props) {
-  const offered = on ? offeredBy(column, draft.value, pick.value) : undefined;
+export function takesArrow(offered: Offered | undefined, key: string) {
+  return offered !== undefined && !(offered.free && offered.picked === -1 && key === 'ArrowUp');
+}
+
+export function Editor({ area, on, box, column, suggest, draft, pick, refused, onKeyDown, onInput, onBlur, onMouseDown, onChoose }: Props) {
+  const offered = on ? offeredBy(column, draft.value, pick.value, suggest) : undefined;
   useLayoutEffect(() => {
     if (on && area.current) stretch(area.current, box);
   }, [on, box.left, box.top, box.width, box.height]);
@@ -71,7 +86,7 @@ export function Editor({ area, on, box, column, draft, pick, refused, onKeyDown,
         ref={area}
         aria-label={column ? `Edit ${column.name}` : 'Edit'}
         aria-invalid={refused.value ? 'true' : undefined}
-        aria-autocomplete={column?.allowed ? 'list' : undefined}
+        aria-autocomplete={column?.allowed || suggest ? 'list' : undefined}
         rows={1}
         tabIndex={-1}
         spellcheck={false}
@@ -86,9 +101,14 @@ export function Editor({ area, on, box, column, draft, pick, refused, onKeyDown,
           {offered.options.map((option, index) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: the arrow keys and Return choose a value while the text keeps the focus
             <div key={option} role="option" tabIndex={-1} aria-selected={index === offered.picked} {...STAY} onClick={() => onChoose(option)}>
-              {option}
+              {option.replace(BREAKS, ' ')}
             </div>
           ))}
+          {offered.more > 0 && (
+            <div class="more" {...STAY}>
+              {offered.more.toLocaleString('en-GB')} more
+            </div>
+          )}
         </div>
       )}
     </div>
