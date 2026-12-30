@@ -14,6 +14,14 @@ const OLD_SHAPE = [
   "Remove 'upstream', which that order replaces.",
 ].join(' ');
 
+const NAMED_ZONE = /\/|^UTC$/i;
+
+const FORMATS = {
+  'web-address': 'must be an http:// or https:// address',
+  'time-zone': 'must be the IANA name of a time zone, such as Europe/London or UTC',
+  'repository-folder': 'must be a path from the root of the repository, such as db/migrations, with no leading /, no \\ and no . or .. part',
+};
+
 const optionsSchema = {
   ...fileSchema,
   properties: {
@@ -28,6 +36,9 @@ const optionsSchema = {
 const ajv = addDurationFormats(new Ajv({ allErrors: true }));
 
 ajv.addFormat('web-address', (value) => URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol));
+
+ajv.addFormat('time-zone', isTimeZone);
+ajv.addFormat('repository-folder', isRepositoryFolder);
 
 const validateFile = ajv.compile(fileSchema);
 const validateOptions = ajv.compile(optionsSchema);
@@ -52,8 +63,22 @@ function getErrorMessage({ keyword, instancePath, params, message }) {
   switch (keyword) {
     case 'additionalProperties': return `Invalid config: ${location} must NOT have additional property '${params.additionalProperty}'`;
     case 'enum': return `Invalid config: ${location} must be one of ${params.allowedValues.map((value) => `'${value}'`).join(', ')}`;
-    case 'format': return `Invalid config: ${location} ${params.format === 'web-address' ? 'must be an http:// or https:// address' : message}`;
+    case 'format': return `Invalid config: ${location} ${FORMATS[params.format] ?? message}`;
     case 'type': return `Invalid config: ${location} must be ${[].concat(params.type).join(' or ')}`;
     default: return `Invalid config: ${location} ${message}`;
   }
+}
+
+function isTimeZone(value) {
+  if (!NAMED_ZONE.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isRepositoryFolder(value) {
+  return !value.includes('\\') && !/^[A-Za-z]:/.test(value) && value.replace(/\/$/, '').split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 }

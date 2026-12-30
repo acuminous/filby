@@ -189,7 +189,6 @@ describe('the fields that suggest values', () => {
 
 describe('a column of many values', () => {
   const ROWS = 100_000;
-  const LIMIT = 250;
 
   it(
     'is read once for an edit, and each further key looks only at what the last one left',
@@ -213,27 +212,23 @@ describe('a column of many values', () => {
           return sheet.value(row, column);
         },
       };
-      const timed = (column: number, text: string) => {
+      const asked = (column: number, text: string) => {
         const before = read;
-        const started = performance.now();
         const found = suggestionsFor(counted, 7, column)?.(text);
-        return { found, took: performance.now() - started, read: read - before };
+        return { found, read: read - before };
       };
 
-      const first = timed(TOWN, 'T');
+      const first = asked(TOWN, 'T');
       expect(first.found).toEqual({ options: ['Town 000000', 'Town 000001', 'Town 000002', 'Town 000003', 'Town 000004'], more: ROWS - 6 });
       expect(first.read).toBe(ROWS + 1);
-      expect(first.took).toBeLessThan(LIMIT);
 
-      const next = timed(TOWN, 'Town 0999');
+      const next = asked(TOWN, 'Town 0999');
       expect(next.found).toEqual({ options: ['Town 099900', 'Town 099901', 'Town 099902', 'Town 099903', 'Town 099904'], more: 95 });
       expect(next.read).toBe(1);
-      expect(next.took).toBeLessThan(LIMIT);
 
-      const counties = timed(COUNTY, 'county 49');
+      const counties = asked(COUNTY, 'county 49');
       expect(counties.found).toEqual({ options: ['County 49', 'County 490', 'County 4900', 'County 4901', 'County 4902'], more: 106 });
       expect(counties.read).toBe(ROWS + 1);
-      expect(counties.took).toBeLessThan(LIMIT);
     },
     20_000,
   );

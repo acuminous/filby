@@ -1,10 +1,16 @@
 {
   "$schema": "../../ui/schema.json",
+  "drafting": {
+    "timezone": "Europe/London"
+  },
   "spaces": [
     {
       "name": "Park DB",
       "source": {
         "driver": "@filby/in-memory-driver"
+      },
+      "drafts": {
+        "migrations": "examples/migrations"
       },
       "environments": [
         {
@@ -184,6 +190,11 @@
   ],
   "drivers": {
     "@filby/in-memory-driver": {
+      "migrations": [
+        {
+          "folder": "examples/migrations"
+        }
+      ],
       "users": [
         {
           "userName": "rose",
@@ -214,6 +225,8 @@
           "rose": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",
@@ -229,6 +242,8 @@
           "donna": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",
@@ -244,6 +259,8 @@
           "sarah": {
             "park-db-staging": [
               "READ_DRAFTS",
+              "CREATE_DRAFT",
+              "UPDATE_DRAFT",
               "PROPOSE_DRAFT",
               "APPROVE_DRAFT",
               "MERGE_DRAFT",

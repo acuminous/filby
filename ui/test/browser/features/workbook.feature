@@ -20,17 +20,40 @@ Rule: The Workbook is offered in the first environment of a space, to someone wh
         Then the Staging environment of Park DB offers her the Workbook
         But the Production environment of Park DB does not offer her the Workbook
 
+Rule: A new workbook is in the drafting time zone, whatever time her computer keeps
+
+    Background:
+
+        Given her computer keeps time in Europe/London
+        And the drafting time zone is America/New_York
+
+    Scenario: A new workbook takes effect at midnight, in the drafting time zone
+
+        Given she has signed in
+        When she opens the Workbook
+        Then the workbook takes effect at 00:00 in America/New_York
+
+    Scenario: She can put a workbook in another time zone
+
+        Given she has signed in
+        And she has opened the Workbook
+        When she says that the workbook is in Asia/Tokyo
+        Then the workbook takes effect at 00:00 in Asia/Tokyo
+
+    Scenario: She cannot change the time zone once the choice has been removed
+
+        Given nobody may choose the time zone of a workbook
+        And she has signed in
+        When she opens the Workbook
+        Then the workbook takes effect at 00:00 in America/New_York
+        And she cannot change the time zone of the workbook
+
 Rule: A workbook says when its change takes effect and what it is for before it holds any entity
 
     Background:
 
         Given she has signed in
         And she has opened the Workbook
-
-    Scenario: A new workbook takes effect at midnight, in her own time zone
-
-        Given her computer keeps time in Europe/London
-        Then the workbook takes effect at 00:00 in Europe/London
 
     Scenario: No entity can be added until the workbook has a date and a description
 

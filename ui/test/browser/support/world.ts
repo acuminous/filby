@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test';
 
+import type { FilbyUi } from '../ui.js';
 import type { Environment, Person } from './holidayPark.js';
 
 export type World = { person?: Person; environment?: Environment; change?: string; clipboard?: string };
 
-export type Context = { page: Page; world: World };
+export type Context = { page: Page; world: World; filbyUi: FilbyUi };
 
 export function environmentOf({ environment }: World) {
   if (!environment) throw new Error('No step has said which environment she is using');

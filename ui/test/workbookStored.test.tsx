@@ -282,6 +282,53 @@ describe('opening the page again', () => {
   });
 });
 
+describe('when the work was stored in a time zone other than the drafting time zone', () => {
+  const inHonolulu = async (date: string) => {
+    const opened = await open();
+    await describeWorkbook(date, 'Spring prices');
+    fireEvent.change(box('Time zone'), { target: { value: 'Pacific/Honolulu' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('Pacific/Honolulu'));
+    add('Park');
+    await loaded('Park');
+    sheetOf(opened.workbook(), 'Park').edit([{ row: 0, column: 1, value: 'Typed' }]);
+    await opened.workbook().flush();
+  };
+
+  it('keeps the time zone of the work while the user may choose one', async () => {
+    const { again } = keeping();
+    await inHonolulu('2026-03-01');
+    const { workbook } = await again({ timezone: 'Asia/Tokyo' });
+    await waitFor(() => expect(tabs()).toEqual(['Park']));
+    await loaded('Park');
+    expect([box('Effective from').value, box('Time').value, box('Time zone').value]).toEqual(['2026-03-01', '00:00', 'Pacific/Honolulu']);
+    expect(workbook().effective?.toISOString()).toBe('2026-03-01T10:00:00.000Z');
+    expect(sheetOf(workbook(), 'Park').value(0, 1)).toBe('Typed');
+  });
+
+  it('puts the work back at the same date and time in the drafting time zone once the choice has been removed, when the same rows are in force then', async () => {
+    const { again, held } = keeping();
+    await inHonolulu('2027-01-01');
+    const { workbook } = await again({ timezone: 'Asia/Tokyo', lockTimezone: true });
+    await waitFor(() => expect(tabs()).toEqual(['Park']));
+    await loaded('Park');
+    expect([box('Effective from').value, box('Time').value, box('Time zone').value, box('Time zone').readOnly]).toEqual(['2027-01-01', '00:00', 'Asia/Tokyo', true]);
+    expect(workbook().effective?.toISOString()).toBe('2026-12-31T15:00:00.000Z');
+    expect(sheetOf(workbook(), 'Park').value(0, 1)).toBe('Typed');
+    expect(alert()).toBeUndefined();
+    sheetOf(workbook(), 'Park').edit([{ row: 1, column: 1, value: 'More' }]);
+    await workbook().flush();
+    expect(await held()).toMatchObject([{ date: '2027-01-01', time: '00:00', zone: 'Asia/Tokyo' }]);
+  });
+
+  it('restores none of the work once the choice has been removed, when other rows are in force at that date and time in the drafting time zone', async () => {
+    const { again } = keeping();
+    await inHonolulu('2026-03-01');
+    await again({ timezone: 'Asia/Tokyo', lockTimezone: true });
+    await waitFor(() => expect(alert()).toBe('The workbook was not restored. Park has different rows in force.'));
+    expect(tabs()).toEqual([]);
+  });
+});
+
 describe('when the server cannot say which rows are in force', () => {
   const down = async () => new Response(JSON.stringify({ error: 'The database is down' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
 

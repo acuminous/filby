@@ -86,6 +86,9 @@ describe('config', () => {
     await expect(config({ $schema: 7, spaces: [example] })).rejects.toThrow('Invalid config: /$schema must be string');
     await expect(config({ spaces: [example], dist: 'build' })).rejects.toThrow("Invalid config: / must NOT have additional property 'dist'");
     await expect(config({ spaces: [example], releases: { retryInterval: '0s' } })).rejects.toThrow('Invalid config: /releases/retryInterval must match format "positive-human-duration"');
+    await expect(config({ spaces: [example], drafting: { timezone: 'London' } })).rejects.toThrow('Invalid config: /drafting/timezone must be the IANA name of a time zone, such as Europe/London or UTC');
+    await expect(config({ spaces: [{ ...example, drafts: { migrations: '../migrations' } }] })).rejects.toThrow('Invalid config: /spaces/0/drafts/migrations must be a path from the root of the repository, such as db/migrations, with no leading /, no \\ and no . or .. part');
+    await expect(config({ spaces: [example], workbook: { rowLimit: 5 } })).rejects.toThrow("Invalid config: / must NOT have additional property 'workbook'");
   });
 
   it('accepts a file that names its schema', async () => {
@@ -210,6 +213,15 @@ describe('bin', () => {
     ];
     const stderr = `Invalid config: /spaces/0/environments/0/apiPath must be string\nInvalid config: /spaces/0/environments/1/url must be an http:// or https:// address\n${usage()}\n`;
     expect(await run(['--config', write('invalid.json', JSON.stringify({ spaces: [{ name: 'Example', environments }] }))])).toEqual({ code: 1, stdout: '', stderr });
+  });
+
+  it('prints the problem and its usage, and does not listen, when a space has drafts and the file gives no drafting time zone', async () => {
+    const { drafting, ...example } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
+    expect(drafting).toEqual({ timezone: 'Europe/London' });
+    expect(await run(['--config', write('zoneless.json', JSON.stringify(example))])).toEqual({ code: 1, stdout: '', stderr: `The space 'Park DB' has drafts, and drafting.timezone is not set\n${usage()}\n` });
+    const [space] = example.spaces;
+    const sourceless = { ...example, drafting, drivers: undefined, spaces: [{ name: space.name, drafts: space.drafts, environments: space.environments.map(({ branch, tour, ...environment }: { branch: string; tour: unknown }) => environment) }] };
+    expect(await run(['--config', write('sourceless.json', JSON.stringify(sourceless))])).toEqual({ code: 1, stdout: '', stderr: `The space 'Park DB' has drafts, and it has no source\n${usage()}\n` });
   });
 
   it('prints the problem and its usage, and does not listen, when createUi rejects the options', async () => {
@@ -396,11 +408,13 @@ describe('bin', () => {
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Park DB \(Staging\), Park DB \(Production\)$/);
       expect(match, line).not.toBeNull();
-      const [{ environments }] = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8')).spaces;
-      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: environments[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver' };
+      const example = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
+      const [{ environments, drafts }] = example.spaces;
+      expect(example.drivers['@filby/in-memory-driver'].migrations).toEqual([{ folder: drafts.migrations }]);
+      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: environments[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver', drafts: true };
       expect(server.tour.steps.length).toBeGreaterThan(0);
       const production = { id: 'park-db-production', name: 'Park DB (Production)', space: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 }, workbook: { rowLimit: 100000, keepAlive: 120000 } });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 }, drafting: { timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 100000, keepAlive: 120000 } });
     });
   });
 });

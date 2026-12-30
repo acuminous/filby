@@ -33,10 +33,10 @@ function group(subject: Annotated & { title: string }, body: () => void) {
 function scenarios(list: Yadda.ParsedScenario[]) {
   for (const scenario of list) {
     const marked = markOf(scenario);
-    (marked ? test[marked] : test)(scenario.title, async ({ page }) => {
+    (marked ? test[marked] : test)(scenario.title, async ({ page, filbyUi }) => {
       const yadda = Yadda.createInstance(libraries);
       const world: World = {};
-      for (const step of scenario.steps) await test.step(step.split('\n', 1)[0] as string, () => run(yadda, step, { page, world }));
+      for (const step of scenario.steps) await test.step(step.split('\n', 1)[0] as string, () => run(yadda, step, { page, world, filbyUi }));
     });
   }
 }
