@@ -12,11 +12,16 @@ const NUMBER_PRECISION = 15;
 
 export function renderMigration(migration) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
+  if (fileType === 'sql') return migration.script;
+  return renderSql(migration, parseMigration(migration).map(normalise));
+}
+
+export function parseMigration({ filename, script }) {
+  const fileType = path.extname(filename).replace(/^\./, '');
   switch (fileType) {
-    case 'sql': return migration.script;
-    case 'json': return getSql(parseJson, migration);
+    case 'json': return toDocument(parseJson, filename, script);
     case 'yml':
-    case 'yaml': return getSql(parseYaml, migration);
+    case 'yaml': return toDocument(parseYaml, filename, script);
     default: throw new Error(`Unsupported file type: ${fileType}`);
   }
 }
@@ -59,10 +64,10 @@ function asWritten(source) {
   return /^(true|false|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?)$/.test(source) ? JSON.rawJSON(source) : source;
 }
 
-function getSql(parseFn, migration) {
-  const document = canonicaliseActions(parseFn(migration.script));
-  validateMigration(migration.filename, document);
-  return renderSql(migration, document.map(normalise));
+function toDocument(parseFn, filename, script) {
+  const document = canonicaliseActions(parseFn(script));
+  validateMigration(filename, document);
+  return document;
 }
 
 function canonicaliseActions(document) {
@@ -307,7 +312,7 @@ function normaliseChangeSet({ changes, frames, ...instruction }, index) {
   return { ...instruction, frames: frameList.map((frame, position) => ({ ...normaliseReference('entity', frame), pointer: `/${index}/${term}/${position}` })) };
 }
 
-function normaliseReference(property, { [property]: reference, version, ...rest }) {
+export function normaliseReference(property, { [property]: reference, version, ...rest }) {
   const match = /^(.*)@(\d+)$/.exec(reference);
   if (!match) return { ...rest, [property]: reference, version };
   if (version !== undefined) throw new Error(`Reference '${reference}' must not also specify a version`);

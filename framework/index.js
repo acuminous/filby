@@ -1,4 +1,5 @@
 import { Filby } from './lib/Filby.js';
+import { getTouchedEntities } from './lib/migrations/touched-entities.js';
 
 /**
  * @typedef {import('pg').PoolConfig} PoolConfig
@@ -100,6 +101,29 @@ import { Filby } from './lib/Filby.js';
  * @property {Record<string, unknown>} schema
  * @property {BundleChangeSet[]} changeSets
  * @property {Record<string, Record<string, unknown>[]>} documents
+ *
+ * @typedef {object} TouchedEntity
+ * @property {string} name
+ * @property {number} version
+ *
+ * @typedef {object} ChangeSetTouch
+ * @property {'ADD_CHANGE_SET'} operation
+ * @property {string} description
+ * @property {Date} effective
+ * @property {TouchedEntity[]} entities
+ *
+ * @typedef {object} EntityTouch
+ * @property {'ALTER_ENTITY' | 'DROP_ENTITY'} operation
+ * @property {TouchedEntity[]} entities
+ *
+ * @typedef {object} KnownTouchedEntities
+ * @property {true} known
+ * @property {(ChangeSetTouch | EntityTouch)[]} operations
+ *
+ * @typedef {object} UnknownTouchedEntities
+ * @property {false} known
+ *
+ * @typedef {KnownTouchedEntities | UnknownTouchedEntities} TouchedEntities
  */
 
 /**
@@ -111,4 +135,5 @@ import { Filby } from './lib/Filby.js';
 
 export {
   Filby,
+  getTouchedEntities,
 };
