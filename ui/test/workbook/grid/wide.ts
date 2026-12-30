@@ -39,7 +39,7 @@ export function wideRecord(row: number): Document {
 }
 
 export function wideSheet(rows: number, page = 1000) {
-  const sheet = new Sheet({ entity: WIDE, enums: GRADES, effective: '2027-01-01T00:00:00.000Z' });
+  const sheet = new Sheet({ entity: WIDE, enums: GRADES });
   for (let from = 0; from < rows; from += page) sheet.append(Array.from({ length: Math.min(page, rows - from) }, (_, index) => wideRecord(from + index)));
   sheet.finish();
   return sheet;

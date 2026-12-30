@@ -16,7 +16,7 @@ export const RECORDS: Document[] = [
 ];
 
 export function emptySheet() {
-  return new Sheet({ entity: { fields: FIELDS }, enums: ENUMS, effective: '2027-01-01T00:00:00.000Z' });
+  return new Sheet({ entity: { fields: FIELDS }, enums: ENUMS });
 }
 
 export function loadedSheet(records: Document[] = RECORDS) {

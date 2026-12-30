@@ -216,6 +216,19 @@ describe('the tabs of the workbook', () => {
     expect(screen.getByRole('tabpanel').getAttribute('aria-label')).toBe('Park');
   });
 
+  it('shows the sheet of the tab on show in a grid named after its entity', async () => {
+    const { workbook } = await open();
+    await describeWorkbook();
+    add('Park');
+    await loaded('Park');
+    add('Beach');
+    await loaded('Beach');
+    expect(within(screen.getByRole('tabpanel')).getByRole('grid').getAttribute('aria-label')).toBe('Beach');
+    fireEvent.click(tab('Park'));
+    expect(within(screen.getByRole('tabpanel')).getByRole('grid').getAttribute('aria-label')).toBe('Park');
+    expect(sheetOf(workbook(), 'Park').entity).toEqual({ name: 'Park', version: 1 });
+  });
+
   it('removes a tab with no changes without asking', async () => {
     await open();
     await describeWorkbook();

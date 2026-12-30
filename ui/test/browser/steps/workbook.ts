@@ -21,11 +21,8 @@ export default library()
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'The time zone of her computer').toBe(zone);
   })
   .given('she has opened the Workbook', openWorkbook)
-  .given('she has started a workbook that takes effect on $Day', async (context: Context, date: string) => {
-    await openWorkbook(context);
-    await context.page.getByLabel('Effective from').fill(date);
-    await context.page.getByLabel('Description').fill(DESCRIPTION);
-  })
+  .given('she has started a workbook that takes effect on $Day', start)
+  .when('she starts a workbook that takes effect on $Day', start)
   .when('she says that the workbook takes effect on $Day', async ({ page }, date: string) => {
     await page.getByLabel('Effective from').fill(date);
     await page.getByLabel('Effective from').blur();
@@ -147,6 +144,12 @@ export default library()
     await expect(menu.getByRole('link'), 'The links of the collapsed menu').toHaveCount(0);
     await expect(menu.locator('svg'), 'The icons of the collapsed menu').toHaveCount(1);
   });
+
+async function start(context: Context, date: string) {
+  await openWorkbook(context);
+  await context.page.getByLabel('Effective from').fill(date);
+  await context.page.getByLabel('Description').fill(DESCRIPTION);
+}
 
 async function openWorkbook({ page, world }: Context) {
   await chooseFromMenu(page, environmentOf(world), 'Workbook');

@@ -9,7 +9,7 @@ import { DETAILS, ENUMS, FIELDS, NAME, PRICE, RECORDS, added, loadedSheet } from
 const PARK = { name: 'Park', version: 1, fields: FIELDS };
 
 function parkSheet(records: Document[] = RECORDS) {
-  const sheet = new Sheet({ entity: PARK, enums: ENUMS, effective: '2027-01-01T00:00:00.000Z' });
+  const sheet = new Sheet({ entity: PARK, enums: ENUMS });
   sheet.append(records);
   sheet.finish();
   return sheet;
@@ -89,7 +89,7 @@ describe('a sheet drawn as a grid', () => {
   });
 
   it('draws rows as they are loaded, and redraws a row when it changes', async () => {
-    const sheet = new Sheet({ entity: PARK, enums: ENUMS, effective: '2027-01-01T00:00:00.000Z' });
+    const sheet = new Sheet({ entity: PARK, enums: ENUMS });
     render(<SheetView sheet={sheet} />);
     expect(screen.getByText('0 rows')).toBeTruthy();
     sheet.append(RECORDS);

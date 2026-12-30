@@ -29,7 +29,7 @@ function timed(act: () => void) {
 it(
   'holds 100,000 rows of 30 fields, and edits them without walking every row for each draw',
   () => {
-    const sheet = new Sheet({ entity: { fields }, enums: [], effective: '2027-01-01T00:00:00.000Z' });
+    const sheet = new Sheet({ entity: { fields }, enums: [] });
     for (let from = 0; from < ROWS; from += 1000) sheet.append(records(from, from + 1000));
     sheet.finish();
     expect(sheet.size).toBe(ROWS);
@@ -86,7 +86,7 @@ it(
         expect(sheet.check()).toHaveLength(2);
 
     const stored = sheet.stored();
-    const again = new Sheet({ entity: { fields }, enums: [], effective: sheet.effective });
+    const again = new Sheet({ entity: { fields }, enums: [] });
     again.append(records(0, ROWS));
     again.finish();
     const restored = timed(() => {

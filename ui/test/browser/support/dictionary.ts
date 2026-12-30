@@ -8,6 +8,8 @@ export type Versioned = { name: string; version: number };
 export type FieldValue = { field: string; value: string };
 export type Request = { verb: string; path: string; query: string };
 export type Row = Record<string, string>;
+export type WindowSize = { width: number; height: number };
+export type Side = 'left' | 'right';
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
@@ -45,6 +47,13 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Description: [/(.+)/],
   Question: [/(.+\?)/],
   Answer: [/(Cancel|Discard|Remove)/],
+  Field: [/([a-z][a-z_]*)/],
+  Fields: [/([a-z][a-z_]*(?:, [a-z][a-z_]*)* and [a-z][a-z_]*)/, async (text: string) => text.split(/, | and /)],
+  RowNumber: [/(\d+)/, converters.integer],
+  CellText: [/(.+)/],
+  Zoom: [/(\d+)%/, converters.integer],
+  WindowSize: [/(\d+) by (\d+)/, async (width: string, height: string): Promise<WindowSize> => ({ width: Number(width), height: Number(height) })],
+  Side: [/(left|right)/],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

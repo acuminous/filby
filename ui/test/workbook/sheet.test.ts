@@ -7,16 +7,15 @@ const [DC, GS, PR] = [0, 1, 2];
 const codes = (sheet: ReturnType<typeof loadedSheet>, rows = sheet.rows) => rows.map((row) => sheet.value(row, CODE));
 
 describe('a sheet', () => {
-  it('is one entity at one effective date, with the key columns first', () => {
+  it('is one entity, with the key columns first', () => {
     const sheet = loadedSheet();
-    expect(sheet.effective).toBe('2027-01-01T00:00:00.000Z');
     expect(sheet.columns.map(({ name }) => name)).toEqual(['Code', 'Season', 'Name', 'Grade', 'Price', 'Open', 'Details', 'Tags']);
     expect(sheet.keyCount).toBe(2);
   });
 
   it('says which entity it is when it is made from a whole declaration, and not otherwise', () => {
     expect(loadedSheet().entity).toBeUndefined();
-    expect(new Sheet({ entity: { name: 'Park', version: 2, fields: FIELDS }, enums: ENUMS, effective: '2027-01-01T00:00:00.000Z' }).entity).toEqual({ name: 'Park', version: 2 });
+    expect(new Sheet({ entity: { name: 'Park', version: 2, fields: FIELDS }, enums: ENUMS }).entity).toEqual({ name: 'Park', version: 2 });
   });
 
   it('holds each row in force as text, in field order', () => {

@@ -12,6 +12,7 @@ import { useServer } from '../../server';
 import { useDrivers } from '../../session';
 import type { EntitySummary } from '../../types';
 import { MIDNIGHT, type Refusal, type Tab, type Workbook, changesIn, keyOf, shownZone, titleOf, workbookOf } from './store';
+import { SheetView } from '../../workbook/grid';
 import { zoneNamed, zoneNames } from '../../workbook/zones';
 
 type Asking = { heading: string; line: string; verb: string; act: () => void };
@@ -296,7 +297,11 @@ function Body({ tab }: { tab: Tab }) {
         </p>
       )}
       {load.status === 'error' && <ErrorMessage error={load.error} />}
-      {load.status === 'ready' && <div class="workbook-sheet" />}
+      {load.status === 'ready' && (
+        <div class="workbook-sheet">
+          <SheetView sheet={load.sheet} />
+        </div>
+      )}
     </div>
   );
 }

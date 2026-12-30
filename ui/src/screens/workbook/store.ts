@@ -189,7 +189,7 @@ export class Workbook {
     try {
       const [entity, enums, pageSize] = await Promise.all([getEntity(this.#server, tab.name, tab.version), listEnums(this.#server), this.#largestPage()]);
       if (!current()) return;
-      const open = () => new Sheet({ entity, enums, effective: effective.toISOString() });
+      const open = () => new Sheet({ entity, enums });
       const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
       if (!current()) return;
       if (loaded.status === 'loaded') return show({ status: 'ready', sheet: loaded.sheet, base: loaded.base });
