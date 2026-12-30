@@ -4,7 +4,7 @@ import type { Row } from './dictionary.js';
 
 type Options = { rows?: string };
 
-const TIMELINE: Row = { 'Change set': '.id', Description: 'b', 'Effective from': '.when time' };
+const TIMELINE = { id: '.id', description: 'b', effective: '.when time' };
 
 export async function expectRows(table: Locator, expected: Row[], message: string, options?: Options) {
   await expect.poll(() => rowsOf(table, columnsOf(expected), options), { message }).toEqual(expected);
@@ -28,8 +28,9 @@ export async function cellOf(table: Locator, row: Locator, column: string) {
   return row.locator(':scope > td').nth((await headingsOf(table)).indexOf(column));
 }
 
-export function timelineOf(page: Page): Promise<Row[]> {
-  return page.locator('main .history > li').evaluateAll((entries: Element[], parts: Row) => entries.map((entry) => Object.fromEntries(Object.entries(parts).map(([column, part]) => [column, (entry.querySelector(part)?.textContent ?? '').trim().replace(/^#/, '').replace(' at ', ', ')]))), TIMELINE);
+export async function timelineOf(page: Page): Promise<Row[]> {
+  const entries = await page.locator('main .history > li').evaluateAll((entries: Element[], parts: typeof TIMELINE) => entries.map((entry) => Object.values(parts).map((part) => (entry.querySelector(part)?.textContent ?? '').trim())), TIMELINE);
+  return entries.map(([id = '', description = '', effective = '']) => ({ 'Change set': id.replace(/^#/, ''), Description: description, 'Effective from': effective.replace(' at ', ', ') }));
 }
 
 function headingsOf(table: Locator) {

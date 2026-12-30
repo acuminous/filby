@@ -11,12 +11,12 @@ Scenario: Each hook is listed with the event that fires it and the projections i
 
     When she lists the hooks
     Then she sees the hooks
-    ----------------------------------------------------------------------
+    --------------------------------------------------------------------------
     Hook                                    | Event          | Projections
     httpbin/add-change-set/*                | ADD_CHANGE_SET | *
     httpbin/add-change-set/parks-minimal-v1 | ADD_CHANGE_SET | Parks (Minimal)
     httpbin/add-projection                  | ADD_PROJECTION | *
-    ----------------------------------------------------------------------
+    --------------------------------------------------------------------------
 
 Scenario: A hook is opened by its name
 

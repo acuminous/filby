@@ -13,11 +13,11 @@ Rule: The timeline of a record lists the change sets that wrote to it
 
         When she looks at the timeline of the Park v1 record with the code RI
         Then she sees its timeline, newest first
-        -----------------------------------------------------------------------------
+        --------------------------------------------------------------------------
         Change set | Description                               | Effective from
         8          | 2026 season and Richmond becomes Skegness | 1 Mar 2026, 00:00
         3          | Parks                                     | 1 Oct 2024, 01:00
-        -----------------------------------------------------------------------------
+        --------------------------------------------------------------------------
 
 Rule: The aggregate is the whole record as it stood at a change set
 
@@ -25,10 +25,10 @@ Rule: The aggregate is the whole record as it stood at a change set
 
         When she looks at the Park v1 record with the code RI at change set [Change set]
         Then she sees the record
-        ---------------------------------------------------------------------------------
+        ------------------------------------------------------------------------------
         code | name   | address        | town     | county       | postcode | region
         RI   | [Name] | Richmond Drive | Skegness | Lincolnshire | PE25 2SE | Midlands
-        ---------------------------------------------------------------------------------
+        ------------------------------------------------------------------------------
 
         Where:
             Change set | Name
@@ -41,10 +41,10 @@ Rule: The delta is what one change set wrote to a record
 
         When she looks at what change set 8 wrote to the Park v1 record with the code RI
         Then she sees the record
-        ---------------------------------------------------------------------------------
+        --------------------------------------------------------------------------------
         code | name     | address        | town     | county       | postcode | region
         RI   | Skegness | Richmond Drive | Skegness | Lincolnshire | PE25 2SE | Midlands
-        ---------------------------------------------------------------------------------
+        --------------------------------------------------------------------------------
         And she sees that the change set replaced the name Richmond
 
     Scenario: The change set that created a park replaced nothing

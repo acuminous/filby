@@ -22,7 +22,7 @@ export default library()
     world.change = change;
     await expect(rowFor(page, change).locator('.standing > div').first(), `The status of ${change}`).toHaveText(status);
   })
-  .then('she can $Actions it', async ({ page, world }, actions: string[]) => {
+  .then('it offers her $Actions', async ({ page, world }, actions: string[]) => {
     const change = changeOf(world);
     const offered = () => rowFor(page, change).locator('.acts button').allInnerTexts();
     await expect.poll(offered, { message: `What she can do with ${change}` }).toEqual(actions);

@@ -23,14 +23,14 @@ Rule: A draft is shown only to someone who has signed in
 
 Rule: A change offers the actions that its status allows
 
-    Scenario: A change with the status [Status] lets her [Actions] it
+    Scenario: A change with the status [Status] offers [Actions]
 
         Given she has signed in
         Then she sees that [Change] has the status [Status]
-        And she can [Actions] it
+        And it offers her [Actions]
 
         Where:
             Change                               | Status            | Actions
             Time out the health check            | Draft             | Propose
-            Log the response of a failed webhook | Awaiting approval | Approve or Reject
-            Shorten the webhook timeout          | Deployed          | do nothing with
+            Log the response of a failed webhook | Awaiting approval | Approve and Reject
+            Shorten the webhook timeout          | Deployed          | no actions

@@ -47,7 +47,7 @@ export default library()
     };
     await expect.poll(shown, { message: 'The request an application would make' }).toEqual(request);
   })
-  .then(['the response beneath it holds the $Count document with $FieldValue', 'the response beneath it holds the $Count documents with $FieldValue'], async ({ page }, count: number, { field, value }: FieldValue) => {
+  .then(['the response beneath it holds $Count document, with $FieldValue', 'the response beneath it holds $Count documents, each with $FieldValue'], async ({ page }, count: number, { field, value }: FieldValue) => {
     const held = async () => (JSON.parse((await page.getByRole('region', { name: 'Response body' }).locator('pre').textContent()) ?? '[]') as Row[]).map((document) => document[field]);
     await expect.poll(held, { message: `The ${field} of each document in the response` }).toEqual(Array(count).fill(value));
   });

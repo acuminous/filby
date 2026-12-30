@@ -33,7 +33,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Event: [/([A-Z]+(?:_[A-Z]+)*)/],
   Change: [/(.+)/],
   Status: [/(Draft|Awaiting approval|Awaiting merge|Awaiting deployment|Merged|Deployed)/],
-  Actions: [new RegExp(`(do nothing with|${ACTION}(?: or ${ACTION})*)`), async (text: string) => (text === 'do nothing with' ? [] : text.split(' or '))],
+  Actions: [new RegExp(`(no actions|${ACTION}(?: and ${ACTION})*)`), async (text: string) => (text === 'no actions' ? [] : text.split(' and '))],
   Count: [/(\d+)/, converters.integer],
 };
 
