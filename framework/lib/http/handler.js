@@ -24,7 +24,8 @@ async function respond(request, basePath, resolve) {
   try {
     const route = url.pathname.startsWith(basePath) ? resolve(url.pathname.slice(basePath.length), basePath) : undefined;
     if (!route) throw new HttpError(404, `No route for ${url.pathname}`);
-    if (!METHODS.includes(request.method)) throw new HttpError(405, `Method ${request.method} is not allowed`, { Allow: METHODS.join(', ') });
+    const methods = route.methods ?? METHODS;
+    if (!methods.includes(request.method)) throw new HttpError(405, `Method ${request.method} is not allowed`, { Allow: methods.join(', ') });
     return await route(url);
   } catch (err) {
     if (err instanceof HttpError) return json(err.status, { error: err.message }, { ...err.headers, 'Cache-Control': 'no-cache' });
@@ -63,8 +64,27 @@ function getTimestamp(url, name) {
   return value;
 }
 
+function isTimestamp(value) {
+  return typeof value === 'string' && TIMESTAMP.test(value);
+}
+
+async function readJson(request, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > limit) throw new HttpError(413, `The request body is larger than ${limit} bytes`);
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'The request body must be JSON');
+  }
+}
+
 function json(status, body, headers) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
-export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getInteger, getTimestamp, json };
+export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getInteger, getTimestamp, isTimestamp, readJson, json };
