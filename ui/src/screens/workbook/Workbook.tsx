@@ -132,7 +132,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
           {maxed.value ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         </button>
       </div>
-      {active && <Body key={active.key} tab={active} />}
+      {active && <Body key={active.key} tab={active} onCheck={() => workbook.check(active.key)} />}
     </div>
   );
 }
@@ -285,9 +285,11 @@ function Marker({ tab }: { tab: Tab }) {
   const { load } = tab;
   const sheet = load.status === 'ready' ? load.sheet : undefined;
   const changed = useSignal(false);
+  const failing = useSignal(false);
   useEffect(() => {
     const read = () => {
       changed.value = changesIn(tab) > 0;
+      failing.value = sheet !== undefined && sheet.failureCount > 0;
     };
     read();
     return sheet?.subscribe(read);
@@ -296,7 +298,8 @@ function Marker({ tab }: { tab: Tab }) {
     <span class="marker">
       {load.status === 'loading' && <Ring tab={tab} loaded={load.loaded} total={load.total} />}
       {load.status === 'error' && <TriangleAlert class="failed" size={12} role="img" aria-label="Could not be loaded" />}
-      {load.status === 'ready' && changed.value && <span class="dot" role="img" aria-label="Has changes" />}
+      {load.status === 'ready' && failing.value && <TriangleAlert class="failing" size={12} role="img" aria-label="Has failures" />}
+      {load.status === 'ready' && changed.value && !failing.value && <span class="dot" role="img" aria-label="Has changes" />}
     </span>
   );
 }
@@ -311,7 +314,7 @@ function Ring({ tab, loaded, total }: { tab: Tab; loaded: number; total: number 
   );
 }
 
-function Body({ tab }: { tab: Tab }) {
+function Body({ tab, onCheck }: { tab: Tab; onCheck: () => void }) {
   const { load } = tab;
   return (
     <div class="workbook-body" role="tabpanel" aria-label={titleOf(tab)}>
@@ -328,7 +331,7 @@ function Body({ tab }: { tab: Tab }) {
       {load.status === 'error' && <ErrorMessage error={load.error} />}
       {load.status === 'ready' && (
         <div class="workbook-sheet">
-          <SheetView sheet={load.sheet} />
+          <SheetView sheet={load.sheet} check={{ run: onCheck, ...(tab.checked && { state: tab.checked }) }} />
         </div>
       )}
     </div>

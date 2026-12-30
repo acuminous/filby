@@ -1,6 +1,6 @@
 import { type Signal, signal } from '@preact/signals';
 
-import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax } from '../../api/entities';
+import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax, preprocessRows } from '../../api/entities';
 import { listEnums } from '../../api/enums';
 import { ApiError } from '../../api/http';
 import { basePath } from '../../base';
@@ -8,6 +8,7 @@ import { toApiError } from '../../hooks';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { setUser, userOf } from '../../session';
 import type { ChangeSet, EntityDeclaration, Reference } from '../../types';
+import { checkSheet } from '../../workbook/check';
 import { type Progress, type Source, createQueue, loadSheet } from '../../workbook/load';
 import { Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
@@ -15,7 +16,9 @@ import { instantOf } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
 
-export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept };
+export type Checked = { status: 'checking' } | { status: 'passed'; version: number } | { status: 'failed'; error: ApiError; version: number };
+
+export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked?: Checked };
 
 export type Properties = { date: string; time: string; zone: string; description: string };
 
@@ -273,6 +276,26 @@ export class Workbook {
     this.#keep(false);
   }
 
+  async check(key: string) {
+    const tab = this.state.value.tabs.find((each) => each.key === key);
+    const { effective } = this;
+    if (tab?.load.status !== 'ready' || tab.checked?.status === 'checking' || !effective) return undefined;
+    const { sheet } = tab.load;
+    const show = (checked?: Checked) => {
+      const shown = ({ checked: _, ...other }: Tab): Tab => ({ ...other, ...(checked && { checked }) });
+      this.#put({ tabs: this.state.value.tabs.map((other) => (other.load.status === 'ready' && other.load.sheet === sheet ? shown(other) : other)) });
+    };
+    show({ status: 'checking' });
+    try {
+      const failures = await checkSheet(sheet, { zone: this.state.value.zone, effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
+      show(failures === 0 ? { status: 'passed', version: sheet.version } : undefined);
+      return failures;
+    } catch (err) {
+      show({ status: 'failed', error: toApiError(err), version: sheet.version });
+      return undefined;
+    }
+  }
+
   dismiss() {
     this.#put({ refusal: undefined });
   }
@@ -433,8 +456,8 @@ export class Workbook {
         if (tab.kept && (base !== tab.kept.base || sheet.restore(tab.kept.work) > 0)) return this.#empty({ status: 'changed', entities: [titleOf(tab)] });
         this.#watched.set(
           tab.key,
-          sheet.subscribe(({ rows, structure }) => {
-            if (rows.size > 0 || structure) this.#keep();
+          sheet.subscribe(({ rows, structure, marked }) => {
+            if ((rows.size > 0 || structure) && !marked) this.#keep();
           }),
         );
         show({ status: 'ready', sheet, base });

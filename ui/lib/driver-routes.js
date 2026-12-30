@@ -9,6 +9,8 @@ const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': 
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
+const NOT_OWN_PAGE = 'This request is accepted only from a page of this Filby UI';
+const NOT_SIGNED_IN = 'Sign in to send rows to this environment';
 const PACKAGE_VERSION_READERS = 4;
 const OPEN = ['PROPOSED', 'APPROVED'];
 const HINTS = ['mayApprove', 'mayMerge'];
@@ -36,7 +38,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
 
   async function posted(request, answer) {
     if (request.method !== 'POST') return notAllowed(request, ['POST']);
-    if (!isFromOwnPage(request)) return json(403, { error: 'This request is accepted only from a page of this Filby UI' });
+    if (!isFromOwnPage(request)) return json(403, { error: NOT_OWN_PAGE });
     if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
     const body = await parse(request);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
@@ -236,6 +238,17 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     return origin === (request.headers.get('Origin') ?? new URL(request.url).origin) && (pathname === base || pathname.startsWith(`${base}/`));
   }
 
+  async function refusal(request, server) {
+    if (!isFromOwnPage(request)) return json(403, { error: NOT_OWN_PAGE });
+    const placed = drivers.of(server);
+    if (!placed) return json(401, { error: NOT_SIGNED_IN });
+    return guarded(placed.driver, async () => {
+      const session = await current(request, placed.driver);
+      const user = session === undefined ? undefined : await placed.driver.driver.whoAmI({ session });
+      return user?.ok ? undefined : json(401, { error: NOT_SIGNED_IN });
+    });
+  }
+
   async function guarded(entry, answer) {
     try {
       return await answer();
@@ -248,6 +261,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   return {
     touch,
     expire,
+    refusal,
     respond(request, pathname) {
       const [, id] = pathname.match(DRIVER_PATH) ?? [];
       const entry = drivers.list.find((candidate) => candidate.id === id);

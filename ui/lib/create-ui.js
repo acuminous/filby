@@ -13,6 +13,7 @@ import { validateUiOptions } from './validate-config.js';
 const METHODS = ['GET', 'HEAD'];
 const CONFIG_PATH = '/config.json';
 const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
+const POSTED_PATH = /^\/servers\/[^/]+\/admin\/entities\/[^/]+\/v\d+\/preprocess(?:\/questions)?$/;
 
 export function createUi(options = {}, environment = {}) {
   validateUiOptions(options);
@@ -34,12 +35,15 @@ export function createUi(options = {}, environment = {}) {
     if (pathname === undefined) return json(404, { error: `No route for ${url.pathname}` });
     if (loaded.list.length > 0) await driverRoutes.touch(request);
     if (loaded.list.length > 0 && isDriverRoute(pathname)) return driverRoutes.respond(request, pathname);
-    if (!METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
+    const posted = request.method === 'POST' && POSTED_PATH.test(pathname);
+    if (!posted && !METHODS.includes(request.method)) return json(405, { error: `Method ${request.method} is not allowed` }, { Allow: METHODS.join(', ') });
     if (pathname === CONFIG_PATH) return new Response(config, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...FRAMING } });
     const [path, id, kind] = pathname.match(SERVER_PATH) ?? [];
     if (!path) return files(pathname);
     const server = list.find((candidate) => candidate.id === id);
     if (!server) return json(404, { error: `Server '${id}' does not exist` });
+    const refusal = posted ? await driverRoutes.refusal(request, server) : undefined;
+    if (refusal) return refusal;
     const prefix = `${base}/servers/${id}/${kind}`;
     return server.fetch(request, kind, prefix, `${url.pathname.slice(prefix.length)}${url.search}`);
   }

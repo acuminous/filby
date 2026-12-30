@@ -1,1 +1,1 @@
-export { SheetView } from './SheetView';
+export { type Check, SheetView } from './SheetView';

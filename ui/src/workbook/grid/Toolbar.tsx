@@ -29,10 +29,10 @@ export function Toolbar({ children }: { children: ComponentChildren }) {
   );
 }
 
-export function Tool({ icon: Icon, label, keys, disabled, onClick }: { icon: LucideIcon; label: string; keys?: string; disabled?: boolean; onClick: () => void }) {
+export function Tool({ icon: Icon, label, keys, disabled, busy, onClick }: { icon: LucideIcon; label: string; keys?: string; disabled?: boolean; busy?: boolean; onClick: () => void }) {
   return (
-    <button type="button" {...STAY} class="btn btn-sm" aria-label={label} title={keys ? `${label} (${keys})` : label} disabled={disabled} onClick={onClick}>
-      <Icon size={ICON} aria-hidden="true" />
+    <button type="button" {...STAY} class="btn btn-sm" aria-label={label} aria-busy={busy ? 'true' : undefined} title={keys ? `${label} (${keys})` : label} disabled={disabled} onClick={onClick}>
+      {busy ? <span class="loading loading-spinner loading-xs" aria-hidden="true" /> : <Icon size={ICON} aria-hidden="true" />}
       <span class="sheet-tool-label">{label}</span>
     </button>
   );

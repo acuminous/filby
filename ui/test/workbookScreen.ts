@@ -25,7 +25,9 @@ export type Held = { entity: string; changeSetId: number; page: number; size: nu
 
 export type Park = { declaration: EntityDeclaration; changeSets: EntityChangeSet[]; rows: (changeSetId: number) => Document[] };
 
-export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; timezone?: string; lockTimezone?: boolean; drafts?: boolean; idleTimeout?: string; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean };
+export type Preprocess = (entity: string, body: { effective: string; compare: boolean; fields: string[]; rows: (string | null)[][] }) => Response | Promise<Response>;
+
+export type Setup = { url?: string; signedIn?: boolean; entities?: Park[]; rowLimit?: number; timezone?: string; lockTimezone?: boolean; drafts?: boolean; idleTimeout?: string; pageMax?: number | null; hold?: boolean; failing?: (entity: string, page: number, attempt: number) => boolean; preprocess?: Preprocess };
 
 export function rows(count: number, prefix = 'P'): Document[] {
   return Array.from({ length: count }, (_, index) => ({ code: `${prefix}${String(index + 1).padStart(3, '0')}`, name: `Park ${index + 1}` }));
@@ -35,7 +37,7 @@ export function park(name = 'Park', count = 3, changeSets: EntityChangeSet[] = [
   return { declaration: entity({ name, fields: [field('code', 'TEXT', { key: true }), field('name')] }), changeSets, rows: () => rows(count, name.charAt(0)) };
 }
 
-function answer(body: unknown, headers: Record<string, string> = {}, status = 200) {
+export function answer(body: unknown, headers: Record<string, string> = {}, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
@@ -43,7 +45,7 @@ function openApi(pageMax: number) {
   return { paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters: [{ name: 'fby_change_set_id' }, { name: 'fby_page_size', schema: { type: 'integer', maximum: pageMax } }] } } } };
 }
 
-export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, timezone = 'UTC', lockTimezone = false, drafts = true, idleTimeout, pageMax = 1000, hold = false, failing = () => false }: Setup = {}) {
+export async function open({ url = URL_OF.workbook, signedIn = true, entities = [park(), park('Beach', 2)], rowLimit, timezone = 'UTC', lockTimezone = false, drafts = true, idleTimeout, pageMax = 1000, hold = false, failing = () => false, preprocess = () => answer({ failures: [] }) }: Setup = {}) {
   const held: Held[] = [];
   const asked: { entity: string; changeSetId: number; page: number; size: number }[] = [];
   const attempts = new Map<string, number>();
@@ -60,6 +62,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
       if (!found) return name === undefined ? answer([]) : answer({ error: `Entity ${decodeURIComponent(name)} v1 was not found` }, {}, 404);
       if (part === undefined) return answer(found.declaration);
       if (part === 'change-sets') return answer(found.changeSets);
+      if (part === 'preprocess') return request.method === 'POST' ? preprocess(found.declaration.name, await request.json()) : answer({ error: `Method ${request.method} is not allowed` }, { Allow: 'POST' }, 405);
       const [changeSetId, page, asking] = ['fby_change_set_id', 'fby_page', 'fby_page_size'].map((key) => Number(searchParams.get(key)));
       const size = Math.min(asking ?? 100, pageMax ?? 1000);
       const key = `${found.declaration.name}/${page}`;

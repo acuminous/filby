@@ -1,6 +1,7 @@
 import type { Part } from '../address';
 import type { Document, EntityChangeSet, EntityDeclaration, EntitySummary } from '../types';
-import { adminUrl, getJson, getPage, parseRows } from './http';
+import type { Answer, Rows } from '../workbook/check';
+import { adminUrl, getJson, getPage, parseJson, parseRows, post } from './http';
 
 type OpenApi = { paths?: Record<string, { get?: { parameters?: { name: string; schema?: { maximum?: number } }[] } }> };
 
@@ -27,6 +28,11 @@ export async function getAggregatePage(server: string, name: string, version: nu
   const query = new URLSearchParams({ fby_page: String(page), fby_page_size: String(size) });
   const { body, total } = await getPage(recordsUrl(server, name, version, 'aggregate', changeSetId, query), signal);
   return { records: parseRows<Document>(body), total };
+}
+
+export async function preprocessRows(server: string, name: string, version: number, rows: Rows) {
+  const response = await post(adminUrl(server, `${entityRoute(name, version)}/preprocess`), rows);
+  return parseJson<Answer>(await response.text());
 }
 
 export function getRecords(url: string) {

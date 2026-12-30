@@ -223,7 +223,7 @@ function tabs(page: Page) {
 }
 
 function tab(page: Page, name: string) {
-  return page.getByRole('tablist', { name: 'Entities' }).getByRole('tab', { name: new RegExp(`^${name}( Has changes)?$`) });
+  return page.getByRole('tablist', { name: 'Entities' }).getByRole('tab', { name: new RegExp(`^${name}( Has changes| Has failures)?$`) });
 }
 
 async function boxOf(locator: Locator) {
