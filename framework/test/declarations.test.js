@@ -473,7 +473,7 @@ describe('Declarations', () => {
       const document = await response.json();
       deq(document.info, { title: 'Model', version: '2.0.0' });
       deq(document.servers, [{ url: '/admin' }]);
-      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/projections/{name}/v{version}/change-sets', '/entities', '/entities/{name}/v{version}', '/entities/{name}/v{version}/change-sets', '/entities/{name}/v{version}/aggregate', '/entities/{name}/v{version}/delta', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status', '/migrations', '/instances']);
+      deq(Object.keys(document.paths), ['/projections', '/projections/{name}/v{version}', '/projections/{name}/v{version}/change-sets', '/entities', '/entities/{name}/v{version}', '/entities/{name}/v{version}/change-sets', '/entities/{name}/v{version}/aggregate', '/entities/{name}/v{version}/delta', '/entities/{name}/v{version}/preprocess/questions', '/entities/{name}/v{version}/preprocess', '/enums', '/enums/{name}', '/hooks', '/hooks/{name}', '/hooks/{name}/status', '/status', '/migrations', '/instances']);
       const { valid, errors } = await new Validator().validate(document);
       deq(errors, undefined);
       eq(valid, true);
@@ -482,7 +482,7 @@ describe('Declarations', () => {
     it('should give each operation its own id and define every schema it refers to', async () => {
       const document = await (await get('/openapi.json')).json();
 
-      const operationIds = Object.values(document.paths).map((route) => route.get.operationId);
+      const operationIds = Object.values(document.paths).flatMap((route) => Object.values(route)).map((operation) => operation.operationId);
       deq(operationIds, [...new Set(operationIds)]);
 
       const references = new Set(JSON.stringify(document).match(/(?<=#\/components\/schemas\/)\w+/g));

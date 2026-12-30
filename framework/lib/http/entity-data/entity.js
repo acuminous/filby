@@ -32,6 +32,7 @@ async function loadEntity(tx, [, name, version]) {
   const entity = await findEntity(tx, decode(name, 'entity'), Number(version));
   const { rows: fields } = await tx.query(sql.entities.listFields, [entity.id]);
   return {
+    id: entity.id,
     label: `${entity.name} v${entity.version}`,
     table: escapeIdentifier(table(entity.name, entity.version)),
     aggregate: escapeIdentifier(aggregate(entity.name, entity.version)),

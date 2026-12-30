@@ -5,6 +5,7 @@ import * as entities from '../declarations/entities.js';
 import * as entityChangeSets from '../entity-data/change-sets.js';
 import * as entityAggregate from '../entity-data/aggregate.js';
 import * as entityDelta from '../entity-data/delta.js';
+import * as entityPreprocess from '../entity-data/preprocess.js';
 import * as enums from '../declarations/enums.js';
 import * as hooks from '../declarations/hooks.js';
 import * as status from '../status/hooks.js';
@@ -18,6 +19,7 @@ export const fetchAdmin = createFetch({
     { ...entityChangeSets, cacheControl: 'no-cache' },
     { ...entityAggregate, cacheControl: 'no-cache' },
     { ...entityDelta, cacheControl: 'no-cache' },
+    { ...entityPreprocess, cacheControl: 'no-store' },
     { ...enums, cacheControl: 'no-cache' },
     { ...hooks, cacheControl: 'no-cache' },
     { ...status, cacheControl: 'no-store' },

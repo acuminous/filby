@@ -112,6 +112,25 @@ describe('API', () => {
     });
   });
 
+  describe('POST /admin/entities/:name/v:version/preprocess', () => {
+    it('should check rows sent from another origin', async () => {
+      const preflight = await application.app.request('/admin/entities/Park/v1/preprocess', { method: 'OPTIONS', headers: { Origin: 'https://example.com', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } });
+      eq(preflight.status, 204);
+      eq(preflight.headers.get('Access-Control-Allow-Origin'), '*');
+      eq(preflight.headers.get('Access-Control-Allow-Methods'), 'GET,POST');
+      eq(preflight.headers.get('Access-Control-Allow-Headers'), 'content-type');
+
+      const response = await application.app.request('/admin/entities/Park/v1/preprocess', {
+        method: 'POST',
+        headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ effective: '2030-01-01T00:00:00Z', fields: ['code', 'name'], rows: [['ZZZ', 'Zennor']] }),
+      });
+      eq(response.status, 200);
+      eq(response.headers.get('Access-Control-Allow-Origin'), '*');
+      deq((await response.json()).failures, [{ row: 0, field: 'code', message: "Fails the check 'park_code_len'" }]);
+    });
+  });
+
   describe('GET /admin/instances', () => {
     it('should list the running instance with the version in package.json', async () => {
       const response = await get('/admin/instances');
