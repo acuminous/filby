@@ -56,7 +56,7 @@ describe('Enum', () => {
     expect(title.textContent).toBe('Customer Type');
     expect(Array.from(title.parentElement?.children ?? []).map((part) => part.textContent)).toEqual(['Customer Type', 'customer_type']);
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(trail.textContent).toBe('ProductionEnumsCustomer Type');
+    expect(trail.textContent).toBe('ExampleProductionEnumsCustomer Type');
     expect(within(trail).getByRole('link', { name: 'Enums' }).getAttribute('href')).toBe('/production/enums');
     expect(within(screen.getByRole('complementary')).getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/production/enums');
   });
@@ -165,7 +165,7 @@ describe('Enum', () => {
     renderAt('/staging/enums/charge');
     const usedBy = await section('Used by');
     expect(links(usedBy)).toEqual([['Amenity v1', '/staging/entities/Amenity/v1/design']]);
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('StagingEnumsCharge');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleStagingEnumsCharge');
     expect(requests.map(({ pathname }) => pathname).filter((pathname) => pathname.includes('/enums/'))).toEqual(['/servers/staging/admin/enums/charge']);
   });
 

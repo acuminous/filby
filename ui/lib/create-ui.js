@@ -16,9 +16,9 @@ const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
 export function createUi(options = {}, environment = {}) {
   validateUiOptions(options);
-  const { servers, drivers, sessions, hooks, releases, requestTimeout, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
+  const { spaces, drivers, sessions, hooks, releases, requestTimeout, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
-  const list = createServers(servers, requestTimeout);
+  const list = createServers(spaces, requestTimeout);
   const stores = createSessionStores(sessions, environment);
   const loaded = createDrivers(list, drivers, stores);
   const timings = createReleases(releases);
@@ -57,8 +57,8 @@ export function isDataRoute(pathname) {
   return pathname === CONFIG_PATH || SERVER_PATH.test(pathname) || isDriverRoute(pathname);
 }
 
-function describe({ id, name, service, environment, apiUrl, tour }, placed) {
-  return { id, name, ...(environment !== undefined && { service, environment }), apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
+function describe({ id, name, space, environment, apiUrl, tour }, placed) {
+  return { id, name, space, environment, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
 }
 
 function within(pathname, base) {

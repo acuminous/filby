@@ -13,14 +13,19 @@ const BIN = path.resolve('bin/filby-ui.js');
 const REPOSITORY = path.resolve('..');
 const OPTIONS = {
   basePath: '/filby',
-  servers: [
-    { name: 'Production', url: 'https://filby.example.com' },
-    { name: 'Staging', url: 'https://staging.example.com', apiPath: '/reference' },
+  spaces: [
+    {
+      name: 'Example',
+      environments: [
+        { name: 'Production', url: 'https://filby.example.com' },
+        { name: 'Staging', url: 'https://staging.example.com', apiPath: '/reference' },
+      ],
+    },
   ],
 };
 const SERVERS = [
-  { id: 'production', name: 'Production', apiUrl: 'https://filby.example.com/api' },
-  { id: 'staging', name: 'Staging', apiUrl: 'https://staging.example.com/reference' },
+  { id: 'example-production', name: 'Example (Production)', space: 'Example', environment: 'Production', apiUrl: 'https://filby.example.com/api' },
+  { id: 'example-staging', name: 'Example (Staging)', space: 'Example', environment: 'Staging', apiUrl: 'https://staging.example.com/reference' },
 ];
 const REMOVED = {
   FILBY_UI_CONFIG: 'test/fixtures/removed.json',
@@ -65,7 +70,7 @@ describe('config', () => {
   });
 
   it('refuses a JavaScript module, and any other file that is not JSON', async () => {
-    const module = write('servers.js', "export default { servers: [{ name: 'Production', url: 'https://filby.example.com' }] };\n");
+    const module = write('servers.js', "export default { spaces: [{ name: 'Example', environments: [{ name: 'Production', url: 'https://filby.example.com' }] }] };\n");
     await expect(configure(['--config', module], {})).rejects.toThrow(`Config '${module}' is not JSON: Unexpected token`);
     const empty = write('empty.json', '');
     await expect(configure(['--config', empty], {})).rejects.toThrow(`Config '${empty}' is not JSON: Unexpected end of JSON input`);
@@ -73,14 +78,14 @@ describe('config', () => {
 
   it('checks the file against the schema that the package publishes', async () => {
     const config = (content: unknown) => configure(['--config', write('checked.json', JSON.stringify(content))], {});
-    const production = { name: 'Production', url: 'https://filby.example.com' };
-    await expect(config([production])).rejects.toThrow('Invalid config: / must be object');
-    await expect(config({ servers: [{ name: 'Production' }] })).rejects.toThrow("Invalid config: /servers/0 must have required property 'url'");
-    await expect(config({ servers: [{ name: 'Production', filby: {} }] })).rejects.toThrow("Invalid config: /servers/0 must NOT have additional property 'filby'");
-    await expect(config({ servers: [production], drivers: { 'repository-driver': 'token' } })).rejects.toThrow('Invalid config: /drivers/repository-driver must be object');
-    await expect(config({ $schema: 7, servers: [production] })).rejects.toThrow('Invalid config: /$schema must be string');
-    await expect(config({ servers: [production], dist: 'build' })).rejects.toThrow("Invalid config: / must NOT have additional property 'dist'");
-    await expect(config({ servers: [production], releases: { retryInterval: '0s' } })).rejects.toThrow('Invalid config: /releases/retryInterval must match format "positive-human-duration"');
+    const example = { name: 'Example', environments: [{ name: 'Production', url: 'https://filby.example.com' }] };
+    await expect(config([example])).rejects.toThrow('Invalid config: / must be object');
+    await expect(config({ spaces: [{ name: 'Example', environments: [{ name: 'Production' }] }] })).rejects.toThrow("Invalid config: /spaces/0/environments/0 must have required property 'url'");
+    await expect(config({ spaces: [{ name: 'Example', environments: [{ name: 'Production', filby: {} }] }] })).rejects.toThrow("Invalid config: /spaces/0/environments/0 must NOT have additional property 'filby'");
+    await expect(config({ spaces: [example], drivers: { 'repository-driver': 'token' } })).rejects.toThrow('Invalid config: /drivers/repository-driver must be object');
+    await expect(config({ $schema: 7, spaces: [example] })).rejects.toThrow('Invalid config: /$schema must be string');
+    await expect(config({ spaces: [example], dist: 'build' })).rejects.toThrow("Invalid config: / must NOT have additional property 'dist'");
+    await expect(config({ spaces: [example], releases: { retryInterval: '0s' } })).rejects.toThrow('Invalid config: /releases/retryInterval must match format "positive-human-duration"');
   });
 
   it('accepts a file that names its schema', async () => {
@@ -98,6 +103,11 @@ describe('config', () => {
   it('publishes the reference that the README links to', () => {
     expect(JSON.parse(fs.readFileSync('package.json', 'utf8')).files).toContain('REFERENCE.md');
     expect(fs.existsSync('REFERENCE.md')).toBe(true);
+  });
+
+  it('refuses a file that lists servers, which spaces replaced, and says what to change', async () => {
+    const old = write('old.json', JSON.stringify({ servers: [{ name: 'Park DB', environment: 'Staging', url: 'https://staging.example.com', source: { driver: '@filby/github-driver', branch: 'staging' } }] }));
+    await expect(configure(['--config', old], {})).rejects.toThrow("Invalid config: 'servers' is no longer read. Use 'spaces' instead. A space has the 'name' that its servers shared, their 'source' without the branch, and 'environments'. List the servers there in the order that releases pass through them, each with its old 'environment' as its 'name' and with its 'branch'. Remove 'upstream', which that order replaces.");
   });
 
   it('accepts every JSON example in the README', () => {
@@ -161,11 +171,11 @@ describe('bin', () => {
     upstreams.push(...listening.map(({ server }) => server));
     ports = listening.map(({ port }) => port);
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-ui-bin-'));
-    const servers = [
+    const environments = [
       { name: 'Production', url: `http://localhost:${ports[0]}`, headers: { Authorization: 'Bearer secret' } },
       { name: 'Staging', url: `http://localhost:${ports[1]}`, apiPath: '/reference', adminPath: '/manage' },
     ];
-    applications = write('applications.json', JSON.stringify({ servers }));
+    applications = write('applications.json', JSON.stringify({ spaces: [{ name: 'Example', environments }] }));
   });
 
   afterAll(async () => {
@@ -194,24 +204,24 @@ describe('bin', () => {
   });
 
   it('prints every problem and its usage, and does not listen, when the file does not match the schema', async () => {
-    const servers = [
+    const environments = [
       { name: 'Production', url: 'http://localhost:1', apiPath: 7 },
       { name: 'Staging', url: 'nonsense' },
     ];
-    const stderr = `Invalid config: /servers/0/apiPath must be string\nInvalid config: /servers/1/url must be an http:// or https:// address\n${usage()}\n`;
-    expect(await run(['--config', write('invalid.json', JSON.stringify({ servers }))])).toEqual({ code: 1, stdout: '', stderr });
+    const stderr = `Invalid config: /spaces/0/environments/0/apiPath must be string\nInvalid config: /spaces/0/environments/1/url must be an http:// or https:// address\n${usage()}\n`;
+    expect(await run(['--config', write('invalid.json', JSON.stringify({ spaces: [{ name: 'Example', environments }] }))])).toEqual({ code: 1, stdout: '', stderr });
   });
 
   it('prints the problem and its usage, and does not listen, when createUi rejects the options', async () => {
-    const servers = [
+    const environments = [
       { name: 'Blue Green', url: 'http://localhost:1' },
       { name: 'blue-green', url: 'http://localhost:2' },
     ];
-    expect(await run(['--config', write('duplicates.json', JSON.stringify({ servers }))])).toEqual({ code: 1, stdout: '', stderr: `Servers 'Blue Green' and 'blue-green' have the same id 'blue-green'\n${usage()}\n` });
+    expect(await run(['--config', write('duplicates.json', JSON.stringify({ spaces: [{ name: 'Example', environments }] }))])).toEqual({ code: 1, stdout: '', stderr: `Environments 'Example (Blue Green)' and 'Example (blue-green)' have the same id 'example-blue-green'\n${usage()}\n` });
   });
 
   it('prints the problem and its usage, and does not listen, when the file is a JavaScript module', async () => {
-    const module = write('servers.js', "export default { servers: [{ name: 'Production', url: 'https://filby.example.com' }] };\n");
+    const module = write('servers.js', "export default { spaces: [{ name: 'Example', environments: [{ name: 'Production', url: 'https://filby.example.com' }] }] };\n");
     const { code, stdout, stderr } = await run(['--config', module]);
     expect(code).toBe(1);
     expect(stdout).toBe('');
@@ -223,7 +233,7 @@ describe('bin', () => {
     const port = await unused();
     const env = write('port.env', `PORT=${port}\n`);
     await launch(['--config', 'test/fixtures/servers.json', '--env', env], { PORT: undefined }, process.cwd(), async (line) => {
-      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Example (Production), Example (Staging)`);
     });
   });
 
@@ -231,7 +241,7 @@ describe('bin', () => {
     const [port, other] = [await unused(), await unused()];
     const env = write('kept.env', `PORT=${other}\n`);
     await launch(['--config', 'test/fixtures/servers.json', '--env', env], { PORT: String(port) }, process.cwd(), async (line) => {
-      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Example (Production), Example (Staging)`);
     });
   });
 
@@ -239,7 +249,7 @@ describe('bin', () => {
     const port = await unused();
     write('relative.env', `PORT=${port}\n`);
     await launch(['--config', path.resolve('test/fixtures/servers.json'), '--env', 'relative.env'], { PORT: undefined }, directory, async (line) => {
-      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Example (Production), Example (Staging)`);
     });
   });
 
@@ -253,7 +263,7 @@ describe('bin', () => {
 
   it('serves the servers a JSON file lists, under the base path it sets', async () => {
     await launch(['--config', 'test/fixtures/servers.json'], {}, process.cwd(), async (line) => {
-      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Example \(Production\), Example \(Staging\)$/);
       expect(match, line).not.toBeNull();
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: SERVERS });
       expect(await (await fetch(`${match?.[1]}/production/projections`)).text()).toMatch(/<head>\s*<base href="\/filby\/">/);
@@ -262,7 +272,7 @@ describe('bin', () => {
 
   it('serves the servers a JSON file lists at the root, with their paths and headers', async () => {
     await launch(['--config', applications], {}, process.cwd(), async (line) => {
-      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Production, Staging$/);
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Example \(Production\), Example \(Staging\)$/);
       expect(match, line).not.toBeNull();
       const base = match?.[1];
       production.length = 0;
@@ -271,27 +281,27 @@ describe('bin', () => {
       expect(await (await fetch(`${base}/config.json`)).json()).toEqual({
         hooks: { refreshInterval: 60000 },
         servers: [
-          { id: 'production', name: 'Production', apiUrl: `http://localhost:${ports[0]}/api` },
-          { id: 'staging', name: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference` },
+          { id: 'example-production', name: 'Example (Production)', space: 'Example', environment: 'Production', apiUrl: `http://localhost:${ports[0]}/api` },
+          { id: 'example-staging', name: 'Example (Staging)', space: 'Example', environment: 'Staging', apiUrl: `http://localhost:${ports[1]}/reference` },
         ],
       });
-      expect(await (await fetch(`${base}/servers/production/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
-      expect(await (await fetch(`${base}/servers/production/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
-      expect(await (await fetch(`${base}/servers/staging/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
-      expect(await (await fetch(`${base}/servers/staging/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/example-production/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/example-production/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/example-staging/api/echo`)).json()).toMatchObject({ handler: 'projections', path: '/echo' });
+      expect(await (await fetch(`${base}/servers/example-staging/admin/echo`)).json()).toMatchObject({ handler: 'admin', path: '/echo' });
 
       expect(production.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/api/echo', 'Bearer secret'], ['/admin/echo', 'Bearer secret']]);
       expect(staging.map(({ path, headers }) => [path, headers.authorization])).toEqual([['/reference/echo', undefined], ['/manage/echo', undefined]]);
 
-      const redirect = await fetch(`${base}/servers/production/api/projections/Parks/v1`, { redirect: 'manual' });
+      const redirect = await fetch(`${base}/servers/example-production/api/projections/Parks/v1`, { redirect: 'manual' });
       expect(redirect.status).toBe(307);
-      expect(redirect.headers.get('Location')).toBe('/servers/production/api/projections/Parks/v1?fby_change_set_id=3');
+      expect(redirect.headers.get('Location')).toBe('/servers/example-production/api/projections/Parks/v1?fby_change_set_id=3');
     });
   });
 
   it('takes the path of the file relative to the working directory', async () => {
     await launch(['--config', 'servers.json'], {}, path.resolve('test/fixtures'), async (line) => {
-      expect(line).toMatch(/^filby-ui listening on http:\/\/localhost:\d+\/filby, serving Production, Staging$/);
+      expect(line).toMatch(/^filby-ui listening on http:\/\/localhost:\d+\/filby, serving Example \(Production\), Example \(Staging\)$/);
     });
     const { code, stderr } = await run(['--config', 'servers.json']);
     expect(code).toBe(1);
@@ -320,7 +330,7 @@ describe('bin', () => {
   it('listens on the port that PORT names', async () => {
     const port = await unused();
     await launch(['--config', 'test/fixtures/servers.json'], { PORT: String(port) }, process.cwd(), async (line) => {
-      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Production, Staging`);
+      expect(line).toBe(`filby-ui listening on http://localhost:${port}/filby, serving Example (Production), Example (Staging)`);
       expect((await fetch(`http://localhost:${port}/filby/config.json`)).status).toBe(200);
     });
   });
@@ -331,13 +341,13 @@ describe('bin', () => {
 
   it('listens on the address that HOST names, and on no other', async () => {
     await launch(['--config', 'test/fixtures/servers.json'], { HOST: '127.0.0.1' }, process.cwd(), async (line) => {
-      const match = line.match(/^filby-ui listening on http:\/\/127\.0\.0\.1:(\d+)\/filby, serving Production, Staging$/);
+      const match = line.match(/^filby-ui listening on http:\/\/127\.0\.0\.1:(\d+)\/filby, serving Example \(Production\), Example \(Staging\)$/);
       expect(match, line).not.toBeNull();
       expect((await fetch(`http://127.0.0.1:${match?.[1]}/filby/config.json`)).status).toBe(200);
       await expect(fetch(`http://[::1]:${match?.[1]}/filby/config.json`)).rejects.toThrow();
     });
     await launch(['--config', 'test/fixtures/servers.json'], { HOST: '::1' }, process.cwd(), async (line) => {
-      expect(line).toMatch(/^filby-ui listening on http:\/\/\[::1\]:\d+\/filby, serving Production, Staging$/);
+      expect(line).toMatch(/^filby-ui listening on http:\/\/\[::1\]:\d+\/filby, serving Example \(Production\), Example \(Staging\)$/);
     });
   });
 
@@ -374,7 +384,7 @@ describe('bin', () => {
 
   it('serves the same servers whatever the variables that used to configure it say', async () => {
     await launch(['--config', 'test/fixtures/servers.json'], REMOVED, process.cwd(), async (line) => {
-      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Production, Staging$/);
+      const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+\/filby), serving Example \(Production\), Example \(Staging\)$/);
       expect(match, line).not.toBeNull();
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: SERVERS });
     });
@@ -386,10 +396,10 @@ describe('bin', () => {
     await launch(['--config', 'examples/holiday-park/filby-ui.json'], {}, REPOSITORY, async (line) => {
       const match = line.match(/^filby-ui listening on (http:\/\/localhost:\d+), serving Park DB \(Staging\), Park DB \(Production\)$/);
       expect(match, line).not.toBeNull();
-      const { servers } = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8'));
-      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: servers[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver' };
+      const [{ environments }] = JSON.parse(fs.readFileSync(path.join(REPOSITORY, 'examples/holiday-park/filby-ui.json'), 'utf8')).spaces;
+      const server = { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: environments[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
-      const production = { id: 'park-db-production', name: 'Park DB (Production)', service: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
+      const production = { id: 'park-db-production', name: 'Park DB (Production)', space: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
       expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
     });
   });

@@ -735,13 +735,14 @@ describe('API', () => {
   });
 
   describe('The Filby UI tour', () => {
-    const [{ tour }] = ui.servers;
-    if (!tour) throw new Error('The first server of the example has no tour');
+    const [space] = ui.spaces;
+    const [{ tour }] = space.environments;
+    if (!tour) throw new Error('The first environment of the example has no tour');
 
     it('asks for a user and an environment the example has, on its Releases steps', () => {
       const releases = tour.steps.filter((step: { path: string }) => step.path === '/releases');
       const users = ui.drivers['@filby/in-memory-driver'].users.map(({ userName }: { userName: string }) => userName);
-      const environments = ui.servers.map(({ environment }: { environment: string }) => environment);
+      const environments = space.environments.map(({ name }: { name: string }) => name);
       ok(releases.length > 0);
       for (const { signIn, environment } of releases) {
         ok(signIn === undefined || users.includes(signIn), `${signIn} is not a user`);

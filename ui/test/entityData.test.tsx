@@ -166,7 +166,7 @@ describe('Entity data', () => {
       await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('VAT Rate');
       const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-      expect(trail.textContent).toBe('ProductionEntitiesVAT Rate v1Change set 5');
+      expect(trail.textContent).toBe('ExampleProductionEntitiesVAT Rate v1Change set 5');
       expect(within(trail).getByRole('link', { name: 'VAT Rate v1' }).getAttribute('href')).toBe('/production/entities/VAT%20Rate/v1');
       expect((await picker()).getByRole('button').textContent).toBe('#5Reduced rate riseJan 1, 2021, 12:00 AMlive');
       expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=5']);

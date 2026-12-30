@@ -15,9 +15,10 @@ const READINGS = [...ROUTES, 'unlinked'];
 const FIRST = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
 const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 
-const development = { name: 'Parks', environment: 'Development', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
-const staging = { name: 'Parks', environment: 'Staging', filby: instance(), source: { driver: DRIVER }, upstream: 'Development' };
-const local = { name: 'Local', filby: instance() };
+const development = { name: 'Development', filby: instance(), branch: 'main' };
+const staging = { name: 'Staging', filby: instance() };
+const local = { name: 'Demo', environments: [{ name: 'Local', filby: instance() }] };
+const parks = (...environments: { name: string; filby: ReturnType<typeof instance>; branch?: string }[]) => ({ name: 'Parks', source: { driver: DRIVER }, environments });
 
 function change(number: number, since: Record<string, string>) {
   const name = `${String(number).padStart(4, '0')}.change.yaml`;
@@ -42,7 +43,7 @@ function ui(seed: Record<string, unknown> = {}) {
     access: { nobody: { 'parks-staging': ['READ_CHANGES'] }, users: { ada: { 'parks-development': FIRST, 'parks-staging': LATER }, ben: { 'parks-development': FIRST, 'parks-staging': LATER } } },
     seed,
   };
-  return createUi({ dist: DIST, servers: [staging, development, local], drivers: { [DRIVER]: { factory: createFilbyDriver, options } } } as never);
+  return createUi({ dist: DIST, spaces: [parks(development, staging), local], drivers: { [DRIVER]: { factory: createFilbyDriver, options } } } as never);
 }
 
 function send(to: Ui, route: string, init: RequestInit = {}) {
@@ -156,7 +157,7 @@ describe('the routes for what is on its way to a server', () => {
         { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' },
       ];
       const driver = createFilbyDriver({ options: { users, access, seed: { changes: merged(4), releases: [squashed] } } as never, servers });
-      const made = createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: driver } } as never);
+      const made = createUi({ dist: DIST, spaces: [parks(development, staging)], drivers: { [DRIVER]: driver } } as never);
       const session = async (userName: string) => {
         const step = await driver.signIn({ method: 'PASSWORD', userName, password: userName });
         if (!step.ok || step.value.status !== 'SIGNED_IN') throw new Error(`${userName} could not sign in`);
@@ -179,7 +180,7 @@ describe('the routes for what is on its way to a server', () => {
       const release = { id: '12', server: 'parks-staging', state: 'MERGED', changes: [], proposer: { id: 'ada', name: 'Ada Okafor' }, proposedAt: '2026-12-11T09:40:00.000Z', approvals: [] };
       const answering = (found: Record<string, unknown>) => {
         const driver = { ...createFilbyDriver({ options: { users: [] }, servers: [{ id: 'parks-development', name: 'Development', source: {} }, { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' }] }), listReleases: async () => ({ ok: true, value: { items: [found], more: false } }) };
-        return createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: driver } } as never);
+        return createUi({ dist: DIST, spaces: [parks(development, staging)], drivers: { [DRIVER]: driver } } as never);
       };
       expect(await read(answering(release), '/servers/parks-staging/unlinked')).toEqual({ ok: true, value: {} });
       expect(await read(answering({ ...release, unlinked: 'yes' }), '/servers/parks-staging/unlinked')).toEqual({ ok: true, value: {} });
@@ -187,7 +188,7 @@ describe('the routes for what is on its way to a server', () => {
     });
 
     it('passes on the refusal of the driver', async () => {
-      const made = createUi({ dist: DIST, servers: [staging, development, local], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } } } as never);
+      const made = createUi({ dist: DIST, spaces: [parks(development, staging), local], drivers: { [DRIVER]: { factory: createFilbyDriver, options: { users: [] } } } } as never);
       expect((await read(made, '/servers/parks-staging/unlinked')).refusal.reason).toBe('NOT_SIGNED_IN');
     });
 
@@ -200,7 +201,7 @@ describe('the routes for what is on its way to a server', () => {
       const listReleases = () => {
         throw new Error('The repository is down');
       };
-      const made = createUi({ dist: DIST, servers: [staging, development], drivers: { [DRIVER]: { ...createFilbyDriver({ options: { users: [] }, servers }), listReleases } } } as never);
+      const made = createUi({ dist: DIST, spaces: [parks(development, staging)], drivers: { [DRIVER]: { ...createFilbyDriver({ options: { users: [] }, servers }), listReleases } } } as never);
       const response = await send(made, '/servers/parks-staging/unlinked');
       expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
     });
@@ -229,7 +230,7 @@ describe('the routes for what is on its way to a server', () => {
 
   it.each(READINGS)('answers /servers/<id>/%s for a server that does not exist or has no source with a 404', async (route) => {
     expect((await send(ui(), `/servers/preview/${route}`)).status).toBe(404);
-    expect((await send(ui(), `/servers/local/${route}`)).status).toBe(404);
+    expect((await send(ui(), `/servers/demo-local/${route}`)).status).toBe(404);
   });
 
   it.each(READINGS)('accepts only GET and HEAD at /servers/<id>/%s', async (route) => {
@@ -243,7 +244,7 @@ describe('the routes for what is on its way to a server', () => {
       throw new Error('The repository is down');
     };
     const driver = { ...createFilbyDriver({ options: { users: [] }, servers: [{ id: 'parks-development', name: 'Development', source: {} }] }), listDrafts: failing, listChanges: failing, listReleases: failing, waiting: failing };
-    const made = createUi({ dist: DIST, servers: [development], drivers: { [DRIVER]: driver } } as never);
+    const made = createUi({ dist: DIST, spaces: [parks(development)], drivers: { [DRIVER]: driver } } as never);
     const response = await send(made, `/servers/parks-development/${route}`);
     expect([response.status, await response.json()]).toEqual([502, { error: `The driver '${DRIVER}' failed` }]);
   });

@@ -68,8 +68,8 @@ describe('Hooks', () => {
         [undefined, '', 'zeta/drop-projection', 'DROP_PROJECTION', '*', '', '', 'OK'],
       ],
     });
-    expect(screen.getByRole('heading').textContent).toBe('Hooks');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('Production');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hooks');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ExampleProduction');
   });
 
   it('marks a hook that has failed and a hook that is failing, each with a triangle', async () => {

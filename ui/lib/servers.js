@@ -13,21 +13,29 @@ const SHORTEST_REQUEST_TIMEOUT = 1000;
 const LONGEST_REQUEST_TIMEOUT = 300000;
 const RETRIED = ['GET', 'HEAD'];
 
-export function createServers(servers, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
+export function createServers(spaces, requestTimeout = DEFAULT_REQUEST_TIMEOUT) {
   const within = createFetch(toTimeout(requestTimeout));
-  const list = servers.map((server) => createServer(server, within));
+  const repeated = spaces.find(({ name }, index) => spaces.findIndex((each) => each.name === name) < index);
+  if (repeated) throw new Error(`Two spaces have the name '${repeated.name}'`);
+  const list = spaces.flatMap((space) => createSpace(space, within));
   for (const [index, server] of list.entries()) {
     const earlier = list.slice(0, index).find(({ id }) => id === server.id);
-    if (earlier) throw new Error(`Servers '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
+    if (earlier) throw new Error(`Environments '${earlier.name}' and '${server.name}' have the same id '${server.id}'`);
   }
-  const used = servers.filter(({ url }) => url !== undefined).map((server) => authorizationVariable(fullName(server)));
+  const used = list.filter(({ apiUrl }) => apiUrl !== undefined).map(({ name }) => authorizationVariable(name));
   for (const variable of Object.keys(process.env).filter((key) => AUTHORIZATION.test(key) && !used.includes(key))) {
-    console.warn(`The environment variable ${variable} matches no server with a url`);
+    console.warn(`The environment variable ${variable} matches no environment with a url`);
   }
   for (const server of list) {
     if (server.tour) server.tour = { ...server.tour, steps: server.tour.steps.map((step) => placeStep(step, server, list)) };
   }
   return list;
+}
+
+function createSpace({ name, source, environments }, within) {
+  const servers = environments.map((environment) => createServer(name, source, environment, within));
+  if (source === undefined) return servers;
+  return servers.map((server, index) => ({ ...server, ...(index > 0 && { upstream: servers[index - 1].id }) }));
 }
 
 function toTimeout(requestTimeout) {
@@ -37,10 +45,10 @@ function toTimeout(requestTimeout) {
 }
 
 function placeStep({ environment, ...step }, server, list) {
-  if (step.signIn !== undefined && server.source === undefined) throw new Error(`The tour of server '${server.name}' has a step that signs in, and the server has no source to sign in to`);
+  if (step.signIn !== undefined && server.source === undefined) throw new Error(`The tour of environment '${server.name}' has a step that signs in, and the space '${server.space}' has no source to sign in to`);
   if (environment === undefined) return step;
-  const found = list.find((each) => each.service === server.service && each.environment === environment);
-  if (!found) throw new Error(`The tour of server '${server.name}' has a step for '${environment}', which is not an environment of '${server.service}'`);
+  const found = list.find((each) => each.space === server.space && each.environment === environment);
+  if (!found) throw new Error(`The tour of environment '${server.name}' has a step for '${environment}', which is not an environment of the space '${server.space}'`);
   return { ...step, server: found.id };
 }
 
@@ -48,17 +56,18 @@ export function rewritePrefix(value, origin, from, to) {
   return value.replace(new RegExp(`(^|<)(?:${escapeRegExp(origin)})?${escapeRegExp(from)}(?=[/?>]|$)`, 'g'), (_, lead) => `${lead}${to}`);
 }
 
-function createServer(server, within) {
-  const { name: service, environment, url, filby, tour, source, upstream } = server;
-  const name = fullName(server);
-  if (url !== undefined && filby !== undefined) throw new Error(`Server '${name}' has both a url and a filby instance`);
-  if (url === undefined && filby === undefined) throw new Error(`Server '${name}' needs a url or a filby instance`);
-  const { send, urls } = filby === undefined ? remote({ ...server, name }, within) : local(filby);
-  return { id: toId(name), name, service, environment, apiUrl: urls?.api, tour, source, upstream, fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
+function createServer(space, source, settings, within) {
+  const { name: environment, url, filby, tour, branch } = settings;
+  const name = fullName(space, environment);
+  if (url !== undefined && filby !== undefined) throw new Error(`Environment '${name}' has both a url and a filby instance`);
+  if (url === undefined && filby === undefined) throw new Error(`Environment '${name}' needs a url or a filby instance`);
+  if (branch !== undefined && source === undefined) throw new Error(`Environment '${name}' has a branch, and the space '${space}' has no source`);
+  const { send, urls } = filby === undefined ? remote({ ...settings, name }, within) : local(filby);
+  return { id: toId(name), name, space, environment, apiUrl: urls?.api, tour, ...(source && { source: { ...source, ...(branch !== undefined && { branch }) } }), fetch: (request, kind, prefix, rest) => relay(request, send, kind, prefix, rest) };
 }
 
-export function fullName({ name, environment }) {
-  return environment === undefined ? name : `${name} (${environment})`;
+export function fullName(space, environment) {
+  return `${space} (${environment})`;
 }
 
 export function authorizationVariable(name) {

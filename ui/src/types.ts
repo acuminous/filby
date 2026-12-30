@@ -6,7 +6,7 @@ export type ReleaseTimings = { refreshInterval: number; retryInterval: number; r
 
 export type HookTimings = { refreshInterval: number };
 
-export type Server = { id: string; name: string; service?: string; environment?: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string; hooks?: HookTimings; releases?: ReleaseTimings };
+export type Server = { id: string; name: string; space: string; environment: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string; hooks?: HookTimings; releases?: ReleaseTimings };
 
 export type Reference = { name: string; version: number };
 

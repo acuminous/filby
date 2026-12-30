@@ -57,8 +57,11 @@ Save the following as `filby-ui.json` in the project root, replacing the name an
 ```json
 {
   "$schema": "./node_modules/@filby/ui/schema.json",
-  "servers": [
-    { "name": "Park DB", "url": "http://localhost:3000" }
+  "spaces": [
+    {
+      "name": "Park DB",
+      "environments": [{ "name": "Production", "url": "http://localhost:3000" }]
+    }
   ]
 }
 ```
@@ -88,19 +91,14 @@ This example uses the [GitHub Driver](#drivers) to release changes from the `sta
 ```json
 {
   "$schema": "./node_modules/@filby/ui/schema.json",
-  "servers": [
+  "spaces": [
     {
       "name": "Park DB",
-      "environment": "Staging",
-      "url": "https://staging.example.com",
-      "source": { "driver": "@filby/github-driver", "branch": "staging" }
-    },
-    {
-      "name": "Park DB",
-      "environment": "Production",
-      "url": "https://production.example.com",
-      "source": { "driver": "@filby/github-driver", "branch": "production" },
-      "upstream": "Staging"
+      "source": { "driver": "@filby/github-driver" },
+      "environments": [
+        { "name": "Staging", "url": "https://staging.example.com", "branch": "staging" },
+        { "name": "Production", "url": "https://production.example.com", "branch": "production" }
+      ]
     }
   ],
   "drivers": {
@@ -140,12 +138,11 @@ This example shows Staging on its own and limits each instance of Filby UI to fi
 
 ```json
 {
-  "servers": [
+  "spaces": [
     {
       "name": "Park DB",
-      "environment": "Staging",
-      "url": "https://staging.example.com",
-      "source": { "driver": "@filby/github-driver", "branch": "staging" }
+      "source": { "driver": "@filby/github-driver" },
+      "environments": [{ "name": "Staging", "url": "https://staging.example.com", "branch": "staging" }]
     }
   ],
   "drivers": {

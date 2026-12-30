@@ -13,8 +13,8 @@ const PRODUCT = 'Filby';
 let shown = 0;
 
 export function Trail({ server, kind, crumbs = [], page }: Props) {
-  const trail: Crumb[] = [...(server.environment === undefined ? [{ label: server.name }] : [{ label: server.service as string }, { label: server.environment }]), ...(kind ? [{ label: LABELS[kind], href: indexPath(server.id, kind) }] : []), ...crumbs];
-  const title = [...(page ? [page] : []), ...crumbs.map(({ label }) => label).reverse(), ...(kind ? [LABELS[kind]] : []), server.environment === undefined ? server.name : `${server.service} ${server.environment}`, PRODUCT].join(' · ');
+  const trail: Crumb[] = [{ label: server.space }, { label: server.environment }, ...(kind ? [{ label: LABELS[kind], href: indexPath(server.id, kind) }] : []), ...crumbs];
+  const title = [...(page ? [page] : []), ...crumbs.map(({ label }) => label).reverse(), ...(kind ? [LABELS[kind]] : []), `${server.space} ${server.environment}`, PRODUCT].join(' · ');
   useEffect(() => {
     document.title = title;
   }, [title]);

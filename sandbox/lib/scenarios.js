@@ -80,11 +80,11 @@ function toServers(servers, fail) {
     if (typeof name !== 'string' || !toId(name)) fail('has a server with no name');
     return { id: toId(name), name, ...(branch !== undefined && { branch }), ...(from !== undefined && { from }), ...(url !== undefined && { url }) };
   });
-  return listed.map(({ from, ...server }) => {
-    if (from === undefined) return server;
+  return listed.map(({ from, ...server }, index) => {
     const upstream = listed.find((each) => each.name === from);
-    if (!upstream) fail(`has the server '${server.name}' receiving releases from '${from}', which is not one of its servers`);
-    return { ...server, upstream: upstream.id };
+    if (from !== undefined && !upstream) fail(`has the server '${server.name}' receiving releases from '${from}', which is not one of its servers`);
+    if (upstream !== listed[index - 1]) fail(`has the server '${server.name}' ${from === undefined ? 'receiving no releases' : `receiving releases from '${from}'`}, and each server after the first receives its releases from the one before it`);
+    return upstream ? { ...server, upstream: upstream.id } : server;
   });
 }
 

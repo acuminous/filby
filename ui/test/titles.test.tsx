@@ -16,17 +16,17 @@ function production(): Routes {
 
 describe('The title of the browser tab', () => {
   it.each([
-    ['/', 'Projections · Production · Filby'],
-    ['/production/projections', 'Projections · Production · Filby'],
-    ['/production/entities', 'Entities · Production · Filby'],
-    ['/production/enums', 'Enums · Production · Filby'],
-    ['/production/hooks', 'Hooks · Production · Filby'],
-    ['/production/projections/VAT%20Rates/v1', 'VAT Rates v1 · Projections · Production · Filby'],
-    ['/production/projections/VAT%20Rates/v1/change-sets/1', 'Change set 1 · VAT Rates v1 · Projections · Production · Filby'],
-    ['/production/entities/VAT%20Rate/v2', 'VAT Rate v2 · Entities · Production · Filby'],
-    ['/production/entities/VAT%20Rate/v2/change-sets/1', 'Change set 1 · VAT Rate v2 · Entities · Production · Filby'],
-    ['/production/enums/vat_code', 'VAT Code · Enums · Production · Filby'],
-    ['/production/hooks/sns%2Fadd-change-set%2Fvat-rates', 'sns/add-change-set/vat-rates · Hooks · Production · Filby'],
+    ['/', 'Projections · Example Production · Filby'],
+    ['/production/projections', 'Projections · Example Production · Filby'],
+    ['/production/entities', 'Entities · Example Production · Filby'],
+    ['/production/enums', 'Enums · Example Production · Filby'],
+    ['/production/hooks', 'Hooks · Example Production · Filby'],
+    ['/production/projections/VAT%20Rates/v1', 'VAT Rates v1 · Projections · Example Production · Filby'],
+    ['/production/projections/VAT%20Rates/v1/change-sets/1', 'Change set 1 · VAT Rates v1 · Projections · Example Production · Filby'],
+    ['/production/entities/VAT%20Rate/v2', 'VAT Rate v2 · Entities · Example Production · Filby'],
+    ['/production/entities/VAT%20Rate/v2/change-sets/1', 'Change set 1 · VAT Rate v2 · Entities · Example Production · Filby'],
+    ['/production/enums/vat_code', 'VAT Code · Enums · Example Production · Filby'],
+    ['/production/hooks/sns%2Fadd-change-set%2Fvat-rates', 'sns/add-change-set/vat-rates · Hooks · Example Production · Filby'],
   ])('names the screen at %s most specific part first, then the server', async (url, title) => {
     stubApi(production());
     renderAt(url);
@@ -36,7 +36,7 @@ describe('The title of the browser tab', () => {
   it('follows the screen as it changes, and is the name alone where there is no screen', async () => {
     stubApi(production());
     renderAt('/production/enums');
-    await waitFor(() => expect(document.title).toBe('Enums · Production · Filby'));
+    await waitFor(() => expect(document.title).toBe('Enums · Example Production · Filby'));
     cleanup();
     renderAt('/production/nowhere');
     await screen.findByRole('alert');

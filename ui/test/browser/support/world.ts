@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import type { Person, Server } from './holidayPark.js';
+import type { Environment, Person } from './holidayPark.js';
 
-export type World = { person?: Person; server?: Server; change?: string };
+export type World = { person?: Person; environment?: Environment; change?: string };
 
 export type Context = { page: Page; world: World };
 
-export function serverOf({ server }: World) {
-  if (!server) throw new Error('No step has said which server she is using');
-  return server;
+export function environmentOf({ environment }: World) {
+  if (!environment) throw new Error('No step has said which environment she is using');
+  return environment;
 }
 
 export function personOf({ person }: World) {

@@ -7,14 +7,14 @@ import { serve } from '@hono/node-server';
 import { test as base } from '@playwright/test';
 
 import { createUi } from '../../lib/index.js';
-import { CONFIG, DRIVER, SERVERS } from './support/holidayPark.js';
+import { CONFIG, DRIVER, ENVIRONMENTS } from './support/holidayPark.js';
 
-const SERVER_IDS = SERVERS.map(({ id }) => id);
+const ENVIRONMENT_IDS = ENVIRONMENTS.map(({ id }) => id);
 
 function options() {
   const { $schema, ...config } = CONFIG;
-  const servers = config.servers.map((server: object) => ({ ...server, url: process.env.FILBY_EXAMPLE_URL }));
-  return { ...config, servers, drivers: { [DRIVER]: { factory: createFilbyDriver, options: config.drivers[DRIVER] } } };
+  const spaces = config.spaces.map((space: { environments: object[] }) => ({ ...space, environments: space.environments.map((environment) => ({ ...environment, url: process.env.FILBY_EXAMPLE_URL })) }));
+  return { ...config, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: config.drivers[DRIVER] } } };
 }
 
 function withoutDriverWarning<T>(fn: () => T) {
@@ -45,7 +45,7 @@ export const test = base.extend({
     await context.addInitScript((ids) => {
       if (location.origin === 'null') return;
       for (const id of ids) localStorage.setItem(`filby-ui:tour:${id}`, 'offered');
-    }, SERVER_IDS);
+    }, ENVIRONMENT_IDS);
     const errors: Error[] = [];
     context.on('weberror', (thrown) => errors.push(thrown.error()));
     await use(context);

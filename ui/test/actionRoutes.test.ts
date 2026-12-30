@@ -17,9 +17,10 @@ const LATER = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELE
 const ROUTES = ['propose-draft', 'approve-draft', 'merge-draft', 'withdraw-draft', 'propose-release', 'approve-release', 'merge-release', 'withdraw-release'];
 const BODIES: Record<string, Record<string, string>> = { 'propose-draft': { draft: 'draft-1' }, 'approve-draft': { draft: 'draft-1' }, 'merge-draft': { draft: 'draft-1' }, 'withdraw-draft': { draft: 'draft-1' }, 'propose-release': { upTo: 'change-2' }, 'approve-release': { release: 'release-1' }, 'merge-release': { release: 'release-1' }, 'withdraw-release': { release: 'release-1' } };
 
-const staging = { name: 'Parks', environment: 'Staging', filby: instance(), source: { driver: DRIVER, branch: 'main' } };
-const production = { name: 'Parks', environment: 'Production', filby: instance(), source: { driver: DRIVER }, upstream: 'Staging' };
-const local = { name: 'Local', filby: instance() };
+const staging = { name: 'Staging', filby: instance(), branch: 'main' };
+const production = { name: 'Production', filby: instance() };
+const local = { name: 'Demo', environments: [{ name: 'Local', filby: instance() }] };
+const parks = (...environments: { name: string; filby: ReturnType<typeof instance>; branch?: string }[]) => ({ name: 'Parks', source: { driver: DRIVER }, environments });
 
 function change(number: number) {
   return { id: `change-${number}`, title: `Change ${number}`, comment: '', author: 'ada', migrations: [], changeTypes: ['CODE'], packageVersion: '0.0.0', since: { 'parks-staging': `2026-12-0${number}T09:00:00.000Z` } };
@@ -35,7 +36,7 @@ function memory() {
 }
 
 function ui(driver = memory(), basePath = '') {
-  return createUi({ dist: DIST, basePath, servers: [production, staging, local], drivers: { [DRIVER]: driver } });
+  return createUi({ dist: DIST, basePath, spaces: [parks(staging, production), local], drivers: { [DRIVER]: driver } });
 }
 
 function send(to: Ui, route: string, init: RequestInit = {}) {
@@ -239,7 +240,7 @@ describe('the routes that propose, approve, merge and withdraw', () => {
     it.each(ROUTES)('%s answers a server that does not exist or has no source with a 404', async (route) => {
       const made = ui();
       expect(await act(made, 'ada', `/servers/preview/${route}`, BODIES[route])).toEqual([404, { error: "Server 'preview' does not exist" }]);
-      expect(await act(made, 'ada', `/servers/local/${route}`, BODIES[route])).toEqual([404, { error: "Server 'local' has no source" }]);
+      expect(await act(made, 'ada', `/servers/demo-local/${route}`, BODIES[route])).toEqual([404, { error: "Server 'demo-local' has no source" }]);
     });
 
     it.each(ROUTES)('%s answers with a 502 when the driver fails', async (route) => {

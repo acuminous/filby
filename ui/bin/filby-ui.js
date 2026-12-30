@@ -55,7 +55,7 @@ async function start({ options, port, host, ui }) {
       await once(server, 'listening').catch((err) => {
         throw new Error(`filby-ui cannot listen on ${address(host, port)}: ${reason(err)}`);
       });
-      console.log(`filby-ui listening on http://${address(host, server.address().port)}${options.basePath ?? ''}, serving ${options.servers.map(fullName).join(', ')}`);
+      console.log(`filby-ui listening on http://${address(host, server.address().port)}${options.basePath ?? ''}, serving ${options.spaces.flatMap(({ name, environments }) => environments.map((environment) => fullName(name, environment.name))).join(', ')}`);
     },
     stop: () => new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
   };

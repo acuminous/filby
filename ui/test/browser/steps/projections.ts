@@ -4,7 +4,7 @@ import type { FieldValue, Request, Row, Versioned } from '../support/dictionary.
 import { library } from '../support/library.js';
 import { cellOf, expectRows, expectRowsAmong, rowNamed } from '../support/listings.js';
 import { addresses, chooseFromMenu } from '../support/navigation.js';
-import { type Context, serverOf } from '../support/world.js';
+import { type Context, environmentOf } from '../support/world.js';
 
 const named = ({ name, version }: Versioned) => `${name} v${version}`;
 
@@ -27,10 +27,10 @@ export default library()
   .then('she is shown the $Projection projection', async ({ page, world }, projection: Versioned) => {
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).locator('[aria-current="page"]'), 'The projection she is shown').toHaveText(named(projection));
     await expect(page.getByRole('navigation', { name: 'Projection' }), 'She is shown a projection').toBeVisible();
-    await expect(page, `She is at the ${named(projection)} projection`).toHaveURL(addresses.projection(serverOf(world), projection));
+    await expect(page, `She is at the ${named(projection)} projection`).toHaveURL(addresses.projection(environmentOf(world), projection));
   })
   .when('she looks at the $Projection projection', async ({ page, world }, projection: Versioned) => {
-    await page.goto(addresses.projection(serverOf(world), projection));
+    await page.goto(addresses.projection(environmentOf(world), projection));
   })
   .given('she is looking at the $Projection projection at change set $ChangeSet, for $FieldValue', read)
   .when('she looks at the $Projection projection at change set $ChangeSet, for $FieldValue', read)
@@ -53,9 +53,9 @@ export default library()
   });
 
 async function list({ page, world }: Context) {
-  await chooseFromMenu(page, serverOf(world), 'Projections');
+  await chooseFromMenu(page, environmentOf(world), 'Projections');
 }
 
 async function read({ page, world }: Context, projection: Versioned, changeSet: number, filter: FieldValue) {
-  await page.goto(addresses.documents(serverOf(world), projection, changeSet, filter));
+  await page.goto(addresses.documents(environmentOf(world), projection, changeSet, filter));
 }

@@ -274,6 +274,8 @@ describe('A scenario', () => {
     await write('no-servers', { users: USERS });
     await write('no-users', { servers: [{ name: 'Test' }] });
     await write('bad-upstream', { users: USERS, servers: [{ name: 'Live', from: 'Test' }] });
+    await write('out-of-order', { users: USERS, servers: [{ name: 'Test' }, { name: 'Stage', from: 'Test' }, { name: 'Live', from: 'Test' }] });
+    await write('apart', { users: USERS, servers: [{ name: 'Test' }, { name: 'Live' }] });
     await write('bad-seed', { extends: 'base', changes: [{ ...CHANGE, id: 'again', migrations: [], changeTypes: ['OTHER'], since: { live: '-1d' } }] });
     await write('real-server', { extends: 'base', servers: [{ name: 'Test (EU)', url: 'http://127.0.0.1:9' }, { name: 'Live', from: 'Test (EU)' }] });
     await write('bad-ui', { extends: 'base', ui: { releases: { pageSize: 1 } } });
@@ -340,6 +342,8 @@ describe('A scenario', () => {
     await refused('no-servers', "The scenario 'no-servers' names no servers");
     await refused('no-users', "The scenario 'no-users' names no users");
     await refused('bad-upstream', "The scenario 'bad-upstream' has the server 'Live' receiving releases from 'Test', which is not one of its servers");
+    await refused('out-of-order', "The scenario 'out-of-order' has the server 'Live' receiving releases from 'Test', and each server after the first receives its releases from the one before it");
+    await refused('apart', "The scenario 'apart' has the server 'Live' receiving no releases, and each server after the first receives its releases from the one before it");
     await refused('no-unit', "The scenario 'no-unit' gives the time '-90', which is not a number of seconds, minutes, hours or days, such as -90s, -90m, -90h or -90d");
     await refused('unknown-unit', "The scenario 'unknown-unit' gives the time '-2w', which is not a number of seconds, minutes, hours or days, such as -90s, -90m, -90h or -90d");
   });
@@ -389,7 +393,7 @@ describe('A scenario', () => {
       await assert.rejects(sandbox.loadScenario('bad-seed'), { message: 'The seed of the in-memory driver is not valid: changes[1] is on live and not on test-eu, its upstream' });
       await assert.rejects(sandbox.loadScenario('unknown-setting'), { message: "The scenario 'unknown-setting' gives 'live' a 'version', which is not one of level, versions, hooks, mode, routes" });
       await assert.rejects(sandbox.loadScenario('bad-ui'), { message: 'Invalid config: /releases/pageSize must be >= 5' });
-      await assert.rejects(sandbox.loadScenario('bad-url'), { message: 'Invalid config: /servers/0/url must be an http:// or https:// address' });
+      await assert.rejects(sandbox.loadScenario('bad-url'), { message: 'Invalid config: /spaces/0/environments/0/url must be an http:// or https:// address' });
       const { scenario, servers } = await sandbox.state();
       assert.equal(scenario.name, 'twice');
       assert.equal((await fetch(`${servers[0].stub.url}/admin/migrations`)).status, 200);

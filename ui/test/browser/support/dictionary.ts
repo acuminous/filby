@@ -1,6 +1,6 @@
 import Yadda from 'yadda';
 
-import { PEOPLE, SERVERS } from './holidayPark.js';
+import { ENVIRONMENTS, PEOPLE } from './holidayPark.js';
 
 const { converters } = Yadda;
 
@@ -16,7 +16,7 @@ const COLUMNS = { name: 'Projection', description: 'Description', 'number of cha
 
 const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Person: [oneOf(PEOPLE.flatMap(({ name, firstName }) => [name, firstName])), async (text: string) => PEOPLE.find(({ name, firstName }) => text === name || text === firstName)],
-  Server: [oneOf(SERVERS.map(({ name }) => name)), async (text: string) => SERVERS.find(({ name }) => text === name)],
+  Environment: [oneOf(ENVIRONMENTS.map(({ called }) => called)), async (text: string) => ENVIRONMENTS.find(({ called }) => text === called)],
   Projection: [VERSIONED, versioned],
   Projections: [BLOCK, converters.table],
   ProjectionNames: [BLOCK, converters.list],

@@ -1,22 +1,22 @@
 import type { Page } from '@playwright/test';
 
 import type { FieldValue, Versioned } from './dictionary.js';
-import type { Server } from './holidayPark.js';
+import type { Environment } from './holidayPark.js';
 
 export const addresses = {
-  projections: (server: Server) => `/${server.id}/projections`,
-  projection: (server: Server, projection: Versioned) => `/${server.id}/projections/${versioned(projection)}`,
-  documents: (server: Server, projection: Versioned, changeSet: number, filter: FieldValue) => `${addresses.projection(server, projection)}/change-sets/${changeSet}?${query(filter)}`,
-  entity: (server: Server, entity: Versioned) => `/${server.id}/entities/${versioned(entity)}`,
-  timeline: (server: Server, entity: Versioned, key: FieldValue) => `${addresses.entity(server, entity)}?${query(key)}`,
-  aggregate: (server: Server, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.entity(server, entity)}/change-sets/${changeSet}?${query(key)}`,
-  delta: (server: Server, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.aggregate(server, entity, changeSet, key)}&fby_part=delta`,
-  hook: (server: Server, hook: string) => `/${server.id}/hooks/${encodeURIComponent(hook)}`,
-  releases: (server: Server) => `/${server.id}/releases`,
+  projections: (environment: Environment) => `/${environment.id}/projections`,
+  projection: (environment: Environment, projection: Versioned) => `/${environment.id}/projections/${versioned(projection)}`,
+  documents: (environment: Environment, projection: Versioned, changeSet: number, filter: FieldValue) => `${addresses.projection(environment, projection)}/change-sets/${changeSet}?${query(filter)}`,
+  entity: (environment: Environment, entity: Versioned) => `/${environment.id}/entities/${versioned(entity)}`,
+  timeline: (environment: Environment, entity: Versioned, key: FieldValue) => `${addresses.entity(environment, entity)}?${query(key)}`,
+  aggregate: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.entity(environment, entity)}/change-sets/${changeSet}?${query(key)}`,
+  delta: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.aggregate(environment, entity, changeSet, key)}&fby_part=delta`,
+  hook: (environment: Environment, hook: string) => `/${environment.id}/hooks/${encodeURIComponent(hook)}`,
+  releases: (environment: Environment) => `/${environment.id}/releases`,
 };
 
-export async function chooseFromMenu(page: Page, server: Server, item: string) {
-  await page.getByRole('navigation', { name: 'Servers' }).getByRole('list', { name: server.environment }).getByRole('link', { name: new RegExp(`^${item}\\b`) }).click();
+export async function chooseFromMenu(page: Page, environment: Environment, item: string) {
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('region', { name: environment.space }).getByRole('list', { name: environment.name }).getByRole('link', { name: new RegExp(`^${item}\\b`) }).click();
 }
 
 function versioned({ name, version }: Versioned) {

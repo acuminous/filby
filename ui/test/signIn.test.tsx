@@ -16,11 +16,8 @@ const PENDING = 'filby-ui:sign-in::example-repository';
 function open(method: Method = 'PASSWORD', url = '/parks-production/entities', basePath = '', expiresAt?: string) {
   const driver = stubDriver(interfaceVersion, method, 'Example Repository', expiresAt);
   const source = { driver: '@example/repository' };
-  const servers = [
-    { name: 'Parks', environment: 'Production', filby: emptyFilby(), source, upstream: 'Staging' },
-    { name: 'Parks', environment: 'Staging', filby: emptyFilby(), source },
-  ];
-  const browser = browse(createUi({ dist: DIST, basePath, servers, drivers: { '@example/repository': driver } }));
+  const spaces = [{ name: 'Parks', source, environments: [{ name: 'Staging', filby: emptyFilby() }, { name: 'Production', filby: emptyFilby() }] }];
+  const browser = browse(createUi({ dist: DIST, basePath, spaces, drivers: { '@example/repository': driver } }));
   renderAt(url);
   return { driver, ...browser };
 }
@@ -142,7 +139,7 @@ describe('Signing in', () => {
 
     it('is absent when the user is already signed in, and the menu says who that is', async () => {
       const driver = stubDriver(interfaceVersion);
-      const browser = browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      const browser = browse(createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Production', filby: emptyFilby() }] }], drivers: { '@example/repository': driver } }));
       await fetch('/drivers/example-repository/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: ADA.id, password: PASSWORD }) });
       expect([...browser.cookies.keys()]).toEqual(['filby-ui-session-example-repository']);
       renderAt('/parks-production/entities');
@@ -153,11 +150,11 @@ describe('Signing in', () => {
     it('prompts for each driver that has nobody signed in', async () => {
       const first = stubDriver(interfaceVersion);
       const second = stubDriver(interfaceVersion, 'PASSWORD', 'Other Repository');
-      const servers = [
-        { name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } },
-        { name: 'Preview', filby: emptyFilby(), source: { driver: 'other-driver' } },
+      const spaces = [
+        { name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Production', filby: emptyFilby() }] },
+        { name: 'Offers', source: { driver: 'other-driver' }, environments: [{ name: 'Preview', filby: emptyFilby() }] },
       ];
-      browse(createUi({ dist: DIST, servers, drivers: { '@example/repository': first, 'other-driver': second } }));
+      browse(createUi({ dist: DIST, spaces, drivers: { '@example/repository': first, 'other-driver': second } }));
       renderAt('/parks-production/entities');
       expect(await screen.findByRole('button', { name: 'Sign in to Other Repository' })).toBeTruthy();
       await signInWith(PASSWORD);
@@ -178,7 +175,7 @@ describe('Signing in', () => {
     it('reports a driver that fails in place of its prompt', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const failing = { ...stubDriver(interfaceVersion), capabilities: () => Promise.reject(new Error('unreachable')) };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': failing } }));
+      browse(createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Production', filby: emptyFilby() }] }], drivers: { '@example/repository': failing } }));
       renderAt('/parks-production/entities');
       expect((await screen.findByRole('alert')).textContent).toBe("The driver '@example/repository' failed");
       expect(banner().getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Close']);
@@ -201,11 +198,8 @@ describe('Signing in', () => {
       const made = stubDriver(interfaceVersion);
       const driver = { ...made, capabilities: async () => (state.down ? Promise.reject(new Error('unreachable')) : made.capabilities()) };
       const source = { driver: '@example/repository' };
-      const servers = [
-        { name: 'Parks', environment: 'Production', filby: emptyFilby(), source, upstream: 'Staging' },
-        { name: 'Parks', environment: 'Staging', filby: emptyFilby(), source },
-      ];
-      const { sent } = browse(createUi({ dist: DIST, servers, drivers: { '@example/repository': driver } }));
+      const spaces = [{ name: 'Parks', source, environments: [{ name: 'Staging', filby: emptyFilby() }, { name: 'Production', filby: emptyFilby() }] }];
+      const { sent } = browse(createUi({ dist: DIST, spaces, drivers: { '@example/repository': driver } }));
       renderAt('/parks-production/entities');
       return { state, asked: () => sent.filter(({ path }) => path === CAPABILITIES).length };
     }
@@ -243,13 +237,13 @@ describe('Signing in', () => {
 
     function signedInAs(link: string) {
       const driver = { ...stubDriver(interfaceVersion), whoAmI: async () => ({ ok: true as const, value: { ...ADA, link } }) };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      browse(createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Production', filby: emptyFilby() }] }], drivers: { '@example/repository': driver } }));
       renderAt('/parks-production/entities');
     }
 
     function answering(method: Method, answer: unknown) {
       const driver = { ...stubDriver(interfaceVersion, method), signIn: async () => answer as never };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Production', filby: emptyFilby(), source: { driver: '@example/repository' } }], drivers: { '@example/repository': driver } }));
+      browse(createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: '@example/repository' }, environments: [{ name: 'Production', filby: emptyFilby() }] }], drivers: { '@example/repository': driver } }));
       renderAt('/parks-production/entities');
     }
 

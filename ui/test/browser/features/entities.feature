@@ -5,7 +5,7 @@ Filby UI shows each record as it stood at a change set, and what each change set
 
 Background:
 
-    Given Rose is using the Park DB Staging server
+    Given Rose is using the Staging environment of Park DB
 
 Rule: The timeline of a record lists the change sets that wrote to it
 

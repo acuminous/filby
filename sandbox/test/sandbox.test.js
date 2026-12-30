@@ -55,9 +55,9 @@ describe('The sandbox', () => {
     it('with the servers of the scenario, each on the driver and pointing at its stub', async () => {
       const { body } = await ui('/config.json');
       assert.deepEqual(body.servers, [
-        { id: 'park-db-development', name: 'Park DB (Development)', service: 'Park DB', environment: 'Development', apiUrl: `${sandbox.urls.servers.development}/api`, driver: 'filby-in-memory-driver' },
-        { id: 'park-db-staging', name: 'Park DB (Staging)', service: 'Park DB', environment: 'Staging', apiUrl: `${sandbox.urls.servers.staging}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-development' },
-        { id: 'park-db-production', name: 'Park DB (Production)', service: 'Park DB', environment: 'Production', apiUrl: `${sandbox.urls.servers.production}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-staging' },
+        { id: 'park-db-development', name: 'Park DB (Development)', space: 'Park DB', environment: 'Development', apiUrl: `${sandbox.urls.servers.development}/api`, driver: 'filby-in-memory-driver' },
+        { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: `${sandbox.urls.servers.staging}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-development' },
+        { id: 'park-db-production', name: 'Park DB (Production)', space: 'Park DB', environment: 'Production', apiUrl: `${sandbox.urls.servers.production}/api`, driver: 'filby-in-memory-driver', upstream: 'park-db-staging' },
       ]);
     });
 

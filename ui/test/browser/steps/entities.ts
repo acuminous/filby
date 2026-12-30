@@ -4,7 +4,7 @@ import type { FieldValue, Row, Versioned } from '../support/dictionary.js';
 import { library } from '../support/library.js';
 import { cellOf, expectRows, rowsIn } from '../support/listings.js';
 import { addresses } from '../support/navigation.js';
-import { type Context, serverOf } from '../support/world.js';
+import { type Context, environmentOf } from '../support/world.js';
 
 const SET = { rows: 'tr:not(.old)' };
 const REPLACED = { rows: 'tr.old' };
@@ -13,15 +13,15 @@ export default library()
   .then('she is shown the $Entity entity', async ({ page, world }, entity: Versioned) => {
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).locator('[aria-current="page"]'), 'The entity she is shown').toHaveText(`${entity.name} v${entity.version}`);
     await expect(page.getByRole('navigation', { name: 'Entity' }), 'She is shown an entity').toBeVisible();
-    await expect(page, `She is at the ${entity.name} v${entity.version} entity`).toHaveURL(addresses.entity(serverOf(world), entity));
+    await expect(page, `She is at the ${entity.name} v${entity.version} entity`).toHaveURL(addresses.entity(environmentOf(world), entity));
   })
   .when('she looks at the timeline of the $Entity record with $FieldValue', async ({ page, world }, entity: Versioned, key: FieldValue) => {
-    await page.goto(addresses.timeline(serverOf(world), entity, key));
+    await page.goto(addresses.timeline(environmentOf(world), entity, key));
   })
   .given('she is looking at the $Entity record with $FieldValue at change set $ChangeSet', aggregate)
   .when('she looks at the $Entity record with $FieldValue at change set $ChangeSet', aggregate)
   .when('she looks at what change set $ChangeSet wrote to the $Entity record with $FieldValue', async ({ page, world }, changeSet: number, entity: Versioned, key: FieldValue) => {
-    await page.goto(addresses.delta(serverOf(world), entity, changeSet, key));
+    await page.goto(addresses.delta(environmentOf(world), entity, changeSet, key));
   })
   .when('she asks for the delta', async ({ page }) => {
     await page.getByRole('navigation', { name: 'Data' }).getByRole('link', { name: 'Delta', exact: true }).click();
@@ -45,5 +45,5 @@ export default library()
   });
 
 async function aggregate({ page, world }: Context, entity: Versioned, key: FieldValue, changeSet: number) {
-  await page.goto(addresses.aggregate(serverOf(world), entity, changeSet, key));
+  await page.goto(addresses.aggregate(environmentOf(world), entity, changeSet, key));
 }

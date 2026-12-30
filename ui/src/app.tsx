@@ -52,7 +52,7 @@ function Shell() {
         <main>
           {resource.status === 'loading' && <Loading />}
           {resource.status === 'error' && <ErrorMessage error={resource.error} />}
-          {resource.status === 'ready' && servers.length === 0 && <Empty>No servers</Empty>}
+          {resource.status === 'ready' && servers.length === 0 && <Empty>No spaces</Empty>}
           {resource.status === 'ready' && servers.length > 0 && !server && <NotFound />}
           {server && (
             <ServerContext.Provider value={server}>

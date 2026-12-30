@@ -77,10 +77,16 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     access: { nobody, users: { ada: { 'parks-development': READ, 'parks-staging': READ }, cy } },
     seed: { changes: changes.map((each) => ({ packageVersion: '0.0.0', ...each })) },
   };
-  const servers = [
-    { name: 'Parks', environment: 'Development', filby: filby(development), source: { driver: DRIVER, branch: 'main' } },
-    { name: 'Parks', environment: 'Staging', filby: filby(staging), source: { driver: DRIVER }, upstream: 'Development' },
-    { name: 'Local', filby: filby({ applied: [], reads: [] }) },
+  const spaces = [
+    {
+      name: 'Parks',
+      source: { driver: DRIVER },
+      environments: [
+        { name: 'Development', filby: filby(development), branch: 'main' },
+        { name: 'Staging', filby: filby(staging) },
+      ],
+    },
+    { name: 'Demo', environments: [{ name: 'Local', filby: filby({ applied: [], reads: [] }) }] },
   ];
   const made = createFilbyDriver({ options: options as Parameters<typeof createFilbyDriver>[0]['options'], servers: [{ id: 'parks-development', name: 'Development', source: { branch: 'main' } }, { id: 'parks-staging', name: 'Staging', source: {}, upstream: 'parks-development' }] });
   const unseen = new Set(hidden);
@@ -94,7 +100,7 @@ async function open({ changes = CHANGES, applied: reported = [applied(15)], nobo
     if (url.startsWith(`/${request.server}/`)) between?.(request.page.number, driver);
     return { ok: true, value: { items: seen.slice(start, start + request.page.size), more: start + request.page.size < seen.length } };
   };
-  const browser = browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: made }, ...(releases && { releases }) } as never));
+  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: made }, ...(releases && { releases }) } as never));
   if (user) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: user, password: user }) });
   renderAt(url);
   return { ...browser, development, staging, driver };
@@ -190,7 +196,7 @@ describe('Releases', () => {
     });
 
     it('has no Releases entry for a server with no source', async () => {
-      await open({ url: '/local/projections' });
+      await open({ url: '/demo-local/projections' });
       const list = await menu().findByRole('list', { name: 'Local' });
       await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Projections', 'Entities', 'Enums', 'Hooks']));
     });
@@ -1000,7 +1006,7 @@ describe('Releases', () => {
       driver.listChanges = async () => {
         throw new Error('The repository is down');
       };
-      browse(createUi({ dist: DIST, servers: [{ name: 'Parks', environment: 'Staging', filby: filby({ applied: [applied(15)], reads: [] }), source: { driver: DRIVER } }], drivers: { [DRIVER]: driver } }));
+      browse(createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: DRIVER }, environments: [{ name: 'Staging', filby: filby({ applied: [applied(15)], reads: [] }) }] }], drivers: { [DRIVER]: driver } }));
       renderAt('/parks-staging/releases');
       expect(text(await screen.findByRole('alert'))).toBe(`Error 502 The driver '${DRIVER}' failed`);
       expect(document.querySelector('table.releases')).toBeNull();
@@ -1109,9 +1115,9 @@ describe('Releases', () => {
     });
 
     it('lists the changes with no status and no count when the server has not answered since the page opened, then gives up', async () => {
-      const servers = [{ name: 'Parks', environment: 'Staging', url: 'http://localhost:1', source: { driver: DRIVER } }];
+      const spaces = [{ name: 'Parks', source: { driver: DRIVER }, environments: [{ name: 'Staging', url: 'http://localhost:1' }] }];
       const options = { users: [{ userName: 'ben', name: 'Ben Hughes', password: 'ben' }], access: { nobody: { 'parks-staging': READ } }, seed: { changes: [{ ...WINTER, packageVersion: '0.0.0', since: { 'parks-staging': '2026-11-25T10:30:00.000Z' }, releasedBy: undefined }] } };
-      browse(createUi({ dist: DIST, servers, drivers: { [DRIVER]: { factory: createFilbyDriver, options } } }));
+      browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options } } }));
       const toUi = globalThis.fetch;
       vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => (String(input).startsWith('http://localhost:1') ? Promise.reject(new TypeError('fetch failed')) : toUi(input, init)));
       renderAt('/parks-staging/releases');
@@ -1442,7 +1448,7 @@ describe('Releases', () => {
     });
 
     it('shows the error in the server bar on first opening the page, then alone with a Refresh button', async () => {
-      const { staging } = await open({ url: '/local/projections' });
+      const { staging } = await open({ url: '/demo-local/projections' });
       staging.down = 404;
       fireEvent.click(await menu().findByRole('button', { name: 'Staging' }));
       fireEvent.click(await within(await menu().findByRole('list', { name: 'Staging' })).findByRole('link', { name: 'Releases' }));
@@ -1456,7 +1462,7 @@ describe('Releases', () => {
   });
 
   it('has no page for a server with no source', async () => {
-    await open({ url: '/local/releases' });
-    expect(text(await screen.findByRole('alert'))).toBe('Error 404 No screen for /local/releases');
+    await open({ url: '/demo-local/releases' });
+    expect(text(await screen.findByRole('alert'))).toBe('Error 404 No screen for /demo-local/releases');
   });
 });

@@ -423,7 +423,7 @@ export function createFilbySessionStore() {
 
   function configuration(file: string, sessions: unknown) {
     const location = path.join(directory, file);
-    fs.writeFileSync(location, JSON.stringify({ servers: [{ name: 'Parks', url: 'https://filby.example.com', source: { driver: 'example-driver', branch: 'main' } }], sessions }));
+    fs.writeFileSync(location, JSON.stringify({ spaces: [{ name: 'Parks', source: { driver: 'example-driver' }, environments: [{ name: 'Production', url: 'https://filby.example.com', branch: 'main' }] }], sessions }));
     return location;
   }
 
@@ -502,14 +502,14 @@ export function createFilbySessionStore() {
 
   it('is ready at once when it needs no preparing, as is Filby UI with no store', async () => {
     const options = await load(configuration('lazy.json', { store: { package: 'example-session-store' } }));
-    for (const ui of [createUi({ ...options, dist: DIST }, { env: { [KEY_VARIABLE]: KEY } }), createUi({ servers: [{ name: 'Parks', filby: instance() }], dist: DIST }, { env: {} })]) {
+    for (const ui of [createUi({ ...options, dist: DIST }, { env: { [KEY_VARIABLE]: KEY } }), createUi({ spaces: [{ name: 'Parks', environments: [{ name: 'Production', filby: instance() }] }], dist: DIST }, { env: {} })]) {
       await expect(ui.ready()).resolves.toBeUndefined();
       await ui.close();
     }
   });
 
   it('is not needed, and nor is a key, when the file names none', async () => {
-    const ui = createUi({ servers: [{ name: 'Parks', filby: instance() }], dist: DIST }, { env: {} });
+    const ui = createUi({ spaces: [{ name: 'Parks', environments: [{ name: 'Production', filby: instance() }] }], dist: DIST }, { env: {} });
     expect((await ui.fetch(new Request('http://ui.test/config.json'))).status).toBe(200);
     await ui.close();
   });
