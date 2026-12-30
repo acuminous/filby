@@ -76,6 +76,8 @@ type DocumentOptions = {
     parameters?: Record<string, unknown>;
     pageOffset?: number;
     pageSize?: number;
+    include?: string[];
+    exclude?: string[];
 };
 type FetchOptions = {
     basePath?: string;

@@ -240,6 +240,28 @@ describe('API', () => {
     });
   });
 
+  describe('The parts of a park a client asks for', () => {
+    it('should respond with the park alone from the detailed projection for fby_root_only', async () => {
+      const [detailed] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&fby_include=fby_root_only')).json();
+      const [minimal] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=10&code=DC')).json();
+      deq(detailed, minimal);
+    });
+
+    it('should respond with the beach routes and their beaches alone when they are named by their path', async () => {
+      const [park] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&fby_include=Beach%20Routes.Beach')).json();
+      deq(Object.keys(park), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'beach_routes']);
+      deq(Object.keys(park.beach_routes[0]), ['name', 'distance_metres', 'accessibility', 'beach']);
+    });
+
+    it('should refuse a request that leaves the amenities with nothing in them', async () => {
+      for (const query of ['fby_include=Amenities', 'fby_exclude=Amenities.Amenity']) {
+        const response = await get(`/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&${query}`);
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: "Relation 'amenities' has no fields, so it must keep at least one of 'amenities.amenity'" }, query);
+      }
+    });
+  });
+
   describe('What a park offers on each model year', () => {
     it('should deepen the offer on a 2025 Rio and add one on the 2026 Rio for the 2026 season', async () => {
       const [summer2025] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=DC')).json();
@@ -641,7 +663,7 @@ describe('API', () => {
       deq(minimal.properties.region, { type: 'string', enum: ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'Midlands', 'East', 'South East', 'South West'] });
 
       const detailed = schema(document, 'Parks (Detailed)');
-      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_exclude', 'fby_include', 'fby_format', 'If-None-Match']);
       const detailedParameters = document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters;
       deq(detailedParameters.find((parameter: any) => parameter.name === 'beach_surface').schema, { type: 'string', enum: ['Sandy', 'Shingle', 'Pebbles', 'Rocky'] });
       deq(detailedParameters.find((parameter: any) => parameter.name === 'amenity').schema, { type: 'array', items: { type: 'string' } });
