@@ -228,6 +228,27 @@ describe('rows', () => {
     expect(sheet.isDuplicate(copy ?? 0)).toBe(true);
   });
 
+  it('copies several rows as one block beneath the last of them', () => {
+    const sheet = loadedSheet();
+    const copies = sheet.copyRows([DC, GS]).added;
+    expect(copies).toHaveLength(2);
+    expect(sheet.rows).toEqual([DC, GS, ...copies, PR]);
+    expect(copies.map((row) => sheet.value(row, CODE))).toEqual(['DC', 'GS']);
+    sheet.undo();
+    expect(sheet.rows).toEqual([DC, GS, PR]);
+    expect(sheet.canUndo).toBe(false);
+  });
+
+  it('leaves a list of rows read before a change as it was', () => {
+    const sheet = loadedSheet();
+    const before = sheet.rows;
+    const row = added(sheet, DC);
+    const between = sheet.rows;
+    sheet.deleteRows([row]);
+    expect(before).toEqual([DC, GS, PR]);
+    expect(between).toEqual([DC, row, GS, PR]);
+  });
+
   it('marks a row in force as deleted, and drops what was typed in it', () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: DC, column: NAME, value: 'Devon' }]);
@@ -458,6 +479,23 @@ describe('undo and redo', () => {
     expect(sheet.canUndo).toBe(false);
     sheet.redo();
     expect(sheet.counts.changed).toBe(3);
+  });
+
+  it('undoes and redoes the removal of added rows that are apart', () => {
+    const sheet = loadedSheet();
+    const first = added(sheet, DC, { [NAME]: 'First' });
+    const second = added(sheet, GS, { [NAME]: 'Second' });
+    const third = added(sheet, second, { [NAME]: 'Third' });
+    sheet.revert({ rows: 'all', columns: 'all' });
+    expect(sheet.rows).toEqual([DC, GS, PR]);
+    sheet.undo();
+    expect(sheet.rows).toEqual([DC, first, GS, second, third, PR]);
+    expect([first, second, third].map((row) => sheet.value(row, NAME))).toEqual(['First', 'Second', 'Third']);
+    sheet.redo();
+    expect(sheet.rows).toEqual([DC, GS, PR]);
+    expect(sheet.counts.added).toBe(0);
+    sheet.undo();
+    expect(sheet.rows).toEqual([DC, first, GS, second, third, PR]);
   });
 
   it('undoes and redoes adding, copying and deleting rows', () => {

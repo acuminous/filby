@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionFor, isClearing, isTyping } from '../../../src/workbook/grid/editing';
+import { actionFor, historyFor, isClearing, isTyping } from '../../../src/workbook/grid/editing';
 
 const NONE = { shiftKey: false, metaKey: false, ctrlKey: false, altKey: false };
 const pressed = (key: string, held: Partial<typeof NONE> = {}) => ({ key, ...NONE, ...held });
@@ -90,5 +90,30 @@ describe('a key pressed during an edit', () => {
 
   it('leaves every other key to the text', () => {
     for (const key of ['a', 'Home', 'End', 'Backspace', 'Delete', 'PageDown']) expect(actionFor(pressed(key), typing)).toBeUndefined();
+  });
+});
+
+describe('the keys for undo and redo', () => {
+  it('are Command with Z, and Shift with it or Command with Y to redo, on macOS', () => {
+    expect(historyFor(pressed('z', { metaKey: true }), true)).toBe('undo');
+    expect(historyFor(pressed('Z', { metaKey: true, shiftKey: true }), true)).toBe('redo');
+    expect(historyFor(pressed('y', { metaKey: true }), true)).toBe('redo');
+    expect(historyFor(pressed('z', { ctrlKey: true }), true)).toBeUndefined();
+  });
+
+  it('are Control with Z, and Shift with it or Control with Y to redo, elsewhere', () => {
+    expect(historyFor(pressed('z', { ctrlKey: true }), false)).toBe('undo');
+    expect(historyFor(pressed('Z', { ctrlKey: true, shiftKey: true }), false)).toBe('redo');
+    expect(historyFor(pressed('y', { ctrlKey: true }), false)).toBe('redo');
+    expect(historyFor(pressed('z', { metaKey: true }), false)).toBeUndefined();
+  });
+
+  it('are not a letter typed alone, with Alt, or with AltGr', () => {
+    for (const mac of [true, false]) {
+      expect(historyFor(pressed('z'), mac)).toBeUndefined();
+      expect(historyFor(pressed('z', { altKey: true, metaKey: true, ctrlKey: true }), mac)).toBeUndefined();
+      expect(historyFor(pressed('z', { altKey: true, ctrlKey: true }), mac)).toBeUndefined();
+      expect(historyFor(pressed('a', { metaKey: true, ctrlKey: !mac }), mac)).toBeUndefined();
+    }
   });
 });

@@ -24,6 +24,10 @@
   font-weight: 500;
 }
 
+.sheet-tools .sheet-rule {
+  flex: none;
+}
+
 .sheet-tools .btn svg {
   flex: none;
 }
@@ -212,6 +216,32 @@
   color: var(--color-base-content);
 }
 
+.sheet-mark {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  left: 0;
+  width: 3px;
+}
+
+.sheet-mark.changed {
+  background: var(--color-primary);
+}
+
+.sheet-mark.added {
+  width: 8px;
+  background: linear-gradient(to right, var(--color-success) 3px, transparent 3px 5px, var(--color-success) 5px);
+}
+
+.sheet-mark.deleted {
+  background: var(--color-error);
+}
+
+.sheet-canvas tr[data-status="deleted"] td {
+  text-decoration: line-through;
+  color: var(--sheet-grey);
+}
+
 .sheet-canvas td.frozen {
   position: sticky;
   z-index: 1;
@@ -252,6 +282,12 @@
 .sheet-canvas td.er {
   --sheet-right: var(--color-primary);
   border-right-color: var(--color-primary);
+}
+
+.sheet-canvas td.failing {
+  background: color-mix(in oklab, var(--color-error) 12%, var(--color-base-100));
+  outline: 1px solid var(--color-error);
+  outline-offset: -1px;
 }
 
 .sheet-canvas td.active {

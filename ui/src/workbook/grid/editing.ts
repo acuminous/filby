@@ -15,6 +15,13 @@ export function isClearing({ key, metaKey, ctrlKey, altKey }: Pressed) {
   return (key === 'Delete' || key === 'Backspace') && !metaKey && !ctrlKey && !altKey;
 }
 
+export function historyFor({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean): 'undo' | 'redo' | undefined {
+  if (altKey || (mac ? ctrlKey || !metaKey : metaKey || !ctrlKey)) return undefined;
+  const letter = key.toLowerCase();
+  if (letter === 'z') return shiftKey ? 'redo' : 'undo';
+  return letter === 'y' && !shiftKey ? 'redo' : undefined;
+}
+
 export function actionFor(event: Pressed, { mode, offering }: { mode: Mode; offering: boolean }): Action | undefined {
   const { key, shiftKey, altKey, metaKey, ctrlKey } = event;
   if (key === 'Enter') return altKey ? { type: 'break' } : { type: 'commit', rows: shiftKey ? -1 : 1, columns: 0 };

@@ -1,14 +1,15 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ChevronLeft, ChevronRight, Eraser, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { plural } from '../../format';
-import type { Sheet } from '../sheet';
+import type { Change, Sheet } from '../sheet';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch } from './Editor';
-import { type Mode, actionFor, isClearing, isTyping } from './editing';
+import { type Mode, actionFor, historyFor, isClearing, isTyping } from './editing';
 import './grid.css';
+import { landing } from './landing';
 import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
 import { EVERYTHING, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt, toSheet } from './selection';
 import { Tool, Toolbar } from './Toolbar';
@@ -22,6 +23,7 @@ type Hit = { type: 'all' } | { type: 'cell'; row: number; column: number } | { t
 const ICON = 14;
 const CELL_FONT = 13;
 const KEY_ROOM = 34;
+const MARKS = { added: 'Added', changed: 'Changed', deleted: 'Deleted' };
 
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
@@ -107,6 +109,14 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const box = focus.column < shape.frozen ? { ...cell, left: cell.left + scroll.left / scale } : cell;
   const placed = useRef(box);
   placed.current = box;
+  const version = sheet.version;
+  const picked = useMemo(() => toSheet(current, rows, visible, !changedOnly), [current.kind, range.top, range.bottom, range.left, range.right, rows, visible, changedOnly]);
+  const revertable = useMemo(() => sheet.canRevert(picked), [sheet, picked, version]);
+  const deletable = useMemo(() => {
+    for (let position = range.top; position <= range.bottom; position++) if (sheet.status(rows[position] as number) !== 'deleted') return true;
+    return false;
+  }, [sheet, rows, range.top, range.bottom, version]);
+  const copiable = rows.length > 0 && current.kind !== 'columns' && current.kind !== 'all';
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -212,11 +222,16 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
       update({ widths: { ...latest.current.view.widths, [held.name]: Math.round(held.now) } });
       setResizing(null);
     };
+    const keepHistory = (event: InputEvent) => {
+      if (session.current && event.target !== area.current && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo')) event.preventDefault();
+    };
     addEventListener('mousemove', move);
     addEventListener('mouseup', up);
+    document.addEventListener('beforeinput', keepHistory, true);
     return () => {
       removeEventListener('mousemove', move);
       removeEventListener('mouseup', up);
+      document.removeEventListener('beforeinput', keepHistory, true);
       if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
   }, []);
@@ -354,6 +369,60 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     sheet.clear(toSheet(clamped(chosen.current, bounds), rows, visible, !changedOnly));
   };
 
+  const shownRows = () => (changedOnly ? sheet.changedRows() : sheet.rows);
+
+  const reach = () => {
+    const before = shownRows();
+    const at = clamped(chosen.current, { rows: before.length, columns: visible.length });
+    return { before, at, span: rangeOf(at, { rows: before.length, columns: visible.length }) };
+  };
+
+  const follow = (change: Change, before: readonly number[], column?: number) => {
+    const found = landing(sheet, change, before, shownRows(), visible, clamped(chosen.current, bounds).focus);
+    if (!found) return;
+    select(column === undefined || found.kind !== 'rows' ? found : cellAt({ row: found.focus.row, column }, cellAt({ row: found.anchor.row, column })));
+    wanted.current = true;
+    rest();
+  };
+
+  const stay = (change: Change, { before, at, span }: ReturnType<typeof reach>) => {
+    if (change.rows.size === 0) return;
+    const after = shownRows();
+    if (after.length !== before.length) select(cellAt({ row: Math.max(0, Math.min(span.top, after.length - 1)), column: at.focus.column }));
+    wanted.current = true;
+    rest();
+  };
+
+  const undo = () => {
+    const before = shownRows();
+    follow(sheet.undo(), before);
+  };
+
+  const redo = () => {
+    const before = shownRows();
+    follow(sheet.redo(), before);
+  };
+
+  const addRow = () => {
+    const { before, span } = reach();
+    follow(sheet.addRows(before[span.bottom] ?? null), before, 0);
+  };
+
+  const copyRow = () => {
+    const { before, span } = reach();
+    follow(sheet.copyRows(before.slice(span.top, span.bottom + 1)), before, Math.max(0, sheet.keyCount - 1));
+  };
+
+  const deleteRow = () => {
+    const held = reach();
+    stay(sheet.deleteRows(held.before.slice(held.span.top, held.span.bottom + 1)), held);
+  };
+
+  const revert = () => {
+    const held = reach();
+    stay(sheet.revert(toSheet(held.at, held.before, visible, !changedOnly)), held);
+  };
+
   const saveBox = (text: string) => {
     if (!boxed) return undefined;
     const [refusal] = sheet.edit([{ row: boxed.row, column: boxed.column, value: text.trim() }]).refused;
@@ -361,6 +430,13 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    const history = historyFor(event, mac);
+    if (history) {
+      event.preventDefault();
+      if (history === 'undo') undo();
+      else redo();
+      return;
+    }
     if (event.key === 'F2' || isClearing(event) || isTyping(event)) {
       const { row, column } = here();
       const field = column === undefined ? undefined : sheet.columns[column];
@@ -492,7 +568,15 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   return (
     <div class="sheet-view">
       <Toolbar>
+        <Tool icon={Undo2} label="Undo" keys={mac ? '⌘Z' : 'Ctrl+Z'} disabled={editing || !sheet.canUndo} onClick={undo} />
+        <Tool icon={Redo2} label="Redo" keys={mac ? '⇧⌘Z' : 'Ctrl+Y'} disabled={editing || !sheet.canRedo} onClick={redo} />
+        <span class="sheet-rule" />
+        <Tool icon={Plus} label="Add row" disabled={editing} onClick={addRow} />
+        <Tool icon={Copy} label="Copy row" disabled={editing || !copiable} onClick={copyRow} />
+        <Tool icon={X} label="Delete row" disabled={editing || !deletable} onClick={deleteRow} />
+        <span class="sheet-rule" />
         <Tool icon={Eraser} label="Clear" keys={mac ? '⌫' : 'Delete'} disabled={editing || (fixed && range.top === range.bottom && range.left === range.right)} onClick={clear} />
+        <Tool icon={RotateCcw} label="Revert" disabled={editing || !revertable} onClick={revert} />
       </Toolbar>
       <div class="sheet-bar">
         <span class="sheet-name">
@@ -570,9 +654,12 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                   const position = drawn.start + offset;
                   const cells = sheet.cells(row);
                   const within = position >= range.top && position <= range.bottom;
+                  const status = sheet.status(row);
+                  const twin = sheet.isDuplicate(row);
                   return (
-                    <tr key={row} data-status={sheet.status(row)} aria-rowindex={position + 2} style={{ height: `${(tops[position + 1] ?? 0) - (tops[position] ?? 0)}px` }}>
+                    <tr key={row} data-status={status} aria-rowindex={position + 2} style={{ height: `${(tops[position + 1] ?? 0) - (tops[position] ?? 0)}px` }}>
                       <th scope="row" data-r={position} class={within ? 'lit' : ''}>
+                        {status !== 'inForce' && <span class={`sheet-mark ${status}`} role="img" aria-label={MARKS[status]} />}
                         {position + 1}
                       </th>
                       {visible.map((index, column) => {
@@ -580,6 +667,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                         const active = position === focus.row && column === focus.column;
                         const kind = sheet.columns[index]?.kind === 'json' && !sheet.columns[index]?.list ? ' json' : '';
                         const state = sheet.isChanged(row, index) ? 'typed' : 'grey';
+                        const failing = twin && index < sheet.keyCount;
                         return (
                           // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a cell of a table with the grid role is a gridcell
                           <td
@@ -589,7 +677,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                             data-c={column}
                             aria-selected={chosen ? 'true' : undefined}
                             aria-readonly={sheet.isReadOnly(row, index) ? 'true' : undefined}
-                            class={state + kind + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '')}
+                            aria-invalid={failing ? 'true' : undefined}
+                            class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '')}
                             style={stuck[column]}
                           >
                             {cells[index]}

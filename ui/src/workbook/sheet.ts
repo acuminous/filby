@@ -248,7 +248,9 @@ export class Sheet {
 
   copyRows(rows: readonly number[]): Change {
     return this.transact(() => {
-      for (const row of rows) if (this.has(row)) this.#insert({ after: row, rows: [{ row: this.#nextAdded--, cells: [...this.cells(row)] }] });
+      const copied = rows.filter((row) => this.has(row));
+      const last = copied.at(-1);
+      if (last !== undefined) this.#insert({ after: last, rows: copied.map((row) => ({ row: this.#nextAdded--, cells: [...this.cells(row)] })) });
     });
   }
 
@@ -339,18 +341,14 @@ export class Sheet {
     const ops = this.#done.pop();
     if (!ops) return newStep();
     this.#undone.push(ops);
-    return this.#unrecorded(() => {
-      for (let index = ops.length - 1; index >= 0; index--) this.#replay(ops[index], false);
-    });
+    return this.#unrecorded(() => this.#replay(ops.toReversed(), false));
   }
 
   redo(): Change {
     const ops = this.#undone.pop();
     if (!ops) return newStep();
     this.#done.push(ops);
-    return this.#unrecorded(() => {
-      for (const op of ops) this.#replay(op, true);
-    });
+    return this.#unrecorded(() => this.#replay(ops, true));
   }
 
   stored(): StoredSheet {
@@ -441,12 +439,23 @@ export class Sheet {
     return step;
   }
 
-  #replay(op: Op | undefined, forward: boolean) {
-    if (!op) return;
-    if (op.type === 'cell') this.#write(op.row, op.column, forward ? op.after : op.before);
-    else if (op.type === 'deleted') this.#setDeleted(op.row, op.deleted === forward);
-    else if (op.present === forward) this.#insert(op.run);
-    else this.#remove(new Set(op.run.rows.map(({ row }) => row)));
+  #replay(ops: readonly Op[], forward: boolean) {
+    const gone = new Set<number>();
+    const removeGone = () => {
+      this.#remove(gone);
+      gone.clear();
+    };
+    for (const op of ops) {
+      if (op.type === 'rows' && op.present !== forward) {
+        for (const { row } of op.run.rows) gone.add(row);
+        continue;
+      }
+      removeGone();
+      if (op.type === 'cell') this.#write(op.row, op.column, forward ? op.after : op.before);
+      else if (op.type === 'deleted') this.#setDeleted(op.row, op.deleted === forward);
+      else this.#insert(op.run);
+    }
+    removeGone();
   }
 
   #set(row: number, column: number, text: string | null, origin: Origin) {
