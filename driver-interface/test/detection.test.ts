@@ -25,6 +25,24 @@ const sharedSession = 'A session that one instance starts is honoured by another
 const sharedSignOut = 'Signing out on one instance ends the session on another instance that shares its session store';
 const sharedSignIn = 'A device sign-in that one instance starts is continued by another instance that shares its session store';
 const sharedRenewal = 'Two instances that find access due for renewal at the same moment ask for one renewal, and both carry on';
+const nobodyCreates = 'A driver that creates drafts gives nobody the access to create or update one without signing in';
+const nextNumber = 'A draft made in the UI takes the next number on the branch, and its migration is named after it';
+const createdProposed = 'A draft made in the UI as proposed is awaiting approval, as if its author had created it and then proposed it';
+const createdWithoutUser = 'No draft is created or updated without a signed-in user';
+const noChangeSet = 'A draft with no change set is not created';
+const outsideFolder = 'A draft whose files would be written outside the migrations folder is not created';
+const unnamedFile = 'A draft with a file that its migration does not name, or with two files of one name, is not created';
+const sameNumber = 'Two drafts made in the UI take the same number, and the second is behind once the first is merged';
+const updated = 'Updating a draft that is behind gives it the next number and leaves the rest of it as it was';
+const staysCurrent = 'A draft stays current while nothing that arrives adds a migration to its namespace';
+const onlyBehind = 'A draft is only behind when the change set that arrived is for another entity, or takes effect after its own';
+const overtakenByChangeSet = 'A draft is overtaken by a change set for one of its entities that takes effect on or before its own';
+const overtakenByEntity = 'A draft is overtaken by an ALTER_ENTITY or a DROP_ENTITY for one of its entities, and only behind after one for another entity';
+const overtakenByUnreadable = 'A draft is overtaken by a migration that cannot be read for what it touches';
+const onlyBehindUpdated = 'Only a draft that is behind can be updated';
+const notMerged = 'A draft that is behind or overtaken cannot be merged';
+const undeployed = 'Migrations that are merged and not deployed are listed newest first, with what each touches';
+const undeployedDraft = 'A merged draft made in the UI is listed as not deployed, with what it touches';
 const separate: StubOptions = { mergesOnApproval: false };
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
@@ -41,7 +59,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   refusesWhatAccessGives: { names: ['An operation that access gives a user is never refused as not permitted'] },
   signedInUserCannotReadChanges: { names: ['Access for a signed-in user is a list of distinct members that includes reading changes'] },
   waitingAnswersNobody: { names: [changesWithoutUser] },
-  actsWithoutUser: { names: ['No draft is proposed, approved, merged or withdrawn without a signed-in user', 'No release is proposed, approved, merged or withdrawn without a signed-in user'] },
+  actsWithoutUser: { names: ['No draft is proposed, approved, merged or withdrawn without a signed-in user', 'No release is proposed, approved, merged or withdrawn without a signed-in user', createdWithoutUser] },
   ignoresPageSize: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
   ignoresPageNumber: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
   neverSaysMore: { names: [pagedChanges, pagedDrafts, pagedReleases, pagedAvailable] },
@@ -94,6 +112,26 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   userApprovesReleaseTwice: { names: ['A user who has approved a release cannot approve it again'], options: separate },
   datesWithoutZone: { names: ['A change that arrives on the first server is available to the second', 'Proposing a draft records who proposed it and when', 'A proposed release carries the chosen change and every available change before it'] },
   otherHasNoChangeType: { names: ['A change that only edits a migration an earlier change added has the type OTHER, and adds no migration'] },
+  nobodyMayCreate: { names: [nobodyCreates] },
+  draftTakesNumberOne: { names: [nextNumber, updated] },
+  draftKeepsGivenName: { names: [nextNumber, sameNumber, updated] },
+  draftNeverProposed: { names: [createdProposed] },
+  createsDraftWithNoChangeSet: { names: [noChangeSet] },
+  createsDraftOutsideFolder: { names: [outsideFolder] },
+  createsDraftWithUnnamedFile: { names: [unnamedFile] },
+  everyDraftCurrent: { names: [sameNumber, updated, onlyBehind, overtakenByChangeSet, overtakenByEntity, overtakenByUnreadable, onlyBehindUpdated, notMerged] },
+  behindAfterAnyChange: { names: [staysCurrent] },
+  behindWhenOvertaken: { names: [overtakenByChangeSet, overtakenByEntity, overtakenByUnreadable, onlyBehindUpdated] },
+  overtakenByLaterChangeSet: { names: [onlyBehind] },
+  unreadableNeverCounts: { names: [overtakenByUnreadable] },
+  updateKeepsNumber: { names: [updated] },
+  updateWithdrawsProposal: { names: [updated] },
+  updatesCurrentDraft: { names: [onlyBehindUpdated] },
+  updatesOvertakenDraft: { names: [onlyBehindUpdated] },
+  mergesBehindDraft: { names: [notMerged] },
+  undeployedIgnoresDeployed: { names: [undeployed, undeployedDraft] },
+  undeployedReadsLastEntry: { names: [undeployed] },
+  undeployedWithoutTouches: { names: [undeployed, undeployedDraft] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -129,6 +167,18 @@ describe('The cases', () => {
     assert.ok(!password.includes('A device sign-in starts with a code and a link, and waits'));
   });
 
+  it('for drafts made in the UI are chosen only for a driver that creates drafts, and are added after every other case', async () => {
+    const without = casesFor(await createStub({ creates: false }).driver.capabilities()).map((each) => each.name);
+    const made = cases.filter((each) => !without.includes(each.name) && each.applies({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true, createsDrafts: true })).map((each) => each.name);
+    assert.equal(made.length, 20);
+    assert.deepEqual(
+      cases.slice(80).map((each) => each.name),
+      made,
+    );
+    assert.deepEqual(without, casesFor({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true }).map((each) => each.name));
+    assert.equal(createStub({ creates: false }).driver.createDraft, undefined);
+  });
+
   it('are exported without a test runner', () => {
     for (const file of ['../src/index.js', '../src/interface.js', '../src/cases.js', '../src/store-cases.js', '../src/memory-store.js', '../src/compatibility.js', '../src/version.js']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -138,10 +188,10 @@ describe('The cases', () => {
 });
 
 describe('A case that needs access the fixture users lack', () => {
-  const drafts: Access[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+  const drafts: Access[] = [Access.READ_DRAFTS, Access.CREATE_DRAFT, Access.UPDATE_DRAFT, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
   const releases: Access[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
 
-  const merging = cases.filter((each) => each.applies({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true }));
+  const merging = cases.filter((each) => each.applies({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true, createsDrafts: true }));
 
   async function sorted(options: StubOptions) {
     const fixture = createStub(options);
@@ -166,21 +216,21 @@ describe('A case that needs access the fixture users lack', () => {
   it('is skipped for a driver with no drafts, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
-    assert.equal(skipped.length, 17);
-    assert.equal(passed.length, 46);
+    assert.equal(skipped.length, 34);
+    assert.equal(passed.length, 49);
   });
 
   it('is skipped for a driver with no release actions, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 20);
-    assert.equal(passed.length, 43);
+    assert.equal(passed.length, 63);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 63);
+    assert.equal(passed.length, 83);
   });
 
   it('names each member that is missing', async () => {

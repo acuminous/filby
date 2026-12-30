@@ -1,4 +1,4 @@
-import type { Approval, ChangeRelease, Migration, ReleaseState, User } from '@filby/driver-interface';
+import type { Approval, ChangeRelease, DraftFile, Migration, ReleaseState, User } from '@filby/driver-interface';
 import { ChangeType, ReleaseState as States } from '@filby/driver-interface';
 import type { Configuration, Seed, SeedMigration } from './types.js';
 
@@ -14,6 +14,22 @@ export type StoredChange = {
   approver?: User;
   authoredAt: string;
   approvedAt?: string;
+  contents?: Record<string, string>;
+  files?: Record<string, string>;
+};
+
+export type Made = {
+  folder: string;
+  namespace: string;
+  migration: DraftFile;
+  files: DraftFile[];
+  base: number;
+};
+
+export type Rendered = {
+  migration: Migration;
+  content: string;
+  files: Record<string, string>;
 };
 
 export type Present = {
@@ -37,6 +53,8 @@ export type StoredDraft = {
   proposedAt?: string;
   approver?: User;
   approvedAt?: string;
+  contents?: Record<string, string>;
+  made?: Made;
 };
 
 export type StoredRelease = {
@@ -76,6 +94,8 @@ export type Store = {
   upstream(server: string): string | undefined;
   branch(server: string): string;
   hasServer(server: string): boolean;
+  namespace(folder: string): string | undefined;
+  nextLevel(server: string, namespace: string): number;
   present(server: string): Present[];
   available(server: string): Present[];
   open(server: string): StoredRelease | undefined;
@@ -88,6 +108,15 @@ export function compact<Value extends object>(value: Value): Value {
   return Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
 }
 
+export function render({ folder, namespace, migration, files }: Made, level: number): Rendered {
+  const numbered = (name: string) => `${String(level).padStart(4, '0')}.${name}`;
+  const names = files.map((file) => file.name).sort((a, b) => b.length - a.length);
+  const named = new RegExp(names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  const content = names.length === 0 ? migration.content : migration.content.replace(named, numbered);
+  const name = numbered(migration.name);
+  return { migration: { namespace, level, name }, content, files: Object.fromEntries([[`${folder}/${name}`, content], ...files.map((file) => [`${folder}/${numbered(file.name)}`, file.content])]) };
+}
+
 function own<Value>(record: Record<string, Value>, key: string): Value | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
@@ -95,6 +124,7 @@ function own<Value>(record: Record<string, Value>, key: string): Value | undefin
 export function createStore(configuration: Configuration, seed: Seed, clock: () => Date): Store {
   const people = new Map(configuration.users.map(({ userName, name, password }) => [userName, { user: { id: userName, name }, password }]));
   const servers = new Map(configuration.servers.map((server) => [server.name, server]));
+  const folders = new Map((configuration.migrations ?? [{ folder: 'migrations' }]).map(({ folder, namespace = 'default' }) => [folder, namespace]));
   let branches = new Map<string, Present[]>();
   let taken = new Set<string>();
   let sequence = 0;
@@ -117,7 +147,8 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
   }
 
   function described({ title, comment, migrations, changeTypes, packageVersion, link, author }: Arriving) {
-    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), changeTypes: Object.values(ChangeType).filter((type) => changeTypes.includes(type)), packageVersion, link, author: user(author) };
+    const read = migrations.flatMap(({ name, content }) => (content === undefined ? [] : [[name, content]]));
+    return { title, comment, migrations: migrations.map(({ namespace, level, name, link }) => compact({ namespace, level, name, link })), contents: read.length > 0 ? Object.fromEntries(read) : undefined, changeTypes: Object.values(ChangeType).filter((type) => changeTypes.includes(type)), packageVersion, link, author: user(author) };
   }
 
   const store: Store = {
@@ -185,6 +216,14 @@ export function createStore(configuration: Configuration, seed: Seed, clock: () 
 
     hasServer(server) {
       return servers.has(server);
+    },
+
+    namespace(folder) {
+      return folders.get(folder);
+    },
+
+    nextLevel(server, namespace) {
+      return 1 + Math.max(0, ...present(server).flatMap(({ change }) => change.migrations.filter((migration) => migration.namespace === namespace).map((migration) => migration.level)));
     },
 
     present,

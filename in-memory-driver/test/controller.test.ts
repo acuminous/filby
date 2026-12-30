@@ -188,7 +188,7 @@ describe('An operation that the controller makes fail', () => {
       Object.keys(driver).filter((key) => key !== 'interfaceVersion'),
     );
     for (const operation of controller.operations) controller.fail(operation);
-    assert.equal(Object.keys(controller.state().faults).length, 22);
+    assert.equal(Object.keys(controller.state().faults).length, 25);
     assert.throws(() => controller.fail('interfaceVersion' as Operation), /interfaceVersion is not an operation of a driver/);
     assert.throws(() => controller.slow('listEverything' as Operation, 10), /listEverything is not an operation of a driver/);
   });

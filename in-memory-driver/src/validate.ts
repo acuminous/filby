@@ -7,11 +7,11 @@ type Fail = (message: string) => never;
 
 const members: string[] = Object.values(Access);
 const readMembers: string[] = [Access.READ_CHANGES, Access.READ_DRAFTS];
-const draftMembers: string[] = [Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
+const draftMembers: string[] = [Access.READ_DRAFTS, Access.CREATE_DRAFT, Access.UPDATE_DRAFT, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT];
 const releaseMembers: string[] = [Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE];
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const describedKeys = ['title', 'comment', 'author', 'migrations', 'changeTypes', 'packageVersion', 'link'];
-const migrationKeys = ['namespace', 'level', 'name', 'link'];
+const migrationKeys = ['namespace', 'level', 'name', 'link', 'content'];
 
 function failing(prefix: string): Fail {
   return (message) => {
@@ -106,6 +106,7 @@ function described(item: Loose, path: string, fail: Fail, user: (value: unknown,
     if (!Number.isInteger(migration.level) || (migration.level as number) < 0) fail(`${place}.level must be a whole number`);
     text(migration.name, `${place}.name`, fail);
     link(migration.link, `${place}.link`, fail);
+    if (migration.content !== undefined && typeof migration.content !== 'string') fail(`${place}.content must be a string`);
     return `${namespace} ${String(migration.level)}`;
   });
   const types = list(item.changeTypes, at('changeTypes'), fail);
@@ -136,8 +137,22 @@ export function validateArriving(configuration: Configuration, arriving: unknown
 export function validateConfiguration(configuration: unknown): asserts configuration is Configuration {
   const fail = failing('The configuration of the in-memory driver is not valid: ');
   if (!isObject(configuration)) return fail('the configuration must be an object');
-  only(configuration, 'the configuration', ['name', 'users', 'servers', 'access'], fail);
+  only(configuration, 'the configuration', ['name', 'users', 'servers', 'migrations', 'access'], fail);
   if (configuration.name !== undefined) text(configuration.name, 'name', fail);
+
+  const folders = new Set<string>();
+  const namespaces = new Set<string>();
+  if (configuration.migrations !== undefined && list(configuration.migrations, 'migrations', fail).length === 0) fail('migrations must list at least one folder');
+  for (const [index, each] of ((configuration.migrations as unknown[] | undefined) ?? []).entries()) {
+    const entry = object(each, `migrations[${index}]`, fail);
+    only(entry, `migrations[${index}]`, ['folder', 'namespace'], fail);
+    const folder = text(entry.folder, `migrations[${index}].folder`, fail);
+    const namespace = entry.namespace === undefined ? 'default' : text(entry.namespace, `migrations[${index}].namespace`, fail);
+    if (folders.has(folder)) fail(`more than one migrations folder is named ${folder}`);
+    if (namespaces.has(namespace)) fail(`more than one migrations folder has the namespace ${namespace}`);
+    folders.add(folder);
+    namespaces.add(namespace);
+  }
 
   const users = new Set<string>();
   for (const [index, each] of list(configuration.users, 'users', fail).entries()) {

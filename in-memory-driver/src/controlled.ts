@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Change, Draft, Driver, Release, Result, User } from '@filby/driver-interface';
 import { RefusalReason, ReleaseState } from '@filby/driver-interface';
-import { describeDraft, describeRelease, toChange } from './driver.js';
+import { currencyOf, describeDraft, describeRelease, toChange } from './driver.js';
 import { createMemory } from './memory.js';
 import type { Arriving, Present, Store } from './store.js';
+import { compact, render } from './store.js';
 import type { Configuration, Options, Seed } from './types.js';
 import { validateArriving } from './validate.js';
 
@@ -30,7 +31,7 @@ export type Actor = {
   squashRelease(server: string, release: string): Promise<Result<Release>>;
 };
 
-export type Versioned<Item extends object> = Item & { packageVersion: string };
+export type Versioned<Item extends object> = Item & { packageVersion: string; files?: Record<string, string> };
 
 export type ServerState = {
   name: string;
@@ -59,12 +60,12 @@ export type Controller = {
   state(): State;
 };
 
-function versioned<Item extends object>(item: Item, packageVersion: string): Versioned<Item> {
-  return { ...item, packageVersion };
+function versioned<Item extends object>(item: Item, packageVersion: string, files?: Record<string, string>): Versioned<Item> {
+  return compact({ ...item, packageVersion, files });
 }
 
 function versionedChange(present: Present): Versioned<Change> {
-  return versioned(toChange(present), present.change.packageVersion);
+  return versioned(toChange(present), present.change.packageVersion, present.change.files);
 }
 
 type Wait = { operation: Operation; finish(): void };
@@ -115,7 +116,7 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
 
   function added() {
     const changes = servers.flatMap(({ name }) => store.present(name)).flatMap(({ change }) => change.migrations.map(({ namespace, level }): [string, string] => [`${namespace} ${level}`, `the change ${change.id}`]));
-    const drafts = store.drafts.flatMap((draft) => draft.migrations.map(({ namespace, level }): [string, string] => [`${namespace} ${level}`, `the draft ${draft.id}`]));
+    const drafts = store.drafts.filter((draft) => !draft.made).flatMap((draft) => draft.migrations.map(({ namespace, level }): [string, string] => [`${namespace} ${level}`, `the draft ${draft.id}`]));
     return new Map([...changes, ...drafts]);
   }
 
@@ -205,7 +206,7 @@ export function createControlled(configuration: Configuration, seed?: Seed, opti
           ...(upstream !== undefined && { upstream }),
           changes: [...store.present(name)].reverse().map(versionedChange),
           available: [...store.available(name)].reverse().map(versionedChange),
-          drafts: store.drafts.filter((draft) => draft.server === name).reverse().map((draft) => versioned(describeDraft(draft), draft.packageVersion)),
+          drafts: store.drafts.filter((draft) => draft.server === name).reverse().map((draft) => versioned(describeDraft(draft, currencyOf(store, draft)), draft.packageVersion, draft.made && render(draft.made, draft.migrations[0]?.level ?? 0).files)),
           releases: store.releases.filter((release) => release.server === name).reverse().map((release) => describeRelease(release, store.isUnlinked(release))),
         })),
         faults: Object.fromEntries(faults),

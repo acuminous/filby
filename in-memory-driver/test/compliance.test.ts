@@ -31,8 +31,8 @@ const visitorsRead = forBoth(everyDraftAccess, everyReleaseAccess, { Staging: [A
 const visitorsReadChanges = forBoth(everyDraftAccess, everyReleaseAccess, { Staging: [Access.READ_CHANGES] });
 const noDrafts = forBoth([Access.READ_CHANGES], everyReleaseAccess);
 const noReleaseActions = forBoth(everyDraftAccess, [Access.READ_CHANGES]);
-const noApproving = forBoth([Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT], [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE]);
-const noMerging = forBoth([Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT], [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE]);
+const noApproving = forBoth([Access.READ_CHANGES, Access.READ_DRAFTS, Access.CREATE_DRAFT, Access.UPDATE_DRAFT, Access.PROPOSE_DRAFT, Access.MERGE_DRAFT, Access.WITHDRAW_DRAFT], [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.MERGE_RELEASE, Access.WITHDRAW_RELEASE]);
+const noMerging = forBoth([Access.READ_CHANGES, Access.READ_DRAFTS, Access.CREATE_DRAFT, Access.UPDATE_DRAFT, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, Access.WITHDRAW_DRAFT], [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, Access.WITHDRAW_RELEASE]);
 
 registerCases(fixture(everything), 'An in-memory driver whose users have every access');
 registerCases(fixture(visitorsRead), 'An in-memory driver that shows changes and drafts without a signed-in user');
@@ -44,7 +44,7 @@ registerCases(fixture(noMerging), 'An in-memory driver whose users cannot merge'
 
 describe('The compliance cases that are skipped', () => {
   it('are only those for other sign-in methods and for a driver that merges on approval when both users have every access', async () => {
-    assert.equal(cases.length, 80);
+    assert.equal(cases.length, 100);
     assert.deepEqual(await skippedNames(everything), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsRead), otherDrivers);
     assert.deepEqual(await skippedNames(visitorsReadChanges), otherDrivers);
@@ -53,7 +53,7 @@ describe('The compliance cases that are skipped', () => {
   it('include every case that needs a draft when the users have no access to drafts', async () => {
     const names = await skippedNames(noDrafts);
     assert.deepEqual([...names].sort(), [...new Set([...otherDrivers, ...draftCases])].sort());
-    assert.equal(names.length, 29);
+    assert.equal(names.length, 46);
   });
 
   it('include every case that acts on a release when the users cannot', async () => {

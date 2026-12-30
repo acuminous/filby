@@ -1,5 +1,5 @@
-import { Access, ChangeListing, ChangeType, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '../src/index.js';
-import type { Approval, Arrival, Capabilities, Change, Draft, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, User } from '../src/index.js';
+import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from '../src/index.js';
+import type { Approval, Arrival, Capabilities, Change, Draft, DraftFile, Driver, Fixture, FixtureUser, Hints, Migration, Page, PageRequest, Refusal, Release, Result, SignInStep, Touch, Touched, User } from '../src/index.js';
 
 export type Fault =
   | 'incompatibleInterfaceVersion'
@@ -68,7 +68,27 @@ export type Fault =
   | 'userApprovesReleaseTwice'
   | 'datesWithoutZone'
   | 'ignoresPageNumberAndAlwaysSaysMore'
-  | 'otherHasNoChangeType';
+  | 'otherHasNoChangeType'
+  | 'nobodyMayCreate'
+  | 'draftTakesNumberOne'
+  | 'draftKeepsGivenName'
+  | 'draftNeverProposed'
+  | 'createsDraftWithNoChangeSet'
+  | 'createsDraftOutsideFolder'
+  | 'createsDraftWithUnnamedFile'
+  | 'everyDraftCurrent'
+  | 'behindAfterAnyChange'
+  | 'behindWhenOvertaken'
+  | 'overtakenByLaterChangeSet'
+  | 'unreadableNeverCounts'
+  | 'updateKeepsNumber'
+  | 'updateWithdrawsProposal'
+  | 'updatesCurrentDraft'
+  | 'updatesOvertakenDraft'
+  | 'mergesBehindDraft'
+  | 'undeployedIgnoresDeployed'
+  | 'undeployedReadsLastEntry'
+  | 'undeployedWithoutTouches';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -80,12 +100,41 @@ export type StubOptions = {
   unlinked?: boolean;
   shared?: boolean;
   password?: boolean;
+  creates?: boolean;
   fault?: Fault;
 };
 
 type StoredChange = Omit<Change, 'approver'> & { approver?: User; approvedAt?: string; packageVersion?: string };
 type StoredDraft = Omit<Draft, 'hints'>;
 type StoredRelease = Omit<Release, 'hints'>;
+type Made = { name: string; base: number };
+type Operation = { operation?: string; effective?: string; name?: string; version?: number; frames?: { entity: string; version?: number }[]; changes?: { entity: string; version?: number }[] };
+
+const FOLDER = 'migrations';
+const unreadable: Touched = { known: false };
+
+function entityOf({ entity, version }: { entity: string; version?: number }) {
+  const [name = '', suffix] = entity.split('@');
+  return { name, version: version ?? Number(suffix) };
+}
+
+function touchedBy(name: string, content: string | undefined): Touched {
+  if (content === undefined || name.endsWith('.sql')) return unreadable;
+  const operations = JSON.parse(content) as Operation[];
+  if (!Array.isArray(operations) || operations.length === 0) throw new Error('A migration is a list of operations');
+  return {
+    known: true,
+    operations: operations.flatMap((each): Touch[] => {
+      if (each.operation === TouchOperation.ADD_CHANGE_SET) return [{ operation: each.operation, description: '', effective: new Date(each.effective as string).toISOString(), entities: (each.frames ?? each.changes ?? []).map(entityOf) }];
+      if (each.operation === TouchOperation.ALTER_ENTITY || each.operation === TouchOperation.DROP_ENTITY) return [{ operation: each.operation, entities: [{ name: each.name as string, version: each.version as number }] }];
+      return [];
+    }),
+  };
+}
+
+function isPlain(name: string) {
+  return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
 
 const servers = { first: 'staging', second: 'production' };
 
@@ -107,7 +156,7 @@ function publicUser({ id, name }: User): User {
 }
 
 export function createStub(options: StubOptions = {}): Fixture {
-  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, shared = true, password: passwordSupplied = true, fault } = options;
+  const { signIn = SignInMethod.PASSWORD, anonymous = [], hints = true, drafts: draftsSupported = true, releases: releasesSupported = true, mergesOnApproval = true, unlinked: unlinkedSupported = true, shared = true, password: passwordSupplied = true, creates = true, fault } = options;
 
   let sequence = 0;
   let sessions = new Map<string, User>();
@@ -119,6 +168,8 @@ export function createStub(options: StubOptions = {}): Fixture {
   let drafts: StoredDraft[] = [];
   let releases: StoredRelease[] = [];
   let squashed = new Set<string>();
+  let made = new Map<string, Made>();
+  let touching = new Map<string, Touched[]>();
   let present: Record<string, StoredChange[]> = { [servers.first]: [], [servers.second]: [] };
 
   const next = (prefix: string) => `${prefix}-${++sequence}`;
@@ -128,7 +179,7 @@ export function createStub(options: StubOptions = {}): Fixture {
   };
   const migrations = (added: Arrival['migrations']): Migration[] => added.map(({ namespace, level, name }) => ({ namespace, level, name, link: `https://changes.example.com/migrations/${name}` }));
   const permitted: Record<string, Access[]> = {
-    [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, ...(mergesOnApproval ? [] : [Access.MERGE_DRAFT]), Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
+    [servers.first]: draftsSupported ? [Access.READ_CHANGES, Access.READ_DRAFTS, ...(creates ? [Access.CREATE_DRAFT, Access.UPDATE_DRAFT] : []), Access.PROPOSE_DRAFT, Access.APPROVE_DRAFT, ...(mergesOnApproval ? [] : [Access.MERGE_DRAFT]), Access.WITHDRAW_DRAFT] : [Access.READ_CHANGES],
     [servers.second]: releasesSupported ? [Access.READ_CHANGES, Access.PROPOSE_RELEASE, Access.APPROVE_RELEASE, ...(mergesOnApproval ? [] : [Access.MERGE_RELEASE]), Access.WITHDRAW_RELEASE] : [Access.READ_CHANGES],
   };
   const open: string[] = [ReleaseState.PROPOSED, ReleaseState.APPROVED];
@@ -205,10 +256,62 @@ export function createStub(options: StubOptions = {}): Fixture {
   function hinted<Item extends StoredDraft | StoredRelease>(item: Item, author: User, session: string | undefined): Item & { hints?: Hints } {
     const current = user(session);
     if (!hints || !current) return item;
-    return { ...item, hints: { mayApprove: fault === 'hintsEveryoneMayApprove' || (item.state === DraftState.PROPOSED && current.id !== author.id), mayMerge: fault === 'hintsEveryoneMayMerge' || (!mergesOnApproval && item.state === DraftState.APPROVED) } };
+    const mergeable = !('preparedAt' in item) || isMergeable(item);
+    return { ...item, hints: { mayApprove: fault === 'hintsEveryoneMayApprove' || (item.state === DraftState.PROPOSED && current.id !== author.id && (mergeable || !mergesOnApproval)), mayMerge: fault === 'hintsEveryoneMayMerge' || (!mergesOnApproval && item.state === DraftState.APPROVED && mergeable) } };
   }
 
-  const draftFor = (draft: StoredDraft, session: string | undefined): Draft => hinted(draft, draft.author, session);
+  function touchedOf(id: string, migrations: Migration[]): Touched[] {
+    return migrations.map((_, index) => touching.get(id)?.[index] ?? unreadable);
+  }
+
+  function counts(arrived: Touched, own: Touched[]) {
+    if (!arrived.known) return fault !== 'unreadableNeverCounts';
+    const mine = own.flatMap((each) => (each.known ? each.operations : []));
+    const shares = (operation: Touch) => mine.some((each) => each.entities.some((entity) => operation.entities.some((other) => other.name === entity.name && other.version === entity.version)));
+    const latest = Math.max(...mine.flatMap((each) => ('effective' in each ? [Date.parse(each.effective)] : [])));
+    return arrived.operations.some((operation) => shares(operation) && (!('effective' in operation) || fault === 'overtakenByLaterChangeSet' || Date.parse(operation.effective) <= latest));
+  }
+
+  function currencyOf(draft: StoredDraft): DraftCurrency | undefined {
+    const origin = made.get(draft.id);
+    if (!origin) return undefined;
+    if (fault === 'everyDraftCurrent') return DraftCurrency.CURRENT;
+    const since = (present[servers.first] as StoredChange[]).slice(origin.base);
+    const namespace = draft.migrations[0]?.namespace;
+    const arrived = since.flatMap((change) => touchedOf(change.id, change.migrations));
+    if (fault !== 'behindWhenOvertaken' && arrived.some((each) => counts(each, touchedOf(draft.id, draft.migrations)))) return DraftCurrency.OVERTAKEN;
+    if (since.some((change) => fault === 'behindAfterAnyChange' || change.migrations.some((migration) => migration.namespace === namespace))) return DraftCurrency.BEHIND;
+    return DraftCurrency.CURRENT;
+  }
+
+  function isMergeable(draft: StoredDraft) {
+    const currency = currencyOf(draft);
+    return currency === undefined || currency === DraftCurrency.CURRENT || fault === 'mergesBehindDraft';
+  }
+
+  function nextLevel(namespace: string) {
+    if (fault === 'draftTakesNumberOne') return 1;
+    return 1 + Math.max(0, ...(present[servers.first] as StoredChange[]).flatMap((change) => change.migrations.filter((migration) => migration.namespace === namespace).map((migration) => migration.level)));
+  }
+
+  function numbered(level: number, name: string) {
+    return fault === 'draftKeepsGivenName' ? name : `${String(level).padStart(4, '0')}.${name}`;
+  }
+
+  function isReadable(migration: DraftFile): Touched | undefined {
+    try {
+      const touched = touchedBy(migration.name, migration.content);
+      if (fault === 'createsDraftWithNoChangeSet') return touched.known ? touched : { known: true, operations: [] };
+      return touched.known && touched.operations.some((each) => each.operation === TouchOperation.ADD_CHANGE_SET) ? touched : undefined;
+    } catch {
+      return fault === 'createsDraftWithNoChangeSet' ? { known: true, operations: [] } : undefined;
+    }
+  }
+
+  const draftFor = (draft: StoredDraft, session: string | undefined): Draft => {
+    const currency = currencyOf(draft);
+    return hinted(currency ? { ...draft, currency } : draft, draft.author, session);
+  };
   const releaseFor = (release: StoredRelease, session: string | undefined): Release => hinted(isUnlinked(release) ? { ...release, unlinked: true } : release, release.proposer, session);
 
   function isUnlinked(release: StoredRelease) {
@@ -243,6 +346,8 @@ export function createStub(options: StubOptions = {}): Fixture {
     const author = fault === 'originNamesProposerAsAuthor' && proposer ? proposer : draft.author;
     const released = approver && approvedAt && fault === 'draftChangeNamesRelease' ? { release: { proposer: approver, proposedAt: approvedAt, approvals: [approval(approver, approvedAt)], merger: approver } } : {};
     const change: StoredChange = { ...rest, id: next('change'), author, ...(approver && approvedAt ? { approver, approvedAt } : {}), since, ...released };
+    touching.set(change.id, touchedOf(draft.id, draft.migrations));
+    made.delete(draft.id);
     if (fault !== 'mergingKeepsDraft') drafts = drafts.filter((each) => each.id !== draft.id);
     (present[servers.first] as StoredChange[]).push(change);
     return publicChange(change);
@@ -270,7 +375,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     interfaceVersion: version,
 
     async capabilities(): Promise<Capabilities> {
-      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn, mergesOnApproval };
+      return { name: fault === 'namelessDriver' ? ' ' : 'Stub', signIn, mergesOnApproval, ...(creates && { createsDrafts: true }) };
     },
 
     async signIn(request) {
@@ -310,6 +415,7 @@ export function createStub(options: StubOptions = {}): Fixture {
     },
 
     async access({ session, server }) {
+      if (!user(session) && fault === 'nobodyMayCreate') return [...anonymous, Access.CREATE_DRAFT];
       if (!user(session)) return fault === 'nobodyMayApprove' ? [...anonymous, Access.APPROVE_DRAFT] : [...anonymous];
       const allowed = permitted[server] ?? [];
       return fault === 'signedInUserCannotReadChanges' ? allowed.filter((each) => each !== Access.READ_CHANGES) : [...allowed];
@@ -363,6 +469,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
       if (draft.state !== DraftState.PROPOSED && !(draft.state === DraftState.APPROVED && (fault === 'approvesApprovedDraft' || (fault === 'anotherUserApprovesApprovedDraft' && draft.approver?.id !== user(session)?.id)))) return refusal(RefusalReason.WRONG_STATE, 'The draft is not awaiting approval');
       if (fault !== 'authorApprovesDraft' && draft.author.id === acting.value.id) return refusal(RefusalReason.NOT_PERMITTED, 'The author of a draft cannot approve it');
+      if (mergesOnApproval && !isMergeable(draft)) return refusal(RefusalReason.WRONG_STATE, 'The draft is not current');
       const approved: StoredDraft = { ...draft, state: DraftState.APPROVED, approver: acting.value, approvedAt: now() };
       if (fault === 'approvalNotMerged') return answer(draftFor(replaceDraft(approved), session));
       if (mergesOnApproval || fault === 'approvingMergesDraft') return answer(mergedDraft(approved));
@@ -375,6 +482,7 @@ export function createStub(options: StubOptions = {}): Fixture {
       const draft = findDraft(server, id);
       if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
       if (draft.state !== DraftState.APPROVED && fault !== 'mergesUnapprovedDraft') return refusal(RefusalReason.WRONG_STATE, 'The draft has not been approved');
+      if (!isMergeable(draft)) return refusal(RefusalReason.WRONG_STATE, 'The draft is not current');
       return answer(mergedDraft(draft));
     },
 
@@ -390,6 +498,55 @@ export function createStub(options: StubOptions = {}): Fixture {
       else replaceDraft(withdrawn);
       return answer(draftFor(withdrawn, session));
     },
+
+    ...(creates
+      ? {
+          async createDraft({ session, server, title, comment, folder, migration, files, proposed }) {
+            const acting = actor(session, draftsSupported);
+            if (!acting.ok) return acting;
+            if (server !== servers.first) return refusal(RefusalReason.NOT_FOUND, 'This server has no drafts');
+            const names = [migration.name, ...files.map((file) => file.name)];
+            if (fault !== 'createsDraftOutsideFolder' && (folder !== FOLDER || !names.every(isPlain))) return refusal(RefusalReason.OTHER, 'A draft is written to the migrations folder');
+            if (fault !== 'createsDraftWithUnnamedFile' && (new Set(names).size !== names.length || files.some((file) => !migration.content.includes(file.name)))) return refusal(RefusalReason.OTHER, 'Each file of a draft is named once, and by its migration');
+            const touched = isReadable(migration);
+            if (!touched) return refusal(RefusalReason.OTHER, 'A draft holds at least one change set');
+            const id = next('draft');
+            const level = nextLevel('default');
+            const preparedAt = now();
+            const draft: StoredDraft = { id, title, comment, migrations: [{ namespace: 'default', level, name: numbered(level, migration.name) }], changeTypes: [ChangeType.MIGRATIONS], link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, author: acting.value, preparedAt, ...(proposed && fault !== 'draftNeverProposed' && { state: DraftState.PROPOSED, proposer: acting.value, proposedAt: preparedAt }) };
+            drafts.push(draft);
+            made.set(id, { name: migration.name, base: (present[servers.first] as StoredChange[]).length });
+            touching.set(id, [touched]);
+            return answer(draftFor(draft, session));
+          },
+
+          async updateDraft({ session, server, draft: id }) {
+            const acting = actor(session, draftsSupported);
+            if (!acting.ok) return acting;
+            const draft = findDraft(server, id);
+            if (!draft) return refusal(RefusalReason.NOT_FOUND, 'No such draft');
+            const origin = made.get(id);
+            const currency = currencyOf(draft);
+            const allowed = currency === DraftCurrency.BEHIND || (currency === DraftCurrency.CURRENT && fault === 'updatesCurrentDraft') || (currency === DraftCurrency.OVERTAKEN && fault === 'updatesOvertakenDraft');
+            if (!origin || !allowed) return refusal(RefusalReason.WRONG_STATE, 'Only a draft that is behind can be updated');
+            const level = fault === 'updateKeepsNumber' ? (draft.migrations[0] as Migration).level : nextLevel('default');
+            made.set(id, { ...origin, base: (present[servers.first] as StoredChange[]).length });
+            const { proposer, proposedAt, ...rest } = draft;
+            const kept = fault === 'updateWithdrawsProposal' ? { ...rest, state: DraftState.DRAFT } : draft;
+            return answer(draftFor(replaceDraft({ ...kept, migrations: [{ namespace: 'default', level, name: numbered(level, origin.name) }] }), session));
+          },
+
+          async listUndeployed({ session, server, deployed }) {
+            const refused = reader(session, Access.READ_CHANGES);
+            if (refused) return refused;
+            if (!Object.values(servers).includes(server)) return refusal(RefusalReason.NOT_FOUND, 'No such server');
+            const reached = new Map<string, number>();
+            for (const { namespace, level } of fault === 'undeployedIgnoresDeployed' ? [] : deployed) reached.set(namespace, fault === 'undeployedReadsLastEntry' ? level : Math.max(level, reached.get(namespace) ?? level));
+            const listed = newestFirst(present[server] ?? []).flatMap((change) => change.migrations.map((migration, index) => ({ ...migration, touched: fault === 'undeployedWithoutTouches' ? unreadable : (touchedOf(change.id, change.migrations)[index] as Touched) })));
+            return answer(listed.filter(({ namespace, level }) => level > (reached.get(namespace) ?? Number.NEGATIVE_INFINITY)));
+          },
+        }
+      : {}),
 
     async listChanges({ session, server, listing, page: request }) {
       const refused = reader(session, Access.READ_CHANGES);
@@ -490,9 +647,18 @@ export function createStub(options: StubOptions = {}): Fixture {
     return { ...rest, migrations: migrations(added), author: publicUser(people[author]) };
   }
 
+  function read(id: string, arrival: Arrival) {
+    touching.set(
+      id,
+      arrival.migrations.map(({ name, content }) => touchedBy(name, content)),
+    );
+    return id;
+  }
+
   return {
     driver,
     servers,
+    ...(creates && { folder: FOLDER }),
 
     async reset() {
       sessions = new Map();
@@ -503,6 +669,8 @@ export function createStub(options: StubOptions = {}): Fixture {
       drafts = [];
       releases = [];
       squashed = new Set();
+      made = new Map();
+      touching = new Map();
       present = { [servers.first]: [], [servers.second]: [] };
     },
 
@@ -518,13 +686,13 @@ export function createStub(options: StubOptions = {}): Fixture {
       if (!draftsSupported) throw new Error('This stub has no drafts');
       const id = next('draft');
       drafts.push({ ...arrived(arrival), id, link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, preparedAt: now() });
-      return id;
+      return read(id, arrival);
     },
 
     async changeArrives(arrival) {
       const id = next('change');
       (present[servers.first] as StoredChange[]).push({ ...arrived(arrival), id, link: `https://changes.example.com/changes/${id}`, since: now() });
-      return id;
+      return read(id, arrival);
     },
 
     ...(shared
