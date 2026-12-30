@@ -349,6 +349,11 @@
   margin: 0 0 2px;
 }
 
+.sheet-choices.end {
+  right: 0;
+  left: auto;
+}
+
 .sheet-choices [role="option"] {
   padding: 0.25rem 0.5rem;
   border-radius: 0.25rem;
@@ -360,6 +365,21 @@
 .sheet-choices [role="option"]:hover,
 .sheet-choices [role="option"][aria-selected="true"] {
   background: var(--sheet-tint);
+}
+
+.sheet-choices [role="option"],
+.sheet-choices .more {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-choices .more {
+  padding: 0.25rem 0.5rem;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--sheet-grey);
 }
 
 .sheet-resizer {
