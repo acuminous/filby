@@ -1,22 +1,39 @@
 Feature: Hooks
 
-Scenario: The index lists the hooks
+A hook notifies an application when a projection it reads has changed.
+Filby UI lists the hooks of a server, and shows the projections each hook notifies of.
 
-  Given I open /park-db-staging/hooks
-  Then the heading is Hooks
-  And the table has 3 rows
-  And the table has a row with httpbin/add-change-set/parks-minimal-v1 | ADD_CHANGE_SET | Parks (Minimal)
+Background:
 
-Scenario: A click on a hook's name opens the hook
+    Given Rose is using the Park DB Staging server
 
-  Given I open /park-db-staging/hooks
-  When I click httpbin/add-projection in the row for httpbin/add-projection
-  Then the address is /park-db-staging/hooks/httpbin%2Fadd-projection
-  And the heading is httpbin/add-projection
+Scenario: Each hook is listed with the event that fires it and the projections it watches
 
-Scenario: A hook's page lists its notifications by projection
+    When she lists the hooks
+    Then she sees the hooks
+    ----------------------------------------------------------------------
+    Hook                                    | Event          | Projections
+    httpbin/add-change-set/*                | ADD_CHANGE_SET | *
+    httpbin/add-change-set/parks-minimal-v1 | ADD_CHANGE_SET | Parks (Minimal)
+    httpbin/add-projection                  | ADD_PROJECTION | *
+    ----------------------------------------------------------------------
 
-  Given I open /park-db-staging/hooks/httpbin%2Fadd-change-set%2Fparks-minimal-v1
-  Then the heading is httpbin/add-change-set/parks-minimal-v1
-  And the table has 1 row
-  And the table has a row with Parks (Minimal) v1
+Scenario: A hook is opened by its name
+
+    Given she has listed the hooks
+    When she picks httpbin/add-projection
+    Then she is shown the httpbin/add-projection hook, fired by ADD_PROJECTION
+
+Scenario: A hook that watches one projection notifies of that projection alone
+
+    When she looks at the httpbin/add-change-set/parks-minimal-v1 hook
+    Then she sees that it notifies of Parks (Minimal) v1 alone
+
+Scenario: A hook that watches every projection notifies of each version of each one
+
+    When she looks at the httpbin/add-projection hook
+    Then she sees that it notifies of 9 projections, including
+    -------------------
+    Parks (Detailed) v1
+    Parks (Detailed) v2
+    -------------------

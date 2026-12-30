@@ -43,6 +43,10 @@ npm run lint
 
 One PR per issue, branched from `main`. Reference the issue with `Fixes #N`. The maintainer merges.
 
+## Browser tests
+
+Filby UI's browser tests are in `ui/test/browser` and run with `npm run test:browser --workspace ui`. They are written with [yadda](https://github.com/acuminous/yadda). Before adding or changing a feature file or a step library, read `docs/best-practices.md` in the yadda repository, with `feature-files.md`, `step-libraries.md`, `dictionaries.md` and `managing-state.md` beside it. The documents are in the repository and not in the npm package. Follow every rule in both parts of the best practices, and tell any agent you start the same.
+
 ## Documentation is written from a prompt
 
 Do not edit a README, REFERENCE, tutorial or CHANGELOG as part of a code change, and tell any agent you start the same. The maintainer writes documentation separately. Instead, post one comment on the issue with a prompt for writing it, link the comment from the PR, and list in the PR which documents are out of date until the prompt is run.
