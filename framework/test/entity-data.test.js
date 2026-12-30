@@ -433,43 +433,49 @@ describe('Entity data', () => {
 
       it(`should page the ${view} with X-Total-Count and Link headers`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=2`;
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2`;
+        const link = (page) => `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2`;
 
         const page1 = await get(base);
         deq(await getTypes(page1), ['a', 'b']);
         eq(page1.headers.get('X-Total-Count'), '5');
-        eq(page1.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+        eq(page1.headers.get('Link'), `<${link(2)}>; rel="next"`);
 
         const page2 = await get(`${base}&fby_page=2`);
         deq(await getTypes(page2), ['c', 'd']);
         eq(page2.headers.get('X-Total-Count'), '5');
-        eq(page2.headers.get('Link'), `<${base}&fby_page=1>; rel="prev", <${base}&fby_page=3>; rel="next"`);
+        eq(page2.headers.get('Link'), `<${link(1)}>; rel="prev", <${link(3)}>; rel="next"`);
 
         const page3 = await get(`${base}&fby_page=3`);
         deq(await getTypes(page3), ['e']);
         eq(page3.headers.get('X-Total-Count'), '5');
-        eq(page3.headers.get('Link'), `<${base}&fby_page=2>; rel="prev"`);
+        eq(page3.headers.get('Link'), `<${link(2)}>; rel="prev"`);
       });
 
       it(`should report the total and the previous page of the ${view} beyond the last page`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=2`;
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2`;
+        const link = (page) => `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2`;
 
         const response = await get(`${base}&fby_page=4`);
         eq(response.status, 200);
         deq(await response.json(), []);
         eq(response.headers.get('X-Total-Count'), '5');
-        eq(response.headers.get('Link'), `<${base}&fby_page=3>; rel="prev"`);
+        eq(response.headers.get('Link'), `<${link(3)}>; rel="prev"`);
       });
 
       it(`should count and page the ${view} after applying a key filter`, async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
-        const base = `/entities/rate/v1/${view}?fby_change_set_id=${await getChangeSetId('2020 Rates')}&park_code=DC&fby_page_size=2`;
+        const changeSetId = await getChangeSetId('2020 Rates');
+        const base = `/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&park_code=DC&fby_page_size=2`;
+        const link = (page) => `/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2&park_code=DC`;
 
         const response = await get(`${base}&fby_page=2`);
         eq((await response.json()).length, 1);
         eq(response.headers.get('X-Total-Count'), '3');
-        eq(response.headers.get('Link'), `<${base}&fby_page=1>; rel="prev"`);
+        eq(response.headers.get('Link'), `<${link(1)}>; rel="prev"`);
       });
 
       it(`should return 100 entries of the ${view} by default and 1000 at most`, async (t) => {
@@ -487,7 +493,7 @@ describe('Entity data', () => {
         const reduced = await get(`${base}&fby_page_size=1001`);
         eq((await getTypes(reduced)).length, 1000);
         eq(reduced.headers.get('X-Total-Count'), '1001');
-        eq(reduced.headers.get('Link'), `<${base}&fby_page_size=1001&fby_page=2>; rel="next"`);
+        eq(reduced.headers.get('Link'), `<${base}&fby_page=2&fby_page_size=1001>; rel="next"`);
 
         const last = await get(`${base}&fby_page_size=1001&fby_page=2`);
         deq(await getTypes(last), ['r1000']);
@@ -509,11 +515,12 @@ describe('Entity data', () => {
 
     it('should include the base path in the Link header', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
-      const base = `/admin${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=1`;
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const base = `/admin${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_page_size=1`;
 
       const response = await get(base, { basePath: '/admin' });
       eq(response.status, 200);
-      eq(response.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+      eq(response.headers.get('Link'), `</admin${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_page=2&fby_page_size=1>; rel="next"`);
     });
   });
 
@@ -542,15 +549,16 @@ describe('Entity data', () => {
       const changeSetId = await getChangeSetId('2020 Rates');
 
       const aggregate = `/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&park_code=DC&fby_page_size=2`;
+      const link = (page) => `/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page=${page}&fby_page_size=2&park_code=DC`;
       const records = await get(aggregate);
       eq(await records.text(), 'park_code,season_type,band,amount\r\nDC,Guests,A,120.00\r\nDC,Guests,B,80.00\r\n');
       eq(records.headers.get('X-Total-Count'), '3');
-      eq(records.headers.get('Link'), `<${aggregate}&fby_page=2>; rel="next"`);
+      eq(records.headers.get('Link'), `<${link(2)}>; rel="next"`);
 
       const last = await get(`${aggregate}&fby_page=2`);
       eq(await last.text(), 'park_code,season_type,band,amount\r\nDC,Owners,A,90.00\r\n');
       eq(last.headers.get('X-Total-Count'), '3');
-      eq(last.headers.get('Link'), `<${aggregate}&fby_page=1>; rel="prev"`);
+      eq(last.headers.get('Link'), `<${link(1)}>; rel="prev"`);
     });
 
     it('should write values as a projection served as CSV writes them', async (t) => {

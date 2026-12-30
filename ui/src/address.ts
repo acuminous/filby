@@ -59,12 +59,22 @@ export function arrange(query: URLSearchParams, parameters: ProjectionParameter[
   return new URLSearchParams([...declared, ...others, ...last].flatMap((key) => query.getAll(key).map((value) => [key, value])));
 }
 
+export function canonical(query: URLSearchParams) {
+  const entries = [...query].sort(([name, value], [otherName, otherValue]) => compare(name, otherName) || compare(value, otherValue));
+  return new URLSearchParams(entries.filter(([name, value], index) => name !== entries[index - 1]?.[0] || value !== entries[index - 1]?.[1]));
+}
+
+function compare(a: string, b: string) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 // The path names the change set and the view names the format, so neither is taken from the query.
-export function apiQuery(query: URLSearchParams, parameters: ProjectionParameter[]) {
-  const next = arrange(query, parameters);
+export function apiQuery(query: URLSearchParams) {
+  const next = new URLSearchParams(query);
   for (const key of [...DOCUMENTS, 'fby_change_set_id', 'fby_format']) next.delete(key);
   if (viewIn(query) === 'csv') next.set('fby_format', 'csv');
-  return next;
+  return canonical(next);
 }
 
 // An entity's change sets take its key fields and nothing else, so Filby's parameters and the page's own are left out.

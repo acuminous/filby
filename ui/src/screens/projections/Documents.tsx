@@ -73,7 +73,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   const { name, version, parameters, paging } = declaration;
   const view = viewIn(query);
   const open = openIn(query);
-  const sent = apiQuery(query, parameters);
+  const sent = apiQuery(query);
   const url = documentsUrl(server, name, version, changeSetId, sent);
   const request = apiRequest(useServer(), documentsRoute(name, version, changeSetId, sent));
   const page = useResource(async () => {

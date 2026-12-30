@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiQuery, arrange, keyQuery, openIn, partIn, recordsQuery, toggle, viewIn, withPart, withView } from '../src/address';
+import { apiQuery, arrange, canonical, keyQuery, openIn, partIn, recordsQuery, toggle, viewIn, withPart, withView } from '../src/address';
 import { filter } from './projectionFixtures';
 
 const PARAMETERS = [filter('code', 'equals'), filter('region', 'in'), filter('berths', 'range')];
@@ -76,17 +76,61 @@ describe('address', () => {
   });
 
   it('builds the query Filby takes, without the view or the open rows', () => {
-    expect(String(apiQuery(query('fby_open=1&fby_page=2&code=DC'), PARAMETERS))).toBe('code=DC&fby_page=2');
-    expect(String(apiQuery(query('fby_view=json&code=DC'), PARAMETERS))).toBe('code=DC');
-    expect(String(apiQuery(query('fby_part=delta&code=DC'), PARAMETERS))).toBe('code=DC&fby_part=delta');
+    expect(String(apiQuery(query('fby_open=1&fby_page=2&code=DC')))).toBe('code=DC&fby_page=2');
+    expect(String(apiQuery(query('fby_view=json&code=DC')))).toBe('code=DC');
+    expect(String(apiQuery(query('fby_part=delta&code=DC')))).toBe('code=DC&fby_part=delta');
   });
 
   it('takes the change set from the path and the format from the view, whatever the query says', () => {
-    expect(String(apiQuery(query('fby_format=csv&fby_change_set_id=9&code=DC'), PARAMETERS))).toBe('code=DC');
-    expect(String(apiQuery(query('fby_format=json&fby_view=csv'), PARAMETERS))).toBe('fby_format=csv');
+    expect(String(apiQuery(query('fby_format=csv&fby_change_set_id=9&code=DC')))).toBe('code=DC');
+    expect(String(apiQuery(query('fby_format=json&fby_view=csv')))).toBe('fby_format=csv');
   });
 
   it('asks Filby for CSV in the CSV view', () => {
-    expect(String(apiQuery(query('fby_view=csv&fby_page=2&code=DC'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_format=csv');
+    expect(String(apiQuery(query('fby_view=csv&fby_page=2&code=DC')))).toBe('code=DC&fby_format=csv&fby_page=2');
+  });
+
+  it('builds the query Filby takes in alphabetical order, whatever the order of the address', () => {
+    const expected = 'berths_from=4&berths_to=6&code=DC&fby_exclude=park&fby_exclude=seasons&fby_page=2&fby_page_size=3&region=Scotland&region=Wales';
+    expect(String(apiQuery(query('code=DC&region=Wales&region=Scotland&berths_from=4&berths_to=6&fby_exclude=seasons&fby_exclude=park&fby_page=2&fby_page_size=3&fby_view=json&fby_open=1')))).toBe(expected);
+    expect(String(apiQuery(query('fby_open=1&fby_page_size=3&region=Scotland&fby_exclude=park&berths_to=6&fby_page=2&region=Wales&berths_from=4&fby_exclude=seasons&code=DC&fby_view=json')))).toBe(expected);
+  });
+
+  describe('canonical order', () => {
+    it('sorts parameters by name', () => {
+      expect(String(canonical(query('type=standard&fby_page=2&above=0.1&fby_change_set_id=3')))).toBe('above=0.1&fby_change_set_id=3&fby_page=2&type=standard');
+    });
+
+    it('sorts the values of a repeated parameter', () => {
+      expect(String(canonical(query('region=Wales&code=DC&region=England&region=Scotland')))).toBe('code=DC&region=England&region=Scotland&region=Wales');
+    });
+
+    it('sends a repeated value once', () => {
+      expect(String(canonical(query('region=Wales&region=Scotland&region=Wales&code=DC&code=DC')))).toBe('code=DC&region=Scotland&region=Wales');
+    });
+
+    it('keeps the same value under different names', () => {
+      expect(String(canonical(query('to=4&from=4')))).toBe('from=4&to=4');
+    });
+
+    it('compares names and values as plain text, with upper case before lower case', () => {
+      expect(String(canonical(query('region=wales&region=Wales&region=10&region=9&b=1&B=1&a=1')))).toBe('B=1&a=1&b=1&region=10&region=9&region=Wales&region=wales');
+    });
+
+    it('compares names and values after decoding', () => {
+      expect(String(canonical(query('%62=1&a=1&region=%57ales&region=Scotland')))).toBe('a=1&b=1&region=Scotland&region=Wales');
+      expect(String(canonical(query('region=%C3%89ire&region=Wales')))).toBe('region=Wales&region=%C3%89ire');
+    });
+
+    it('writes one encoding', () => {
+      expect(String(canonical(query('name=Devon%20Cliffs&name=Devon+Cliffs')))).toBe('name=Devon+Cliffs');
+      expect(String(canonical(query('name=a%2Bb&at=2021-04-05T00%3A30%3A00%2B01%3A00')))).toBe(String(canonical(query('at=2021-04-05T00:30:00%2B01:00&name=a%2bb'))));
+      expect(String(canonical(query('name=a%2Bb')))).toBe('name=a%2Bb');
+    });
+
+    it('keeps an empty value and an empty query', () => {
+      expect(String(canonical(query('b=&a')))).toBe('a=&b=');
+      expect(String(canonical(query('')))).toBe('');
+    });
   });
 });

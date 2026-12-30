@@ -2403,7 +2403,7 @@
       }
     ]
   },
-  "/servers/example/api/projections/Grades/v1?fby_change_set_id=7&code=Gold": {
+  "/servers/example/api/projections/Grades/v1?code=Gold&fby_change_set_id=7": {
     "status": 200,
     "headers": {
       "content-type": "application/json",

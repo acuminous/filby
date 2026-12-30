@@ -32,6 +32,6 @@ Scenario: The JSON view shows the request and its response
 
   Given I open /park-db-staging/projections/Grades/v1/change-sets/7?code=Gold&fby_view=json
   Then the heading is Grades
-  And the request is GET /api/projections/Grades/v1?fby_change_set_id=7&code=Gold
+  And the request is GET /api/projections/Grades/v1?code=Gold&fby_change_set_id=7
   And the response contains "code": "Gold"
   And the response contains "attribute": "Double Glazing"
