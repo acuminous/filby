@@ -188,7 +188,7 @@ describe('checking a tab of the workbook', () => {
     type(0, 1, 'Devon');
     cookies.clear();
     fireEvent.click(check());
-    expect((await screen.findByRole('alert')).textContent).toBe('Sign in to send rows to this server');
+    expect((await screen.findByRole('alert')).textContent).toBe('Sign in to send rows to this environment');
     expect(preprocess).not.toHaveBeenCalled();
   });
 

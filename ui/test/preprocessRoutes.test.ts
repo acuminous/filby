@@ -152,7 +152,7 @@ describe('the routes that preprocess rows', () => {
         const response = await send(ui, `/filby/servers/parks-staging${PREPROCESS}`, { method: 'POST', headers: { ...OWN_PAGE, ...cookie }, body: JSON.stringify(ROWS) });
         expect(response.status).toBe(401);
         expect(response.headers.get('Cache-Control')).toBe('no-store');
-        expect(await response.json()).toEqual({ error: 'Sign in to send rows to this server' });
+        expect(await response.json()).toEqual({ error: 'Sign in to send rows to this environment' });
       }
       expect(got).toEqual([]);
     });
