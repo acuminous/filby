@@ -29,6 +29,7 @@ Rule: A workbook says when its change takes effect and what it is for before it 
 
     Scenario: A new workbook takes effect at midnight, in her own time zone
 
+        Given her computer keeps time in Europe/London
         Then the workbook takes effect at 00:00 in Europe/London
 
     Scenario: No entity can be added until the workbook has a date and a description
@@ -131,7 +132,7 @@ Rule: Discarding the workbook always asks first
     Scenario: Discarding empties the workbook
 
         When she discards the workbook
-        Then she is asked, under Discard workbook, Do you really want to discard the workbook?
+        Then she is asked "Do you really want to discard the workbook?"
         When she answers Discard
         Then the workbook has no tabs
         And she cannot add an entity

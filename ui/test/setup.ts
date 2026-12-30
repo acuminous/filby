@@ -1,6 +1,7 @@
 import { cleanup } from '@testing-library/preact';
 import { afterAll, afterEach, vi } from 'vitest';
 
+import { reset as resetMenu } from '../src/menu';
 import { reset as resetWorkbooks } from '../src/screens/workbook/store';
 import { reset as resetSession } from '../src/session';
 import { reset } from '../src/store';
@@ -15,6 +16,7 @@ afterEach(() => {
   sessionStorage.clear();
   resetSession();
   resetTour();
+  resetMenu();
   resetWorkbooks();
   reset();
   history.replaceState(null, '', '/');

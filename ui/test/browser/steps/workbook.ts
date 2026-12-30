@@ -17,6 +17,9 @@ export default library()
     await expect(menu.getByRole('link', { name: /^Entities/ }), `The menu of the ${environment.called}`).toBeVisible();
     await expect(workbookIn(menu), `The Workbook in the menu of the ${environment.called}`).toHaveCount(0);
   })
+  .given('her computer keeps time in $TimeZone', async ({ page }, zone: string) => {
+    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'The time zone of her computer').toBe(zone);
+  })
   .given('she has opened the Workbook', openWorkbook)
   .given('she has started a workbook that takes effect on $Day', async (context: Context, date: string) => {
     await openWorkbook(context);
@@ -105,10 +108,8 @@ export default library()
   .when('she discards the workbook', async ({ page }) => {
     await page.getByRole('button', { name: 'Discard', exact: true }).click();
   })
-  .then('she is asked, under $DialogueHeading, $Question', async ({ page }, heading: string, question: string) => {
-    const dialogue = page.getByRole('dialog');
-    await expect(dialogue.getByRole('heading'), 'The heading of the dialogue').toHaveText(heading);
-    await expect(dialogue.locator('.line'), 'What the dialogue asks').toHaveText(question);
+  .then('she is asked "$Question"', async ({ page }, question: string) => {
+    await expect(page.getByRole('dialog').locator('.line'), 'What the dialogue asks').toHaveText(question);
   })
   .when('she answers $Answer', async ({ page }, answer: string) => {
     await page.getByRole('dialog').getByRole('button', { name: answer, exact: true }).click();

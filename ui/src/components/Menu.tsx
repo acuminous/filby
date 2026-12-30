@@ -4,6 +4,7 @@ import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
 import { useHookStatus, useReleasesMarker } from '../markers';
+import { collapseMenu, isCollapsed } from '../menu';
 import { latest, useLists } from '../model';
 import type { Marker as ReleasesMarker } from '../releases';
 import { type Kind, LABELS, homePath, indexPath, releasesPath, workbookPath } from '../routes';
@@ -16,7 +17,6 @@ const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: Radi
 type Section = Kind | 'releases' | 'workbook';
 
 const BEFORE_RELEASES: Kind[] = ['enums', 'entities', 'projections'];
-const COLLAPSED = 'filby-ui:menu-collapsed';
 
 type Props = { servers: Server[]; viewed: Server | undefined; section: Section | undefined };
 
@@ -29,16 +29,10 @@ export function Menu({ servers, viewed, section }: Props) {
   }, [viewed?.id]);
   const isOpen = (server: Server) => chosen.value[server.id] ?? server.id === viewed?.id;
   const accounts = useAccounts(servers);
-  const collapsed = useSignal(localStorage.getItem(COLLAPSED) !== null);
-  const collapse = (narrow: boolean) => {
-    collapsed.value = narrow;
-    if (narrow) localStorage.setItem(COLLAPSED, 'true');
-    else localStorage.removeItem(COLLAPSED);
-  };
-  if (collapsed.value) {
+  if (isCollapsed()) {
     return (
       <aside class="sidebar collapsed">
-        <button type="button" class="fold" aria-label="Expand menu" title="Expand menu" aria-expanded="false" onClick={() => collapse(false)}>
+        <button type="button" class="fold" aria-label="Expand menu" title="Expand menu" aria-expanded="false" onClick={() => collapseMenu(false)}>
           <PanelLeftOpen size={18} aria-hidden="true" />
         </button>
       </aside>
@@ -51,7 +45,7 @@ export function Menu({ servers, viewed, section }: Props) {
           <Layers size={18} strokeWidth={2.25} aria-hidden="true" />
           Filby
         </a>
-        <button type="button" class="fold" aria-label="Collapse menu" title="Collapse menu" aria-expanded="true" onClick={() => collapse(true)}>
+        <button type="button" class="fold" aria-label="Collapse menu" title="Collapse menu" aria-expanded="true" onClick={() => collapseMenu(true)}>
           <PanelLeftClose size={18} aria-hidden="true" />
         </button>
       </div>

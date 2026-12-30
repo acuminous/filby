@@ -43,7 +43,6 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   TimeOfDay: [/(\d\d:\d\d)/],
   TimeZone: [/([A-Z][A-Za-z_]+(?:\/[A-Za-z_]+)+)/],
   Description: [/(.+)/],
-  DialogueHeading: [/([A-Z][a-z]+ [a-z]+)/],
   Question: [/(.+\?)/],
   Answer: [/(Cancel|Discard|Remove)/],
 };
