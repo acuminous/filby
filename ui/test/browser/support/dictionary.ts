@@ -12,12 +12,14 @@ export type WindowSize = { width: number; height: number };
 export type Side = 'left' | 'right';
 export type SheetCell = { field: string; key: string };
 export type Shade = 'grey' | 'dark';
+export type RowMark = 'added' | 'changed' | 'deleted';
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter' };
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z' };
+const BARS = { 'one bar': 1, 'two bars': 2 };
 const COLUMNS = { name: 'Projection', description: 'Description', 'number of change sets': 'Change sets' };
 
 const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
@@ -60,6 +62,8 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   SheetCell: [/the ([a-z][a-z_]*) of ([A-Z][A-Z0-9_]*)/, async (field: string, key: string): Promise<SheetCell> => ({ field, key })],
   RowKey: [/([A-Z][A-Z0-9_]*)/],
   Shade: [/(grey|dark)/],
+  RowMark: [/(added|changed|deleted)/],
+  Bars: [oneOf(Object.keys(BARS)), async (text: string) => BARS[text as keyof typeof BARS]],
   Key: [oneOf(Object.keys(KEYS)), async (text: string) => KEYS[text as keyof typeof KEYS]],
   EnumValue: [/([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*)/],
   EnumValues: [BLOCK, converters.list],

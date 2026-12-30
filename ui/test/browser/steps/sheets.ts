@@ -14,8 +14,8 @@ export default library()
   .given('her window is $WindowSize', async ({ page }, size: WindowSize) => {
     await page.setViewportSize(size);
   })
-  .then('the sheet has $Count rows', async ({ page }, count: number) => {
-    await expect(page.locator('.sheet-tally'), 'The number of rows in the sheet').toHaveText(`${count} rows`);
+  .then(['the sheet has $Count rows', 'the sheet has $Count row'], async ({ page }, count: number) => {
+    await expect(page.locator('.sheet-tally'), 'The number of rows in the sheet').toHaveText(count === 1 ? '1 row' : `${count} rows`);
   })
   .when('she scrolls to the end of the sheet', async ({ page }) => {
     await scroller(page).evaluate((element) => element.scrollTo({ top: element.scrollHeight }));

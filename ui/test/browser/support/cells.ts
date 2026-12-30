@@ -6,9 +6,16 @@ export function sheet(page: Page) {
   return page.getByRole('tabpanel').getByRole('grid');
 }
 
+export function rowsWith(page: Page, key: string) {
+  return sheet(page).locator('td[data-c="0"]').getByText(key, { exact: true });
+}
+
 export async function rowOf(page: Page, key: string) {
-  const first = sheet(page).locator('td[data-c="0"]').getByText(key, { exact: true });
-  return Number(await first.getAttribute('data-r'));
+  return Number(await rowsWith(page, key).getAttribute('data-r'));
+}
+
+export async function numberOf(page: Page, key: string) {
+  return sheet(page).locator(`tbody th[data-r="${await rowOf(page, key)}"]`);
 }
 
 export async function cellAt(page: Page, { field, key }: SheetCell): Promise<Locator> {

@@ -136,6 +136,14 @@ Rule: A tab that holds changes is marked, and removing it asks first
         Park
         ------
 
+    Scenario: Rows she has added and deleted count among those she would lose
+
+        Given she has changed the name of HEADS_OF_AYR to Ayr Heads
+        And she has deleted the row of ROCKLEY_POINT
+        And she has added a row for SALTWICK_BAY beneath HEADS_OF_AYR
+        When she removes Beach
+        Then she is asked "Do you really want to remove Beach from the workbook? You will lose changes to 3 rows."
+
     Scenario: Changing her mind keeps the tab and its changes
 
         Given she has changed the name of HEADS_OF_AYR to Ayr Heads
