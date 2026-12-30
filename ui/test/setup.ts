@@ -1,6 +1,7 @@
 import { cleanup } from '@testing-library/preact';
 import { afterAll, afterEach, vi } from 'vitest';
 
+import { reset as resetWorkbooks } from '../src/screens/workbook/store';
 import { reset as resetSession } from '../src/session';
 import { reset } from '../src/store';
 import { reset as resetTour } from '../src/tour';
@@ -14,6 +15,7 @@ afterEach(() => {
   sessionStorage.clear();
   resetSession();
   resetTour();
+  resetWorkbooks();
   reset();
   history.replaceState(null, '', '/');
   for (const base of document.querySelectorAll('base')) base.remove();

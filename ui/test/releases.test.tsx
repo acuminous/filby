@@ -188,17 +188,17 @@ describe('Releases', () => {
   });
 
   describe('the menu', () => {
-    it('has a Releases entry below Hooks for a server whose configuration has a source', async () => {
+    it('has a Releases entry above Hooks for a server whose configuration has a source', async () => {
       await open({ url: '/parks-staging/projections' });
       const list = await menu().findByRole('list', { name: 'Staging' });
-      await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Projections', 'Entities', 'Enums', 'Hooks', 'Releases']));
+      await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']));
       expect(within(list).getByRole('link', { name: 'Releases' }).getAttribute('href')).toBe('/parks-staging/releases');
     });
 
     it('has no Releases entry for a server with no source', async () => {
       await open({ url: '/demo-local/projections' });
       const list = await menu().findByRole('list', { name: 'Local' });
-      await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Projections', 'Entities', 'Enums', 'Hooks']));
+      await waitFor(() => expect(texts(list, 'a > span:first-of-type')).toEqual(['Enums', 'Entities', 'Projections', 'Hooks']));
     });
 
     it('opens the Releases page of the server, and marks the entry as the page on screen', async () => {

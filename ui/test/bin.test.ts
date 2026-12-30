@@ -400,7 +400,7 @@ describe('bin', () => {
       const server = { id: 'park-db-staging', name: 'Park DB (Staging)', space: 'Park DB', environment: 'Staging', apiUrl: 'http://localhost:3000/api', tour: { steps: environments[0].tour.steps.map(({ environment, ...step }: { environment?: string }) => (environment === 'Production' ? { ...step, server: 'park-db-production' } : step)) }, driver: 'filby-in-memory-driver' };
       expect(server.tour.steps.length).toBeGreaterThan(0);
       const production = { id: 'park-db-production', name: 'Park DB (Production)', space: 'Park DB', environment: 'Production', apiUrl: 'http://localhost:3000/api', driver: 'filby-in-memory-driver', upstream: 'park-db-staging' };
-      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 } });
+      expect(await (await fetch(`${match?.[1]}/config.json`)).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [server, production], releases: { refreshInterval: 60000, retryInterval: 10000, retryTimeout: 60000, pageSize: 10 }, workbook: { rowLimit: 100000 } });
     });
   });
 });

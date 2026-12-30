@@ -213,6 +213,19 @@
       },
       "additionalProperties": false
     },
+    "workbook": {
+      "description": "Settings for the Workbook, where a signed-in user enters a change set by hand in the first environment of a space that has a source.",
+      "type": "object",
+      "properties": {
+        "rowLimit": {
+          "description": "Largest number of rows an entity may have in force for the Workbook to open it.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 100000
+        }
+      },
+      "additionalProperties": false
+    },
     "requestTimeout": {
       "description": "How long Filby UI waits for a Filby service to answer a request in full, before treating it as unreachable. Use a duration from 1s to 5m, in whole milliseconds, such as 30s.",
       "type": "string",

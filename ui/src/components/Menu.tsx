@@ -1,19 +1,22 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, CircleAlert, ChevronRight, Layers, Layers2, List, RadioTower, Rocket, Server as ServerIcon, Table2, TriangleAlert } from 'lucide-preact';
+import { ChevronDown, CircleAlert, ChevronRight, Layers, Layers2, List, PanelLeftClose, PanelLeftOpen, RadioTower, Rocket, Server as ServerIcon, Sheet, Table2, TriangleAlert } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
 import { useHookStatus, useReleasesMarker } from '../markers';
 import { latest, useLists } from '../model';
 import type { Marker as ReleasesMarker } from '../releases';
-import { KINDS, type Kind, LABELS, homePath, indexPath, releasesPath } from '../routes';
+import { type Kind, LABELS, homePath, indexPath, releasesPath, workbookPath } from '../routes';
 import { useDrivers } from '../session';
 import type { Server } from '../types';
 import { Account, SignInAgain, useAccounts } from './SignIn';
 
 const ICONS = { projections: Layers2, entities: Table2, enums: List, hooks: RadioTower };
 
-type Section = Kind | 'releases';
+type Section = Kind | 'releases' | 'workbook';
+
+const BEFORE_RELEASES: Kind[] = ['enums', 'entities', 'projections'];
+const COLLAPSED = 'filby-ui:menu-collapsed';
 
 type Props = { servers: Server[]; viewed: Server | undefined; section: Section | undefined };
 
@@ -26,12 +29,32 @@ export function Menu({ servers, viewed, section }: Props) {
   }, [viewed?.id]);
   const isOpen = (server: Server) => chosen.value[server.id] ?? server.id === viewed?.id;
   const accounts = useAccounts(servers);
+  const collapsed = useSignal(localStorage.getItem(COLLAPSED) !== null);
+  const collapse = (narrow: boolean) => {
+    collapsed.value = narrow;
+    if (narrow) localStorage.setItem(COLLAPSED, 'true');
+    else localStorage.removeItem(COLLAPSED);
+  };
+  if (collapsed.value) {
+    return (
+      <aside class="sidebar collapsed">
+        <button type="button" class="fold" aria-label="Expand menu" title="Expand menu" aria-expanded="false" onClick={() => collapse(false)}>
+          <PanelLeftOpen size={18} aria-hidden="true" />
+        </button>
+      </aside>
+    );
+  }
   return (
     <aside class="sidebar">
-      <a href={homePath()} class="brand">
-        <Layers size={18} strokeWidth={2.25} aria-hidden="true" />
-        Filby
-      </a>
+      <div class="head">
+        <a href={homePath()} class="brand">
+          <Layers size={18} strokeWidth={2.25} aria-hidden="true" />
+          Filby
+        </a>
+        <button type="button" class="fold" aria-label="Collapse menu" title="Collapse menu" aria-expanded="true" onClick={() => collapse(true)}>
+          <PanelLeftClose size={18} aria-hidden="true" />
+        </button>
+      </div>
       <nav aria-label="Spaces">
         {groupsOf(servers).map(({ space, members }) => {
           const entries = members.map((server) => <Entry key={server.id} server={server} open={isOpen(server)} current={server.id === viewed?.id ? section : undefined} onToggle={() => (chosen.value = { ...chosen.value, [server.id]: !isOpen(server) })} />);
@@ -75,7 +98,7 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
         {marker && <span class="sr-only">{MARKERS[marker]}</span>}
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
-      {open && <Kinds server={server} current={current} trouble={trouble} releases={releases} />}
+      {open && <Kinds server={server} current={current} trouble={trouble} releases={releases} signedIn={Boolean(user)} />}
     </div>
   );
 }
@@ -111,23 +134,32 @@ function Sign({ kind, size }: { kind: keyof typeof MARKERS; size: number }) {
   return <Icon size={size} strokeWidth={2.2} aria-hidden="true" />;
 }
 
-function Kinds({ server, current, trouble, releases }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined }) {
+function Kinds({ server, current, trouble, releases, signedIn }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined; signedIn: boolean }) {
   const lists = useLists(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
+  const item = (kind: Kind) => {
+    const Icon = ICONS[kind];
+    return (
+      <li key={kind}>
+        <a href={indexPath(server.id, kind)} aria-current={kind === current ? 'page' : undefined}>
+          <Icon size={18} aria-hidden="true" />
+          <span>{LABELS[kind]}</span>
+          {kind === 'hooks' && trouble ? <Marker kind="red" /> : counts && <span class="count">{counts[kind]}</span>}
+        </a>
+      </li>
+    );
+  };
   return (
     <ul aria-label={server.environment}>
-      {KINDS.map((kind) => {
-        const Icon = ICONS[kind];
-        return (
-          <li key={kind}>
-            <a href={indexPath(server.id, kind)} aria-current={kind === current ? 'page' : undefined}>
-              <Icon size={18} aria-hidden="true" />
-              <span>{LABELS[kind]}</span>
-              {kind === 'hooks' && trouble ? <Marker kind="red" /> : counts && <span class="count">{counts[kind]}</span>}
-            </a>
-          </li>
-        );
-      })}
+      {server.workbook && signedIn && counts && counts.entities > 0 && (
+        <li>
+          <a href={workbookPath(server.id)} aria-current={current === 'workbook' ? 'page' : undefined}>
+            <Sheet size={18} aria-hidden="true" />
+            <span>Workbook</span>
+          </a>
+        </li>
+      )}
+      {BEFORE_RELEASES.map(item)}
       {server.driver && (
         <li>
           <a href={releasesPath(server.id)} aria-current={current === 'releases' ? 'page' : undefined}>
@@ -137,6 +169,7 @@ function Kinds({ server, current, trouble, releases }: { server: Server; current
           </a>
         </li>
       )}
+      {item('hooks')}
     </ul>
   );
 }

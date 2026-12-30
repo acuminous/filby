@@ -4,9 +4,11 @@ export type Tour = { steps: TourStep[] };
 
 export type ReleaseTimings = { refreshInterval: number; retryInterval: number; retryTimeout: number; pageSize: number };
 
+export type WorkbookSettings = { rowLimit: number };
+
 export type HookTimings = { refreshInterval: number };
 
-export type Server = { id: string; name: string; space: string; environment: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string; hooks?: HookTimings; releases?: ReleaseTimings };
+export type Server = { id: string; name: string; space: string; environment: string; apiUrl?: string; tour?: Tour; driver?: string; upstream?: string; hooks?: HookTimings; releases?: ReleaseTimings; workbook?: WorkbookSettings };
 
 export type Reference = { name: string; version: number };
 

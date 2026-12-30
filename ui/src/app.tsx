@@ -11,7 +11,7 @@ import { Empty, ErrorMessage, Loading } from './components/Status';
 import { timeZone } from './format';
 import { toApiError } from './hooks';
 import { useServers } from './model';
-import { kindIn, pattern, releasesIn, serverIn } from './routes';
+import { kindIn, pattern, releasesIn, serverIn, workbookIn } from './routes';
 import { EntityData } from './screens/entities/Data';
 import { Entity } from './screens/entities/Entity';
 import { EntitiesIndex } from './screens/entities/Index';
@@ -23,7 +23,9 @@ import { Documents } from './screens/projections/Documents';
 import { ProjectionsIndex } from './screens/projections/Index';
 import { Projection } from './screens/projections/Projection';
 import { Releases } from './screens/releases/Releases';
+import { WorkbookScreen } from './screens/workbook/Workbook';
 import { ServerContext } from './server';
+import { shownZone } from './screens/workbook/store';
 
 export function App() {
   return (
@@ -42,9 +44,9 @@ function Shell() {
   const guide = server?.tour ? server : servers.find(({ tour }) => tour?.steps.some((step) => step.server === server?.id));
   return (
     <div class="shell">
-      <Menu servers={servers} viewed={server} section={releasesIn(path) ? 'releases' : kindIn(path)} />
+      <Menu servers={servers} viewed={server} section={releasesIn(path) ? 'releases' : workbookIn(path) ? 'workbook' : kindIn(path)} />
       <SignInBanner servers={servers} />
-      <div class="page">
+      <div class={workbookIn(path) ? 'page fills' : 'page'}>
         <header class="topbar">
           {guide && <TourButton server={guide} />}
           <Search server={server} />
@@ -62,7 +64,7 @@ function Shell() {
             </ServerContext.Provider>
           )}
         </main>
-        <footer class="page-foot">Times are shown in {timeZone()}</footer>
+        <footer class="page-foot">Times are shown in {shownZone.value ?? timeZone()}</footer>
       </div>
       {server && <TourOffer server={server} />}
     </div>
@@ -93,6 +95,7 @@ function Pages() {
       <Route path={pattern('/:server/hooks')} component={HooksIndex} />
       <Route path={pattern('/:server/hooks/:name')} component={Hook} />
       <Route path={pattern('/:server/releases')} component={Releases} />
+      <Route path={pattern('/:server/workbook')} component={WorkbookScreen} />
       <Route default component={NotFound} />
     </Router>
   );

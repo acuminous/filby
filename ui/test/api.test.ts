@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { getServers } from '../src/api/config';
-import { getEntity, listEntities } from '../src/api/entities';
+import { getAggregatePage, getEntity, getPageMax, listEntities } from '../src/api/entities';
 import { getEnum, listEnums } from '../src/api/enums';
 import { getHook, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
@@ -35,6 +35,35 @@ describe('api', () => {
     expect(await listEntities('production')).toEqual([{ name: 'Park Season', version: 2, description: null }]);
     expect(await getEntity('production', 'Park Season', 2)).toEqual(entity({ name: 'Park Season', version: 2 }));
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/entities', 'http://localhost/servers/production/admin/entities/Park%20Season/v2']);
+  });
+
+  it('gives the settings of the Workbook to the first environment of a space that has a driver, and to no other', async () => {
+    const [staging, production] = SERVERS;
+    const servers = [{ ...staging, driver: 'example-repository' }, { ...production, driver: 'example-repository', upstream: 'staging' }, { id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' }];
+    stubApi({ '/config.json': { body: { servers, workbook: { rowLimit: 5000 } } } });
+    expect((await getServers()).map(({ id, workbook }) => [id, workbook])).toEqual([
+      [staging?.id, { rowLimit: 5000 }],
+      [production?.id, undefined],
+      ['demo-local', undefined],
+    ]);
+  });
+
+  it('reads the largest page of entity records that a server allows from its OpenAPI document', async () => {
+    const parameters = [{ name: 'fby_page', schema: { type: 'integer', minimum: 1 } }, { name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 100, maximum: 1000 } }];
+    const requests = stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
+    expect(await getPageMax('production')).toBe(1000);
+    expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/openapi.json']);
+  });
+
+  it('finds no largest page in a document that does not describe the route', async () => {
+    stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: {} } } });
+    expect(await getPageMax('production')).toBeUndefined();
+  });
+
+  it('reads one page of the records in force at a change set, with the number there are in all', async () => {
+    const requests = stubApi({ '/servers/production/admin/entities/Park%20Season/v2/aggregate': { body: [park()], headers: { 'X-Total-Count': '2501' } } });
+    expect(await getAggregatePage('production', 'Park Season', 2, 7, 3, 1000)).toEqual({ records: [park()], total: 2501 });
+    expect(requests.map(({ pathname, search }) => `${pathname}${search}`)).toEqual(['/servers/production/admin/entities/Park%20Season/v2/aggregate?fby_change_set_id=7&fby_page=3&fby_page_size=1000']);
   });
 
   it('lists the enums', async () => {
