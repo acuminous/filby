@@ -1,5 +1,5 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Keyboard, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { plural } from '../../format';
@@ -10,7 +10,7 @@ import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch, takesArrow } from './Editor';
-import { type Mode, actionFor, findingFor, historyFor, isClearing, isFillDown, isTyping } from './editing';
+import { type Mode, actionFor, findingFor, historyFor, isClearing, isEditing, isFillDown, isReverting, isTyping } from './editing';
 import { fillEdits, stretched } from './filling';
 import { type Asked, FindBar } from './FindBar';
 import { type Match, NOTHING, type Replaced, foundIn } from './finding';
@@ -18,6 +18,8 @@ import './grid.css';
 import { landing } from './landing';
 import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto } from './pasting';
 import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
+import { ShortcutsBox } from './ShortcutsBox';
+import { shortcutFor, written } from './shortcuts';
 import { EVERYTHING, type Point, type Rect, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt, toSheet } from './selection';
 import { Tool, Toolbar } from './Toolbar';
 import { UnwantedBox } from './UnwantedBox';
@@ -89,6 +91,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const [finding, setFinding] = useState<Asked | null>(null);
   const [found, setFound] = useState(NOTHING);
   const [replaced, setReplaced] = useState<Replaced | null>(null);
+  const [listing, setListing] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const session = useRef<{ row: number; column: number; mode: Mode } | null>(null);
   const draft = useSignal('');
@@ -227,7 +230,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   }, [scale]);
 
   useLayoutEffect(() => {
-    if (back.current && !warned) {
+    if (back.current && !warned && !listing) {
       back.current = false;
       rest();
     }
@@ -378,9 +381,9 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     const held = session.current;
     const element = area.current;
     if (!held || !element || event.isComposing) return;
-    if (seek(event)) return;
+    if (seek(event, 'editing')) return;
     const offered = offeredBy(sheet.columns[held.column], element.value, pick.peek(), suggesting());
-    const action = actionFor(event, { mode: held.mode, offering: takesArrow(offered, event.key) });
+    const action = actionFor(event, { mode: held.mode, offering: takesArrow(offered, event.key), mac });
     if (!action) return;
     event.preventDefault();
     if (action.type === 'cancel') return cancel();
@@ -520,11 +523,22 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     if (event.type === 'cut') cut();
   };
 
-  const seek = (event: KeyboardEvent) => {
-    const box = findingFor(event, mac);
-    if (!box) return false;
+  const list = () => {
+    leave();
+    setListing(true);
+  };
+
+  const closeList = () => {
+    back.current = true;
+    setListing(false);
+  };
+
+  const seek = (event: KeyboardEvent, state: 'sheet' | 'editing') => {
+    const box = findingFor(event, mac, state);
+    if (!box && shortcutFor(state, event, mac) !== 'shortcuts') return false;
     event.preventDefault();
-    setFinding({ box });
+    if (box) setFinding({ box });
+    else list();
     return true;
   };
 
@@ -575,7 +589,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (seek(event)) return;
+    if (seek(event, 'sheet')) return;
     const history = historyFor(event, mac);
     if (history) {
       event.preventDefault();
@@ -588,15 +602,23 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
       fillDown();
       return;
     }
-    if (event.key === 'F2' || isClearing(event) || isTyping(event)) {
+    if (isReverting(event, mac)) {
+      event.preventDefault();
+      const held = reach();
+      if (sheet.canRevert(toSheet(held.at, held.before, visible, !changedOnly))) revert();
+      return;
+    }
+    const starting = isEditing(event, mac);
+    const clearing = isClearing(event, mac);
+    if (starting || clearing || isTyping(event)) {
       const { row, column } = here();
       const field = column === undefined ? undefined : sheet.columns[column];
       const boxing = field?.kind === 'json' && !field.list;
-      if (event.key === 'F2') begin('edit');
-      else if (isClearing(event)) clear();
+      if (starting) begin('edit');
+      else if (clearing) clear();
       else if (boxing) begin('enter', event.key.length === 1 ? event.key : '');
       else if (begin('enter')) return;
-      if (row === undefined || event.key === 'F2' || event.key === ' ' || boxing || isClearing(event)) event.preventDefault();
+      if (row === undefined || starting || event.key === ' ' || boxing || clearing) event.preventDefault();
       return;
     }
     const move = moveFor(event, mac);
@@ -731,21 +753,21 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   return (
     <div class="sheet-view">
       <Toolbar>
-        <Tool icon={Undo2} label="Undo" keys={mac ? '⌘Z' : 'Ctrl+Z'} disabled={editing || !sheet.canUndo} onClick={undo} />
-        <Tool icon={Redo2} label="Redo" keys={mac ? '⇧⌘Z' : 'Ctrl+Y'} disabled={editing || !sheet.canRedo} onClick={redo} />
+        <Tool icon={Undo2} label="Undo" keys={written('undo', mac)} disabled={editing || !sheet.canUndo} onClick={undo} />
+        <Tool icon={Redo2} label="Redo" keys={written('redo', mac)} disabled={editing || !sheet.canRedo} onClick={redo} />
         <span class="sheet-rule" />
         <Tool icon={Plus} label="Add row" disabled={editing} onClick={addRow} />
         <Tool icon={Copy} label="Copy row" disabled={editing || !copiable} onClick={copyRow} />
         <Tool icon={X} label="Delete row" disabled={editing || !deletable} onClick={deleteRow} />
         <span class="sheet-rule" />
-        <Tool icon={Eraser} label="Clear" keys={mac ? '⌫' : 'Delete'} disabled={editing || (fixed && range.top === range.bottom && range.left === range.right)} onClick={clear} />
-        <Tool icon={RotateCcw} label="Revert" disabled={editing || !revertable} onClick={revert} />
+        <Tool icon={Eraser} label="Clear" keys={written('clear', mac)} disabled={editing || (fixed && range.top === range.bottom && range.left === range.right)} onClick={clear} />
+        <Tool icon={RotateCcw} label="Revert" keys={written('revert', mac)} disabled={editing || !revertable} onClick={revert} />
         <span class="sheet-rule" />
-        <Tool icon={ArrowDownToLine} label="Fill down" keys={mac ? '⌘D' : 'Ctrl+D'} disabled={editing || range.top === range.bottom} onClick={fillDown} />
+        <Tool icon={ArrowDownToLine} label="Fill down" keys={written('fillDown', mac)} disabled={editing || range.top === range.bottom} onClick={fillDown} />
         <span class="sheet-rule" />
-        <Tool icon={Search} label="Find" keys={mac ? '⌘F' : 'Ctrl+F'} onClick={() => (finding ? closeFind() : setFinding({ box: 'find' }))} />
+        <Tool icon={Search} label="Find" keys={written('find', mac)} onClick={() => (finding ? closeFind() : setFinding({ box: 'find' }))} />
       </Toolbar>
-      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onFound={setFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
+      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} onFound={setFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
       <div class="sheet-bar">
         <span class="sheet-name">
           {declared?.name}
@@ -936,6 +958,9 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
             {replaced.written.toLocaleString()} of {replaced.cells.toLocaleString()} {replaced.cells === 1 ? 'cell' : 'cells'} replaced
           </span>
         )}
+        <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${written('shortcuts', mac)})`} onClick={list}>
+          <Keyboard size={ICON} aria-hidden="true" />
+        </button>
         <span class="sheet-zoom">
           <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Zoom out" title="Zoom out" disabled={view.zoom === ZOOMS[0]} onClick={() => update({ zoom: zoomFrom(view.zoom, -1) })}>
             <ZoomOut size={ICON} aria-hidden="true" />
@@ -948,7 +973,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
           </button>
         </span>
       </div>
-      {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={boxed.text} mono={json} keys={mac ? '⌘Return' : 'Ctrl+Enter'} onSave={boxed.edit ? saveBox : undefined} onClose={() => setBoxed(null)} />}
+      {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={boxed.text} mono={json} mac={mac} onSave={boxed.edit ? saveBox : undefined} onClose={() => setBoxed(null)} />}
+      {listing && <ShortcutsBox mac={mac} onClose={closeList} />}
       {warned && <UnwantedBox found={warned.found} onPaste={settleUnwanted} onCancel={() => settleUnwanted()} />}
     </div>
   );

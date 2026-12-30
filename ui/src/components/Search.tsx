@@ -15,8 +15,8 @@ export function Search({ server }: { server: Server | undefined }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target?.tagName ?? '')) return;
+      const typing = [event.target as Element | null, document.activeElement].some((element) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(element?.tagName ?? ''));
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || typing) return;
       event.preventDefault();
       input.current?.focus();
     };

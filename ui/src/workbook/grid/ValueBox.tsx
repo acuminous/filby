@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-type Props = { heading: string; type: string; text: string; mono: boolean; keys?: string; onSave?: (text: string) => string | undefined; onClose: () => void };
+import { shortcutFor, written } from './shortcuts';
 
-export function ValueBox({ heading, type, text, mono, keys, onSave, onClose }: Props) {
+type Props = { heading: string; type: string; text: string; mono: boolean; mac: boolean; onSave?: (text: string) => string | undefined; onClose: () => void };
+
+export function ValueBox({ heading, type, text, mono, mac, onSave, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const left = useRef(false);
@@ -29,7 +31,7 @@ export function ValueBox({ heading, type, text, mono, keys, onSave, onClose }: P
     else setRefusal(refused);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!onSave || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    if (!onSave || shortcutFor('box', event, mac) !== 'save') return;
     event.preventDefault();
     save();
   };
@@ -50,7 +52,7 @@ export function ValueBox({ heading, type, text, mono, keys, onSave, onClose }: P
           {onSave ? 'Cancel' : 'Close'}
         </button>
         {onSave && (
-          <button type="button" class="btn btn-sm btn-primary" title={keys ? `Done (${keys})` : 'Done'} onClick={save}>
+          <button type="button" class="btn btn-sm btn-primary" title={`Done (${written('save', mac)})`} onClick={save}>
             Done
           </button>
         )}

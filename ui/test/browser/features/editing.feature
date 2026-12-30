@@ -32,6 +32,13 @@ Rule: Typing on a cell replaces its value
         Then the name of DC reads Devon Cliffs Resort
         And she is on the address of DC
 
+    Scenario: A slash goes into the cell, although it takes her to the search box from elsewhere on the page
+
+        When she selects the address of DC
+        And she types /Sandy Bay
+        And she presses Return
+        Then the address of DC reads /Sandy Bay
+
     Scenario: Escape gives up what she typed
 
         When she selects the name of DC
