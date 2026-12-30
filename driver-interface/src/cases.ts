@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
-import type { Arrival, Capabilities, Case, Change, ChangeRelease, Draft, Driver, Fixture, FixtureExtra, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, User } from './interface.js';
-import { Access, ChangeListing, ChangeType, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from './interface.js';
+import type { Arrival, Capabilities, Case, Change, ChangeRelease, Deployed, Draft, DraftFile, Driver, Fixture, FixtureExtra, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, Touched, UndeployedMigration, User } from './interface.js';
+import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from './interface.js';
 import { interfaceVersion } from './version.js';
 
 const signInMethods: string[] = Object.values(SignInMethod);
@@ -22,6 +22,12 @@ const proposeRelease: Need = { server: 'second', access: Access.PROPOSE_RELEASE 
 const approveRelease: Need = { server: 'second', access: Access.APPROVE_RELEASE };
 const mergeRelease: Need = { server: 'second', access: Access.MERGE_RELEASE };
 const withdrawRelease: Need = { server: 'second', access: Access.WITHDRAW_RELEASE };
+const createDraft: Need = { server: 'first', access: Access.CREATE_DRAFT };
+const updateDraft: Need = { server: 'first', access: Access.UPDATE_DRAFT };
+
+const FEBRUARY = '2027-02-01T00:00:00Z';
+const MARCH = '2027-03-01T00:00:00Z';
+const APRIL = '2027-04-01T00:00:00Z';
 
 function always() {
   return true;
@@ -33,6 +39,10 @@ function mergingOnApproval(capabilities: Capabilities) {
 
 function mergingSeparately(capabilities: Capabilities) {
   return !capabilities.mergesOnApproval;
+}
+
+function creatingDrafts(capabilities: Capabilities) {
+  return capabilities.createsDrafts === true;
 }
 
 function accepted<Value>(result: Result<Value>): Value {
@@ -196,6 +206,75 @@ async function agrees<Value>(attempts: { hint: boolean | undefined; act: () => P
 function another(fixture: Fixture): Driver {
   assert.ok(fixture.otherInstance, 'A fixture for a driver that shares sessions between instances must supply otherInstance()');
   return fixture.otherInstance();
+}
+
+type Requested = { title: string; comment: string; migration: DraftFile; files: DraftFile[]; proposed: boolean };
+
+type Expected = { operation: TouchOperation; entities: string[]; effective?: string };
+
+function numbered(level: number, name: string) {
+  return `${String(level).padStart(4, '0')}.${name}`;
+}
+
+function changeSet(entity: string, effective: string, file?: string) {
+  const rows = file === undefined ? { action: 'SET', data: [{ id: 1 }] } : { source: `./${file}` };
+  return { operation: TouchOperation.ADD_CHANGE_SET, description: `${entity} from ${effective}`, effective, frames: [{ entity, version: 1, ...rows }] };
+}
+
+function alteration(entity: string) {
+  return { operation: TouchOperation.ALTER_ENTITY, name: entity, version: 1, add: [{ name: 'note', type: 'TEXT' }] };
+}
+
+function removal(entity: string) {
+  return { operation: TouchOperation.DROP_ENTITY, name: entity, version: 1 };
+}
+
+function migrating(author: FixtureUser, level: number, name: string, operations: object[]): Arrival {
+  const file = numbered(level, `${name}.yaml`);
+  return { author, title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ namespace: 'default', level, name: file, content: JSON.stringify(operations) }], changeTypes: [ChangeType.MIGRATIONS], packageVersion: '1.0.0' };
+}
+
+function requested(name: string, entity: string, effective: string, extra: Partial<Requested> = {}): Requested {
+  const file = `${name}.${entity.toLowerCase()}.csv`;
+  return { title: `Title of ${name}`, comment: `Comment on ${name}`, migration: { name: `${name}.yaml`, content: JSON.stringify([changeSet(entity, effective, file)]) }, files: [{ name: file, content: 'fby_action,id\nSET,1\n' }], proposed: false, ...extra };
+}
+
+function adds(draft: Draft | Change, level: number, name: string) {
+  assert.deepEqual(
+    draft.migrations.map(({ namespace, level, name }) => ({ namespace, level, name })),
+    [{ namespace: 'default', level, name: numbered(level, name) }],
+  );
+}
+
+function touches(touched: Touched, expected: Expected[]) {
+  if (!touched.known) assert.fail('Expected the driver to know what the migration touches');
+  assert.deepEqual(
+    touched.operations.map((each) => ({ operation: each.operation, entities: each.entities.map(({ name, version }) => `${name}@${version}`), ...('effective' in each && { effective: new Date(each.effective).toISOString() }) })),
+    expected.map(({ operation, entities, effective }) => ({ operation, entities, ...(effective !== undefined && { effective: new Date(effective).toISOString() }) })),
+  );
+  for (const each of touched.operations) if ('effective' in each) isDate(each.effective);
+}
+
+async function startCreating(fixture: Fixture) {
+  const started = await start(fixture);
+  const { driver, first, one } = started;
+  const { createDraft, updateDraft, listUndeployed } = driver;
+  const folder = fixture.folder;
+  if (!createDraft || !updateDraft || !listUndeployed) assert.fail('A driver that creates drafts must have createDraft, updateDraft and listUndeployed');
+  if (folder === undefined) assert.fail('A fixture for a driver that creates drafts must supply folder');
+  const creating = (session: string | undefined, request: Requested, into = folder) => createDraft.call(driver, { ...(session !== undefined && { session }), server: first, folder: into, ...request });
+  const create = async (session: string, request: Requested) => accepted(await creating(session, request));
+  const updating = (session: string | undefined, draft: string) => updateDraft.call(driver, { ...(session !== undefined && { session }), server: first, draft });
+  const undeployed = (deployed: Deployed[], server = first) => listUndeployed.call(driver, { session: one, server, deployed });
+  const undeployedToVisitors = () => listUndeployed.call(driver, { server: first, deployed: [] });
+  const read = async (draft: string) => accepted(await driver.getDraft({ session: one, server: first, draft }));
+  const currency = async (draft: string) => (await read(draft)).currency;
+  return { ...started, creating, create, updating, undeployed, undeployedToVisitors, read, currency };
+}
+
+function described(migrations: UndeployedMigration[]) {
+  for (const migration of migrations) isLink(migration.link);
+  return migrations.map(({ namespace, level, name }) => ({ namespace, level, name }));
 }
 
 export const cases: Case[] = [
@@ -1605,6 +1684,350 @@ export const cases: Case[] = [
         describes(newest, edited);
         describes(oldest, added);
       }
+    },
+  },
+  {
+    name: 'A driver that creates drafts gives nobody the access to create or update one without signing in',
+    applies: creatingDrafts,
+    needs: [],
+    async run(fixture) {
+      const { driver, first, second } = await start(fixture);
+      for (const operation of [driver.createDraft, driver.updateDraft, driver.listUndeployed]) assert.equal(typeof operation, 'function', 'Expected a driver that creates drafts to have createDraft, updateDraft and listUndeployed');
+      assert.equal(typeof fixture.folder, 'string', 'A fixture for a driver that creates drafts must supply folder');
+      for (const server of [first, second]) {
+        const access = await driver.access({ server });
+        for (const each of [Access.CREATE_DRAFT, Access.UPDATE_DRAFT]) assert.ok(!access.includes(each), `Expected nobody to have ${each}`);
+      }
+    },
+  },
+  {
+    name: 'A draft made in the UI takes the next number on the branch, and its migration is named after it',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { create, read, drafts, userTwo, two } = await startCreating(fixture);
+      await fixture.changeArrives(migrating('one', 1, 'parks', [changeSet('Park', FEBRUARY)]));
+      await fixture.changeArrives(migrating('one', 2, 'amenities', [changeSet('Amenity', FEBRUARY)]));
+      const request = requested('park-prices', 'Price', MARCH);
+      const created = await create(two, request);
+      for (const draft of [created, await read(created.id), only(await drafts())]) {
+        assert.equal(draft.id, created.id);
+        assert.equal(draft.title, request.title);
+        assert.equal(draft.comment, request.comment);
+        adds(draft, 3, 'park-prices.yaml');
+        assert.deepEqual(draft.changeTypes, [ChangeType.MIGRATIONS]);
+        assert.equal(draft.state, DraftState.DRAFT);
+        assert.equal(draft.currency, DraftCurrency.CURRENT);
+        assert.equal(draft.proposer, undefined);
+        assert.equal(draft.proposedAt, undefined);
+        isUser(draft.author, userTwo);
+        isDate(draft.preparedAt);
+        isLink(draft.link);
+      }
+    },
+  },
+  {
+    name: 'The first migration on a branch is number 1',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { create, one } = await startCreating(fixture);
+      await fixture.changeArrives(arrival('one', 'code', { migrations: [], changeTypes: [ChangeType.CODE] }));
+      adds(await create(one, requested('park-prices', 'Price', MARCH)), 1, 'park-prices.yaml');
+    },
+  },
+  {
+    name: 'A draft made in the UI as proposed is awaiting approval, as if its author had created it and then proposed it',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, proposeDraft],
+    async run(fixture) {
+      const { driver, first, create, read, one, userOne } = await startCreating(fixture);
+      const created = await create(one, requested('park-prices', 'Price', MARCH, { proposed: true }));
+      const later = await create(one, requested('park-names', 'Park', MARCH));
+      const proposed = accepted(await driver.proposeDraft({ session: one, server: first, draft: later.id }));
+      for (const draft of [created, await read(created.id), proposed]) {
+        assert.equal(draft.state, DraftState.PROPOSED);
+        assert.equal(draft.currency, DraftCurrency.CURRENT);
+        isUser(draft.author, userOne);
+        isUser(draft.proposer, userOne);
+        isDate(draft.proposedAt);
+        assert.equal(draft.approver, undefined);
+      }
+      refused(await driver.proposeDraft({ session: one, server: first, draft: created.id }), RefusalReason.WRONG_STATE);
+    },
+  },
+  {
+    name: 'No draft is created or updated without a signed-in user',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { creating, create, updating, read, drafts, one } = await startCreating(fixture);
+      refused(await creating(undefined, requested('park-prices', 'Price', MARCH)), RefusalReason.NOT_SIGNED_IN);
+      refused(await creating('a session the driver never issued', requested('park-prices', 'Price', MARCH)), RefusalReason.NOT_SIGNED_IN);
+      assert.deepEqual(await drafts(), []);
+      const draft = await create(one, requested('park-prices', 'Price', MARCH));
+      await fixture.changeArrives(migrating('two', 1, 'parks', [changeSet('Park', FEBRUARY)]));
+      refused(await updating(undefined, draft.id), RefusalReason.NOT_SIGNED_IN);
+      adds(await read(draft.id), 1, 'park-prices.yaml');
+    },
+  },
+  {
+    name: 'A draft with no change set is not created',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { creating, drafts, one } = await startCreating(fixture);
+      const request = requested('park-prices', 'Price', MARCH);
+      for (const content of [JSON.stringify([removal('Price')]), JSON.stringify([alteration('Price')]), '[]', '']) refused(await creating(one, { ...request, migration: { name: 'park-prices.yaml', content }, files: [] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migration: { name: 'park-prices.sql', content: 'SELECT 1;' }, files: [] }), RefusalReason.OTHER);
+      assert.deepEqual(await drafts(), []);
+    },
+  },
+  {
+    name: 'A draft whose files would be written outside the migrations folder is not created',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { creating, drafts, one } = await startCreating(fixture);
+      const request = requested('park-prices', 'Price', MARCH);
+      const [file] = request.files as [DraftFile];
+      for (const name of ['../park-prices.yaml', 'elsewhere/park-prices.yaml', '/park-prices.yaml', 'elsewhere\\park-prices.yaml', '']) refused(await creating(one, { ...request, migration: { ...request.migration, name } }), RefusalReason.OTHER);
+      for (const name of [`../${file.name}`, `csv/${file.name}`]) refused(await creating(one, { ...request, migration: { name: 'park-prices.yaml', content: JSON.stringify([changeSet('Price', MARCH, name)]) }, files: [{ ...file, name }] }), RefusalReason.OTHER);
+      refused(await creating(one, request, `${fixture.folder}-that-the-driver-was-never-given`), RefusalReason.OTHER);
+      assert.deepEqual(await drafts(), []);
+    },
+  },
+  {
+    name: 'A draft with a file that its migration does not name, or with two files of one name, is not created',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { creating, drafts, one } = await startCreating(fixture);
+      const request = requested('park-prices', 'Price', MARCH);
+      const [file] = request.files as [DraftFile];
+      refused(await creating(one, { ...request, files: [file, { name: 'park-prices.park.csv', content: file.content }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, files: [file, file] }), RefusalReason.OTHER);
+      assert.deepEqual(await drafts(), []);
+    },
+  },
+  {
+    name: 'Two drafts made in the UI take the same number, and the second is behind once the first is merged',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const { driver, first, create, read, one, two } = await startCreating(fixture);
+      const prices = await create(one, requested('park-prices', 'Price', MARCH, { proposed: true }));
+      const names = await create(two, requested('park-names', 'Park', MARCH));
+      adds(prices, 1, 'park-prices.yaml');
+      adds(names, 1, 'park-names.yaml');
+      assert.notEqual(prices.id, names.id);
+      adds(await approveAndMergeDraft(driver, { approver: two, merger: one }, first, prices.id), 1, 'park-prices.yaml');
+      const waiting = await read(names.id);
+      assert.equal(waiting.currency, DraftCurrency.BEHIND);
+      adds(waiting, 1, 'park-names.yaml');
+    },
+  },
+  {
+    name: 'Updating a draft that is behind gives it the next number and leaves the rest of it as it was',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, updateDraft, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const { driver, first, create, updating, read, drafts, one, two, userOne, userTwo } = await startCreating(fixture);
+      await fixture.changeArrives(migrating('one', 1, 'amenities', [changeSet('Amenity', FEBRUARY)]));
+      const request = requested('park-prices', 'Price', MARCH, { proposed: true });
+      const created = await create(one, request);
+      await fixture.changeArrives(migrating('two', 2, 'parks', [changeSet('Park', FEBRUARY)]));
+      await fixture.changeArrives(migrating('two', 3, 'beaches', [changeSet('Beach', FEBRUARY)]));
+      assert.equal((await read(created.id)).currency, DraftCurrency.BEHIND);
+      const updated = accepted(await updating(two, created.id));
+      for (const draft of [updated, await read(created.id), only(await drafts())]) {
+        assert.equal(draft.id, created.id);
+        assert.equal(draft.title, request.title);
+        assert.equal(draft.comment, request.comment);
+        adds(draft, 4, 'park-prices.yaml');
+        assert.equal(draft.currency, DraftCurrency.CURRENT);
+        assert.equal(draft.state, DraftState.PROPOSED);
+        isUser(draft.author, userOne);
+        isUser(draft.proposer, userOne);
+      }
+      const change = await approveAndMergeDraft(driver, { approver: two, merger: one }, first, created.id);
+      adds(change, 4, 'park-prices.yaml');
+      isUser(change.author, userOne);
+      isUser(change.approver, userTwo);
+    },
+  },
+  {
+    name: 'A draft stays current while nothing that arrives adds a migration to its namespace',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { create, currency, one } = await startCreating(fixture);
+      const draft = await create(one, requested('park-prices', 'Price', MARCH));
+      await fixture.changeArrives(arrival('two', 'code', { migrations: [], changeTypes: [ChangeType.CODE] }));
+      await fixture.changeArrives({ ...arrival('two', 'elsewhere'), migrations: [{ namespace: 'elsewhere', level: 1, name: '0001.elsewhere.yaml', content: JSON.stringify([changeSet('Park', FEBRUARY)]) }] });
+      assert.equal(await currency(draft.id), DraftCurrency.CURRENT);
+    },
+  },
+  {
+    name: 'A draft is only behind when the change set that arrived is for another entity, or takes effect after its own',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { create, currency, one } = await startCreating(fixture);
+      const draft = await create(one, requested('park-prices', 'Price', MARCH));
+      await fixture.changeArrives(migrating('two', 1, 'parks', [changeSet('Park', FEBRUARY)]));
+      assert.equal(await currency(draft.id), DraftCurrency.BEHIND);
+      await fixture.changeArrives(migrating('two', 2, 'later-prices', [changeSet('Price', APRIL)]));
+      assert.equal(await currency(draft.id), DraftCurrency.BEHIND);
+    },
+  },
+  {
+    name: 'A draft is overtaken by a change set for one of its entities that takes effect on or before its own',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const earlier = await startCreating(fixture);
+      const march = await earlier.create(earlier.one, requested('march-prices', 'Price', MARCH));
+      const february = await earlier.create(earlier.two, requested('february-prices', 'Price', FEBRUARY, { proposed: true }));
+      await approveAndMergeDraft(earlier.driver, { approver: earlier.one, merger: earlier.two }, earlier.first, february.id);
+      assert.equal(await earlier.currency(march.id), DraftCurrency.OVERTAKEN);
+
+      const same = await startCreating(fixture);
+      const draft = await same.create(same.one, requested('march-prices', 'Price', MARCH));
+      await fixture.changeArrives(migrating('two', 1, 'prices', [changeSet('Park', APRIL), changeSet('Price', MARCH)]));
+      assert.equal(await same.currency(draft.id), DraftCurrency.OVERTAKEN);
+    },
+  },
+  {
+    name: 'A draft is overtaken by an ALTER_ENTITY or a DROP_ENTITY for one of its entities, and only behind after one for another entity',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      for (const operation of [alteration, removal]) {
+        const { create, currency, one } = await startCreating(fixture);
+        const draft = await create(one, requested('park-prices', 'Price', MARCH));
+        await fixture.changeArrives(migrating('two', 1, 'parks', [operation('Park')]));
+        assert.equal(await currency(draft.id), DraftCurrency.BEHIND);
+        await fixture.changeArrives(migrating('two', 2, 'prices', [operation('Price')]));
+        assert.equal(await currency(draft.id), DraftCurrency.OVERTAKEN);
+      }
+    },
+  },
+  {
+    name: 'A draft is overtaken by a migration that cannot be read for what it touches',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft],
+    async run(fixture) {
+      const { create, currency, one } = await startCreating(fixture);
+      const draft = await create(one, requested('park-prices', 'Price', MARCH));
+      await fixture.changeArrives({ ...arrival('two', 'indexes'), migrations: [{ namespace: 'default', level: 1, name: '0001.indexes.sql', content: 'CREATE INDEX park_name ON park (name);' }] });
+      assert.equal(await currency(draft.id), DraftCurrency.OVERTAKEN);
+    },
+  },
+  {
+    name: 'Only a draft that is behind can be updated',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, updateDraft],
+    async run(fixture) {
+      const { create, updating, read, one, two } = await startCreating(fixture);
+      const arrived = await fixture.draftArrives(arrival('one', '007-arrived'));
+      const current = await create(one, requested('park-names', 'Park', MARCH));
+      refused(await updating(two, current.id), RefusalReason.WRONG_STATE);
+      refused(await updating(two, arrived), RefusalReason.WRONG_STATE);
+      refused(await updating(two, 'a draft the driver never held'), RefusalReason.NOT_FOUND);
+      assert.equal((await read(arrived)).currency, undefined);
+
+      const overtaken = await create(one, requested('park-prices', 'Price', MARCH));
+      await fixture.changeArrives(migrating('two', 1, 'prices', [changeSet('Price', FEBRUARY)]));
+      assert.equal((await read(overtaken.id)).currency, DraftCurrency.OVERTAKEN);
+      refused(await updating(two, overtaken.id), RefusalReason.WRONG_STATE);
+      const kept = await read(overtaken.id);
+      assert.equal(kept.currency, DraftCurrency.OVERTAKEN);
+      adds(kept, 1, 'park-prices.yaml');
+    },
+  },
+  {
+    name: 'A draft that is behind or overtaken cannot be merged',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const { driver, first, create, currency, changes, one, two, mergesOnApproval } = await startCreating(fixture);
+      const behind = await create(one, requested('park-names', 'Park', MARCH, { proposed: true }));
+      const overtaken = await create(one, requested('park-prices', 'Price', MARCH, { proposed: true }));
+      const arrived = await fixture.changeArrives(migrating('two', 1, 'prices', [changeSet('Price', FEBRUARY)]));
+      assert.equal(await currency(behind.id), DraftCurrency.BEHIND);
+      assert.equal(await currency(overtaken.id), DraftCurrency.OVERTAKEN);
+      for (const draft of [behind.id, overtaken.id]) {
+        const approved = await driver.approveDraft({ session: two, server: first, draft });
+        if (mergesOnApproval) refused(approved, RefusalReason.WRONG_STATE);
+        else refused(await driver.mergeDraft({ session: one, server: first, draft }), RefusalReason.WRONG_STATE);
+      }
+      assert.deepEqual(ids(await changes(first, ChangeListing.PRESENT)), [arrived]);
+    },
+  },
+  {
+    name: 'Migrations that are merged and not deployed are listed newest first, with what each touches',
+    applies: creatingDrafts,
+    needs: [],
+    async run(fixture) {
+      const { undeployed, second } = await startCreating(fixture);
+      await fixture.changeArrives(migrating('one', 1, 'parks', [changeSet('Park', FEBRUARY), changeSet('Amenity', MARCH)]));
+      await fixture.changeArrives(arrival('one', 'code', { migrations: [], changeTypes: [ChangeType.CODE] }));
+      await fixture.changeArrives(migrating('two', 2, 'entities', [alteration('Park'), removal('Beach')]));
+      await fixture.changeArrives({ ...arrival('two', 'indexes'), migrations: [{ namespace: 'default', level: 3, name: '0003.indexes.sql', content: 'CREATE INDEX park_name ON park (name);' }] });
+      await fixture.changeArrives({ ...arrival('one', 'elsewhere'), migrations: [{ namespace: 'elsewhere', level: 1, name: '0001.elsewhere.yaml', content: JSON.stringify([changeSet('Price', APRIL)]) }] });
+      const parks = { namespace: 'default', level: 1, name: '0001.parks.yaml' };
+      const entities = { namespace: 'default', level: 2, name: '0002.entities.yaml' };
+      const indexes = { namespace: 'default', level: 3, name: '0003.indexes.sql' };
+      const elsewhere = { namespace: 'elsewhere', level: 1, name: '0001.elsewhere.yaml' };
+
+      const [newest, sql, altered, oldest, ...rest] = accepted(await undeployed([]));
+      assert.deepEqual(rest, []);
+      assert.ok(newest && sql && altered && oldest);
+      assert.deepEqual(described([newest, sql, altered, oldest]), [elsewhere, indexes, entities, parks]);
+      touches(newest.touched, [{ operation: TouchOperation.ADD_CHANGE_SET, entities: ['Price@1'], effective: APRIL }]);
+      assert.deepEqual(sql.touched, { known: false });
+      touches(altered.touched, [
+        { operation: TouchOperation.ALTER_ENTITY, entities: ['Park@1'] },
+        { operation: TouchOperation.DROP_ENTITY, entities: ['Beach@1'] },
+      ]);
+      touches(oldest.touched, [
+        { operation: TouchOperation.ADD_CHANGE_SET, entities: ['Park@1'], effective: FEBRUARY },
+        { operation: TouchOperation.ADD_CHANGE_SET, entities: ['Amenity@1'], effective: MARCH },
+      ]);
+
+      assert.deepEqual(described(accepted(await undeployed([{ namespace: 'default', level: 1 }]))), [elsewhere, indexes, entities]);
+      assert.deepEqual(described(accepted(await undeployed([{ namespace: 'default', level: 2 }, { namespace: 'elsewhere', level: 1 }]))), [indexes]);
+      assert.deepEqual(described(accepted(await undeployed([{ namespace: 'default', level: 2 }, { namespace: 'elsewhere', level: 1 }, { namespace: 'default', level: 1 }]))), [indexes]);
+      assert.deepEqual(accepted(await undeployed([{ namespace: 'default', level: 3 }, { namespace: 'elsewhere', level: 1 }])), []);
+      assert.deepEqual(accepted(await undeployed([], second)), []);
+      refused(await undeployed([], 'a server the driver was never given'), RefusalReason.NOT_FOUND);
+    },
+  },
+  {
+    name: 'A merged draft made in the UI is listed as not deployed, with what it touches',
+    applies: creatingDrafts,
+    needs: [readDrafts, createDraft, proposeDraft, approveDraft, mergeDraft],
+    async run(fixture) {
+      const { driver, first, create, undeployed, one, two } = await startCreating(fixture);
+      const draft = await create(one, requested('park-prices', 'Price', MARCH, { proposed: true }));
+      assert.deepEqual(accepted(await undeployed([])), []);
+      await approveAndMergeDraft(driver, { approver: two, merger: one }, first, draft.id);
+      const migration = only(accepted(await undeployed([])));
+      assert.deepEqual(described([migration]), [{ namespace: 'default', level: 1, name: '0001.park-prices.yaml' }]);
+      touches(migration.touched, [{ operation: TouchOperation.ADD_CHANGE_SET, entities: ['Price@1'], effective: MARCH }]);
+      assert.deepEqual(accepted(await undeployed([{ namespace: 'default', level: 1 }])), []);
+    },
+  },
+  {
+    name: 'Without a signed-in user, the driver lists undeployed migrations where its access says it reads changes and refuses otherwise',
+    applies: creatingDrafts,
+    needs: [],
+    async run(fixture) {
+      const { driver, first, undeployedToVisitors } = await startCreating(fixture);
+      await fixture.changeArrives(migrating('one', 1, 'parks', [changeSet('Park', FEBRUARY)]));
+      if ((await driver.access({ server: first })).includes(Access.READ_CHANGES)) assert.equal(accepted(await undeployedToVisitors()).length, 1);
+      else refused(await undeployedToVisitors(), RefusalReason.NOT_SIGNED_IN);
     },
   },
 ];

@@ -37,7 +37,7 @@ describe('The examples in the In-Memory Driver reference', () => {
 
   it('give Sarah read-only access and let Donna approve the release', async () => {
     const driver = createFilbyDriver({ options: { ...options, seed: { ...seed, ...releases } }, servers });
-    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
+    assert.deepEqual(await driver.capabilities(), { name: 'In-Memory Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: false, createsDrafts: true });
     assert.deepEqual(await driver.access({ server: 'park-db-staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(ids(accepted(await driver.listChanges({ server: 'park-db-production', listing: ChangeListing.AVAILABLE, page })).items), ['parks']);
     const present = accepted(await driver.listChanges({ server: 'park-db-production', listing: ChangeListing.PRESENT, page })).items;

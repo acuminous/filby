@@ -310,7 +310,7 @@ describe('The sandbox', () => {
 
     it('unless it is not one the driver has', async () => {
       await refused('/api/driver/faults', { operation: 'listChanges', kind: 'BREAK' }, 'A fault is one of FAIL, SLOW, NONE, not BREAK');
-      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, mergeDraft, withdrawDraft, listChanges, getPackageVersion, listReleases, proposeRelease, approveRelease, mergeRelease, withdrawRelease, getOrigin');
+      await refused('/api/driver/faults', { operation: 'listEverything', kind: 'FAIL' }, 'listEverything is not an operation of a driver. The operations are capabilities, signIn, continueSignIn, signOut, whoAmI, branch, access, waiting, listDrafts, getDraft, proposeDraft, approveDraft, mergeDraft, withdrawDraft, createDraft, updateDraft, listChanges, getPackageVersion, listUndeployed, listReleases, proposeRelease, approveRelease, mergeRelease, withdrawRelease, getOrigin');
       await refused('/api/driver/faults', { operation: 'branch', kind: 'SLOW' }, 'A slow operation waits for a number of milliseconds above zero');
     });
   });

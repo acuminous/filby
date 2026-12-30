@@ -19,10 +19,16 @@ export type AccessConfiguration = {
   users?: Record<string, ServerAccess>;
 };
 
+export type MigrationsFolder = {
+  folder: string;
+  namespace?: string;
+};
+
 export type Configuration = {
   name?: string;
   users: UserConfiguration[];
   servers: ServerConfiguration[];
+  migrations?: MigrationsFolder[];
   access?: AccessConfiguration;
 };
 
@@ -31,6 +37,7 @@ export type SeedMigration = {
   level: number;
   name: string;
   link?: string;
+  content?: string;
 };
 
 export type SeedReleasedBy = {

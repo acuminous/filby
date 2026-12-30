@@ -10,7 +10,7 @@ const RELATIVE = /^-\d+[a-z]*$/i;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const KEYS = ['description', 'extends', 'servers', 'users', 'access', 'changes', 'drafts', 'releases', 'state', 'faults', 'ui'];
 const LISTS = ['changes', 'drafts', 'releases'];
-const DRAFT_ACCESS = ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
+const DRAFT_ACCESS = ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'UPDATE_DRAFT', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'];
 const RELEASE_ACCESS = ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'];
 
 export async function listScenarios(directory = SCENARIOS) {

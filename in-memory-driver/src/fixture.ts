@@ -26,6 +26,7 @@ export function createFixture(configuration: Configuration, roles: Roles, option
   return {
     driver,
     servers: { first: servers.first, second: servers.second },
+    folder: configuration.migrations?.[0]?.folder ?? 'migrations',
 
     async reset() {
       controller.reset();

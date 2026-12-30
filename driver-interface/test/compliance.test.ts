@@ -15,3 +15,5 @@ registerCases(createStub({ releases: false }), 'A stub with no release actions')
 registerCases(createStub({ unlinked: false }), 'A stub that cannot tell when a release is unlinked');
 registerCases(createStub({ mergesOnApproval: false, unlinked: false }), 'A stub that merges as a step of its own and cannot tell when a release is unlinked');
 registerCases(createStub({ shared: false }), 'A stub that cannot run as a second instance');
+registerCases(createStub({ creates: false }), 'A stub that creates no drafts');
+registerCases(createStub({ creates: false, mergesOnApproval: false }), 'A stub that creates no drafts and merges as a step of its own');

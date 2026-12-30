@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Change, Draft, Driver, Hints, Page, PageRequest, Refusal, Release, Result, User } from '@filby/driver-interface';
-import { Access, ChangeListing, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus } from '@filby/driver-interface';
-import type { Present, Store, StoredDraft, StoredRelease } from './store.js';
-import { compact } from './store.js';
+import type { Change, Deployed, Draft, DraftFile, Driver, Hints, Page, PageRequest, Refusal, Release, Result, Touch, Touched, User } from '@filby/driver-interface';
+import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from '@filby/driver-interface';
+import { getTouchedEntities } from '@filby/framework';
+import type { Made, Present, Store, StoredDraft, StoredRelease } from './store.js';
+import { compact, render } from './store.js';
 import type { Configuration, ServerAccess } from './types.js';
 
 type Refused = { ok: false; refusal: Refusal };
@@ -12,6 +13,8 @@ const members: Access[] = Object.values(Access);
 const purposes: Record<Access, string> = {
   [Access.READ_CHANGES]: 'read the changes on',
   [Access.READ_DRAFTS]: 'read the drafts for',
+  [Access.CREATE_DRAFT]: 'create a draft for',
+  [Access.UPDATE_DRAFT]: 'update a draft for',
   [Access.PROPOSE_DRAFT]: 'propose a draft for',
   [Access.APPROVE_DRAFT]: 'approve a draft for',
   [Access.MERGE_DRAFT]: 'merge a draft for',
@@ -50,10 +53,53 @@ export function toChange({ change, since, release }: Present): Change {
   return compact({ id, title, comment, migrations, changeTypes, link, author, approver, approvedAt: approver && approvedAt, since, release });
 }
 
-export function describeDraft(draft: StoredDraft): Draft {
+function read(name: string, content: string): Touched {
+  const touched = getTouchedEntities(name, content);
+  if (!touched.known) return touched;
+  return { known: true, operations: touched.operations.map((each): Touch => (each.operation === TouchOperation.ADD_CHANGE_SET ? { ...each, effective: each.effective.toISOString() } : each)) };
+}
+
+function touchedBy(name: string, content: string | undefined): Touched {
+  if (content === undefined) return { known: false };
+  try {
+    return read(name, content);
+  } catch {
+    return { known: false };
+  }
+}
+
+function countsAgainst(arrived: Touched, own: Touch[]) {
+  if (!arrived.known) return true;
+  const sharing = (operation: Touch) => own.filter((each) => each.entities.some((entity) => operation.entities.some((other) => other.name === entity.name && other.version === entity.version)));
+  return arrived.operations.some((operation) => sharing(operation).some((each) => !('effective' in operation) || !('effective' in each) || Date.parse(operation.effective) <= Date.parse(each.effective)));
+}
+
+export function currencyOf(store: Store, draft: StoredDraft): DraftCurrency | undefined {
+  const { made } = draft;
+  if (!made) return undefined;
+  const [migration] = draft.migrations;
+  const own = migration ? touchedBy(migration.name, draft.contents?.[migration.name]) : { known: false as const };
+  const since = store.present(draft.server).slice(made.base).flatMap(({ change }) => change.migrations.map((each) => ({ namespace: each.namespace, touched: touchedBy(each.name, change.contents?.[each.name]) })));
+  if (since.some(({ touched }) => countsAgainst(touched, own.known ? own.operations : []))) return DraftCurrency.OVERTAKEN;
+  return since.some(({ namespace }) => namespace === made.namespace) ? DraftCurrency.BEHIND : DraftCurrency.CURRENT;
+}
+
+export function describeDraft(draft: StoredDraft, currency?: DraftCurrency): Draft {
   const { id, title, comment, migrations, changeTypes, link, author, preparedAt, proposer, proposedAt, approver, approvedAt } = draft;
   const state = approver ? DraftState.APPROVED : proposer ? DraftState.PROPOSED : DraftState.DRAFT;
-  return compact({ id, title, comment, migrations, changeTypes, link, state, author, preparedAt, proposer, proposedAt, approver, approvedAt });
+  return compact({ id, title, comment, migrations, changeTypes, link, state, currency, author, preparedAt, proposer, proposedAt, approver, approvedAt });
+}
+
+function isFile(value: unknown): value is DraftFile {
+  return typeof value === 'object' && value !== null && typeof (value as DraftFile).name === 'string' && typeof (value as DraftFile).content === 'string';
+}
+
+function isPlain(name: string) {
+  return name.trim() !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
+
+function isDeployed(value: unknown): value is Deployed[] {
+  return Array.isArray(value) && value.every((each) => typeof each === 'object' && each !== null && typeof each.namespace === 'string' && Number.isInteger(each.level));
 }
 
 export function describeRelease(release: StoredRelease, unlinked: boolean): Release {
@@ -102,8 +148,43 @@ export function createOperations(configuration: Configuration, store: Store): Dr
   }
 
   function toDraft(draft: StoredDraft, user: User | undefined): Draft {
-    const described = describeDraft(draft);
-    return { ...described, ...hints(user, draft.server, { member: Access.APPROVE_DRAFT, open: described.state === DraftState.PROPOSED && draft.author.id !== user?.id }, { member: Access.MERGE_DRAFT, open: described.state === DraftState.APPROVED }) };
+    const described = describeDraft(draft, currencyOf(store, draft));
+    return { ...described, ...hints(user, draft.server, { member: Access.APPROVE_DRAFT, open: described.state === DraftState.PROPOSED && draft.author.id !== user?.id }, { member: Access.MERGE_DRAFT, open: described.state === DraftState.APPROVED && !notCurrent(draft) }) };
+  }
+
+  function notCurrent(draft: StoredDraft): Refused | undefined {
+    const currency = currencyOf(store, draft);
+    if (currency === DraftCurrency.BEHIND) return refuse(RefusalReason.WRONG_STATE, `The draft is behind ${store.branch(draft.server)}, and must be updated first`);
+    if (currency === DraftCurrency.OVERTAKEN) return refuse(RefusalReason.WRONG_STATE, `The draft has been overtaken by a migration on ${store.branch(draft.server)}`);
+    return undefined;
+  }
+
+  function invalid({ title, comment, folder, migration, files, proposed }: Record<string, unknown>): string | undefined {
+    if (typeof title !== 'string' || title.trim() === '') return 'A draft needs a title';
+    if (typeof comment !== 'string') return 'The comment of a draft must be text';
+    if (typeof proposed !== 'boolean') return 'A draft is created as proposed or not';
+    if (!isFile(migration) || !Array.isArray(files) || !files.every(isFile)) return 'A draft needs a migration and a list of files, each with a name and content';
+    if (typeof folder !== 'string' || store.namespace(folder) === undefined) return `${String(folder)} is not a migrations folder of ${name}`;
+    const names = [migration.name, ...files.map((file) => file.name)];
+    const outside = names.find((each) => !isPlain(each));
+    if (outside !== undefined) return `The file name '${outside}' is not the name of a file in ${folder}`;
+    const twice = names.find((each, index) => names.indexOf(each) !== index);
+    if (twice !== undefined) return `More than one file is named ${twice}`;
+    const unnamed = files.find((file) => !migration.content.includes(file.name));
+    if (unnamed) return `The migration does not name the file ${unnamed.name}`;
+    return undefined;
+  }
+
+  function drafted(made: Made, level: number): Result<{ migrations: StoredDraft['migrations']; contents: Record<string, string> }> {
+    const { migration, content } = render(made, level);
+    try {
+      const touched = read(migration.name, content);
+      if (!touched.known) return refuse(RefusalReason.OTHER, `Filby cannot tell what ${made.migration.name} touches`);
+      if (!touched.operations.some((each) => each.operation === TouchOperation.ADD_CHANGE_SET)) return refuse(RefusalReason.OTHER, `${made.migration.name} holds no change set`);
+    } catch (err) {
+      return refuse(RefusalReason.OTHER, `The migration cannot be read: ${(err as Error).message}`);
+    }
+    return { ok: true, value: { migrations: [migration], contents: { [migration.name]: content } } };
   }
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
@@ -130,7 +211,7 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     interfaceVersion,
 
     async capabilities() {
-      return { name, signIn: SignInMethod.PASSWORD, mergesOnApproval: false };
+      return { name, signIn: SignInMethod.PASSWORD, mergesOnApproval: false, createsDrafts: true };
     },
 
     async signIn(request) {
@@ -233,9 +314,12 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!acting.ok) return acting;
       const found = findDraft(server, id);
       if (!found.ok) return found;
-      const { preparedAt, proposer, proposedAt, server: _, ...draft } = found.value;
+      const { preparedAt, proposer, proposedAt, server: _, made, ...draft } = found.value;
       if (!draft.approver) return refuse(RefusalReason.WRONG_STATE, 'The draft has not been approved');
-      const present: Present = { change: { ...draft, authoredAt: preparedAt }, since: store.now() };
+      const stale = notCurrent(found.value);
+      if (stale) return stale;
+      const files = made && render(made, draft.migrations[0]?.level ?? 0).files;
+      const present: Present = { change: compact({ ...draft, authoredAt: preparedAt, files }), since: store.now() };
       store.drafts = store.drafts.filter((each) => each !== found.value);
       store.present(server).push(present);
       return answer(toChange(present));
@@ -255,6 +339,42 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       return answer(toDraft(draft, acting.value));
     },
 
+    async createDraft(request) {
+      const { session, server, title, comment, folder, migration, files, proposed } = request;
+      const acting = actor(session, server, Access.CREATE_DRAFT);
+      if (!acting.ok) return acting;
+      const proposing = proposed ? actor(session, server, Access.PROPOSE_DRAFT) : acting;
+      if (!proposing.ok) return proposing;
+      const reason = invalid(request);
+      if (reason !== undefined) return refuse(RefusalReason.OTHER, reason);
+      const made: Made = { folder, namespace: store.namespace(folder) as string, migration: { ...migration }, files: files.map((file) => ({ ...file })), base: store.present(server).length };
+      const written = drafted(made, store.nextLevel(server, made.namespace));
+      if (!written.ok) return written;
+      const preparedAt = store.now();
+      const proposal = proposed ? { proposer: acting.value, proposedAt: preparedAt } : {};
+      const draft: StoredDraft = { id: store.nextId('draft'), server, title, comment, ...written.value, changeTypes: [ChangeType.MIGRATIONS], packageVersion: store.present(server).at(-1)?.change.packageVersion ?? '0.0.0', author: acting.value, preparedAt, ...proposal, made };
+      store.drafts.push(draft);
+      return answer(toDraft(draft, acting.value));
+    },
+
+    async updateDraft({ session, server, draft: id }) {
+      const acting = actor(session, server, Access.UPDATE_DRAFT);
+      if (!acting.ok) return acting;
+      const found = findDraft(server, id);
+      if (!found.ok) return found;
+      const draft = found.value;
+      const { made } = draft;
+      const currency = currencyOf(store, draft);
+      if (!made) return refuse(RefusalReason.WRONG_STATE, `The draft was not made by ${name}, so it cannot be updated`);
+      if (currency === DraftCurrency.CURRENT) return refuse(RefusalReason.WRONG_STATE, `The draft is not behind ${store.branch(server)}`);
+      if (currency !== DraftCurrency.BEHIND) return notCurrent(draft) as Refused;
+      const written = drafted(made, store.nextLevel(server, made.namespace));
+      if (!written.ok) return written;
+      Object.assign(draft, written.value);
+      made.base = store.present(server).length;
+      return answer(toDraft(draft, acting.value));
+    },
+
     async listChanges({ session, server, listing, page }) {
       const reading = reader(session, server, Access.READ_CHANGES);
       if (!reading.ok) return reading;
@@ -268,6 +388,16 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       const found = [...store.present(server), ...store.available(server)].find((each) => each.change.id === id);
       if (!found) return refuse(RefusalReason.NOT_FOUND, `There is no change ${id} on ${server} or available to it`);
       return answer({ version: found.change.packageVersion });
+    },
+
+    async listUndeployed({ session, server, deployed }) {
+      const reading = reader(session, server, Access.READ_CHANGES);
+      if (!reading.ok) return reading;
+      if (!isDeployed(deployed)) return refuse(RefusalReason.OTHER, 'The deployed migrations must be a list, each with a namespace and a level');
+      const reached = new Map<string, number>();
+      for (const { namespace, level } of deployed) reached.set(namespace, Math.max(level, reached.get(namespace) ?? level));
+      const merged = newestFirst(store.present(server)).flatMap(({ change }) => change.migrations.map((migration) => ({ ...migration, touched: touchedBy(migration.name, change.contents?.[migration.name]) })));
+      return answer(merged.filter(({ namespace, level }) => level > (reached.get(namespace) ?? Number.NEGATIVE_INFINITY)));
     },
 
     async listReleases({ session, server, state, page }) {

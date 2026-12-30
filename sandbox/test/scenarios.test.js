@@ -298,7 +298,7 @@ describe('A scenario', () => {
     ]);
     assert.deepEqual(scenario.access, {
       nobody: { 'test-eu': ['READ_CHANGES'], live: ['READ_CHANGES'] },
-      users: { rose: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'] } },
+      users: { rose: { 'test-eu': ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'UPDATE_DRAFT', 'PROPOSE_DRAFT', 'APPROVE_DRAFT', 'MERGE_DRAFT', 'WITHDRAW_DRAFT'], live: ['READ_CHANGES', 'PROPOSE_RELEASE', 'APPROVE_RELEASE', 'MERGE_RELEASE', 'WITHDRAW_RELEASE'] } },
     });
     assert.deepEqual({ name: scenario.name, description: scenario.description, ui: scenario.ui }, { name: 'base', description: 'The base', ui: {} });
   });

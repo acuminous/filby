@@ -63,9 +63,11 @@ The `@filby/driver-interface` package exports the following constants. Use them 
 | --- | --- |
 | SignInMethod | PASSWORD, DEVICE, REDIRECT |
 | SignInStatus | SIGNED_IN, AWAITING_CODE, AWAITING_RETURN |
-| Access | READ_CHANGES, READ_DRAFTS, PROPOSE_DRAFT, APPROVE_DRAFT, MERGE_DRAFT, WITHDRAW_DRAFT, PROPOSE_RELEASE, APPROVE_RELEASE, MERGE_RELEASE, WITHDRAW_RELEASE |
+| Access | READ_CHANGES, READ_DRAFTS, CREATE_DRAFT, UPDATE_DRAFT, PROPOSE_DRAFT, APPROVE_DRAFT, MERGE_DRAFT, WITHDRAW_DRAFT, PROPOSE_RELEASE, APPROVE_RELEASE, MERGE_RELEASE, WITHDRAW_RELEASE |
 | DraftState | DRAFT, PROPOSED, APPROVED |
+| DraftCurrency | CURRENT, BEHIND, OVERTAKEN |
 | ChangeType | MIGRATIONS, CODE, OTHER |
+| TouchOperation | ADD_CHANGE_SET, ALTER_ENTITY, DROP_ENTITY |
 | ChangeListing | PRESENT, AVAILABLE |
 | ReleaseState | PROPOSED, APPROVED, MERGED, WITHDRAWN |
 | RefusalReason | NOT_SIGNED_IN, CREDENTIALS_REJECTED, NOT_PERMITTED, PROPOSAL_OPEN, NOT_FOUND, WRONG_STATE, OTHER |
@@ -281,6 +283,31 @@ withdrawDraft(request: {
 
 Withdraw a proposed or approved draft from review. Clear the proposal and approval details and set its state back to `DraftState.DRAFT`. The draft remains in `listDrafts` and can be proposed again.
 
+#### ƒ createDraft
+
+```ts
+createDraft?(request: {
+  session?: string;
+  server: string;
+  title: string;
+  comment: string;
+  folder: string;
+  migration: DraftFile;
+  files: DraftFile[];
+  proposed: boolean;
+}): Promise<Result<Draft>>;
+```
+
+#### ƒ updateDraft
+
+```ts
+updateDraft?(request: {
+  session?: string;
+  server: string;
+  draft: string;
+}): Promise<Result<Draft>>;
+```
+
 ### Changes and migration history
 
 #### ƒ listChanges
@@ -339,6 +366,16 @@ getPackageVersion(request: {
 ```
 
 Look up the application’s version at the specified change. For a Node.js service, read `version` from the application’s `package.json` at that revision. Filby UI can request a version for any present or available change, even one that only adds migrations. Refuse with `RefusalReason.NOT_FOUND` if the change belongs to neither list.
+
+#### ƒ listUndeployed
+
+```ts
+listUndeployed?(request: {
+  session?: string;
+  server: string;
+  deployed: Deployed[];
+}): Promise<Result<UndeployedMigration[]>>;
+```
 
 #### ƒ getOrigin
 

@@ -42,7 +42,7 @@ describe('The factory that Filby UI calls', () => {
   it('creates a driver for the servers Filby UI gives it, whatever order they are listed in', async () => {
     const driver = createFilbyDriver({ options, servers });
     assert.equal(driver.interfaceVersion, interfaceVersion);
-    assert.deepEqual(await driver.capabilities(), { name: 'Example Repository', signIn: SignInMethod.PASSWORD, mergesOnApproval: false });
+    assert.deepEqual(await driver.capabilities(), { name: 'Example Repository', signIn: SignInMethod.PASSWORD, mergesOnApproval: false, createsDrafts: true });
     assert.deepEqual(await driver.access({ server: 'staging' }), [Access.READ_CHANGES]);
     assert.deepEqual(await driver.access({ server: 'production' }), []);
   });
@@ -98,7 +98,7 @@ describe('The factory that Filby UI calls', () => {
     assert.throws(create({ ...options, seed: { drafts: [{ ...options.seed?.drafts?.[0], server: 'production' }] } }), /drafts\[0\]\.server is production, and drafts belong to a server with no upstream/);
     assert.throws(create(options, [servers[1] as DriverServer]), /access\.users\.ada names production, which is not a server/);
     assert.throws(create(options, [servers[0] as DriverServer, { id: 'staging', name: 'Staging', source: { branch: 7 } }]), /servers\[0\]\.branch must be a string that is not blank/);
-    assert.throws(create({ ...options, acess: options.access }), /The configuration of the in-memory driver is not valid: the configuration holds acess, which is not one of name, users, servers, access/);
+    assert.throws(create({ ...options, acess: options.access }), /The configuration of the in-memory driver is not valid: the configuration holds acess, which is not one of name, users, servers, migrations, access/);
     assert.throws(create({ ...options, seed: { change: [] } }), /The seed of the in-memory driver is not valid: the seed holds change, which is not one of changes, drafts, releases/);
   });
 
