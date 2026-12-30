@@ -771,6 +771,15 @@ describe('what is stored', () => {
     expect(again.changedRows()).toHaveLength(5);
   });
 
+  it('puts back a pasted value that an enum does not list, still marked as failing', () => {
+    const sheet = loadedSheet();
+    sheet.paste({ rows: [DC], column: GRADE }, [['D']]);
+    const again = loadedSheet();
+    expect(again.restore(sheet.stored())).toBe(0);
+    expect(again.value(DC, GRADE)).toBe('D');
+    expect(again.failure(DC, GRADE)).toMatchObject({ kind: 'enum' });
+  });
+
   it('says how much of the stored work has no place in the rows now in force', () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);

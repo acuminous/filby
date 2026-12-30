@@ -470,8 +470,8 @@ describe('signing out', () => {
     expect(await held()).toEqual([]);
   });
 
-  it('keeps the workbook, and goes on storing it, when the server could not sign her out', async () => {
-    const { held } = keeping();
+  it('keeps the workbook, and stores it again, when the server could not sign her out', async () => {
+    const { store, held } = keeping();
     const opened = await open();
     await work(opened);
     const down = async () => {
@@ -479,6 +479,9 @@ describe('signing out', () => {
     };
     await expect(signingOut(DRIVER, 'ada', down)).rejects.toThrow('The server is down');
     expect(tabs()).toEqual(['Park', 'Beach']);
+    for (const { key } of await store.entries()) await store.delete(key);
+    await opened.workbook().flush();
+    expect(await held()).toHaveLength(1);
     sheetOf(opened.workbook(), 'Park').edit([{ row: 1, column: 1, value: 'Later' }]);
     await opened.workbook().flush();
     expect(await held()).toMatchObject([{ tabs: [{ name: 'Park', kept: { work: { changed: [{ cells: { name: 'Typed' } }, { cells: { name: 'Later' } }] } } }, { name: 'Beach' }] }]);

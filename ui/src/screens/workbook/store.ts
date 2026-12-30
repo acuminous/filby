@@ -302,7 +302,7 @@ export class Workbook {
 
   release() {
     this.#held = false;
-    if (this.#timer !== undefined) this.#keep(false);
+    this.#keep(false);
   }
 
   close() {
