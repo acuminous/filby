@@ -1,10 +1,16 @@
 {
   "$schema": "../../ui/schema.json",
+  "drafting": {
+    "timezone": "Europe/London"
+  },
   "spaces": [
     {
       "name": "Park DB",
       "source": {
         "driver": "@filby/in-memory-driver"
+      },
+      "drafts": {
+        "migrations": "examples/migrations"
       },
       "environments": [
         {

@@ -5,7 +5,7 @@ import { createDriverRoutes, isDriverRoute } from './driver-routes.js';
 import { createDrivers } from './drivers.js';
 import { createFiles } from './files.js';
 import { FRAMING } from './headers.js';
-import { createHooks, createReleases, createWorkbook } from './releases.js';
+import { createDrafting, createHooks, createReleases, keepAliveFor } from './releases.js';
 import { createServers } from './servers.js';
 import { createSessionStores } from './session-stores.js';
 import { validateUiOptions } from './validate-config.js';
@@ -16,16 +16,17 @@ const SERVER_PATH = /^\/servers\/([^/]+)\/(api|admin)(?:\/.*)?$/;
 
 export function createUi(options = {}, environment = {}) {
   validateUiOptions(options);
-  const { spaces, drivers, sessions, hooks, releases, workbook, requestTimeout, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
+  const { spaces, drivers, sessions, hooks, releases, drafting, requestTimeout, timeFormat = 'relative', basePath = '', dist = fileURLToPath(new URL('../dist', import.meta.url)) } = options;
   const base = basePath.replace(/\/+$/, '');
   const list = createServers(spaces, requestTimeout);
+  const drafts = createDrafting(drafting, list);
   const stores = createSessionStores(sessions, environment);
   const loaded = createDrivers(list, drivers, stores);
   const timings = createReleases(releases);
   const driverRoutes = createDriverRoutes(list, loaded, base, timings.pageSize, createActivity(stores, environment.now));
   stores.onSweep(driverRoutes.expire);
   const files = createFiles(dist, base);
-  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings, workbook: createWorkbook(workbook, stores.idleLimit) }), ...(timeFormat !== 'relative' && { timeFormat }) });
+  const config = JSON.stringify({ servers: list.map((server) => describe(server, loaded.of(server))), hooks: createHooks(hooks), ...(loaded.list.length > 0 && { releases: timings }), ...(drafts && { drafting: { ...drafts, keepAlive: keepAliveFor(stores.idleLimit) } }), ...(timeFormat !== 'relative' && { timeFormat }) });
 
   async function respond(request) {
     const url = new URL(request.url);
@@ -57,8 +58,8 @@ export function isDataRoute(pathname) {
   return pathname === CONFIG_PATH || SERVER_PATH.test(pathname) || isDriverRoute(pathname);
 }
 
-function describe({ id, name, space, environment, apiUrl, tour }, placed) {
-  return { id, name, space, environment, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream };
+function describe({ id, name, space, environment, apiUrl, tour, drafts }, placed) {
+  return { id, name, space, environment, apiUrl, tour, driver: placed?.driver.id, upstream: placed?.upstream, drafts };
 }
 
 function within(pathname, base) {

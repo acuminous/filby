@@ -42,9 +42,14 @@ export interface FilbyEnvironment {
   url?: never;
 }
 
+export interface Drafts {
+  migrations: string;
+}
+
 export interface Space {
   name: string;
   source?: Source;
+  drafts?: Drafts;
   environments: Array<UrlEnvironment | FilbyEnvironment>;
 }
 
@@ -68,7 +73,10 @@ export interface HooksOptions {
   refreshInterval?: string;
 }
 
-export interface WorkbookOptions {
+export interface DraftingOptions {
+  timezone?: string;
+  lockTimezone?: boolean;
+  proposeNow?: boolean;
   rowLimit?: number;
 }
 
@@ -78,7 +86,7 @@ export interface UiOptions {
   sessions?: SessionsOptions;
   hooks?: HooksOptions;
   releases?: ReleasesOptions;
-  workbook?: WorkbookOptions;
+  drafting?: DraftingOptions;
   requestTimeout?: string;
   timeFormat?: 'relative' | 'precise';
   basePath?: string;

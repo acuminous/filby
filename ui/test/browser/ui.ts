@@ -11,10 +11,14 @@ import { CONFIG, DRIVER, ENVIRONMENTS } from './support/holidayPark.js';
 
 const ENVIRONMENT_IDS = ENVIRONMENTS.map(({ id }) => id);
 
-function options() {
+export type Drafting = { timezone?: string; lockTimezone?: boolean };
+
+export type FilbyUi = { address: string; draft: (change: Drafting) => Promise<void> };
+
+function options(drafting: Drafting) {
   const { $schema, ...config } = CONFIG;
   const spaces = config.spaces.map((space: { environments: object[] }) => ({ ...space, environments: space.environments.map((environment) => ({ ...environment, url: process.env.FILBY_EXAMPLE_URL })) }));
-  return { ...config, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: config.drivers[DRIVER] } } };
+  return { ...config, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: config.drivers[DRIVER] } } };
 }
 
 function withoutDriverWarning<T>(fn: () => T) {
@@ -29,17 +33,32 @@ function withoutDriverWarning<T>(fn: () => T) {
   }
 }
 
-export const test = base.extend({
+async function start(drafting: Drafting) {
+  const ui = withoutDriverWarning(() => createUi(options(drafting)));
+  await ui.ready();
+  return ui;
+}
+
+export const test = base.extend<{ filbyUi: FilbyUi }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern, and this one has none
-  baseURL: async ({}, use) => {
-    const ui = withoutDriverWarning(() => createUi(options()));
-    await ui.ready();
-    const server = serve({ fetch: ui.fetch, port: 0, hostname: 'localhost' }) as Server;
+  filbyUi: async ({}, use) => {
+    let drafting: Drafting = {};
+    let ui = await start(drafting);
+    const server = serve({ fetch: (request) => ui.fetch(request), port: 0, hostname: 'localhost' }) as Server;
     await once(server, 'listening');
-    await use(`http://localhost:${(server.address() as AddressInfo).port}`);
+    const draft = async (change: Drafting) => {
+      drafting = { ...drafting, ...change };
+      const replaced = ui;
+      ui = await start(drafting);
+      await replaced.close();
+    };
+    await use({ address: `http://localhost:${(server.address() as AddressInfo).port}`, draft });
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     await ui.close();
+  },
+  baseURL: async ({ filbyUi }, use) => {
+    await use(filbyUi.address);
   },
   context: async ({ context }, use) => {
     await context.addInitScript((ids) => {

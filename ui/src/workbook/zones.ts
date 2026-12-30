@@ -1,8 +1,8 @@
 const MINUTE = 60000;
 
-export function zoneNames(own: string): string[] {
+export function zoneNames(...known: string[]): string[] {
   const supported = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
-  return [...new Set([own, 'UTC', ...supported])].sort((a, b) => a.localeCompare(b));
+  return [...new Set([...known, 'UTC', ...supported])].sort((a, b) => a.localeCompare(b));
 }
 
 export function isZone(zone: string) {

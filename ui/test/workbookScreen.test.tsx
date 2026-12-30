@@ -29,6 +29,12 @@ describe('where the Workbook is offered', () => {
     expect(await items('Staging')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
   });
 
+  it('is not offered in a space that does not say where its drafts go', async () => {
+    await open({ url: URL_OF.entities, drafts: false });
+    await screen.findByRole('group', { name: 'Signed in' });
+    expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
+  });
+
   it('is not offered to a user who has not signed in', async () => {
     await open({ url: URL_OF.entities, signedIn: false });
     expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
@@ -50,6 +56,7 @@ describe('where the Workbook is offered', () => {
     ['a user who has not signed in', { signedIn: false }, URL_OF.workbook],
     ['a later environment', {}, '/parks-staging/workbook'],
     ['an environment with no entities', { entities: [] }, URL_OF.workbook],
+    ['a space that does not say where its drafts go', { drafts: false }, URL_OF.workbook],
   ])('has no screen for %s', async (_, setup, url) => {
     await open({ ...setup, url });
     expect((await screen.findByRole('alert')).textContent).toBe(`Error 404 No screen for ${url}`);
@@ -58,10 +65,46 @@ describe('where the Workbook is offered', () => {
 });
 
 describe('the properties of the workbook', () => {
-  it('start with no date, midnight, the time zone of the browser and no description', async () => {
-    await open();
+  it('start with no date, midnight, the drafting time zone and no description', async () => {
+    const { workbook } = await open({ timezone: 'Asia/Tokyo' });
     await screen.findByRole('heading', { name: 'Workbook' });
-    expect([box('Effective from').value, box('Time').value, box('Time zone').value, box('Description').value]).toEqual(['', '00:00', 'UTC', '']);
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('UTC');
+    expect([box('Effective from').value, box('Time').value, box('Time zone').value, box('Description').value]).toEqual(['', '00:00', 'Asia/Tokyo', '']);
+    await waitFor(() => expect(footer()).toBe('Times are shown in Asia/Tokyo'));
+    fireEvent.change(box('Effective from'), { target: { value: '2027-01-01' } });
+    expect(workbook().effective?.toISOString()).toBe('2026-12-31T15:00:00.000Z');
+  });
+
+  it('go back to the drafting time zone when the workbook is discarded', async () => {
+    await open({ timezone: 'Asia/Tokyo' });
+    await describeWorkbook();
+    fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('America/New_York'));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(box('Time zone').value).toBe('Asia/Tokyo'));
+  });
+
+  it('show the drafting time zone with no way to change it when the choice has been removed', async () => {
+    const { workbook } = await open({ timezone: 'Asia/Tokyo', lockTimezone: true });
+    await screen.findByRole('heading', { name: 'Workbook' });
+    expect([box('Time zone').value, box('Time zone').readOnly, box('Time zone').list]).toEqual(['Asia/Tokyo', true, null]);
+    expect(document.querySelector('.workbook-properties datalist')).toBeNull();
+    fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
+    await workbook().schedule({ zone: 'America/New_York' });
+    expect([box('Time zone').value, workbook().state.value.zone]).toEqual(['Asia/Tokyo', 'Asia/Tokyo']);
+    fireEvent.change(box('Effective from'), { target: { value: '2027-01-01' } });
+    expect(workbook().effective?.toISOString()).toBe('2026-12-31T15:00:00.000Z');
+    expect([box('Effective from').disabled, box('Time').disabled]).toEqual([false, false]);
+  });
+
+  it('offer the drafting time zone as it is written when the browser does not list it', async () => {
+    await open({ timezone: 'Etc/GMT-9' });
+    await screen.findByRole('heading', { name: 'Workbook' });
+    fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('America/New_York'));
+    fireEvent.change(box('Time zone'), { target: { value: 'etc/gmt-9' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('Etc/GMT-9'));
   });
 
   it('offers no entity until the date and the description are set', async () => {
