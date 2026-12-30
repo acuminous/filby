@@ -118,8 +118,8 @@ describe('the failures box', () => {
     type(GS, GRADE, 'Z');
     expect(editor().getAttribute('aria-invalid')).toBe('true');
     expect(message()).toBe('"Z" is not one of A, B, C');
-    expect(count()).toBe('0 failures');
-    expect(arrow('Next failure').disabled).toBe(true);
+    expect(within(box() as HTMLElement).queryByRole('status', { name: 'Failing' })).toBeNull();
+    expect(within(box() as HTMLElement).queryByRole('button')).toBeNull();
     fireEvent.input(editor(), { target: { value: 'B' } });
     expect(box()).toBeNull();
     type(GS, GRADE, 'Z');

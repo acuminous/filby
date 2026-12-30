@@ -198,6 +198,7 @@ Rule: A tab is marked while its sheet holds a failure
         When she checks the sheet
         Then Park is marked as failing
         But Park is not marked as changed
+        And the tab of Park is as wide as it was before she checked
         When she changes the opened of DC to 1955-05-29
         Then Park is marked as changed
         But Park is not marked as failing

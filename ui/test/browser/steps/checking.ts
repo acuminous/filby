@@ -3,7 +3,7 @@ import { type Page, expect } from '@playwright/test';
 import { cellAt, sheet } from '../support/cells.js';
 import type { SheetCell } from '../support/dictionary.js';
 import { library } from '../support/library.js';
-import type { Context } from '../support/world.js';
+import { type Context, tabWidthsOf } from '../support/world.js';
 
 export default library()
   .given('she has checked the sheet', check)
@@ -49,12 +49,18 @@ export default library()
   .then('$EntityName is marked as failing', async ({ page }, name: string) => {
     await expect(markOn(page, name), `The mark for failures on the tab ${name}`).toBeVisible();
   })
+  .then('the tab of $EntityName is as wide as it was before she checked', async ({ page, world }, name: string) => {
+    const before = tabWidthsOf(world)[name];
+    await expect.poll(() => widthOf(page, name), { message: `The width of the tab ${name}, which was ${before} before she checked` }).toBe(before);
+  })
   .then('$EntityName is not marked as failing', async ({ page }, name: string) => {
     await expect(tab(page, name), `The tab ${name}`).toBeVisible();
     await expect(markOn(page, name), `The mark for failures on the tab ${name}`).toHaveCount(0);
   });
 
-async function check({ page }: Context) {
+async function check({ page, world }: Context) {
+  const names = await page.getByRole('tablist', { name: 'Entities' }).getByRole('tab').allTextContents();
+  world.tabWidths = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await widthOf(page, name)] as const)));
   const tool = page.getByRole('toolbar', { name: 'Edit' }).getByRole('button', { name: 'Check', exact: true });
   await tool.click();
   await expect(tool, 'The way to check the sheet').toBeEnabled();
@@ -92,4 +98,8 @@ function markOn(page: Page, name: string) {
 
 function tab(page: Page, name: string) {
   return page.getByRole('tablist', { name: 'Entities' }).getByRole('tab', { name: new RegExp(`^${name}( Has changes| Has failures)?$`) });
+}
+
+async function widthOf(page: Page, name: string) {
+  return (await tab(page, name).boundingBox())?.width;
 }
