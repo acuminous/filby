@@ -263,10 +263,6 @@
   cursor: pointer;
 }
 
-.sheet-more.left {
-  left: 0.25rem;
-}
-
 .sheet-foot {
   flex: none;
   display: flex;

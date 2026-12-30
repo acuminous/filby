@@ -418,7 +418,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         <span class={`sheet-shade left${scroll.left > 0 ? ' on' : ''}`} style={{ left: `${shape.edge * scale}px` }} />
         <span class={`sheet-shade right${scroll.left + size.width < shape.total * scale - 1 ? ' on' : ''}`} style={{ right: `${size.bar}px` }} />
         {more.left > 0 && (
-          <button type="button" {...STAY} class="sheet-more left" aria-label={`${plural(more.left, 'more column')} to the left`} onClick={() => turn(-1)}>
+          <button type="button" {...STAY} class="sheet-more left" style={{ left: `calc(${shape.edge * scale}px + 0.25rem)` }} aria-label={`${plural(more.left, 'more column')} to the left`} onClick={() => turn(-1)}>
             <ChevronLeft size={12} aria-hidden="true" />
             {more.left}
           </button>
