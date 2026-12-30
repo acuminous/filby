@@ -161,21 +161,22 @@ describe('Applied migrations', () => {
       const total = String(everything.length);
       ok(everything.length >= 5, total);
       const base = '/migrations?fby_page_size=2';
+      const link = (page) => `/migrations?fby_page=${page}&fby_page_size=2`;
 
       const page1 = await filby.fetchAdmin(new Request(`http://localhost${base}`));
       deq(await page1.json(), everything.slice(0, 2));
       eq(page1.headers.get('X-Total-Count'), total);
-      eq(page1.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+      eq(page1.headers.get('Link'), `<${link(2)}>; rel="next"`);
 
       const page2 = await filby.fetchAdmin(new Request(`http://localhost${base}&fby_page=2`));
       deq(await page2.json(), everything.slice(2, 4));
       eq(page2.headers.get('X-Total-Count'), total);
-      eq(page2.headers.get('Link'), `<${base}&fby_page=1>; rel="prev", <${base}&fby_page=3>; rel="next"`);
+      eq(page2.headers.get('Link'), `<${link(1)}>; rel="prev", <${link(3)}>; rel="next"`);
 
       const last = Math.ceil(everything.length / 2);
       const pageN = await filby.fetchAdmin(new Request(`http://localhost${base}&fby_page=${last}`));
       deq(await pageN.json(), everything.slice((last - 1) * 2));
-      eq(pageN.headers.get('Link'), `<${base}&fby_page=${last - 1}>; rel="prev"`);
+      eq(pageN.headers.get('Link'), `<${link(last - 1)}>; rel="prev"`);
     });
 
     it('should report the total and the previous page beyond the last page', async () => {
@@ -185,7 +186,7 @@ describe('Applied migrations', () => {
       eq(response.status, 200);
       deq(await response.json(), []);
       eq(response.headers.get('X-Total-Count'), String(total));
-      eq(response.headers.get('Link'), `</migrations?fby_page_size=${total}&fby_page=2>; rel="prev"`);
+      eq(response.headers.get('Link'), `</migrations?fby_page=2&fby_page_size=${total}>; rel="prev"`);
     });
 
     it('should return 100 migrations by default and 1000 at most', async () => {
@@ -200,7 +201,7 @@ describe('Applied migrations', () => {
       const reduced = await filby.fetchAdmin(new Request('http://localhost/migrations?fby_page_size=5000'));
       eq((await reduced.json()).length, 1000);
       eq(reduced.headers.get('X-Total-Count'), total);
-      eq(reduced.headers.get('Link'), '</migrations?fby_page_size=5000&fby_page=2>; rel="next"');
+      eq(reduced.headers.get('Link'), '</migrations?fby_page=2&fby_page_size=5000>; rel="next"');
     });
 
     it('should respond with 400 for a page or page size that is not a positive integer', async () => {
@@ -215,7 +216,7 @@ describe('Applied migrations', () => {
 
     it('should include the base path in the Link header', async () => {
       const response = await filby.fetchAdmin(new Request('http://localhost/admin/migrations?fby_page_size=1'), { basePath: '/admin' });
-      eq(response.headers.get('Link'), '</admin/migrations?fby_page_size=1&fby_page=2>; rel="next"');
+      eq(response.headers.get('Link'), '</admin/migrations?fby_page=2&fby_page_size=1>; rel="next"');
     });
   });
 

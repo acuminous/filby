@@ -173,7 +173,7 @@ function projectionPath(projection, enums) {
       responses: {
         200: documents,
         304: NOT_MODIFIED,
-        307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set, or to the change set in force at fby_at', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
+        307: { description: 'Redirects to the same URL with fby_change_set_id set to the current change set, or to the change set in force at fby_at, and its query in alphabetical order', headers: { Location: { schema: STRING }, 'Cache-Control': CACHE_CONTROL } },
         400: errorResponse(`A missing or malformed query parameter, a change set that does not exist, or fby_at with fby_change_set_id${relations.length ? ', or fby_include with fby_exclude, or fby_format=csv for a request that leaves a nest in the documents' : ''}`),
         404: errorResponse('The projection does not exist, or has no change set in force at the time'),
         410: errorResponse('The projection was dropped'),

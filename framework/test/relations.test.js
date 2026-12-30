@@ -186,10 +186,10 @@ describe('Relations', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
       const changeSetId = await getChangeSetId('2019 Parks');
 
-      for (const query of ['fby_include=park&fby_include=day_rates', 'fby_exclude=park&fby_exclude=day_rates', 'fby_include=fby_root_only']) {
+      for (const [query, kept] of [['fby_include=park&fby_include=day_rates', 'fby_include=day_rates&fby_include=park'], ['fby_exclude=park&fby_exclude=day_rates', 'fby_exclude=day_rates&fby_exclude=park'], ['fby_include=fby_root_only', 'fby_include=fby_root_only']]) {
         const response = await get(`${SEASONS}?${query}`);
         eq(response.status, 307, query);
-        eq(response.headers.get('Location'), `${SEASONS}?${query}&fby_change_set_id=${changeSetId}`, query);
+        eq(response.headers.get('Location'), `${SEASONS}?fby_change_set_id=${changeSetId}&${kept}`, query);
       }
     });
 
@@ -199,7 +199,7 @@ describe('Relations', () => {
 
       const response = await get(`${PARKS}?fby_change_set_id=${changeSetId}&fby_exclude=seasons.rates&fby_page_size=2`);
       eq(response.status, 200);
-      eq(response.headers.get('Link'), `<${PARKS}?fby_change_set_id=${changeSetId}&fby_exclude=seasons.rates&fby_page_size=2&fby_page=2>; rel="next"`);
+      eq(response.headers.get('Link'), `<${PARKS}?fby_change_set_id=${changeSetId}&fby_exclude=seasons.rates&fby_page=2&fby_page_size=2>; rel="next"`);
     });
 
     it('should respond with 400 when fby_include is combined with fby_exclude', async (t) => {

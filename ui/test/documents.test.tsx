@@ -349,7 +349,7 @@ describe('Documents', () => {
       apply(editor);
       await waitFor(() => expect(location.search).toBe('?beach_surface=Rocky'));
       expect(await pills()).toEqual(['beach_surface contains Rocky']);
-      await waitFor(() => expect(sent(requests)).toContain(request('fby_change_set_id=2&beach_surface=Rocky')));
+      await waitFor(() => expect(sent(requests)).toContain(request('beach_surface=Rocky&fby_change_set_id=2')));
     });
 
     it('takes two bounds for a range match, either of which can be left out', async () => {
@@ -474,17 +474,26 @@ describe('Documents', () => {
       renderAt(`${AT}/2?fby_view=json&fby_page_size=3&fby_page=2&opened_from=2020-01-01&region=Wales&region=Scotland`);
       await screen.findByLabelText('Response body');
       expect(await pills()).toEqual(['region is any of Wales, Scotland', 'opened is at least 2020-01-01']);
-      expect(sent(requests)).toEqual([request('fby_change_set_id=2&region=Wales&region=Scotland&opened_from=2020-01-01&fby_page=2&fby_page_size=3')]);
+      expect(sent(requests)).toEqual([request('fby_change_set_id=2&fby_page=2&fby_page_size=3&opened_from=2020-01-01&region=Scotland&region=Wales')]);
       expect((screen.getByLabelText(/Page size/) as HTMLInputElement).value).toBe('3');
       expect(screen.getByText('4–5 of 5')).toBeTruthy();
       expect((await views()).getByRole('link', { current: true }).textContent).toBe('JSON');
+    });
+
+    it.each(['?fby_view=json&region=Wales&code=DC&region=Scotland', '?region=Scotland&region=Wales&region=Scotland&fby_view=json&code=DC'])('asks for and shows the documents with the query in alphabetical order, leaving the address %s as it is', async (search) => {
+      const requests = stub();
+      renderAt(`${AT}/2${search}`);
+      await screen.findByLabelText('Response body');
+      expect(shown()).toEqual(['GET', '/projections/Parks/v1?code=DC&fby_change_set_id=2&region=Scotland&region=Wales']);
+      expect(sent(requests)).toEqual([request('code=DC&fby_change_set_id=2&region=Scotland&region=Wales')]);
+      expect(location.search).toBe(search);
     });
 
     it("shows Filby's error for a parameter the projection does not declare, keeping the picker and the filters", async () => {
       const requests = stub({ [API]: { status: 400, body: { error: "Projection 'Parks v1' has no parameter 'colour'" } } });
       renderAt(`${AT}/2?colour=red&code=DC`);
       expect((await screen.findByRole('alert')).textContent).toBe("Error 400 Projection 'Parks v1' has no parameter 'colour'");
-      expect(sent(requests)).toEqual([request('fby_change_set_id=2&code=DC&colour=red')]);
+      expect(sent(requests)).toEqual([request('code=DC&colour=red&fby_change_set_id=2')]);
       expect(await pills()).toEqual(['code is DC']);
       expect((await picker()).getByRole('button').textContent).toContain('2021 Parks');
     });
@@ -719,8 +728,8 @@ describe('Documents', () => {
       await waitFor(() => expect(location.search).toBe('?code=DC&fby_view=csv'));
       const body = await screen.findByLabelText('Response body');
       expect(body.textContent).toBe(csv);
-      expect(shown()).toEqual(['GET', '/projections/Parks/v1?fby_change_set_id=2&code=DC&fby_format=csv']);
-      expect(sent(requests)).toContain(request('fby_change_set_id=2&code=DC&fby_format=csv'));
+      expect(shown()).toEqual(['GET', '/projections/Parks/v1?code=DC&fby_change_set_id=2&fby_format=csv']);
+      expect(sent(requests)).toContain(request('code=DC&fby_change_set_id=2&fby_format=csv'));
       expect(total()).toBe('Page size1–2 of 2');
       expect(buttons()).toEqual(['Copy URL', 'Download CSV', 'Copy response body']);
       fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
@@ -735,14 +744,14 @@ describe('Documents', () => {
       const requests = stub({ '/config.json': ADDRESSED, [API]: (url): Stub => (url.searchParams.get('fby_format') === 'csv' ? { text: csv, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'X-Total-Count': '1' } } : { body: [{ code: 'DC', name: 'Devon Cliffs' }], headers: { 'X-Total-Count': '1' } }) }, [FLAT]);
       renderAt(`${AT}/2?code=DC&fby_page_size=1&fby_view=json&fby_open=0`);
       expect((await screen.findByLabelText('Response body')).textContent).toBe(JSON.stringify([{ code: 'DC', name: 'Devon Cliffs' }], null, 2));
-      expect(shown()).toEqual(['GET', 'https://filby.example.com/reference/projections/Parks/v1?fby_change_set_id=2&code=DC&fby_page_size=1']);
+      expect(shown()).toEqual(['GET', 'https://filby.example.com/reference/projections/Parks/v1?code=DC&fby_change_set_id=2&fby_page_size=1']);
 
       fireEvent.click((await views()).getByRole('link', { name: 'CSV' }));
       await waitFor(() => expect(location.search).toBe('?code=DC&fby_page_size=1&fby_view=csv&fby_open=0'));
       await waitFor(() => expect(screen.getByLabelText('Response body').textContent).toBe(csv));
-      expect(shown()).toEqual(['GET', 'https://filby.example.com/reference/projections/Parks/v1?fby_change_set_id=2&code=DC&fby_page_size=1&fby_format=csv']);
+      expect(shown()).toEqual(['GET', 'https://filby.example.com/reference/projections/Parks/v1?code=DC&fby_change_set_id=2&fby_format=csv&fby_page_size=1']);
 
-      expect(sent(requests)).toEqual([request('fby_change_set_id=2&code=DC&fby_page_size=1'), request('fby_change_set_id=2&code=DC&fby_page_size=1&fby_format=csv')]);
+      expect(sent(requests)).toEqual([request('code=DC&fby_change_set_id=2&fby_page_size=1'), request('code=DC&fby_change_set_id=2&fby_format=csv&fby_page_size=1')]);
       expect(requests.map(({ origin }) => origin).filter((origin) => origin !== 'http://localhost')).toEqual([]);
     });
 
