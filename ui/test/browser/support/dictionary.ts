@@ -13,12 +13,19 @@ export type Side = 'left' | 'right';
 export type SheetCell = { field: string; key: string };
 export type Shade = 'grey' | 'dark';
 export type RowMark = 'added' | 'changed' | 'deleted';
+export type Cells = string[][];
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z' };
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D' };
+const UNWANTED = {
+  'with a space at the end': (text: string) => `${text} `,
+  'with non-breaking spaces': (text: string) => text.replaceAll(' ', '\u00A0'),
+  'in curly quotes': (text: string) => `\u201C${text}\u201D`,
+};
+const UNWANTED_CLASSES = ['spaces at the start or end', 'invisible characters', 'typographic characters'];
 const BARS = { 'one bar': 1, 'two bars': 2 };
 const COLUMNS = { name: 'Projection', description: 'Description', 'number of change sets': 'Change sets' };
 
@@ -68,6 +75,9 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   EnumValue: [/([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*)/],
   EnumValues: [BLOCK, converters.list],
   Lines: [BLOCK, converters.list],
+  Cells: [BLOCK, async (text: string): Promise<Cells> => text.split('\n').map((line) => line.split('|').map((cell) => cell.trim()))],
+  UnwantedText: [new RegExp(`(.+) ${oneOf(Object.keys(UNWANTED)).source}`), async (text: string, how: string) => UNWANTED[how as keyof typeof UNWANTED](text)],
+  UnwantedClass: [oneOf(UNWANTED_CLASSES)],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

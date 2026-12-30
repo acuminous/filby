@@ -1,22 +1,29 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Maximize2, Plus, Redo2, RotateCcw, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { plural } from '../../format';
+import { formatClipboard, parseClipboard } from '../clipboard';
 import type { Change, Sheet } from '../sheet';
+import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, completed, formatJson, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch } from './Editor';
-import { type Mode, actionFor, historyFor, isClearing, isTyping } from './editing';
+import { type Mode, actionFor, historyFor, isClearing, isFillDown, isTyping } from './editing';
+import { fillEdits, stretched } from './filling';
 import './grid.css';
 import { landing } from './landing';
+import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto } from './pasting';
 import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
-import { EVERYTHING, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt, toSheet } from './selection';
+import { EVERYTHING, type Point, type Rect, START, type Selected, cellAt, clamped, columnsAt, holds, isMac, moveFor, moved, rangeOf, rowsAt, toSheet } from './selection';
 import { Tool, Toolbar } from './Toolbar';
+import { UnwantedBox } from './UnwantedBox';
 import { ValueBox } from './ValueBox';
 import { type View, ZOOMS, readView, writeView, zoomFrom } from './view';
 
 type Boxed = { row: number; column: number; text: string; edit: boolean };
+
+type Warned = { block: string[][]; found: Record<UnwantedClass, number> };
 
 type Hit = { type: 'all' } | { type: 'cell'; row: number; column: number } | { type: 'row'; row: number } | { type: 'column'; column: number };
 
@@ -55,7 +62,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const frame = useRef<number | null>(null);
-  const drag = useRef<'cells' | 'rows' | 'columns' | null>(null);
+  const drag = useRef<'cells' | 'rows' | 'columns' | 'fill' | null>(null);
+  const fillTo = useRef<Point | null>(null);
+  const ended = useRef(() => {});
+  const taken = useRef((_: ClipboardEvent) => {});
+  const back = useRef(false);
   const resize = useRef<{ name: string; from: number; width: number; now?: number } | null>(null);
   const wanted = useRef(false);
   const [, redraw] = useState(0);
@@ -69,6 +80,9 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const [boxed, setBoxed] = useState<Boxed | null>(null);
   const [layout, setLayout] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [filling, setFilling] = useState<Point | null>(null);
+  const [warned, setWarned] = useState<Warned | null>(null);
+  const [pasted, setPasted] = useState<{ written: number; cells: number } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const session = useRef<{ row: number; column: number; mode: Mode } | null>(null);
   const draft = useSignal('');
@@ -117,6 +131,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     return false;
   }, [sheet, rows, range.top, range.bottom, version]);
   const copiable = rows.length > 0 && current.kind !== 'columns' && current.kind !== 'all';
+  const preview = filling ? stretched(range, filling) : undefined;
+  const handled = current.kind === 'cells' && !editing;
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
   const latest = useRef({ scale, view });
@@ -172,6 +188,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
           (row) => linesOf(sheet.cells(row), tall),
         );
       if (resized) setLayout((count) => count + 1);
+      setPasted(null);
       redraw((count) => count + 1);
     });
   }, [sheet, lines]);
@@ -202,6 +219,10 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   }, [scale]);
 
   useLayoutEffect(() => {
+    if (back.current && !warned) {
+      back.current = false;
+      rest();
+    }
     if (!wanted.current) return;
     wanted.current = false;
     reveal(current);
@@ -216,12 +237,17 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     };
     const up = () => {
       const held = resize.current;
+      const filled = drag.current === 'fill';
       drag.current = null;
       resize.current = null;
+      if (filled) ended.current();
       if (held?.now === undefined) return;
       update({ widths: { ...latest.current.view.widths, [held.name]: Math.round(held.now) } });
       setResizing(null);
     };
+    const take = (event: Event) => taken.current(event as ClipboardEvent);
+    const CLIPBOARD = ['copy', 'cut', 'paste', 'beforecopy', 'beforecut', 'beforepaste'];
+    for (const type of CLIPBOARD) document.addEventListener(type, take);
     const keepHistory = (event: InputEvent) => {
       if (session.current && event.target !== area.current && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo')) event.preventDefault();
     };
@@ -232,6 +258,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
       removeEventListener('mousemove', move);
       removeEventListener('mouseup', up);
       document.removeEventListener('beforeinput', keepHistory, true);
+      for (const type of CLIPBOARD) document.removeEventListener(type, take);
       if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
   }, []);
@@ -423,6 +450,83 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
     stay(sheet.revert(toSheet(held.at, held.before, visible, !changedOnly)), held);
   };
 
+  const unhide = (first: number, last: number) => {
+    const hidden = hiddenOutside(sheet, latest.current.view.hidden, first, last);
+    if (hidden === latest.current.view.hidden) return visible;
+    update({ hidden: [...hidden] });
+    return sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
+  };
+
+  const taking = () => {
+    const held = reach();
+    const everyRow = (held.at.kind === 'columns' || held.at.kind === 'all') && !changedOnly;
+    return { held, everyRow, rows: held.before.slice(held.span.top, held.span.bottom + 1), columns: columnsIn(held.at.kind, visible, held.span, sheet.columns.length) };
+  };
+
+  const cut = () => {
+    const { held, everyRow, rows: gone, columns } = taking();
+    const change = sheet.clear({ rows: everyRow ? 'all' : gone, columns });
+    const shown = unhide(columns[0] ?? 0, columns.at(-1) ?? -1);
+    if (shown !== visible) select(remapped(held.at, visible, shown));
+    stay(change, held);
+  };
+
+  const put = (block: readonly (readonly string[])[]) => {
+    const { before, at, span } = reach();
+    const done = pasteInto(sheet, block, before, visible, { kind: at.kind, span });
+    if (!done) return;
+    select(landed(shownRows(), unhide(done.first, done.last), done, at.focus));
+    setPasted(done.written < done.cells ? { written: done.written, cells: done.cells } : null);
+    wanted.current = true;
+    rest();
+  };
+
+  const paste = (text: string) => {
+    const block = parseClipboard(text);
+    const found = unwantedIn(block);
+    if (found.edges + found.invisible + found.typographic > 0) setWarned({ block, found });
+    else put(block);
+  };
+
+  const settleUnwanted = (fixed?: UnwantedClass[]) => {
+    const held = warned;
+    back.current = true;
+    setWarned(null);
+    if (held && fixed) put(fixUnwanted(held.block, fixed));
+  };
+
+  taken.current = (event) => {
+    const data = event.clipboardData;
+    if (document.activeElement !== table.current) return;
+    event.preventDefault();
+    if (!data || event.type.startsWith('before')) return;
+    if (event.type === 'paste') {
+      if (data.types.includes('text/plain')) paste(data.getData('text/plain'));
+      return;
+    }
+    const { rows: lines, columns } = taking();
+    data.setData('text/plain', formatClipboard(copied(sheet, lines, columns)));
+    if (event.type === 'cut') cut();
+  };
+
+  const fill = (source: Rect, target: Rect) => sheet.edit(fillEdits(sheet, shownRows(), visible, source, target), 'pasted');
+
+  const fillDown = () => {
+    const { span } = reach();
+    if (span.bottom > span.top) fill({ ...span, bottom: span.top }, span);
+    rest();
+  };
+
+  ended.current = () => {
+    const { span } = reach();
+    const target = fillTo.current ? stretched(span, fillTo.current) : undefined;
+    fillTo.current = null;
+    setFilling(null);
+    if (!target) return;
+    fill(span, target);
+    select(cellAt({ row: target.top, column: target.left }, cellAt({ row: target.bottom, column: target.right })));
+  };
+
   const saveBox = (text: string) => {
     if (!boxed) return undefined;
     const [refusal] = sheet.edit([{ row: boxed.row, column: boxed.column, value: text.trim() }]).refused;
@@ -435,6 +539,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
       event.preventDefault();
       if (history === 'undo') undo();
       else redo();
+      return;
+    }
+    if (isFillDown(event, mac)) {
+      event.preventDefault();
+      fillDown();
       return;
     }
     if (event.key === 'F2' || isClearing(event) || isTyping(event)) {
@@ -469,6 +578,12 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
       resize.current = { name, from: event.clientX, width: view.widths[name] ?? WIDTH };
       return;
     }
+    if (event.target instanceof Element && event.target.closest('.sheet-fill')) {
+      event.preventDefault();
+      rest();
+      drag.current = 'fill';
+      return;
+    }
     const hit = hitOf(event.target);
     if (!hit) return;
     event.preventDefault();
@@ -488,6 +603,12 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
   const onMouseOver = (event: MouseEvent) => {
     const hit = drag.current ? hitOf(event.target) : undefined;
     if (!hit || hit.type === 'all') return;
+    if (drag.current === 'fill') {
+      if (hit.type !== 'cell') return;
+      fillTo.current = { row: hit.row, column: hit.column };
+      setFilling(fillTo.current);
+      return;
+    }
     if (drag.current === 'cells' && hit.type === 'cell') select(cellAt(hit, chosen.current));
     if (drag.current === 'rows' && hit.type !== 'column') select(rowsAt(hit.row, chosen.current));
     if (drag.current === 'columns' && hit.type !== 'row') select(columnsAt(hit.column, chosen.current));
@@ -577,6 +698,8 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         <span class="sheet-rule" />
         <Tool icon={Eraser} label="Clear" keys={mac ? '⌫' : 'Delete'} disabled={editing || (fixed && range.top === range.bottom && range.left === range.right)} onClick={clear} />
         <Tool icon={RotateCcw} label="Revert" disabled={editing || !revertable} onClick={revert} />
+        <span class="sheet-rule" />
+        <Tool icon={ArrowDownToLine} label="Fill down" keys={mac ? '⌘D' : 'Ctrl+D'} disabled={editing || range.top === range.bottom} onClick={fillDown} />
       </Toolbar>
       <div class="sheet-bar">
         <span class="sheet-name">
@@ -655,7 +778,6 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                   const cells = sheet.cells(row);
                   const within = position >= range.top && position <= range.bottom;
                   const status = sheet.status(row);
-                  const twin = sheet.isDuplicate(row);
                   return (
                     <tr key={row} data-status={status} aria-rowindex={position + 2} style={{ height: `${(tops[position + 1] ?? 0) - (tops[position] ?? 0)}px` }}>
                       <th scope="row" data-r={position} class={within ? 'lit' : ''}>
@@ -667,7 +789,9 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                         const active = position === focus.row && column === focus.column;
                         const kind = sheet.columns[index]?.kind === 'json' && !sheet.columns[index]?.list ? ' json' : '';
                         const state = sheet.isChanged(row, index) ? 'typed' : 'grey';
-                        const failing = twin && index < sheet.keyCount;
+                        const failing = sheet.failure(row, index) !== undefined;
+                        const corner = handled && position === range.bottom && column === range.right;
+                        const ahead = preview !== undefined && !chosen && holds(preview, position, column);
                         return (
                           // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a cell of a table with the grid role is a gridcell
                           <td
@@ -678,10 +802,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
                             aria-selected={chosen ? 'true' : undefined}
                             aria-readonly={sheet.isReadOnly(row, index) ? 'true' : undefined}
                             aria-invalid={failing ? 'true' : undefined}
-                            class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '')}
+                            class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '') + (corner ? ' corner' : '') + (ahead ? ' filling' : '')}
                             style={stuck[column]}
                           >
                             {cells[index]}
+                            {corner && <button type="button" class="sheet-fill" tabIndex={-1} aria-label="Fill" />}
                           </td>
                         );
                       })}
@@ -755,6 +880,11 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
           </button>
         )}
         <span class="sheet-gap" />
+        {pasted && (
+          <span class="sheet-pasted" role="status" aria-label="Pasted">
+            {pasted.written.toLocaleString()} of {pasted.cells.toLocaleString()} {pasted.cells === 1 ? 'cell' : 'cells'} pasted
+          </span>
+        )}
         <span class="sheet-zoom">
           <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Zoom out" title="Zoom out" disabled={view.zoom === ZOOMS[0]} onClick={() => update({ zoom: zoomFrom(view.zoom, -1) })}>
             <ZoomOut size={ICON} aria-hidden="true" />
@@ -768,6 +898,7 @@ function Grid({ sheet, id }: { sheet: Sheet; id: number }) {
         </span>
       </div>
       {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={boxed.text} mono={json} keys={mac ? '⌘Return' : 'Ctrl+Enter'} onSave={boxed.edit ? saveBox : undefined} onClose={() => setBoxed(null)} />}
+      {warned && <UnwantedBox found={warned.found} onPaste={settleUnwanted} onCancel={() => settleUnwanted()} />}
     </div>
   );
 }

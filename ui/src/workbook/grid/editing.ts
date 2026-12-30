@@ -22,6 +22,10 @@ export function historyFor({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed,
   return letter === 'y' && !shiftKey ? 'redo' : undefined;
 }
 
+export function isFillDown({ key, shiftKey, metaKey, ctrlKey, altKey }: Pressed, mac: boolean) {
+  return key.toLowerCase() === 'd' && !shiftKey && !altKey && (mac ? metaKey && !ctrlKey : ctrlKey && !metaKey);
+}
+
 export function actionFor(event: Pressed, { mode, offering }: { mode: Mode; offering: boolean }): Action | undefined {
   const { key, shiftKey, altKey, metaKey, ctrlKey } = event;
   if (key === 'Enter') return altKey ? { type: 'break' } : { type: 'commit', rows: shiftKey ? -1 : 1, columns: 0 };

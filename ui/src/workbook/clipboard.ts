@@ -1,7 +1,11 @@
 import type { Cell } from './values';
 
+const QUOTED = /"((?:[^"]|"")*)"(?=[\t\n]|$)/y;
+const PLAIN = /[^\t\n]*/y;
+
 export function formatClipboard(rows: readonly (readonly Cell[])[]) {
-  return rows.map((row) => row.map(formatCell).join('\t')).join('\n');
+  const text = rows.map((row) => row.map(formatCell).join('\t')).join('\n');
+  return rows.length > 0 && (text === '' || text.endsWith('\n')) ? `${text}\n` : text;
 }
 
 function formatCell(cell: Cell) {
@@ -13,28 +17,23 @@ export function parseClipboard(text: string): string[][] {
   const body = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
   const rows: string[][] = [];
   let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  for (let index = 0; index < body.length; index++) {
-    const char = body.charAt(index);
+  let at = 0;
+  while (at <= body.length) {
+    QUOTED.lastIndex = at;
+    const quoted = body.charAt(at) === '"' ? QUOTED.exec(body) : null;
     if (quoted) {
-      if (char !== '"') cell += char;
-      else if (body.charAt(index + 1) === '"') {
-        cell += '"';
-        index++;
-      } else quoted = false;
-    } else if (char === '"' && cell === '') quoted = true;
-    else if (char === '\t') {
-      row.push(cell);
-      cell = '';
-    } else if (char === '\n') {
-      row.push(cell);
+      row.push((quoted[1] ?? '').replaceAll('""', '"'));
+      at = QUOTED.lastIndex;
+    } else {
+      PLAIN.lastIndex = at;
+      row.push(PLAIN.exec(body)?.[0] ?? '');
+      at = PLAIN.lastIndex;
+    }
+    if (body.charAt(at) !== '\t') {
       rows.push(row);
       row = [];
-      cell = '';
-    } else cell += char;
+    }
+    at++;
   }
-  row.push(cell);
-  rows.push(row);
   return rows;
 }

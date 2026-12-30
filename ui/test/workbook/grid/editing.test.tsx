@@ -357,7 +357,7 @@ describe('the toolbar', () => {
     shown();
     const toolbar = screen.getByRole('toolbar', { name: 'Edit' });
     expect(toolbar.compareDocumentPosition(bar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add row', 'Copy row', 'Delete row', 'Clear', 'Revert']);
+    expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add row', 'Copy row', 'Delete row', 'Clear', 'Revert', 'Fill down']);
     expect(clearButton().title).toBe('Clear (Delete)');
     expect(clearButton().querySelector('svg')).not.toBeNull();
     expect(clearButton().textContent).toBe('Clear');

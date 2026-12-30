@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionFor, historyFor, isClearing, isTyping } from '../../../src/workbook/grid/editing';
+import { actionFor, historyFor, isClearing, isFillDown, isTyping } from '../../../src/workbook/grid/editing';
 
 const NONE = { shiftKey: false, metaKey: false, ctrlKey: false, altKey: false };
 const pressed = (key: string, held: Partial<typeof NONE> = {}) => ({ key, ...NONE, ...held });
@@ -115,5 +115,20 @@ describe('the keys for undo and redo', () => {
       expect(historyFor(pressed('z', { altKey: true, ctrlKey: true }), mac)).toBeUndefined();
       expect(historyFor(pressed('a', { metaKey: true, ctrlKey: !mac }), mac)).toBeUndefined();
     }
+  });
+});
+
+describe('the keys for fill down', () => {
+  it('are Command with D on macOS and Control with D elsewhere', () => {
+    expect(isFillDown(pressed('d', { metaKey: true }), true)).toBe(true);
+    expect(isFillDown(pressed('D', { ctrlKey: true }), false)).toBe(true);
+    expect(isFillDown(pressed('d', { ctrlKey: true }), true)).toBe(false);
+    expect(isFillDown(pressed('d', { metaKey: true }), false)).toBe(false);
+  });
+
+  it('are not a letter typed alone, with Shift, or with Alt', () => {
+    expect(isFillDown(pressed('d'), false)).toBe(false);
+    expect(isFillDown(pressed('d', { ctrlKey: true, shiftKey: true }), false)).toBe(false);
+    expect(isFillDown(pressed('d', { ctrlKey: true, altKey: true }), false)).toBe(false);
   });
 });

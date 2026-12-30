@@ -679,6 +679,18 @@ describe('paste', () => {
     ]);
   });
 
+  it('does not count as refused a value that the cell already holds', () => {
+    const sheet = loadedSheet();
+    sheet.deleteRows([GS]);
+    const change = sheet.paste({ rows: [DC, GS], column: CODE }, [
+      ['DC', '2026.0', 'One'],
+      ['GS', '2026', 'Golden Sands'],
+    ]);
+    expect(change.refused).toEqual([]);
+    expect(sheet.value(DC, NAME)).toBe('One');
+    expect(sheet.value(DC, SEASON)).toBe('2026');
+  });
+
   it('drops what falls beyond the last column', () => {
     const sheet = loadedSheet();
     sheet.paste({ rows: [DC], column: TAGS }, [['sand', 'beyond']]);
