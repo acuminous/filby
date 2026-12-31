@@ -79,7 +79,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.5",
-    "yadda": "^3.2.0"
+    "yadda": "^4.0.0"
   },
   "repository": {
     "type": "git",

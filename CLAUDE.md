@@ -45,7 +45,7 @@ One PR per issue, branched from `main`. Reference the issue with `Fixes #N`. The
 
 ## Browser tests
 
-Filby UI's browser tests are in `ui/test/browser` and run with `npm run test:browser --workspace ui`. They are written with [yadda](https://github.com/acuminous/yadda). Before adding or changing a feature file or a step library, read `docs/best-practices.md` in the yadda repository, with `feature-files.md`, `step-libraries.md`, `dictionaries.md` and `managing-state.md` beside it. The documents are in the repository and not in the npm package. Follow every rule in both parts of the best practices, and tell any agent you start the same.
+Filby UI's browser tests are in `ui/test/browser` and run with `npm run test:browser --workspace ui`. They are written with [yadda](https://github.com/acuminous/yadda). Before adding or changing a feature file or a step library, read `node_modules/yadda/AGENTS.md` and `node_modules/yadda/docs/best-practices.md`, with `feature-files.md`, `step-libraries.md`, `dictionaries.md` and `managing-state.md` beside it. The documents have been in the npm package since yadda 3.2.1. Follow every rule in both parts of the best practices, and tell any agent you start the same.
 
 ## Documentation is written from a prompt
 
