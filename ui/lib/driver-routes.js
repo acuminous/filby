@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -30,6 +30,8 @@ const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attemp
 export function isDriverRoute(pathname) {
   return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname) || CREATE_PATH.test(pathname);
 }
+
+export const CSV_LIMITS = { csv: { rowLimit: BODY_LIMIT, byteLimit: BODY_LIMIT } };
 
 export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
@@ -67,14 +69,14 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   }
 
   async function create(request, id, body) {
-    const { title, comment, migration, files, proposed } = body;
-    if (typeof title !== 'string' || typeof comment !== 'string' || typeof proposed !== 'boolean' || !isFile(migration) || !Array.isArray(files) || !files.every(isFile)) return json(400, { error: "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, a 'migration' and a list of 'files', each with a name and content" });
+    const { title, comment, migrations, proposed } = body;
+    if (typeof title !== 'string' || typeof comment !== 'string' || typeof proposed !== 'boolean' || !isMigrations(migrations)) return json(400, { error: "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, and a list of at least one of 'migrations', each a 'migration' and a list of its 'files', with a name and content for each" });
     const folder = servers.find((candidate) => candidate.id === id)?.drafts?.migrations;
     return placedAt(id, async (entry) => {
       if (folder === undefined) return json(404, { error: `Server '${id}' takes no drafts made in Filby UI` });
-      const fault = await unreadable(migration, files);
+      const fault = await unreadable(migrations);
       if (fault !== undefined) return json(422, { error: fault });
-      const result = await entry.driver.createDraft({ ...withSession(await current(request, entry)), server: id, title, comment, folder, migration: { name: migration.name, content: migration.content }, files: files.map(({ name, content }) => ({ name, content })), proposed });
+      const result = await entry.driver.createDraft({ ...withSession(await current(request, entry)), server: id, title, comment, folder, migrations: migrations.map(({ migration, files }) => ({ migration: fileOf(migration), files: files.map(fileOf) })), proposed });
       return json(200, result.ok ? { ok: true, value: { id: result.value.id, state: result.value.state } } : refused(result));
     });
   }
@@ -398,25 +400,51 @@ function isFile(value) {
   return typeof value === 'object' && value !== null && typeof value.name === 'string' && typeof value.content === 'string';
 }
 
+function isMigrations(value) {
+  return Array.isArray(value) && value.length > 0 && value.every((each) => typeof each === 'object' && each !== null && isFile(each.migration) && Array.isArray(each.files) && each.files.every(isFile));
+}
+
+function fileOf({ name, content }) {
+  return { name, content };
+}
+
 function isPlain(name) {
   return name.trim() !== '' && name !== '.' && name !== '..' && !/[\\/\0]/.test(name);
 }
 
-async function unreadable(migration, files) {
-  const names = [migration.name, ...files.map(({ name }) => name)];
+async function unreadable(migrations) {
+  const written = migrations.flatMap(({ migration, files }) => [migration, ...files]);
+  const names = written.map(({ name }) => name);
   const outside = names.find((name) => !isPlain(name));
   if (outside !== undefined) return `The file name '${outside}' is not the name of a file in a migrations folder`;
   const twice = names.find((name, index) => names.indexOf(name) !== index);
   if (twice !== undefined) return `More than one file is named ${twice}`;
   const directory = await mkdtemp(path.join(tmpdir(), 'filby-ui-draft-'));
   try {
-    for (const { name, content } of [migration, ...files]) await writeFile(path.join(directory, name), content);
-    renderMigrationFile(directory, migration.name);
+    for (const [index, each] of migrations.entries()) {
+      const fault = await unrendered(path.join(directory, String(index)), each);
+      if (fault !== undefined) return fault;
+    }
     return undefined;
-  } catch (err) {
-    return String(err.message).replaceAll(`${directory}${path.sep}`, '');
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function unrendered(directory, { migration, files }) {
+  const said = (err) => String(err.message).replaceAll(`${directory}${path.sep}`, '');
+  try {
+    await mkdir(directory);
+    for (const { name, content } of [migration, ...files]) await writeFile(path.join(directory, name), content);
+  } catch (err) {
+    return said(err);
+  }
+  try {
+    renderMigrationFile(directory, migration.name, CSV_LIMITS);
+    return undefined;
+  } catch (err) {
+    const message = said(err);
+    return message.startsWith(`${migration.name}: `) ? message : `${migration.name}: ${message}`;
   }
 }
 

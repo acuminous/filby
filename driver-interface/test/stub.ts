@@ -88,7 +88,13 @@ export type Fault =
   | 'mergesBehindDraft'
   | 'undeployedIgnoresDeployed'
   | 'undeployedReadsLastEntry'
-  | 'undeployedWithoutTouches';
+  | 'undeployedWithoutTouches'
+  | 'draftHoldsFirstMigrationOnly'
+  | 'migrationsShareNumber'
+  | 'touchesOfFirstMigrationOnly'
+  | 'updateRenumbersFirstMigrationOnly'
+  | 'checksFirstMigrationOnly'
+  | 'fileNamedByAnyMigration';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -107,7 +113,7 @@ export type StubOptions = {
 type StoredChange = Omit<Change, 'approver'> & { approver?: User; approvedAt?: string; packageVersion?: string };
 type StoredDraft = Omit<Draft, 'hints'>;
 type StoredRelease = Omit<Release, 'hints'>;
-type Made = { name: string; base: number };
+type Made = { names: string[]; base: number };
 type Operation = { operation?: string; effective?: string; name?: string; version?: number; frames?: { entity: string; version?: number }[]; changes?: { entity: string; version?: number }[] };
 
 const FOLDER = 'migrations';
@@ -296,6 +302,10 @@ export function createStub(options: StubOptions = {}): Fixture {
 
   function numbered(level: number, name: string) {
     return fault === 'draftKeepsGivenName' ? name : `${String(level).padStart(4, '0')}.${name}`;
+  }
+
+  function levelOf(level: number, index: number) {
+    return fault === 'migrationsShareNumber' ? level : level + index;
   }
 
   function isReadable(migration: DraftFile): Touched | undefined {
@@ -501,22 +511,25 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     ...(creates
       ? {
-          async createDraft({ session, server, title, comment, folder, migration, files, proposed }) {
+          async createDraft({ session, server, title, comment, folder, migrations: given, proposed }) {
             const acting = actor(session, draftsSupported);
             if (!acting.ok) return acting;
             if (server !== servers.first) return refusal(RefusalReason.NOT_FOUND, 'This server has no drafts');
-            const names = [migration.name, ...files.map((file) => file.name)];
+            const checked = fault === 'checksFirstMigrationOnly' ? given.slice(0, 1) : given;
+            const names = checked.flatMap(({ migration, files }) => [migration.name, ...files.map((file) => file.name)]);
             if (fault !== 'createsDraftOutsideFolder' && (folder !== FOLDER || !names.every(isPlain))) return refusal(RefusalReason.OTHER, 'A draft is written to the migrations folder');
-            if (fault !== 'createsDraftWithUnnamedFile' && (new Set(names).size !== names.length || files.some((file) => !migration.content.includes(file.name)))) return refusal(RefusalReason.OTHER, 'Each file of a draft is named once, and by its migration');
-            const touched = isReadable(migration);
-            if (!touched) return refusal(RefusalReason.OTHER, 'A draft holds at least one change set');
+            if (fault !== 'createsDraftWithUnnamedFile' && (new Set(names).size !== names.length || checked.some(({ migration, files }) => files.some((file) => !(fault === 'fileNamedByAnyMigration' ? checked.map((each) => each.migration) : [migration]).some(({ content }) => content.includes(file.name)))))) return refusal(RefusalReason.OTHER, 'Each file of a draft is named once, and by its migration');
+            const touched = checked.flatMap(({ migration }) => isReadable(migration) ?? []);
+            if (touched.length === 0 || touched.length !== checked.length) return refusal(RefusalReason.OTHER, 'Each migration of a draft holds at least one change set');
+            const held = fault === 'draftHoldsFirstMigrationOnly' ? given.slice(0, 1) : given;
             const id = next('draft');
             const level = nextLevel('default');
             const preparedAt = now();
-            const draft: StoredDraft = { id, title, comment, migrations: [{ namespace: 'default', level, name: numbered(level, migration.name) }], changeTypes: [ChangeType.MIGRATIONS], link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, author: acting.value, preparedAt, ...(proposed && fault !== 'draftNeverProposed' && { state: DraftState.PROPOSED, proposer: acting.value, proposedAt: preparedAt }) };
+            const added = held.map(({ migration }, index) => ({ namespace: 'default', level: levelOf(level, index), name: numbered(levelOf(level, index), migration.name) }));
+            const draft: StoredDraft = { id, title, comment, migrations: added, changeTypes: [ChangeType.MIGRATIONS], link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, author: acting.value, preparedAt, ...(proposed && fault !== 'draftNeverProposed' && { state: DraftState.PROPOSED, proposer: acting.value, proposedAt: preparedAt }) };
             drafts.push(draft);
-            made.set(id, { name: migration.name, base: (present[servers.first] as StoredChange[]).length });
-            touching.set(id, [touched]);
+            made.set(id, { names: held.map(({ migration }) => migration.name), base: (present[servers.first] as StoredChange[]).length });
+            touching.set(id, fault === 'touchesOfFirstMigrationOnly' ? touched.slice(0, 1) : touched);
             return answer(draftFor(draft, session));
           },
 
@@ -533,7 +546,11 @@ export function createStub(options: StubOptions = {}): Fixture {
             made.set(id, { ...origin, base: (present[servers.first] as StoredChange[]).length });
             const { proposer, proposedAt, ...rest } = draft;
             const kept = fault === 'updateWithdrawsProposal' ? { ...rest, state: DraftState.DRAFT } : draft;
-            return answer(draftFor(replaceDraft({ ...kept, migrations: [{ namespace: 'default', level, name: numbered(level, origin.name) }] }), session));
+            const renumbered = origin.names.map((name, index) => {
+              const at = fault === 'updateRenumbersFirstMigrationOnly' && index > 0 ? (draft.migrations[index] as Migration).level : levelOf(level, index);
+              return { namespace: 'default', level: at, name: numbered(at, name) };
+            });
+            return answer(draftFor(replaceDraft({ ...kept, migrations: renumbered }), session));
           },
 
           async listUndeployed({ session, server, deployed }) {
