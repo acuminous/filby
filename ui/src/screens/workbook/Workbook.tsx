@@ -36,14 +36,14 @@ export function WorkbookScreen() {
   if (session.state.status === 'loading' || lists.status === 'loading') return <Loading />;
   const user = session.state.user?.id;
   if (!user || lists.data.entities.length === 0) return <NoScreen />;
-  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook)} entities={lists.data.entities} proposeNow={server.workbook.proposeNow} />;
+  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook)} entities={lists.data.entities} />;
 }
 
 function NoScreen() {
   return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
 }
 
-function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities: EntitySummary[]; proposeNow: boolean }) {
+function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySummary[] }) {
   const state = workbook.state.value;
   const maxed = useSignal(false);
   const asking = useSignal<Asking | undefined>(undefined);
@@ -147,7 +147,7 @@ function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities
         </span>,
       )}
       {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
-      {creating.value && <Create summary={creating.value.summary} proposeNow={proposeNow} opener={creating.value.opener} onCreate={create} onCancel={() => (creating.value = undefined)} />}
+      {creating.value && <Create summary={creating.value.summary} opener={creating.value.opener} onCreate={create} onCancel={() => (creating.value = undefined)} />}
       <Properties workbook={workbook} />
       {state.refusal && (
         <p class="workbook-refusal">

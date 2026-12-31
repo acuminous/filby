@@ -147,6 +147,15 @@ describe('a change that ends', () => {
       ]);
     });
 
+    it('numbers the two change sets, and lists what is re-issued inside the first', async () => {
+      const later = [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 21, effective: '2027-09-01T00:00:00.000Z', description: 'Autumn prices' })];
+      await worked({ entities: [park('Park', 3, later), park('Beach', 2)] });
+      end('2027-03-01');
+      const regions = (await asked()).getAllByRole('region');
+      expect(regions.map((region) => region.querySelector('.position')?.textContent)).toEqual(['1 of 2', '2 of 2']);
+      expect(regions.map((region) => region.querySelectorAll('table.later').length)).toEqual([1, 0]);
+    });
+
     it('names each change set by its description, trimmed', async () => {
       await worked();
       fireEvent.input(box('Description'), { target: { value: '  Spring offer ' } });
@@ -167,7 +176,7 @@ describe('a change that ends', () => {
       const later = [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 20, effective: '2027-02-01T00:00:00.000Z', description: 'February prices' }), touching({ id: 21, effective: '2027-09-01T00:00:00.000Z', description: 'Autumn prices' })];
       await worked({ entities: [park('Park', 3, later), park('Beach', 2)] });
       end('2027-03-01');
-      const table = (await asked()).getByRole('table', { name: 'Re-issued' });
+      const table = (await asked()).getByRole('table', { name: '2 later change sets for the same entities will be re-issued' });
       expect([...table.querySelectorAll('tbody th')].map((heading) => heading.textContent)).toEqual(['February prices', 'Autumn prices']);
     });
   });
@@ -256,7 +265,7 @@ describe('a change that ends', () => {
     it('hands the driver two migrations in one draft, the change and then its expiry, with a CSV file of each for each entity', async () => {
       const opened = await worked();
       end('2027-03-01', '09:30');
-      fireEvent.click((await asked()).getByRole('button', { name: 'Create' }));
+      fireEvent.click((await asked()).getByRole('button', { name: 'Create and propose' }));
       await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       const [draft] = drafts(opened);
       expect(draft).toMatchObject({ title: '2027 prices', comment: 'Effective 2027-01-01 00:00 until 2027-03-01 09:30 UTC. Park: 1 added, 1 changed, 1 deleted. Beach: 1 deleted.', state: 'PROPOSED' });

@@ -1,7 +1,7 @@
 Feature: Creating a change set
 
 When her workbook is ready she turns it into a change set, which takes effect on the date of the workbook.
-It is made as a draft for the environment, proposed at once unless she says otherwise, and the workbook is then finished with.
+It is made as a draft for the environment, which she can propose as she creates it, and the workbook is then finished with.
 A change that she says will end is made as two change sets in the one draft.
 
 Background:
@@ -52,7 +52,7 @@ Rule: She is shown what the change set will change before it is created
         Park   | 0     | 1       | 0
         Beach  | 0     | 2       | 1
         ---------------------------------
-        But she is not warned that it re-issues any change set
+        But she is not told that any change set will be re-issued
 
     Scenario: An entity she has not changed is left out
 
@@ -71,7 +71,7 @@ Rule: She is shown what the change set will change before it is created
         And she has added Park
         And she has changed the name of DC to Devon Cliffs Resort
         When she asks for a change set
-        Then she is warned that it re-issues
+        Then she is told that 3 later change sets for the same entities will be re-issued
         --------------------------------------------------------------
         Change set                                | Effective from
         2026 season and Richmond becomes Skegness | 1 Mar 2026, 00:00
@@ -111,6 +111,7 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
         Entity | Added | Changed | Deleted
         Beach  | 1     | 1       | 0
         ---------------------------------
+        And they are numbered 1 of 2 and 2 of 2
 
     Scenario: A change that no longer ends goes back to one change set
 
@@ -128,7 +129,7 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
 
         Given she has said that the change ends on 1 September 2027
         And she has asked for a change set
-        When she creates it
+        When she creates and proposes it
         Then she sees that Summer names has the status Awaiting approval
         And it adds the migrations 0014.summer-names.yaml and 0015.summer-names-expiry.yaml, in that order
 
@@ -144,7 +145,7 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
             1 June 2027
             31 May 2027
 
-Rule: The change set is created as a draft, which is proposed at once unless she says otherwise
+Rule: The change set is created as a draft, which she can propose as she creates it
 
     Background:
 
@@ -152,21 +153,19 @@ Rule: The change set is created as a draft, which is proposed at once unless she
         And she has changed the name of HEADS_OF_AYR to Ayr Heads
         And she has asked for a change set
 
-    Scenario: Proposed at once
+    Scenario: Created and proposed
 
-        Then it will be created with the status Awaiting approval
-        When she creates it
+        When she creates and proposes it
         Then she is taken to the releases of the Staging environment of Park DB
         And she sees that Summer names has the status Awaiting approval
         And it adds the migration 0014.summer-names.yaml
         And it offers her Withdraw
 
-    Scenario: Kept as a draft
+    Scenario: Created without being proposed
 
-        When she chooses not to propose it now
-        Then it will be created with the status Draft
         When she creates it
-        Then she sees that Summer names has the status Draft
+        Then she is taken to the releases of the Staging environment of Park DB
+        And she sees that Summer names has the status Draft
         And it offers her Propose
 
     Scenario: Cancelled

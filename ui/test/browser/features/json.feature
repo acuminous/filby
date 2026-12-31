@@ -150,5 +150,5 @@ Rule: A row that holds JSON is written to a change set
     Scenario: The change set is created
 
         Given she has asked for a change set
-        When she creates it
+        When she creates and proposes it
         Then she sees that A closer look at the castle has the status Awaiting approval

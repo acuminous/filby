@@ -86,7 +86,7 @@ function notices(dialogue: HTMLElement) {
 }
 
 function notes(dialogue: HTMLElement) {
-  return texts(dialogue, ':scope > .version-error-row .notice.error');
+  return texts(dialogue, ':scope > .body > .version-error-row .notice.error');
 }
 
 function press(dialogue: HTMLElement, name: string) {

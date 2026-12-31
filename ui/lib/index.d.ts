@@ -76,7 +76,6 @@ export interface HooksOptions {
 export interface WorkbookOptions {
   timezone?: string;
   lockTimezone?: boolean;
-  proposeNow?: boolean;
   rowLimit?: number;
 }
 

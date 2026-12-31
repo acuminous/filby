@@ -9,6 +9,8 @@ import { addresses } from '../support/navigation.js';
 import { type Context, environmentOf } from '../support/world.js';
 
 const REISSUED = ['Change set', 'Effective from'];
+const CREATE = 'Create';
+const CREATE_AND_PROPOSE = 'Create and propose';
 
 export default library()
   .then('she cannot create a change set', async ({ page }) => {
@@ -36,6 +38,10 @@ export default library()
   })
   .then('it is the only change set', async ({ page }) => {
     await expect(changeSets(page), 'The change sets she is shown').toHaveCount(1);
+    await expect(changeSets(page).locator('.position'), 'The number on the only change set').toHaveCount(0);
+  })
+  .then('they are numbered $Numbering and $Numbering', async ({ page }, first: string, second: string) => {
+    await expect(changeSets(page).locator('.position'), 'The number on each change set').toHaveText([first, second]);
   })
   .then('she is told that the change does not end later than it takes effect', async ({ page }) => {
     await expect(refusal(page), 'Why no change set was offered').toHaveText('Effective until is not later than Effective from');
@@ -44,28 +50,30 @@ export default library()
     await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('tabpanel').getByRole('group', { name: 'Failures', exact: true })), 'Why no change set was offered').toBeVisible();
     await expect(asked(page), 'What the change set will change').toHaveCount(0);
   })
-  .then('she is warned that it re-issues\n$Reissued', async ({ page }, reissued: Row[]) => {
-    const listed = () => asked(page).getByRole('table', { name: 'Re-issued', exact: true }).locator('tbody tr').evaluateAll((rows, columns) => rows.map((row) => Object.fromEntries([...row.children].map((cell, index) => [columns[index], (cell.textContent ?? '').trim().replace(' at ', ', ')]))), REISSUED);
+  .then('she is told that $Count later change sets for the same entities will be re-issued\n$Reissued', async ({ page }, count: number, reissued: Row[]) => {
+    const listed = () => changeSets(page).first().getByRole('table', { name: `${count} later change sets for the same entities will be re-issued`, exact: true }).locator('tbody tr').evaluateAll((rows, columns) => rows.map((row) => Object.fromEntries([...row.children].map((cell, index) => [columns[index], (cell.textContent ?? '').trim().replace(' at ', ', ')]))), REISSUED);
     await expect.poll(listed, { message: 'The later change sets that the change set re-issues, earliest first' }).toEqual(reissued);
   })
-  .then('she is not warned that it re-issues any change set', async ({ page }) => {
+  .then('she is not told that any change set will be re-issued', async ({ page }) => {
     await expect(asked(page).locator('table.counts'), 'What the change set will change').toBeVisible();
-    await expect(asked(page).getByRole('table', { name: 'Re-issued', exact: true }), 'The later change sets that the change set re-issues').toHaveCount(0);
+    await expect(asked(page).locator('table.later'), 'The later change sets that the change set re-issues').toHaveCount(0);
   })
-  .then('it will be created with the status $Status', async ({ page }, status: string) => {
-    await expect(asked(page).getByRole('status'), 'The status the change set will be created with').toHaveText(status);
+  .when('she creates it', async (context) => {
+    await create(context, CREATE);
   })
-  .when('she chooses not to propose it now', async ({ page }) => {
-    await asked(page).getByRole('checkbox', { name: 'Propose now', exact: true }).uncheck();
+  .when('she creates and proposes it', async (context) => {
+    await create(context, CREATE_AND_PROPOSE);
   })
-  .given('she has created it', create)
-  .when('she creates it', create)
   .given('she has created a change set', async (context) => {
     await creator(context.page).click();
-    await create(context);
+    await create(context, CREATE);
+  })
+  .given('she has created and proposed a change set', async (context) => {
+    await creator(context.page).click();
+    await create(context, CREATE_AND_PROPOSE);
   })
   .when('she tries to create it', async ({ page }) => {
-    await confirm(page);
+    await confirm(page, CREATE);
   })
   .then('she is taken to the releases of the $Environment', async ({ page }, environment: Environment) => {
     await expect(page, 'The page she is taken to').toHaveURL(new RegExp(`${addresses.releases(environment)}$`));
@@ -96,14 +104,14 @@ export default library()
     await expect(refusal(page), 'Why no change set was offered').toHaveText(`${name} has different rows in force since the workbook loaded them`);
   });
 
-async function create({ page, world }: Context) {
-  await confirm(page);
+async function create({ page, world }: Context, button: string) {
+  await confirm(page, button);
   await expect(page, 'The page she is taken to').toHaveURL(new RegExp(`${addresses.releases(environmentOf(world))}$`));
   await expect(page.getByRole('heading', { name: 'Releases', exact: true }), 'The releases').toBeVisible();
 }
 
-async function confirm(page: Page) {
-  await asked(page).getByRole('button', { name: 'Create', exact: true }).click();
+async function confirm(page: Page, button: string) {
+  await asked(page).getByRole('button', { name: button, exact: true }).click();
 }
 
 function creator(page: Page) {

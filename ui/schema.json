@@ -240,11 +240,6 @@
           "type": "boolean",
           "default": false
         },
-        "proposeNow": {
-          "description": "Whether Propose now starts ticked when a user creates a change set, so that the change awaits approval unless they untick it. Set to false to start it unticked, so that the change is a draft unless they tick it.",
-          "type": "boolean",
-          "default": true
-        },
         "rowLimit": {
           "description": "Largest number of rows an entity may have in force for the Workbook to open it.",
           "type": "integer",
