@@ -2,7 +2,7 @@ import { ok, strictEqual as eq, deepEqual as deq } from 'node:assert';
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 
 import TestFilby from './TestFilby.js';
-import { until, once } from './until.js';
+import { until, once, reportNotifications } from './until.js';
 
 const config = {
   notifications: {
@@ -65,6 +65,7 @@ describe('Commencement', () => {
 
   before(async () => {
     filby = new TestFilby(config);
+    reportNotifications(filby);
     await filby.reset();
   });
 

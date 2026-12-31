@@ -241,23 +241,49 @@ describe('API', () => {
 
     it('should leave the map pin out when it is excluded', async () => {
       const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=HC&fby_include=Map%20Pin')).json();
-      deq(park.map_pin, { marker: { icon: 'castle', zoom: 12 } });
+      deq(park, { code: 'HC', map_pin: { marker: { icon: 'castle', zoom: 12 } } });
       const [without] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=HC&fby_exclude=Map%20Pin')).json();
       eq('map_pin' in without, false);
+      deq(Object.keys(without), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'also_known_as', 'amenities', 'beach_routes', 'seasons', 'models']);
     });
 
-    it('should respond with the beach routes and their beaches alone when they are named by their path', async () => {
+    it('should respond with the park codes and the beaches of their routes when the beaches are named by their path', async () => {
       const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=Beach%20Routes.Beach')).json();
-      deq(Object.keys(park), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'also_known_as', 'beach_routes']);
-      deq(Object.keys(park.beach_routes[0]), ['name', 'distance_metres', 'accessibility', 'beach']);
+      deq(Object.keys(park), ['code', 'beach_routes']);
+      deq(Object.keys(park.beach_routes[0]), ['name', 'beach']);
+      deq(Object.keys(park.beach_routes[0].beach), ['code', 'name', 'surfaces']);
+    });
+
+    it('should respond with the fields a client names and the park code', async () => {
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=Name&fby_include=Town')).json();
+      deq(park, { code: 'DC', name: 'Devon Cliffs', town: 'Exmouth' });
+      const [route] = (await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=Beach%20Routes.Distance%20Metres')).json())[0].beach_routes;
+      deq(Object.keys(route), ['name', 'distance_metres']);
+    });
+
+    it('should leave out the fields a client excludes, and still filter by them', async () => {
+      const parks = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&region=South%20West&fby_exclude=region&fby_exclude=also_known_as&fby_exclude=seasons&fby_exclude=models&fby_exclude=amenities&fby_exclude=beach_routes&fby_exclude=map_pin')).json();
+      ok(parks.length > 0);
+      deq(parks.find((park: any) => park.code === 'DC'), { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT' });
+      ok(parks.every((park: any) => !('region' in park)));
+    });
+
+    it('should refuse to leave out the park code', async () => {
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=10&fby_exclude=code');
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Projection 'Parks v1' always returns the key field 'code', so it cannot be excluded" });
+    });
+
+    it('should respond with the amenities whole when they are included', async () => {
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=Amenities')).json();
+      deq(Object.keys(park), ['code', 'amenities']);
+      deq(Object.keys(park.amenities[0].amenity), ['code', 'name', 'category', 'age_group', 'charge', 'vat_code']);
     });
 
     it('should refuse a request that leaves the amenities with nothing in them', async () => {
-      for (const query of ['fby_include=Amenities', 'fby_exclude=Amenities.Amenity']) {
-        const response = await get(`/api/projections/Parks/v1?fby_change_set_id=10&code=DC&${query}`);
-        eq(response.status, 400, query);
-        deq(await response.json(), { error: "Relation 'amenities' has no fields, so it must keep at least one of 'amenities.amenity'" }, query);
-      }
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_exclude=Amenities.Amenity');
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Relation 'amenities' would be left with nothing in it, so it must keep at least one of 'amenities.amenity'" });
     });
   });
 
@@ -739,7 +765,8 @@ describe('API', () => {
       deq(Object.keys(schema(document, 'Parks', 2).properties.models.items.properties.model.anyOf[0].properties.berths), ['type']);
 
       const beaches = schema(document, 'Beaches');
-      deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_exclude', 'fby_include', 'fby_format', 'If-None-Match']);
+      deq(document.paths['/projections/Beaches/v1'].get.parameters.find((parameter: any) => parameter.name === 'fby_exclude').schema.items.enum, ['name', 'surfaces']);
       deq(beaches.required, ['code', 'name', 'surfaces']);
 
       const grades = schema(document, 'Grades');

@@ -21,6 +21,8 @@ const DRIVER = '@filby/in-memory-driver';
 const SERVER = 'parks-staging';
 const ORIGIN = 'http://ui.test';
 const FOLDER = 'data/migrations';
+const TAGS = ['a,b', 'say "hi"', ' padded ', 'back\\slash', '', null, 'NULL', 'null', '{curly}', 'two\nlines', 'tab\there', "it's", 'plain', 'plain'];
+const FEATURES = ['Sea view, west', 'Says "quiet"', ' padded ', 'back\\slash', '{curly}', 'NULL', null, 'Hook-up', 'Hook-up'];
 const PITCHES = `- operation: ADD_ENTITY
   name: Pitch
   fields:
@@ -117,10 +119,40 @@ const PITCHES = `- operation: ADD_ENTITY
           Tags: []
           Features: []
           Sizes: []
-`;
 
-const TAGS = ['a,b', 'say "hi"', ' padded ', 'back\\slash', '', null, 'NULL', 'null', '{curly}', 'two\nlines', 'tab\there', "it's", 'plain', 'plain'];
-const FEATURES = ['Sea view, west', 'Says "quiet"', ' padded ', 'back\\slash', '{curly}', 'NULL', null, 'Hook-up', 'Hook-up'];
+- operation: ADD_CHANGE_SET
+  description: Pitches and plots 2028
+  effective: 2028-02-01T00:00:00Z
+  changes:
+    - entity: Pitch@1
+      action: SET
+      data:
+        - Code: B2
+          Name: Hillside
+          Opens: 2027-07-01T08:00:00Z
+          Notes: "Line one\\nLine two, with a comma"
+    - entity: Plot@1
+      action: SET
+      data:
+        - Code: P1
+          Name: One
+          Tags: ${JSON.stringify(TAGS)}
+          Features: ${JSON.stringify(FEATURES)}
+          Sizes: [1.50, null, -0.25]
+          Opens: ["2027-07-01T08:00:00Z", "2027-07-01T09:00:00Z", null]
+        - Code: P2
+          Name: Two
+          Tags: []
+          Features: []
+          Sizes: []
+          Opens: []
+        - Code: P3
+          Name: Three
+        - Code: P6
+          Name: Six
+          Tags: ["one, two", three]
+          Features: ["Sea view, west"]
+`;
 
 type Tab = { name: string; sheet: Sheet };
 
@@ -159,6 +191,7 @@ test.afterAll(async () => {
 });
 
 test('the rows of a workbook are in force from its date, as the workbook showed them', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Summer 2027: parks, beaches & pitches', date: '2027-06-01', time: '00:00', zone: 'Europe/London' };
   const [parks, beaches, models, seasons, pitches] = await opened(properties, ['Park', 'Beach', 'Model', 'Park Season', 'Pitch']);
   const before = await inForce(['Park', 'Beach', 'Model', 'Park Season', 'Pitch'], new Date(effectiveOf(properties).instant.getTime() - 1));
@@ -188,7 +221,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   const written = writeChangeSet(properties, frames);
   const draft = await create(written);
   expect(draft, 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0015.summer-2027-parks-beaches-pitches.beach.csv', '0015.summer-2027-parks-beaches-pitches.model.csv', '0015.summer-2027-parks-beaches-pitches.park-season.csv', '0015.summer-2027-parks-beaches-pitches.park.csv', '0015.summer-2027-parks-beaches-pitches.pitch.csv', '0015.summer-2027-parks-beaches-pitches.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.summer-2027-parks-beaches-pitches.beach.csv`, `${level}.summer-2027-parks-beaches-pitches.model.csv`, `${level}.summer-2027-parks-beaches-pitches.park-season.csv`, `${level}.summer-2027-parks-beaches-pitches.park.csv`, `${level}.summer-2027-parks-beaches-pitches.pitch.csv`, `${level}.summer-2027-parks-beaches-pitches.yaml`]);
 
   const changeSets = await read<EntityChangeSet[]>('/entities/Park/v1/change-sets');
   expect(changeSets.filter(({ description }) => description === properties.description).map(({ effective }) => effective), 'When the change set takes effect').toEqual(['2027-05-31T23:00:00.000Z']);
@@ -214,20 +247,24 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
 });
 
 test('a time of day in the workbook is the moment the change set takes effect, even in the hour the clocks repeat', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Autumn', date: '2027-10-31', time: '01:30', zone: 'Europe/London' };
   const { instant } = effectiveOf(properties);
   const [pitches] = await opened(properties, ['Pitch']);
+  const [before] = (await inForce(['Pitch'], new Date(instant.getTime() - 1))) as [Cell[][]];
   set(pitches, ['B2'], { notes: 'Line one\nLine two, with a comma' });
   expect(await failing([pitches], properties)).toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0016.autumn.pitch.csv', '0016.autumn.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.autumn.pitch.csv`, `${level}.autumn.yaml`]);
   const changeSets = await read<EntityChangeSet[]>('/entities/Pitch/v1/change-sets');
   expect(changeSets.filter(({ description }) => description === 'Autumn').map(({ effective }) => effective), 'When the change set takes effect, which is the moment the workbook loaded its rows for').toEqual([instant.toISOString()]);
   expect(['2027-10-31T00:30:00.000Z', '2027-10-31T01:30:00.000Z'], 'The two moments at which a clock in London reads 01:30 that day').toContain(instant.toISOString());
-  expect((await inForce(['Pitch'], instant))[0]?.[0], 'The pitch in force').toEqual(['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Line one\nLine two, with a comma', null]);
+  const [after] = (await inForce(['Pitch'], instant)) as [Cell[][]];
+  expect(rowOf(after, ['B2']), 'The pitch in force, with its new notes and its other values as they were').toEqual([...rowOf(before, ['B2']).slice(0, 3), 'Line one\nLine two, with a comma', ...rowOf(before, ['B2']).slice(4)]);
 });
 
 test('a list in a workbook is in force as the same values in the same order, and an empty list apart from NULL', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Plots 2027', date: '2027-11-15', time: '09:30', zone: 'Europe/London' };
   const { instant } = effectiveOf(properties);
   const [plots] = await opened(properties, ['Plot']);
@@ -248,7 +285,7 @@ test('a list in a workbook is in force as the same values in the same order, and
   const frame = framed(plots);
   expect([unwritable(frame), frame.emptied], 'What stops the tab being written').toEqual([[], []]);
   expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0017.plots-2027.plot.csv', '0017.plots-2027.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plots-2027.plot.csv`, `${level}.plots-2027.yaml`]);
 
   expect(await plotsAt(instant), 'The plots in force, as Filby serves them').toEqual({
     P1: { name: 'One', tags: TAGS, features: FEATURES, sizes: [1.5, null, -0.25], opens: ['2027-07-01T08:00:00.000Z', '2027-07-01T09:00:00.000Z', null] },
@@ -268,12 +305,13 @@ test('a list in a workbook is in force as the same values in the same order, and
 });
 
 test('a JSON value in a CSV file is stored as the value it spells, though a row that holds one is still not written', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Orchard', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
   const [pitches] = await opened(properties, ['Pitch']);
   set(pitches, ['C3'], { name: 'Old orchard' });
   expect(unwritable(framed(pitches)), 'The JSON fields that stop the tab being written').toEqual(['details']);
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0018.orchard.pitch.csv', '0018.orchard.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.orchard.pitch.csv`, `${level}.orchard.yaml`]);
   const [{ records }] = await pages('Pitch', new Date('2027-12-01T00:00:00.000Z'));
   expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toEqual({ hookup: false });
 });
@@ -286,6 +324,7 @@ test('a blank in a field that must hold a value fails the check, so it is never 
 });
 
 test('a workbook that ends puts back the rows that were in force before it, from the moment it ends', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Spring offer', date: '2028-03-01', time: '00:00', zone: 'Europe/London', endDate: '2028-04-01', endTime: '09:30' };
   const names = ['Park', 'Beach', 'Park Season', 'Pitch'];
   const starts = effectiveOf(properties).instant;
@@ -321,17 +360,17 @@ test('a workbook that ends puts back the rows that were in force before it, from
   expect(await create(written), 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
   const committed = await deploy(properties.description);
   expect(committed, 'The files the driver committed').toEqual([
-    '0019.spring-offer.beach.csv',
-    '0019.spring-offer.beach.ends.csv',
-    '0019.spring-offer.park-season.csv',
-    '0019.spring-offer.park-season.ends.csv',
-    '0019.spring-offer.park.csv',
-    '0019.spring-offer.park.ends.csv',
-    '0019.spring-offer.pitch.csv',
-    '0019.spring-offer.pitch.ends.csv',
-    '0019.spring-offer.yaml',
+    `${level}.spring-offer.beach.csv`,
+    `${level}.spring-offer.beach.ends.csv`,
+    `${level}.spring-offer.park-season.csv`,
+    `${level}.spring-offer.park-season.ends.csv`,
+    `${level}.spring-offer.park.csv`,
+    `${level}.spring-offer.park.ends.csv`,
+    `${level}.spring-offer.pitch.csv`,
+    `${level}.spring-offer.pitch.ends.csv`,
+    `${level}.spring-offer.yaml`,
   ]);
-  const migration = await readFile(path.join(migrations, '0019.spring-offer.yaml'), 'utf8');
+  const migration = await readFile(path.join(migrations, `${level}.spring-offer.yaml`), 'utf8');
   expect([...migration.matchAll(/source: "\.\/(.+)"/g)].map(([, name]) => name).sort(), 'The files the migration the driver committed reads, which are the files it committed').toEqual(committed.filter((name) => name.endsWith('.csv')));
 
   const changeSets = await read<EntityChangeSet[]>('/entities/Park/v1/change-sets');
@@ -359,6 +398,7 @@ test('a workbook that ends puts back the rows that were in force before it, from
 });
 
 test('a workbook that starts and ends before later change sets leaves the rows they put in force as they were', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Winter pop-up', date: '2026-01-10', time: '00:00', zone: 'Europe/London', endDate: '2026-02-01', endTime: '00:00' };
   const later = ['2026-03-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', '2027-06-01T00:00:00.000Z', '2028-03-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z'].map((moment) => new Date(moment));
   const starts = effectiveOf(properties).instant;
@@ -373,7 +413,7 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', also_known_as: '{}', opened: '2026-01-10' });
   expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(parks)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0020.winter-pop-up.park.csv', '0020.winter-pop-up.park.ends.csv', '0020.winter-pop-up.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.winter-pop-up.park.csv`, `${level}.winter-pop-up.park.ends.csv`, `${level}.winter-pop-up.yaml`]);
 
   const between = (await inForce(['Park'], starts))[0] as Cell[][];
   expect([between.some((row) => matches(row, ['XX'])), between.some((row) => matches(row, closed)), rowOf(between, renamed)[3]], 'Whether the added park and the deleted park are in force between the two moments, and the town of the changed park').toEqual([true, false, 'Pop-up town']);
@@ -384,6 +424,7 @@ test('a workbook that starts and ends before later change sets leaves the rows t
 });
 
 test('a workbook that ends puts back every list as it was, with an empty list apart from NULL', async () => {
+  const level = await nextLevel();
   const properties = { description: 'Plot trial', date: '2028-06-01', time: '00:00', zone: 'Europe/London', endDate: '2028-07-01', endTime: '00:00' };
   const starts = effectiveOf(properties).instant;
   const end = endOf(properties);
@@ -411,7 +452,7 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
   const frame = framed(plots);
   expect([unwritable(frame), unwritable(reversed(frame)), frame.emptied, reversed(frame).emptied], 'The JSON fields and empty values that stop either change set being written').toEqual([[], [], [], []]);
   expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0021.plot-trial.plot.csv', '0021.plot-trial.plot.ends.csv', '0021.plot-trial.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plot-trial.plot.csv`, `${level}.plot-trial.plot.ends.csv`, `${level}.plot-trial.yaml`]);
 
   expect(await plotsAt(starts), 'The plots in force between the two moments, as Filby serves them').toMatchObject({
     P1: { tags: ['plain'], features: ['Hook-up'], sizes: [], opens: null },
@@ -423,6 +464,11 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
   expect(await inForce(['Plot'], ends), 'The plots in force from the moment the workbook ends, as a workbook shows them').toEqual([before]);
   expect(await plotsAt(ends), 'The plots in force from the moment the workbook ends, as Filby serves them').toEqual(served);
 });
+
+async function nextLevel() {
+  const levels = (await readdir(migrations)).map((name) => Number.parseInt(name, 10)).filter(Number.isInteger);
+  return String(Math.max(...levels) + 1).padStart(4, '0');
+}
 
 async function applied() {
   await filby?.stop();
