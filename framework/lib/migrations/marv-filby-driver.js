@@ -1,6 +1,10 @@
+import path from 'node:path';
+
 import marvPgDriver from 'marv-pg-driver';
 
 import { renderMigration } from './render-migration.js';
+
+export const FILBY_MIGRATIONS = path.join(import.meta.dirname, '..', '..', 'migrations');
 
 export function marvFilbyDriver(config) {
   const pgDriver = marvPgDriver({ connection: config.database });
@@ -17,6 +21,7 @@ export function marvFilbyDriver(config) {
   }
 
   function runMigration(migration, cb) {
+    if (migration.directory === FILBY_MIGRATIONS) return pgDriver.runMigration(migration, cb);
     let script;
     try {
       script = renderMigration(migration, { csv: config.csv });

@@ -2,14 +2,13 @@ import path from 'node:path';
 
 import marv from 'marv/api/promise.js';
 
-import { marvFilbyDriver } from './marv-filby-driver.js';
+import { FILBY_MIGRATIONS, marvFilbyDriver } from './marv-filby-driver.js';
 import { sql } from '../database/sql.js';
 
 const MIGRATION_LOCK_KEY = 102105108098121;
 
 async function scanMigrations(config) {
-  const filbyDirectory = path.join(import.meta.dirname, '..', '..', 'migrations');
-  const directories = new Map([[filbyDirectory, undefined]]);
+  const directories = new Map([[FILBY_MIGRATIONS, undefined]]);
   for (const entry of config.migrations || ['migrations']) {
     const { path: directory, url } = typeof entry === 'string' ? { path: entry } : entry;
     const resolved = path.resolve(directory);

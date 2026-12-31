@@ -432,14 +432,12 @@ describe('Declarations', () => {
       ]);
     });
 
-    it('should report a null migration file for a change set inserted by a SQL migration', async (t) => {
+    it('should report a null migration file for a change set inserted with SQL', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION);
-      await applyLater(t.name, `
-        INSERT INTO fby_change_set (id, effective, description) VALUES
-          (fby_next_change_set_id(), '2020-04-05T00:00:00.000Z', '2020 VAT Rates');
-        INSERT INTO fby_data_frame (change_set_id, entity_id, action)
-          SELECT c.id, e.id, 'SET' FROM fby_change_set c, fby_entity e WHERE c.description = '2020 VAT Rates' AND e.name = 'VAT Rate';
-        `, 'sql');
+      await filby.withTransaction(async (tx) => {
+        await tx.query("INSERT INTO fby_change_set (id, effective, description) VALUES (fby_next_change_set_id(), '2020-04-05T00:00:00.000Z', '2020 VAT Rates')");
+        await tx.query("INSERT INTO fby_data_frame (change_set_id, entity_id, action) SELECT c.id, e.id, 'SET' FROM fby_change_set c, fby_entity e WHERE c.description = '2020 VAT Rates' AND e.name = 'VAT Rate'");
+      });
 
       const changeSets = await (await get('/projections/VAT%20Rates/v1/change-sets')).json();
       deq(changeSets.map(({ description, migration }) => ({ description, migration })), [
@@ -1010,10 +1008,10 @@ describe('Declarations', () => {
     return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
   }
 
-  async function applyLater(name, script, extension = 'yaml') {
+  async function applyLater(name, script) {
     const slug = name.replace(/ /g, '-').toLowerCase();
     await fs.promises.rm(path.join(import.meta.dirname, 'migrations', `001.${slug}.yaml`), { force: true });
-    await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', `002.${slug}.${extension}`), script, { encoding: 'utf-8' });
+    await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', `002.${slug}.yaml`), script, { encoding: 'utf-8' });
     return filby.init();
   }
 

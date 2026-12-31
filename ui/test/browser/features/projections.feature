@@ -12,7 +12,7 @@ Rule: A projection is found in the list of projections and opened from its row
     Scenario: Each projection is listed with its description and the entity at its root
 
         When she lists the projections
-        Then she sees 8 projections, including
+        Then she sees 9 projections, including
         ----------------------------------------------------------------------------------------------
         Projection | Description                                                         | Root
         Beaches v1 | The beaches the parks reach, with their surfaces                    | Beach v1

@@ -7,7 +7,7 @@ export function applied(overrides: Partial<ProjectionChangeSet> = {}): Projectio
 
 export function declaration(overrides: Partial<ProjectionDeclaration> = {}): ProjectionDeclaration {
   const root = overrides.root === undefined ? { name: 'Park', version: 1 } : overrides.root;
-  return { name: 'Parks', version: 1, description: 'Holiday parks and their seasons', root, dependencies: root ? [root] : [], fields: null, order: [], parameters: [], paging: null, nests: [], ...overrides };
+  return { name: 'Parks', version: 1, description: 'Holiday parks and their seasons', root, dependencies: root ? [root] : [], fields: null, order: [], parameters: [], paging: null, nests: [], query: null, columns: null, ...overrides };
 }
 
 export function nest(name: string, entity: string, on: Record<string, string>, overrides: Partial<ProjectionNest> = {}): ProjectionNest {
