@@ -1,6 +1,6 @@
 import { projectionArguments, parameterHint } from '../../naming.js';
 import { MissingFunctionError, RelationError } from '../../errors.js';
-import { HttpError, PROJECTION_PATH, findProjection, decode, getInteger, getTimestamp, json } from '../handler.js';
+import { HttpError, PROJECTION_PATH, findProjection, decode, getValue, getInteger, getTimestamp, json } from '../handler.js';
 import { getChangeSetInForce } from '../../change-sets/get-change-set-in-force.js';
 import { toChangeSet } from '../../mappers.js';
 import { sql } from '../../database/sql.js';
@@ -9,7 +9,8 @@ import { notInForce } from './change-set.js';
 import { canonicalQuery } from './canonical-query.js';
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
-const RESERVED = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format', 'fby_include', 'fby_exclude'];
+const SINGLE = ['fby_change_set_id', 'fby_at', 'fby_page', 'fby_page_size', 'fby_format'];
+const RESERVED = [...SINGLE, 'fby_include', 'fby_exclude'];
 const FORMATS = ['json', 'csv'];
 
 const routes = [
@@ -20,10 +21,11 @@ async function getProjection(filby, [, encoded, version], url, loadDocuments) {
   const name = decode(encoded, 'projection');
   return filby.withTransaction(async (tx) => {
     const projection = await findProjection(tx, name, Number(version));
+    const declaration = await getDeclaration(tx, projection);
+    refuseRepeats(url, declaration);
     if (!url.searchParams.has('fby_change_set_id')) return redirectToChangeSetInForce(tx, url, projection);
     if (url.searchParams.has('fby_at')) throw new HttpError(400, "Query parameter 'fby_at' cannot be combined with 'fby_change_set_id'");
     const changeSet = await findChangeSet(tx, getInteger(url, 'fby_change_set_id'));
-    const declaration = await getDeclaration(tx, projection);
     const parameters = getParameters(url, projection, declaration);
     const { page, size } = getPaging(url, declaration);
     const format = getFormat(url);
@@ -64,17 +66,18 @@ async function getDeclaration(tx, projection) {
   return { ...declaration, parameters };
 }
 
+function refuseRepeats(url, declaration) {
+  const declared = declaration.parameters.flatMap(projectionArguments).filter(({ array }) => !array);
+  for (const name of [...SINGLE, ...declared.map(({ name }) => name)]) getValue(url, name);
+}
+
 function getParameters(url, projection, declaration) {
   const declared = declaration.parameters.flatMap(projectionArguments);
   for (const key of new Set(url.searchParams.keys())) {
     if (RESERVED.includes(key)) continue;
     if (!declared.some(({ name }) => name === key)) throw new HttpError(400, `Projection '${projection.key}' has no parameter '${key}'${parameterHint(declared.map(({ name }) => name))}`);
   }
-  return Object.fromEntries(declared.filter(({ name }) => url.searchParams.has(name)).map(({ name, array }) => {
-    const values = url.searchParams.getAll(name);
-    if (!array && values.length > 1) throw new HttpError(400, `Query parameter '${name}' must not be repeated`);
-    return [name, array ? values : values[0]];
-  }));
+  return Object.fromEntries(declared.filter(({ name }) => url.searchParams.has(name)).map(({ name, array }) => [name, array ? url.searchParams.getAll(name) : getValue(url, name)]));
 }
 
 function getRelations(url) {
@@ -102,7 +105,7 @@ function getPaging(url, declaration) {
 }
 
 function getFormat(url) {
-  const format = url.searchParams.get('fby_format') ?? 'json';
+  const format = getValue(url, 'fby_format') ?? 'json';
   if (!FORMATS.includes(format)) throw new HttpError(400, "Query parameter 'fby_format' must be 'json' or 'csv'");
   return format;
 }
@@ -128,7 +131,7 @@ function link(url, page, rel) {
 }
 
 function getPositiveInteger(url, name) {
-  const value = url.searchParams.get(name);
+  const value = getValue(url, name);
   if (value === null) return undefined;
   if (!POSITIVE_INTEGER.test(value)) throw new HttpError(400, `Query parameter '${name}' must be a positive integer`);
   return Number(value);

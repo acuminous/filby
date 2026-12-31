@@ -272,6 +272,17 @@ describe('HTTP', () => {
       deq(await response.json(), { error: "Query parameter 'version' must be an integer" });
     });
 
+    it('should respond with 400 when a parameter is repeated', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      for (const [name, query] of [['projection', 'projection=VAT%20Rates&version=1&projection=VAT%20Rates'], ['version', 'projection=VAT%20Rates&version=1&version=2'], ['since', `projection=VAT%20Rates&version=1&since=${changeSetId}&since=${changeSetId}`]]) {
+        const response = await get(`/changelog?${query}`);
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: `Query parameter '${name}' must not be repeated` }, query);
+      }
+    });
+
     it('should respond with 400 when since is not an integer', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
@@ -505,6 +516,16 @@ describe('HTTP', () => {
       deq(await response.json(), { error: "Query parameter 'version' must be an integer" });
     });
 
+    it('should respond with 400 when a parameter is repeated', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const [name, query] of [['projection', 'projection=VAT%20Rates&version=1&projection=VAT%20Rates'], ['version', 'projection=VAT%20Rates&version=1&version=2'], ['at', 'at=2020-06-01T00:00:00Z&at=2020-06-01T00:00:00Z']]) {
+        const response = await get(`/changeset?${query}`);
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: `Query parameter '${name}' must not be repeated` }, query);
+      }
+    });
+
     it('should respond with 400 when at is not an ISO 8601 timestamp with a time zone offset', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
@@ -573,17 +594,42 @@ describe('HTTP', () => {
       }
     });
 
-    it('should redirect to a destination that serves the page and format the request would have been served', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
+    it('should respond with 400 when a Filby parameter that takes one value is repeated', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+      const pinned = `fby_change_set_id=${changeSetId}`;
+
+      const queries = [
+        ['fby_page', 'fby_page=3&fby_page=2'],
+        ['fby_page', 'fby_page=2&type=standard&fby_page=2'],
+        ['fby_page_size', 'fby_page_size=1&fby_page_size=2'],
+        ['fby_format', 'fby_format=json&fby_format=csv'],
+        ['fby_at', 'fby_at=2020-06-01T00:00:00Z&fby_at=2020-06-01T00:00:00Z'],
+        ['fby_page', `${pinned}&fby_page=3&fby_page=2`],
+        ['fby_page', `${pinned}&fby_page=2&fby_page=2`],
+        ['fby_page_size', `fby_page_size=1&${pinned}&fby_page_size=1`],
+        ['fby_format', `${pinned}&fby_format=json&fby_format=json`],
+        ['fby_at', `${pinned}&fby_at=2020-06-01T00:00:00Z&fby_at=2021-06-01T00:00:00Z`],
+        ['fby_change_set_id', `${pinned}&${pinned}`],
+        ['fby_change_set_id', `${pinned}&fby_change_set_id=999999`],
+      ];
+      for (const [name, query] of queries) {
+        const response = await get(`/projections/VAT%20Rates/v1?${query}`);
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: `Query parameter '${name}' must not be repeated` }, query);
+        eq(response.headers.get('Cache-Control'), 'no-cache', query);
+      }
+    });
+
+    it('should redirect a request that repeats fby_include or fby_exclude', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
-      const redirect = await get('/projections/VAT%20Rates/v1?fby_page_size=1&fby_page=3&fby_format=json&fby_page=2&fby_page_size=2&fby_format=csv&fby_page=3');
-      eq(redirect.status, 307);
-      eq(redirect.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=json&fby_format=csv&fby_page=3&fby_page=2&fby_page=3&fby_page_size=1&fby_page_size=2`);
-
-      const response = await get(redirect.headers.get('Location'));
-      eq(response.status, 200);
-      deq((await response.json()).map(({ type }) => type), ['c']);
+      for (const name of ['fby_include', 'fby_exclude']) {
+        const response = await get(`/projections/VAT%20Rates/v1?${name}=b&${name}=a&${name}=b`);
+        eq(response.status, 307, name);
+        eq(response.headers.get('Location'), `/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&${name}=a&${name}=b`, name);
+      }
     });
 
     it('should redirect requests that differ in their encoding to one address', async (t) => {
@@ -968,6 +1014,16 @@ describe('HTTP', () => {
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard&type=zero`);
       eq(response.status, 400);
       deq(await response.json(), { error: "Query parameter 'type' must not be repeated" });
+    });
+
+    it('should respond with 400 when a parameter that is not an in match is repeated in a request without a change set id', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
+
+      for (const query of ['type=standard&type=zero', 'type=standard&type=standard', 'above=0.1&types=zero&above=0.1']) {
+        const response = await get(`/projections/VAT%20Rates/v1?${query}`);
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: `Query parameter '${query.split('=')[0]}' must not be repeated` }, query);
+      }
     });
 
     it('should respond with 400 when a parameter value cannot be converted', async (t) => {

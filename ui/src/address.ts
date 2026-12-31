@@ -59,12 +59,9 @@ export function arrange(query: URLSearchParams, parameters: ProjectionParameter[
   return new URLSearchParams([...declared, ...others, ...last].flatMap((key) => query.getAll(key).map((value) => [key, value])));
 }
 
-// Filby reads the first value of a parameter that takes one, so a repeat of one keeps the order it was sent in.
-const SINGLE = ['fby_at', 'fby_change_set_id', 'fby_format', 'fby_page', 'fby_page_size'];
-
 export function canonical(query: URLSearchParams) {
-  const entries = [...query].sort(([name, value], [otherName, otherValue]) => compare(name, otherName) || (SINGLE.includes(name) ? 0 : compare(value, otherValue)));
-  return new URLSearchParams(entries.filter(([name, value], index) => SINGLE.includes(name) || name !== entries[index - 1]?.[0] || value !== entries[index - 1]?.[1]));
+  const entries = [...query].sort(([name, value], [otherName, otherValue]) => compare(name, otherName) || compare(value, otherValue));
+  return new URLSearchParams(entries.filter(([name, value], index) => name !== entries[index - 1]?.[0] || value !== entries[index - 1]?.[1]));
 }
 
 function compare(a: string, b: string) {
@@ -77,7 +74,15 @@ export function apiQuery(query: URLSearchParams) {
   const next = new URLSearchParams(query);
   for (const key of [...DOCUMENTS, 'fby_change_set_id', 'fby_format']) next.delete(key);
   if (viewIn(query) === 'csv') next.set('fby_format', 'csv');
-  return canonical(next);
+  return canonical(once(next, [...PAGING, 'fby_at']));
+}
+
+function once(query: URLSearchParams, keys: string[]) {
+  for (const key of keys) {
+    const value = query.get(key);
+    if (value !== null) query.set(key, value);
+  }
+  return query;
 }
 
 // An entity's change sets take its key fields and nothing else, so Filby's parameters and the page's own are left out.
@@ -89,5 +94,5 @@ export function keyQuery(query: URLSearchParams, parameters: ProjectionParameter
 export function recordsQuery(query: URLSearchParams, parameters: ProjectionParameter[], view: View = 'table') {
   const next = new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || PAGING.includes(key)));
   if (view === 'csv') next.set('fby_format', 'csv');
-  return next;
+  return once(next, PAGING);
 }
