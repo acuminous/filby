@@ -28,6 +28,10 @@ export default library()
     const change = changeOf(world);
     await expect(rowFor(page, change).locator('.change').getByText(migration, { exact: true }), `The migration that ${change} adds`).toBeVisible();
   })
+  .then('it adds the migrations $Migration and $Migration, in that order', async ({ page, world }, first: string, second: string) => {
+    const change = changeOf(world);
+    await expect(rowFor(page, change).locator('.change .files li'), `The migrations that ${change} adds, in order`).toHaveText([first, second]);
+  })
   .then('she sees that $Change is $Currency', async ({ page, world }, change: string, currency: string) => {
     world.change = change;
     await expect(rowFor(page, change).locator('.standing .currency'), `Whether ${change} is behind or overtaken`).toHaveText(currency);

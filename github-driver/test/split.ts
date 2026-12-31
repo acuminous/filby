@@ -23,7 +23,11 @@ export const needsADriverThatCreatesDrafts = [
   'A draft that is behind or overtaken cannot be merged',
   'Migrations that are merged and not deployed are listed newest first, with what each touches',
   'A merged draft made in the UI is listed as not deployed, with what it touches',
-  'Without a signed-in user, the driver lists undeployed migrations where its access says it reads changes and refuses otherwise',
+  'Without a signed-in user, the driver lists undeployed migrations where its access says it reads changes and refuses otherwise',  'A draft of two migrations gives them consecutive numbers, in the order it was given them',
+  'A merged draft of two migrations is one change that adds both, and each is listed as not deployed with what it touches',
+  'Updating a draft of two migrations that is behind gives both the next numbers, and keeps their order',
+  'A draft of two migrations is overtaken by a change set that counts against either of them',
+  'A draft of two migrations is not created when either of them would be refused alone',
 ];
 
 export const inapplicable = [
