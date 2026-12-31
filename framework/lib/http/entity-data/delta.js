@@ -32,8 +32,8 @@ const schemas = {
   }),
 };
 
-async function getDelta(filby, match, { entityPaging }, url) {
-  return filby.withTransaction(async (tx) => {
+async function getDelta(_, match, { entityPaging, withSnapshot }, url) {
+  return withSnapshot(async (tx) => {
     const entity = await loadEntity(tx, match);
     const request = await getPageRequest(tx, url, entity, entityPaging);
     const { rows: [{ change_set_id: previousId }] } = await tx.query(sql.changeSets.getPreviousLive, [request.changeSetId]);

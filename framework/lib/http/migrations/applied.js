@@ -39,9 +39,9 @@ const schemas = {
   }),
 };
 
-async function listApplied(filby, _, { migrationFile }, url) {
+async function listApplied(_filby, _match, { migrationFile, withSnapshot }, url) {
   const paging = getPaging(url, PAGING);
-  return filby.withTransaction(async (tx) => {
+  return withSnapshot(async (tx) => {
     const { rows, total } = await loadPage(tx, (limit) => `${sql.migrations.listAppliedNewestFirst} ${limit}`, [], paging);
     const migrations = rows.map(({ namespace, level, comment, applied }) => ({ namespace, level, comment, applied, file: migrationFile(namespace, level) }));
     return json(200, migrations, pageHeaders(url, paging, migrations, total));

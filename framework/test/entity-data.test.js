@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { strictEqual as eq, deepEqual as deq, deepStrictEqual, match } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
+import pg from 'pg';
 import YAML from 'yaml';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import Ajv from 'ajv/dist/2020.js';
@@ -485,6 +486,69 @@ describe('Entity data', () => {
         deq(await response.json(), { error: "Query parameter 'type' must not be repeated" }, route);
       }
     });
+  });
+
+  describe('Changes made while a page is read', () => {
+
+    it('should return the entries that the total of the delta counts when a frame is deleted between its reads', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
+      const route = `${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+      interrupt(t, { after: 'fby_key_0' }, () => deleteRate('r3'));
+
+      const response = await get(route);
+      eq(response.headers.get('X-Total-Count'), '5');
+      deq(await getTypes(response), ['r0', 'r1', 'r2', 'r3', 'r4']);
+
+      const later = await get(route);
+      eq(later.headers.get('X-Total-Count'), '4');
+      deq(await getTypes(later), ['r0', 'r1', 'r2', 'r4']);
+    });
+
+    it('should count the records there were when a page past the end of the aggregate was read', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
+      const route = `${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=5`;
+      interrupt(t, { after: 'WITH latest' }, () => deleteRate('r3'));
+
+      const response = await get(`${route}&fby_page=2`);
+      deq(await response.json(), []);
+      eq(response.headers.get('X-Total-Count'), '5');
+
+      eq((await get(route)).headers.get('X-Total-Count'), '4');
+    });
+
+    for (const view of VIEWS) {
+      it(`should serve the ${view} when the entity is changed as the request starts`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1']));
+        const route = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+        interrupt(t, { before: 'FOR SHARE' }, () => filby.withTransaction((tx) => tx.query("UPDATE fby_entity SET description = 'Changed' WHERE name = 'VAT Rate'")));
+
+        const response = await get(route);
+        eq(response.status, 200);
+        deq(await getTypes(response), ['r0', 'r1']);
+      });
+    }
+
+    function deleteRate(type) {
+      return filby.withTransaction((tx) => tx.query('DELETE FROM fby_data_frame WHERE id = (SELECT fby_frame_id FROM vat_rate_v1 WHERE type = $1)', [type]));
+    }
+
+    function interrupt(t, { before, after }, act) {
+      const { query } = pg.Client.prototype;
+      let pending = true;
+      t.mock.method(pg.Client.prototype, 'query', async function intercept(...args) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '';
+        const due = (pattern) => pending && pattern !== undefined && text.includes(pattern);
+        if (due(before)) {
+          pending = false;
+          await act();
+        }
+        const waiting = due(after);
+        if (waiting) pending = false;
+        const result = await query.apply(this, args);
+        if (waiting) await act();
+        return result;
+      });
+    }
   });
 
   describe('Paging', () => {

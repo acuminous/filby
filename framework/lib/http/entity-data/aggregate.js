@@ -36,8 +36,8 @@ function responses() {
   return all;
 }
 
-async function getAggregate(filby, match, { entityPaging }, url) {
-  return filby.withTransaction(async (tx) => {
+async function getAggregate(_, match, { entityPaging, withSnapshot }, url) {
+  return withSnapshot(async (tx) => {
     const entity = await loadEntity(tx, match);
     const request = await getPageRequest(tx, url, entity, entityPaging, [FORMAT_PARAMETER.name]);
     const format = getFormat(url);
