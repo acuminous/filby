@@ -78,6 +78,19 @@ describe('References', () => {
       deq(await getReferences('Rate'), [PARK_REFERENCE, SEASON_REFERENCE]);
     });
 
+    it('should record a reference declared on a field in a list of fields', async (t) => {
+      const fields = [{ name: 'Park Code', type: 'TEXT', references: 'Park@1' }, { name: 'Amenity Code', type: 'TEXT', references: 'Amenity@1' }];
+      await apply(t, PARK, AMENITY, { ...PARK_AMENITY, fields });
+
+      deq(await getReferences('Park Amenity'), [PARK_REFERENCE, AMENITY_REFERENCE]);
+    });
+
+    it('should record the references declared by a JSON migration', async (t) => {
+      await filby.applyJson(t.name, JSON.stringify([SEASON, RATE]));
+
+      deq(await getReferences('Rate'), [SEASON_REFERENCE]);
+    });
+
     it('should accept a reference declared on the entity to a key of one field', async (t) => {
       await apply(t, PARK, { ...SEASON, references: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] });
 
