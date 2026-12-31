@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { findingFor } from '../../../src/workbook/grid/editing';
-import { NOTHING, beside, columnsOf, foundIn, indexOf, matchAt, replace, search, searching } from '../../../src/workbook/grid/finding';
+import { NOTHING, beside, columnsOf, foundIn, indexOf, matchAt, readable, replace, search, searching } from '../../../src/workbook/grid/finding';
 import { CODE, DETAILS, GRADE, NAME, OPEN, PRICE, SEASON, TAGS, loadedSheet } from '../fixtures';
 
 const [DC, GS, PR, RP] = [0, 1, 2, 3];
@@ -226,6 +226,167 @@ describe('a replacement', () => {
     const found = search(sheet, sheet.rows, anyCase('8.00'));
     replace(sheet, sheet.rows, found, found.codes.keys(), { text: '8.00', matchCase: false }, '');
     expect(sheet.value(GS, PRICE)).toBeNull();
+  });
+});
+
+describe('a search for a regular expression', () => {
+  const pattern = (text: string, column?: number, matchCase = false) => ({ ...anyCase(text, column), matchCase, kind: 'regex' as const });
+  const cells = (sheet: ReturnType<typeof loadedSheet>, query: ReturnType<typeof pattern>) => {
+    const found = search(sheet, sheet.rows, query);
+    return found.codes.map((_, index) => matchAt(found, index)).map((match) => `${match?.position}:${match?.column}`);
+  };
+
+  it('reads the text as a pattern', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(cells(sheet, pattern('^(Golden|Rockley)'))).toEqual([`${GS}:${NAME}`, `${RP}:${NAME}`]);
+    expect(cells(sheet, pattern('\\d+\\.\\d\\d$'))).toEqual([`${DC}:${PRICE}`, `${GS}:${PRICE}`]);
+    expect(cells(sheet, pattern('(sands)'))).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`, `${RP}:${TAGS}`]);
+  });
+
+  it('matches the case of the pattern when it must match case', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(cells(sheet, pattern('s[a-z]+s', undefined, true))).toEqual([`${RP}:${TAGS}`]);
+    expect(cells(sheet, pattern('s[a-z]+s'))).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`, `${RP}:${TAGS}`]);
+  });
+
+  it('reads each value of a list by itself, so the start and the end are those of a value', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(cells(sheet, pattern('^cliff$'))).toEqual([`${DC}:${TAGS}`]);
+    expect(cells(sheet, pattern('sea.*cliff'))).toEqual([]);
+    expect(cells(sheet, pattern('^\\{', TAGS))).toEqual([]);
+  });
+
+  it('finds nothing for a pattern that cannot be read, and says that it cannot', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(cells(sheet, pattern('(sands'))).toEqual([]);
+    expect(cells(sheet, pattern('[a-'))).toEqual([]);
+    expect(readable({ text: '(sands', kind: 'regex' })).toBe(false);
+    expect(readable({ text: '(sands)', kind: 'regex' })).toBe(true);
+    expect(readable({ text: '(sands', kind: 'text' })).toBe(true);
+    expect(readable({ text: '(sands' })).toBe(true);
+  });
+
+  it('finds no cell for a match of nothing, and only the cells where the pattern matches some text', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(cells(sheet, pattern('^'))).toEqual([]);
+    expect(cells(sheet, pattern('$'))).toEqual([]);
+    expect(cells(sheet, pattern('x*'))).toEqual([]);
+    expect(cells(sheet, pattern('\\b'))).toEqual([]);
+    expect(cells(sheet, pattern('k*', NAME))).toEqual([`${RP}:${NAME}`]);
+    expect(cells(sheet, pattern('C*', CODE, true))).toEqual([`${DC}:${CODE}`]);
+  });
+
+  it('finds the same cells each time it runs', () => {
+    const sheet = loadedSheet(PARKS);
+    const query = pattern('a', NAME);
+    expect(cells(sheet, query)).toEqual(cells(sheet, query));
+    expect(cells(sheet, query)).toHaveLength(3);
+  });
+});
+
+describe('a search for a regular expression that takes too long', () => {
+  const ticking = (step: number) => {
+    let now = 0;
+    return vi.spyOn(performance, 'now').mockImplementation(() => (now += step));
+  };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('pauses after every row, so that the page can answer between them', () => {
+    const sheet = loadedSheet(PARKS);
+    const run = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' });
+    let pauses = 0;
+    while (!run.next().done) pauses++;
+    expect(pauses).toBe(PARKS.length);
+  });
+
+  it('is given up once it has worked for two seconds, and finds nothing', () => {
+    const sheet = loadedSheet(PARKS);
+    ticking(800);
+    expect(search(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' })).toEqual({ codes: [], width: sheet.columns.length, abandoned: true });
+  });
+
+  it('is not given up for the time the page spends elsewhere between rows', () => {
+    const sheet = loadedSheet(PARKS);
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const run = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' });
+    let step = run.next();
+    while (!step.done) {
+      now += 1_000_000;
+      step = run.next();
+    }
+    expect(step.value.codes).toHaveLength(3);
+    expect(step.value.abandoned).toBeUndefined();
+  });
+
+  it('never gives up a search for text', () => {
+    const sheet = loadedSheet(PARKS);
+    ticking(10_000);
+    expect(search(sheet, sheet.rows, anyCase('sands')).codes).toHaveLength(3);
+  });
+});
+
+describe('a replacement for a regular expression', () => {
+  const pattern = (text: string, column?: number) => ({ ...anyCase(text, column), kind: 'regex' as const });
+  const swapped = (sheet: ReturnType<typeof loadedSheet>, query: ReturnType<typeof pattern>, replacement: string) => {
+    const found = search(sheet, sheet.rows, query);
+    return replace(sheet, sheet.rows, found, found.codes.keys(), query, replacement);
+  };
+
+  it('changes each stretch of text the pattern matches', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(swapped(sheet, pattern('[aeiou]+', NAME), '_')).toMatchObject({ cells: 4, written: 4 });
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME)]).toEqual(['D_v_n Cl_ffs', 'G_ld_n S_nds']);
+  });
+
+  it('puts what the pattern captured where the replacement refers to it', () => {
+    const sheet = loadedSheet(PARKS);
+    swapped(sheet, pattern('^(\\w+) (\\w+)$', NAME), '$2, $1');
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME), sheet.value(PR, NAME)]).toEqual(['Cliffs, Devon', 'Sands, Golden', 'Primrose Valley (Sands)']);
+  });
+
+  it('puts the whole match for $&, the text before and after it for $` and $\', a dollar for $$, and a named capture for its name', () => {
+    const sheet = loadedSheet(PARKS);
+    swapped(sheet, pattern('Golden', NAME), '[$&]');
+    swapped(sheet, pattern('Rockley', NAME), '$$1');
+    swapped(sheet, pattern('(?<first>Devon) (?<second>Cliffs)', NAME), '$<second> $<first> $<third>.');
+    swapped(sheet, pattern('y \\(', NAME), "<$`|$'>");
+    expect([sheet.value(GS, NAME), sheet.value(RP, NAME), sheet.value(DC, NAME), sheet.value(PR, NAME)]).toEqual(['[Golden] Sands', '$1 Park', 'Cliffs Devon .', 'Primrose Valle<Primrose Valle|Sands)>Sands)']);
+  });
+
+  it('leaves a reference to a capture the pattern does not have as it is typed, and reads two digits only when there are that many captures', () => {
+    const sheet = loadedSheet(PARKS);
+    swapped(sheet, pattern('(Gold)en', NAME), '$1$2$0$10$<n>$');
+    swapped(sheet, pattern('(R)(o)(c)(k)(l)(e)(y)( )(P)(a)(r)k', NAME), '$11$10$011$1');
+    expect([sheet.value(GS, NAME), sheet.value(RP, NAME)]).toEqual(['Gold$2$0Gold0$<n>$ Sands', 'raR1R']);
+  });
+
+  it('puts nothing for a capture that took no part in the match', () => {
+    const sheet = loadedSheet(PARKS);
+    swapped(sheet, pattern('(Golden)|(Rockley)', NAME), '<$1|$2>');
+    expect([sheet.value(GS, NAME), sheet.value(RP, NAME)]).toEqual(['<Golden|> Sands', '<|Rockley> Park']);
+  });
+
+  it('changes the text the pattern matches and never the nothing it matches beside it', () => {
+    const sheet = loadedSheet(PARKS);
+    expect(swapped(sheet, pattern('k*', NAME), '-')).toMatchObject({ cells: 1, written: 1 });
+    expect(sheet.value(RP, NAME)).toBe('Roc-ley Par-');
+    expect(swapped(sheet, pattern('^', NAME), '-')).toMatchObject({ cells: 0, written: 0 });
+    expect(sheet.value(DC, NAME)).toBe('Devon Cliffs');
+  });
+
+  it('replaces inside each value of a list', () => {
+    const sheet = loadedSheet(PARKS);
+    swapped(sheet, pattern('^(.)(.*)$', TAGS), '$2$1');
+    expect([sheet.value(DC, TAGS), sheet.value(RP, TAGS)]).toEqual(['{eas,liffc}', '{andss}']);
+  });
+
+  it('changes nothing for a pattern that cannot be read', () => {
+    const sheet = loadedSheet(PARKS);
+    const found = search(sheet, sheet.rows, anyCase('sands'));
+    expect(replace(sheet, sheet.rows, found, found.codes.keys(), pattern('(sands'), 'Bay')).toEqual({ cells: 0, written: 0, columns: [] });
+    expect(sheet.value(GS, NAME)).toBe('Golden Sands');
   });
 });
 

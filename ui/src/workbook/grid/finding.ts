@@ -1,9 +1,13 @@
 import type { CellEdit, Sheet } from '../sheet';
 import { type Column, formatList, readList, spelled } from '../values';
 
-export type Query = { text: string; columns: readonly number[]; matchCase: boolean };
+export type Kind = 'text' | 'regex';
 
-export type Found = { codes: readonly number[]; width: number };
+export type Query = { text: string; columns: readonly number[]; matchCase: boolean; kind?: Kind };
+
+type Sought = Pick<Query, 'text' | 'matchCase' | 'kind'>;
+
+export type Found = { codes: readonly number[]; width: number; abandoned?: true };
 
 export type Match = { position: number; column: number };
 
@@ -12,27 +16,58 @@ export type Replaced = { cells: number; written: number; columns: readonly numbe
 type Searched = Pick<Sheet, 'columns' | 'cells'>;
 
 const PACE = 256;
+const PATIENCE = 2000;
 
 export const NOTHING: Found = { codes: [], width: 1 };
 
-export function matcher(text: string, matchCase: boolean, every = false) {
-  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), (every ? 'g' : '') + (matchCase ? '' : 'i'));
+const REFERENCE = /\$(?:([$&`'])|(\d\d?)|<([^>]*)>)/g;
+
+function matcher({ text, matchCase, kind }: Sought) {
+  const flags = matchCase ? 'g' : 'gi';
+  if (kind !== 'regex') return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  try {
+    return new RegExp(text, flags);
+  } catch {
+    return undefined;
+  }
 }
 
-export function* searching(sheet: Searched, rows: readonly number[], { text, columns, matchCase }: Query): Generator<undefined, Found> {
+export function readable({ text, kind }: Pick<Query, 'text' | 'kind'>) {
+  return matcher({ text, kind, matchCase: true }) !== undefined;
+}
+
+function holds(sought: RegExp, text: string) {
+  sought.lastIndex = 0;
+  for (let match = sought.exec(text); match; match = sought.exec(text)) {
+    if (match[0] !== '') return true;
+    sought.lastIndex++;
+  }
+  return false;
+}
+
+export function* searching(sheet: Searched, rows: readonly number[], query: Query): Generator<undefined, Found> {
+  const { columns } = query;
   const width = sheet.columns.length;
   const codes: number[] = [];
-  if (text === '') return { codes, width };
-  const sought = matcher(text, matchCase);
+  const sought = query.text === '' ? undefined : matcher(query);
+  if (!sought) return { codes, width };
   const looked = [...new Set(columns)].filter((column) => column >= 0 && column < width).sort((one, other) => one - other);
   const lists = sheet.columns.map(({ list }) => list);
+  const timed = query.kind === 'regex';
+  let spent = 0;
+  let since = timed ? performance.now() : 0;
   for (let position = 0; position < rows.length; position++) {
     const cells = sheet.cells(rows[position] as number);
     for (const at of looked) {
       const cell = cells[at];
-      if (cell !== null && cell !== undefined && (lists[at] ? readList(cell).some((item) => item !== null && sought.test(item)) : sought.test(cell))) codes.push(position * width + at);
+      if (cell !== null && cell !== undefined && (lists[at] ? readList(cell).some((item) => item !== null && holds(sought, item)) : holds(sought, cell))) codes.push(position * width + at);
     }
-    if (position % PACE === PACE - 1) yield;
+    if (timed) {
+      spent += performance.now() - since;
+      if (spent > PATIENCE) return { codes: [], width, abandoned: true };
+      yield;
+      since = performance.now();
+    } else if (position % PACE === PACE - 1) yield;
   }
   return { codes, width };
 }
@@ -89,13 +124,37 @@ export function foundIn(found: Found, start: number, end: number): ReadonlySet<n
   return lit;
 }
 
-function replaced(column: Column, held: string, sought: RegExp, replacement: string) {
-  if (!column.list) return held.replace(sought, () => replacement);
-  return formatList(readList(held).map((item) => (item === null ? null : item.replace(sought, () => replacement))));
+type Swap = (match: string, ...rest: unknown[]) => string;
+
+function referring(replacement: string): Swap {
+  return (match, ...rest) => {
+    if (match === '') return '';
+    const named = typeof rest.at(-1) === 'object' ? (rest.pop() as Record<string, string | undefined>) : undefined;
+    const whole = rest.pop() as string;
+    const offset = rest.pop() as number;
+    const captured = rest as (string | undefined)[];
+    const capture = (number: number) => (number >= 1 && number <= captured.length ? (captured[number - 1] ?? '') : undefined);
+    return replacement.replace(REFERENCE, (written: string, sign?: string, digits?: string, name?: string) => {
+      if (sign === '$') return '$';
+      if (sign === '&') return match;
+      if (sign === '`') return whole.slice(0, offset);
+      if (sign === "'") return whole.slice(offset + match.length);
+      if (digits === undefined) return named ? (named[name as string] ?? '') : written;
+      const [first = '', second = ''] = digits;
+      return capture(Number(digits)) ?? (second && capture(Number(first)) !== undefined ? capture(Number(first)) + second : written);
+    });
+  };
 }
 
-export function replace(sheet: Sheet, rows: readonly number[], found: Found, indexes: Iterable<number>, { text, matchCase }: Pick<Query, 'text' | 'matchCase'>, replacement: string): Replaced {
-  const sought = matcher(text, matchCase, true);
+function replaced(column: Column, held: string, sought: RegExp, swap: Swap) {
+  if (!column.list) return held.replace(sought, swap);
+  return formatList(readList(held).map((item) => (item === null ? null : item.replace(sought, swap))));
+}
+
+export function replace(sheet: Sheet, rows: readonly number[], found: Found, indexes: Iterable<number>, query: Sought, replacement: string): Replaced {
+  const sought = matcher(query);
+  if (!sought) return { cells: 0, written: 0, columns: [] };
+  const swap = query.kind === 'regex' ? referring(replacement) : () => replacement;
   const edits: CellEdit[] = [];
   for (const index of indexes) {
     const match = matchAt(found, index);
@@ -103,7 +162,7 @@ export function replace(sheet: Sheet, rows: readonly number[], found: Found, ind
     const declared = match ? sheet.columns[match.column] : undefined;
     if (!match || row === undefined || !declared) continue;
     const held = sheet.value(row, match.column) ?? '';
-    edits.push({ row, column: match.column, value: spelled(declared, replaced(declared, held, sought, replacement)) });
+    edits.push({ row, column: match.column, value: spelled(declared, replaced(declared, held, sought, swap)) });
   }
   const change = sheet.edit(edits);
   return { cells: edits.length, written: edits.length - change.refused.length, columns: [...new Set(change.cells.map(({ column }) => column))] };

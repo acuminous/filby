@@ -5,7 +5,7 @@ import { usePopover } from '../../hooks';
 import type { Sheet } from '../sheet';
 import { findingFor } from './editing';
 import { shortcutFor, written } from './shortcuts';
-import { type Found, type Match, type Query, type Replaced, beside, indexOf, matchAt, replace, search, searching } from './finding';
+import { type Found, type Kind, type Match, type Query, type Replaced, beside, indexOf, matchAt, readable, replace, search, searching } from './finding';
 
 export type Asked = { box: 'find' | 'replace' };
 
@@ -39,6 +39,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   const [text, setText] = useState('');
   const [replacement, setReplacement] = useState('');
   const [matchCase, setMatchCase] = useState(true);
+  const [kind, setKind] = useState<Kind>('text');
   const [columns, setColumns] = useState<readonly number[]>(() => sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index])));
   const { open, anchor } = usePopover<HTMLSpanElement>();
   const looking = useRef<HTMLButtonElement>(null);
@@ -53,7 +54,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
 
   const isHeld = (list: readonly number[], at: number, query: Query) => {
     const { current } = held;
-    return current !== null && current.rows === list && current.version === at && current.text === query.text && current.columns === query.columns && current.matchCase === query.matchCase;
+    return current !== null && current.rows === list && current.version === at && current.text === query.text && current.columns === query.columns && current.matchCase === query.matchCase && current.kind === query.kind;
   };
 
   const settle = (list: readonly number[], at: number, query: Query, next: Found) => {
@@ -66,7 +67,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   };
 
   const settled = () => {
-    const query = { text, columns, matchCase };
+    const query = { text, columns, matchCase, kind };
     for (;;) {
       const list = shown();
       const matches = isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query));
@@ -75,7 +76,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   };
 
   useEffect(() => {
-    const query = { text, columns, matchCase };
+    const query = { text, columns, matchCase, kind };
     if (isHeld(rows, version, query)) return;
     const run = searching(sheet, rows, query);
     const slice = () => {
@@ -89,7 +90,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
     };
     slice();
     return () => clearTimeout(timer.current);
-  }, [sheet, rows, version, text, columns, matchCase]);
+  }, [sheet, rows, version, text, columns, matchCase, kind]);
 
   useEffect(() => {
     const before = unseen.current;
@@ -123,7 +124,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
     const { list, matches } = settled();
     const index = indexOf(matches, at);
     if (index === -1) return go(1);
-    onReplaced(replace(sheet, list, matches, [index], { text, matchCase }, replacement));
+    onReplaced(replace(sheet, list, matches, [index], { text, matchCase, kind }, replacement));
     const left = settled();
     const from = left.list[at.position] === list[at.position] ? at : { position: at.position, column: -1 };
     const match = matchAt(left.matches, beside(left.matches, from, 1));
@@ -133,21 +134,24 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   const replaceAll = () => {
     const { list, matches } = settled();
     if (matches.codes.length === 0) return;
-    onReplaced(replace(sheet, list, matches, matches.codes.keys(), { text, matchCase }, replacement));
+    onReplaced(replace(sheet, list, matches, matches.codes.keys(), { text, matchCase, kind }, replacement));
     settled();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     const box = findingFor(event, mac, 'bar');
     const pressed = shortcutFor('bar', event, mac);
-    if (!box && pressed !== 'closeFind' && pressed !== 'shortcuts' && pressed !== 'lookIn' && pressed !== 'matchCase') return;
+    if (!box && pressed !== 'closeFind' && pressed !== 'shortcuts' && pressed !== 'lookIn' && pressed !== 'matchCase' && pressed !== 'regex') return;
     event.preventDefault();
     if (box) onAsk(box);
     else if (pressed === 'shortcuts') onList();
     else if (pressed === 'lookIn') open.value = !open.value;
     else if (pressed === 'matchCase') setMatchCase((on) => !on);
+    else if (pressed === 'regex') setKind((chosen) => (chosen === 'regex' ? 'text' : 'regex'));
     else onClose();
   };
+
+  const unread = kind === 'regex' && text !== '' && (found.abandoned === true || !readable({ text, kind }));
 
   const tick = (column: number, on: boolean) => setColumns((picked) => (on ? [...picked, column] : picked.filter((each) => each !== column)));
 
@@ -171,7 +175,11 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   return (
     // biome-ignore lint/a11y/useSemanticElements: a browser from before 2023 gives the search element no role
     <div class="sheet-find" role="search" aria-label="Find and replace" onKeyDown={onKeyDown}>
-      <input ref={find} type="text" class="input input-sm" aria-label="Find" placeholder="Find" spellcheck={false} autocomplete="off" value={text} onInput={(event) => setText(event.currentTarget.value)} onKeyDown={onReturn('find')} />
+      <select class="select select-sm" aria-label="Find as" title={`Regular expression (${written('regex', mac)})`} value={kind} onChange={(event) => setKind(event.currentTarget.value as Kind)}>
+        <option value="text">Text</option>
+        <option value="regex">Regular expression</option>
+      </select>
+      <input ref={find} type="text" class={unread ? 'input input-sm input-error' : 'input input-sm'} aria-label="Find" aria-invalid={unread ? 'true' : undefined} placeholder="Find" spellcheck={false} autocomplete="off" value={text} onInput={(event) => setText(event.currentTarget.value)} onKeyDown={onReturn('find')} />
       <span class="sheet-count" role="status" aria-label="Matches">
         {text === '' ? '' : `${(indexOf(found, at) + 1).toLocaleString()} of ${count.toLocaleString()}`}
       </span>

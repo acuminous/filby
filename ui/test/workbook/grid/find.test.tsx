@@ -415,6 +415,123 @@ describe('Match case', () => {
   });
 });
 
+describe('A regular expression', () => {
+  const kind = () => inBar().getByRole('combobox', { name: 'Find as' }) as HTMLSelectElement;
+  const asPattern = () => fireEvent.change(kind(), { target: { value: 'regex' } });
+  const kinds = () => [...kind().options].map((option) => option.textContent);
+
+  it('is offered beside plain text, which find starts with each time it is opened', () => {
+    shown();
+    open();
+    expect([kinds(), kind().value]).toEqual([['Text', 'Regular expression'], 'text']);
+    asPattern();
+    fireEvent.keyDown(findBox(), { key: 'Escape' });
+    open();
+    expect(kind().value).toBe('text');
+  });
+
+  it('reads what she has already typed as a pattern as soon as she chooses it, and as text again when she goes back', () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: '^(Golden|Rockley)' } });
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+    asPattern();
+    expect([count(), lit()]).toEqual(['0 of 2', [`${GS}:${NAME}`, `${RP}:${NAME}`]]);
+    fireEvent.change(kind(), { target: { value: 'text' } });
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+  });
+
+  it('follows Match case', () => {
+    shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: 's[a-z]+s' } });
+    expect(lit()).toEqual([`${RP}:${TAGS}`]);
+    fireEvent.click(matchCase());
+    expect(lit()).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`, `${RP}:${TAGS}`]);
+  });
+
+  it('turns on and off with Alt and R from anywhere in the bar', () => {
+    shown();
+    open();
+    expect(fireEvent.keyDown(findBox(), { key: 'r', altKey: true })).toBe(false);
+    expect(kind().value).toBe('regex');
+    fireEvent.keyDown(replaceBox(), { key: 'r', altKey: true });
+    expect(kind().value).toBe('text');
+    fireEvent.keyDown(kind(), { key: 'r', altKey: true });
+    expect(kind().value).toBe('regex');
+  });
+
+  it('marks the find box when the pattern cannot be read, finds nothing and has nothing to replace', () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: '(sands' } });
+    fireEvent.input(replaceBox(), { target: { value: 'Bay' } });
+    expect(findBox().getAttribute('aria-invalid')).toBe('true');
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+    expect([button('Replace').disabled, button('Replace all').disabled, button('Next match').disabled]).toEqual([true, true, true]);
+    next();
+    fireEvent.keyDown(replaceBox(), { key: 'Enter' });
+    expect([active(), sheet.canUndo]).toEqual([`${DC}:${CODE}`, false]);
+    fireEvent.input(findBox(), { target: { value: '(sands)' } });
+    expect(findBox().hasAttribute('aria-invalid')).toBe(false);
+    expect(count()).toBe('0 of 1');
+  });
+
+  it('never marks the find box for plain text, or for no text', () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: '(sands' } });
+    expect(findBox().hasAttribute('aria-invalid')).toBe(false);
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: '' } });
+    expect([findBox().hasAttribute('aria-invalid'), count()]).toEqual([false, '']);
+  });
+
+  it('counts no cell for a pattern that matches nothing at all', () => {
+    shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: '^' } });
+    expect([count(), lit(), button('Replace all').disabled, findBox().hasAttribute('aria-invalid')]).toEqual(['0 of 0', [], true, false]);
+  });
+
+  it('replaces the match she is on with what the pattern captured, and goes to the next', () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    lookIn('Name');
+    fireEvent.input(findBox(), { target: { value: '^(\\w+) (\\w+)$' } });
+    fireEvent.input(replaceBox(), { target: { value: '$2, $1' } });
+    next();
+    fireEvent.click(button('Replace'));
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME), active()]).toEqual(['Cliffs, Devon', 'Golden Sands', `${GS}:${NAME}`]);
+  });
+
+  it('replaces every match with what the pattern captured in each, in one step', () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    lookIn('Name');
+    fireEvent.input(findBox(), { target: { value: '^(\\w+) (\\w+)$' } });
+    fireEvent.input(replaceBox(), { target: { value: '$2, $1' } });
+    fireEvent.click(button('Replace all'));
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME), sheet.value(RP, NAME), replaced()]).toEqual(['Cliffs, Devon', 'Sands, Golden', 'Park, Rockley', undefined]);
+    sheet.undo();
+    expect([sheet.value(DC, NAME), sheet.canUndo]).toEqual(['Devon Cliffs', false]);
+  });
+
+  it('writes a dollar and a digit as they are typed when she replaces plain text', () => {
+    const sheet = shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: 'Golden' } });
+    fireEvent.input(replaceBox(), { target: { value: '$& $1' } });
+    fireEvent.click(button('Replace all'));
+    expect(sheet.value(GS, NAME)).toBe('$& $1 Sands');
+  });
+});
+
 describe('Replace', () => {
   it('goes to the first match when she is not on one, and changes nothing', () => {
     const sheet = shown();
