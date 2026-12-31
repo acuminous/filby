@@ -280,6 +280,13 @@ describe('loading drivers', () => {
       expect(stdout).toBe('');
       expect(stderr).toBe(`The driver '@example/repository-driver' was built against version 99.0.0 of @filby/driver-interface, which is not compatible with version ${interfaceVersion} that Filby UI uses\n${usage()}\n`);
     });
+
+    it('prints the problem and its usage, and does not listen, when a space has drafts and its driver cannot create them', async () => {
+      const { spaces, drivers } = JSON.parse(fs.readFileSync(configuration('reading.json', '@example/repository-driver'), 'utf8'));
+      const location = path.join(directory, 'drafted.json');
+      fs.writeFileSync(location, JSON.stringify({ spaces: [{ ...spaces[0], name: 'Park DB', drafts: { migrations: 'migrations' } }], drivers, drafting: { timezone: 'Europe/London' } }));
+      expect(await run(['--config', location])).toEqual({ code: 1, stdout: '', stderr: `The space 'Park DB' has drafts, and the driver '@example/repository-driver' cannot create them\n${usage()}\n` });
+    });
   });
 });
 

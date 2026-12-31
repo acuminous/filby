@@ -2,6 +2,8 @@ import { interfaceVersion, isCompatible } from '@filby/driver-interface';
 
 import { toId } from './servers.js';
 
+const DRAFTING = ['createDraft', 'listUndeployed'];
+
 export function createDrivers(servers, supplied = {}, stores = undefined) {
   const sourced = servers.filter((server) => server.source !== undefined).map((server) => ({ server, ...parse(server) }));
 
@@ -14,6 +16,10 @@ export function createDrivers(servers, supplied = {}, stores = undefined) {
   }
 
   const list = drivers.map(({ id, name, served }) => ({ id, name, driver: build(name, supplied[name], served, stores?.for(`driver/${id}`)) }));
+  for (const { server, driver: name } of sourced.filter(({ server }) => server.drafts !== undefined)) {
+    const { driver } = list.find((each) => each.name === name);
+    if (DRAFTING.some((operation) => typeof driver[operation] !== 'function')) throw new Error(`The space '${server.space}' has drafts, and the driver '${name}' cannot create them`);
+  }
   const placed = new Map(sourced.map(({ server, driver }) => [server.id, { driver: list.find(({ name }) => name === driver), upstream: server.upstream }]));
   return { list, of: (server) => placed.get(server.id) };
 }

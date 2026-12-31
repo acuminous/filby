@@ -171,7 +171,8 @@ describe('the route that creates a draft', () => {
   it('is refused when the driver creates no drafts', async () => {
     const { driver } = memory();
     const { createDraft, listUndeployed, ...reading } = driver;
-    const made = ui(reading);
+    expect(() => ui(reading)).toThrow("The space 'Parks' has drafts, and the driver '@filby/in-memory-driver' cannot create them");
+    const made = ui(reading, null);
     expect(await create(made, 'ada', DRAFT)).toEqual([404, { error: "Server 'parks-staging' takes no drafts made in Filby UI" }]);
     expect(await undeployed(made, 'ada')).toEqual([404, { error: "Server 'parks-staging' takes no drafts made in Filby UI" }]);
   });
