@@ -1,8 +1,7 @@
 import type { Reference } from '../types';
-import { sent } from './check';
 import type { Counts, Sheet } from './sheet';
 import type { Cell, Column } from './values';
-import { instantOf, offsetAt } from './zones';
+import { instantOf, offsetAt, offsetsOf } from './zones';
 
 export type Properties = { description: string; date: string; time: string; zone: string; endDate?: string; endTime?: string };
 
@@ -20,7 +19,6 @@ export const EXPIRY = 'expiry';
 
 const ACTION = 'fby_action';
 const MINUTE = 60000;
-const DAY = 24 * 60 * MINUTE;
 const MIDNIGHT = '00:00';
 const QUOTED = /[",\r\n]|^\s|\s$/;
 const CALENDAR_ZONE = /\/|^UTC$/i;
@@ -59,7 +57,7 @@ export function effectiveOf({ date, time, zone }: Pick<Properties, 'date' | 'tim
   const clock = clockOf(time);
   const instant = instantOf(date, clock, zone);
   if (!instant) throw new Error(`${date} ${time} is not a date and time in ${zone}`);
-  if (clock === MIDNIGHT && CALENDAR_ZONE.test(zone) && isOnlyMidnight(zone, date, instant.getTime())) return { instant, text: date };
+  if (clock === MIDNIGHT && CALENDAR_ZONE.test(zone) && offsetsOf(zone, Date.parse(`${date}T00:00:00Z`)).length === 1) return { instant, text: date };
   const minutes = Math.round(offsetAt(zone, instant.getTime()) / MINUTE);
   const [hours, rest] = [Math.floor(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
   const local = new Date(instant.getTime() + minutes * MINUTE).toISOString().slice(0, 19);
@@ -68,13 +66,6 @@ export function effectiveOf({ date, time, zone }: Pick<Properties, 'date' | 'tim
 
 function clockOf(time: string) {
   return /^(\d\d:\d\d)/.exec(time)?.[1] ?? MIDNIGHT;
-}
-
-function isOnlyMidnight(zone: string, date: string, instant: number) {
-  const wall = Date.parse(`${date}T00:00:00Z`);
-  const offsets = new Set([offsetAt(zone, instant - DAY), offsetAt(zone, instant + DAY)]);
-  const midnights = [...offsets].map((offset) => wall - offset).filter((moment) => offsetAt(zone, moment) === wall - moment);
-  return midnights.length === 1 && midnights[0] === instant;
 }
 
 export function writeChangeSet(properties: Properties, frames: readonly Frame[]): ChangeSetFiles {
@@ -91,7 +82,7 @@ export function writeChangeSet(properties: Properties, frames: readonly Frame[])
     title,
     comment: [`Effective ${properties.date} ${clockOf(properties.time)}${end ? ` until ${end.date} ${end.time}` : ''} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
     migrations: changeSets.map((each) => ({ name: `${each.slug}.yaml`, content: contentOf(each) })),
-    files: changeSets.flatMap(({ instant, written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame, { zone: properties.zone, effective: instant }) }))),
+    files: changeSets.flatMap(({ written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame) }))),
   };
 }
 
@@ -106,9 +97,9 @@ export function countsText({ added, changed, deleted }: Counts) {
     .join(', ');
 }
 
-function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effective: Date }) {
+function csvOf({ columns, set, deleted }: Frame) {
   const blank = columns.map(() => null);
-  const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((column, index) => sent(column, cells[index] ?? null, workbook))]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
+  const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((_, index) => cells[index] ?? null)]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
   return `${lines.map((line) => line.map(csvValue).join(',')).join('\n')}\n`;
 }
 

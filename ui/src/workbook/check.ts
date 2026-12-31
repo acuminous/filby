@@ -1,7 +1,7 @@
 import type { Failed, Sheet } from './sheet';
-import { type Cell, type Column, formatList, readList } from './values';
+import type { Cell } from './values';
 
-export type Workbook = { zone: string; effective: Date };
+export type Workbook = { effective: Date };
 
 export type Rows = { effective: string; compare: false; fields: string[]; rows: Cell[][] };
 
@@ -9,31 +9,12 @@ export type Answer = { failures: { row: number; field?: string; message: string 
 
 export type CheckOptions = Workbook & { send: (rows: Rows) => Promise<Answer> };
 
-const STAMP = /^(?:timestamp(?:\s*\(\d+\))?\s+with\s+time\s+zone|timestamptz(?:\s*\(\d+\))?)$/i;
-const UNZONED = /^(?:[+-]?infinity|epoch)$/i;
-const OFFSET = /\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]m)?\s*[+-]\d{1,2}(?::?\d{2}){0,2}$/i;
-const ZULU = /\d\s*z$/i;
-const ABBREVIATION = /[\s\d][a-z]{3,5}$/i;
-const NAMED = /[a-z_]+(?:\/[a-z0-9_+-]+)+$/i;
-
-export function sent(column: Column, value: Cell, workbook: Workbook): Cell {
-  if (value === null) return null;
-  const type = (column.list ? column.field.type.slice(0, -2) : column.field.type).trim();
-  if (!STAMP.test(type)) return value;
-  const zoned = (item: string) => {
-    const text = item.trim();
-    if (UNZONED.test(text) || [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(text))) return item;
-    return `${text} ${workbook.zone}`;
-  };
-  return column.list ? formatList(readList(value).map((item) => (item === null ? null : zoned(item)))) : zoned(value);
-}
-
 export function requestOf(sheet: Sheet, workbook: Workbook): { rows: number[]; body: Rows } {
   const { set } = sheet.written();
   const { columns } = sheet;
   return {
     rows: set.map(({ row }) => row),
-    body: { effective: workbook.effective.toISOString(), compare: false, fields: columns.map(({ name }) => name), rows: set.map(({ cells }) => columns.map((column, index) => sent(column, cells[index] ?? null, workbook))) },
+    body: { effective: workbook.effective.toISOString(), compare: false, fields: columns.map(({ name }) => name), rows: set.map(({ cells }) => columns.map((_, index) => cells[index] ?? null)) },
   };
 }
 

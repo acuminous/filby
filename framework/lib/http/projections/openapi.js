@@ -3,7 +3,7 @@ import { loadProjections, documentPath } from '../../documents/projection-tree.j
 import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, object, response, errorResponse, document } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { carriedFields } from '../../documents/carried-fields.js';
-import { ROOT_ONLY, propertyPaths } from '../../documents/relations.js';
+import { propertyPaths, shallowPaths } from '../../documents/relations.js';
 
 const NUMBER = { type: 'number' };
 const BOOLEAN = { type: 'boolean' };
@@ -171,7 +171,7 @@ function projectionPath(projection, enums) {
       operationId: projectionFunction(projection.name, projection.version),
       summary: key,
       ...(projection.description ? { description: projection.description } : {}),
-      parameters: [queryParameter('fby_change_set_id', INTEGER), queryParameter('fby_at', DATE_TIME), ...declaredParameters(projection, enums), ...pagingParameters(projection), ...choiceParameters(properties), queryParameter('fby_format', { type: 'string', enum: ['json', 'csv'], default: 'json' }), IF_NONE_MATCH],
+      parameters: [queryParameter('fby_change_set_id', INTEGER), queryParameter('fby_at', DATE_TIME), ...declaredParameters(projection, enums), ...pagingParameters(projection), ...choiceParameters(properties, projection.root_entity_id ? shallowPaths(projection) : []), queryParameter('fby_format', { type: 'string', enum: ['json', 'csv'], default: 'json' }), IF_NONE_MATCH],
       responses: {
         200: documents,
         304: NOT_MODIFIED,
@@ -196,12 +196,12 @@ function declaredParameters(projection, enums) {
     });
 }
 
-function choiceParameters(properties) {
+function choiceParameters(properties, shallows) {
   if (!properties.length) return [];
   const list = (names) => ({ type: 'array', items: { type: 'string', enum: names } });
   const excludable = properties.filter(({ key }) => !key).map(({ path }) => path);
   const exclude = queryParameter('fby_exclude', list(excludable), { description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true });
-  const include = queryParameter('fby_include', list([...properties.map(({ path }) => path), ROOT_ONLY]), { description: `The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. ${ROOT_ONLY} returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude`, style: 'form', explode: true });
+  const include = queryParameter('fby_include', list([...properties.map(({ path }) => path), ...shallows]), { description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_shallow returns every field of the root, and none of its nests or lookups. After the path of a nest or lookup, it does the same for that nest or lookup. Cannot be combined with fby_exclude', style: 'form', explode: true });
   return [...(excludable.length ? [exclude] : []), include];
 }
 

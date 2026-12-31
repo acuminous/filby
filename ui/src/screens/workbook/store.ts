@@ -224,6 +224,14 @@ export class Workbook {
     return effective !== undefined && ending !== undefined && ending.getTime() <= effective.getTime();
   }
 
+  get startSkipped() {
+    return this.state.value.date !== '' && this.effective === undefined;
+  }
+
+  get endSkipped() {
+    return this.state.value.endDate !== '' && this.ending === undefined;
+  }
+
   get started() {
     const { date, description, endDate, tabs } = this.state.value;
     return date !== '' || description !== '' || endDate !== '' || tabs.length > 0;
@@ -249,6 +257,7 @@ export class Workbook {
     const effective = effectiveOf(wanted);
     const settle = (change: Partial<State>) => {
       this.#put(change);
+      for (const { load } of this.state.value.tabs) if (load.status === 'ready') load.sheet.rezone(this.state.value.zone);
       this.#keep();
     };
     if (before.tabs.length === 0) return settle({ ...wanted, refusal: undefined });
@@ -317,7 +326,7 @@ export class Workbook {
     };
     show({ status: 'checking' });
     try {
-      const failures = await checkSheet(sheet, { zone: this.state.value.zone, effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
+      const failures = await checkSheet(sheet, { effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
       show(failures === 0 ? { status: 'passed', version: sheet.version } : undefined);
       return failures;
     } catch (err) {
@@ -328,7 +337,7 @@ export class Workbook {
 
   get creatable() {
     const { description, tabs } = this.state.value;
-    return this.effective !== undefined && description.trim() !== '' && this.changes > 0 && tabs.every(({ load }) => load.status === 'ready');
+    return this.effective !== undefined && !this.endSkipped && description.trim() !== '' && this.changes > 0 && tabs.every(({ load }) => load.status === 'ready');
   }
 
   async prepare(): Promise<Summary | undefined> {
@@ -505,8 +514,8 @@ export class Workbook {
       if (!stored) return this.#put({ stage: OPEN });
       const zone = this.zoneLocked || !isAcceptedZone(stored.zone) ? this.zone : stored.zone;
       const effective = effectiveOf({ ...stored, zone });
-      const kept = effective ? stored.tabs : [];
-      const changed = await Promise.all(kept.map((tab) => this.#changed(tab, effective as Date)));
+      const kept = stored.tabs;
+      const changed = effective ? await Promise.all(kept.map((tab) => this.#changed(tab, effective))) : [];
       if (this.#closed) return;
       const entities = kept.filter((_, index) => changed[index]).map(titleOf);
       if (entities.length > 0) return this.#put({ stage: { status: 'changed', entities } });
@@ -514,7 +523,7 @@ export class Workbook {
       const tabs = kept.map((tab): Tab => ({ key: keyOf(tab), name: tab.name, version: tab.version, load: { status: 'loading', loaded: 0, total: undefined }, ...(tab.kept && { kept: tab.kept }) }));
       const active = tabs.some(({ key }) => key === stored.active) ? stored.active : tabs[0]?.key;
       this.state.value = { ...blank(zone), date: stored.date, time: stored.time, description: stored.description, ...(typeof stored.endDate === 'string' && { endDate: stored.endDate }), ...(typeof stored.endTime === 'string' && { endTime: stored.endTime }), tabs, active };
-      for (const tab of tabs) this.#load(tab);
+      if (effective) for (const tab of tabs) this.#load(tab);
     } catch (err) {
       if (!this.#closed) this.#put({ stage: { status: 'failed', error: toApiError(err) } });
     }
@@ -563,11 +572,12 @@ export class Workbook {
         this.remove(tab.key);
         return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });
       }
-      const open = () => new Sheet({ entity, enums });
+      const open = () => new Sheet({ entity, enums, zone: this.state.value.zone });
       const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
       if (!current()) return;
       if (loaded.status === 'loaded') {
         const { sheet, base } = loaded;
+        sheet.rezone(this.state.value.zone);
         if (tab.kept && (base !== tab.kept.base || sheet.restore(tab.kept.work) > 0)) return this.#empty({ status: 'changed', entities: [titleOf(tab)] });
         this.#watched.set(
           tab.key,

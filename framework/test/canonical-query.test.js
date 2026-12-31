@@ -38,6 +38,7 @@ describe('Canonical query', () => {
 
   it('should sort the values of a Filby parameter that may be repeated, and send a repeated value once', () => {
     eq(canonical('fby_include=b&fby_exclude=d&fby_include=a&fby_include=b&fby_exclude=c'), 'fby_exclude=c&fby_exclude=d&fby_include=a&fby_include=b');
+    eq(canonical('fby_include=models.fby_shallow&fby_include=fby_shallow&fby_include=models.fby_shallow'), canonical('fby_include=fby_shallow&fby_include=models.fby_shallow'));
   });
 
   it('should keep an empty value and an empty query', () => {

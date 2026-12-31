@@ -236,8 +236,8 @@ describe('API', () => {
   });
 
   describe('The parts of a park a client asks for', () => {
-    it('should respond with the park alone for fby_root_only', async () => {
-      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=fby_root_only')).json();
+    it('should respond with the park alone for fby_shallow', async () => {
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=fby_shallow')).json();
       deq(park, { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', also_known_as: ['Sandy Bay'] });
     });
 
@@ -551,9 +551,9 @@ describe('API', () => {
 
   describe('The rename and the sale', () => {
     it('should rename Richmond and delete Greenacres', async () => {
-      const [richmond] = await (await get('/api/projections/Parks/v1?fby_change_set_id=7&code=RI&fby_include=fby_root_only')).json();
+      const [richmond] = await (await get('/api/projections/Parks/v1?fby_change_set_id=7&code=RI&fby_include=fby_shallow')).json();
       eq(richmond.name, 'Richmond');
-      const [skegness] = await (await get('/api/projections/Parks/v1?fby_change_set_id=8&code=RI&fby_include=fby_root_only')).json();
+      const [skegness] = await (await get('/api/projections/Parks/v1?fby_change_set_id=8&code=RI&fby_include=fby_shallow')).json();
       deq(skegness, { ...richmond, name: 'Skegness' });
 
       const before = await get('/api/projections/Parks/v1?fby_change_set_id=9');
@@ -571,7 +571,7 @@ describe('API', () => {
     });
 
     it('should carry the opening date from that change set, as null where none was given', async () => {
-      const response = await get('/api/projections/Parks/v1?fby_change_set_id=13&fby_include=fby_root_only');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=13&fby_include=fby_shallow');
       eq(response.status, 200);
       const parks = await response.json();
       deq(parks.find((park: any) => park.code === 'DC'), { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', also_known_as: ['Sandy Bay'], opened: '1955-05-28' });

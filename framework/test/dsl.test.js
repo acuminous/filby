@@ -3275,7 +3275,7 @@ describe('DSL', () => {
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['rate'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
-        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['type', 'rate', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['type', 'rate', 'fby_shallow'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_shallow returns every field of the root, and none of its nests or lookups. After the path of a nest or lookup, it does the same for that nest or lookup. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -4579,7 +4579,7 @@ describe('DSL', () => {
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
         { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['name', 'seasons', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.amount'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
-        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_shallow returns every field of the root, and none of its nests or lookups. After the path of a nest or lookup, it does the same for that nest or lookup. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -5288,7 +5288,7 @@ describe('DSL', () => {
       const twin = { entity: 'park@1', on: { code: 'code' } };
       const park = { entity: 'park@1', on: { code: 'park_code' } };
       const additions = [
-        [{ nest: { fby_root_only: { entity: 'season@1', on: { park_code: 'code' } } } }, "nest 'fby_root_only'"],
+        [{ nest: { fby_shallow: { entity: 'season@1', on: { park_code: 'code' } } } }, "nest 'fby_shallow'"],
         [{ lookup: { 'FBY Twin': twin } }, "lookup 'FBY Twin'"],
         [{ nest: { seasons: { nest: { 'Fby Rates': rates } } } }, "nest 'seasons.Fby Rates'"],
         [{ nest: { seasons: { lookup: { fby_park: park } } } }, "lookup 'seasons.fby_park'"],

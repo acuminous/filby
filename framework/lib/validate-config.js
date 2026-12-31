@@ -13,6 +13,14 @@ const schema = {
     version: {
       type: 'string',
     },
+    csvRowLimit: {
+      type: 'integer',
+      minimum: 1,
+    },
+    csvByteLimit: {
+      type: 'integer',
+      minimum: 1,
+    },
     migrations: {
       type: 'array',
       items: {

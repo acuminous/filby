@@ -35,10 +35,8 @@ export default library()
   .when('she says that the workbook takes effect on $Day', takeEffect)
   .given('she has described the workbook as $Description', describe)
   .when('she describes the workbook as $Description', describe)
-  .when('she says that the workbook is in $TimeZone', async ({ page }, zone: string) => {
-    await page.getByLabel('Time zone').fill(zone);
-    await page.getByLabel('Time zone').blur();
-  })
+  .given('she has said that the workbook is in $TimeZone', inZone)
+  .when('she says that the workbook is in $TimeZone', inZone)
   .then('the workbook takes effect at $TimeOfDay in $TimeZone', async ({ page }, time: string, zone: string) => {
     await expect(page.getByLabel('Time', { exact: true }), 'The time at which the workbook takes effect').toHaveValue(time);
     await expect(page.getByLabel('Time zone'), 'The time zone of the workbook').toHaveValue(zone);
@@ -193,6 +191,12 @@ export default library()
     await expect(menu.getByRole('link'), 'The links of the collapsed menu').toHaveCount(0);
     await expect(menu.locator('svg'), 'The icons of the collapsed menu').toHaveCount(1);
   });
+
+async function inZone({ page }: Context, zone: string) {
+  await page.getByLabel('Time zone').fill(zone);
+  await page.getByLabel('Time zone').blur();
+  await expect(page.getByRole('contentinfo'), 'The time zone named at the foot of the page').toHaveText(`Times are shown in ${zone}`);
+}
 
 async function takeEffect({ page }: Context, date: string) {
   await page.getByLabel('Effective from').fill(date);

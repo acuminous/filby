@@ -6,8 +6,9 @@ import { renderMigration } from './render-migration.js';
 /**
  * @param {string} directory
  * @param {string} filename
+ * @param {{ csvRowLimit?: number, csvByteLimit?: number }} [options]
  * @returns {string}
  */
-export function renderMigrationFile(directory, filename) {
-  return renderMigration({ directory, filename, script: fs.readFileSync(path.join(directory, filename), 'utf8') });
+export function renderMigrationFile(directory, filename, options) {
+  return renderMigration({ directory, filename, script: fs.readFileSync(path.join(directory, filename), 'utf8') }, options);
 }

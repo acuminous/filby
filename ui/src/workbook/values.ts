@@ -1,10 +1,11 @@
 import type { EntityDeclaration, EntityField, EnumDeclaration } from '../types';
+import { comparableStamp, compareStamps, enteredStamp, isStamp, shownStamp } from './stamps';
 
 export type Cell = string | null;
 
 export type Kind = 'text' | 'number' | 'boolean' | 'json';
 
-export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; allowed: ReadonlySet<string> | null };
+export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; zoned: boolean; allowed: ReadonlySet<string> | null };
 
 export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check'; message: string };
 
@@ -24,7 +25,7 @@ export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: Enum
     const list = field.type.endsWith('[]');
     const type = list ? field.type.slice(0, -2) : field.type;
     const enumeration = enums.find(({ name }) => name === type);
-    return { field, name: field.name, key: field.key, kind: kindOf(type), list, allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+    return { field, name: field.name, key: field.key, kind: kindOf(type), list, zoned: isStamp(type), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
   });
 }
 
@@ -156,7 +157,7 @@ export function same(column: Column, a: Cell, b: Cell) {
 }
 
 export function comparable(column: Column, text: string) {
-  if (column.list) return column.kind === 'text' ? text : formatList(readList(text).map((item) => (item === null ? null : comparableItem(column, item))));
+  if (column.list) return column.kind === 'text' && !column.zoned ? text : formatList(readList(text).map((item) => (item === null ? null : comparableItem(column, item))));
   return comparableItem(column, text);
 }
 
@@ -164,7 +165,7 @@ function comparableItem(column: Column, text: string) {
   if (column.kind === 'json') return canonicalJson(text);
   if (column.kind === 'number') return canonicalNumber(text);
   if (column.kind === 'boolean') return canonicalBoolean(text);
-  return text;
+  return column.zoned ? comparableStamp(text) : text;
 }
 
 function canonicalJson(text: string) {
@@ -232,9 +233,27 @@ export function spelled(column: Column, text: string) {
 }
 
 export function compareCells(column: Column, a: string, b: string) {
+  if (column.zoned && !column.list) return compareStamps(a, b);
   if (column.kind === 'number' && !column.list) {
     const difference = Number(a) - Number(b);
     if (!Number.isNaN(difference) && difference !== 0) return difference;
   }
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function shownCell(column: Column, cell: Cell, zone: string): Cell {
+  if (!column.zoned || cell === null) return cell;
+  return column.list ? formatList(readList(cell).map((item) => (item === null ? null : shownStamp(item, zone)))) : shownStamp(cell, zone);
+}
+
+export function enteredCell(column: Column, cell: Cell, zone: string): { value: Cell } | { refused: string } {
+  if (!column.zoned || cell === null) return { value: cell };
+  if (!column.list) return enteredStamp(cell, zone);
+  const items: Item[] = [];
+  for (const item of readList(cell)) {
+    const entered = item === null ? { value: null } : enteredStamp(item, zone);
+    if ('refused' in entered) return entered;
+    items.push(entered.value);
+  }
+  return { value: formatList(items) };
 }
