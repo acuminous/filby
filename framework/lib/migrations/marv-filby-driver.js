@@ -5,13 +5,6 @@ import { renderMigration } from './render-migration.js';
 export function marvFilbyDriver(config) {
   const pgDriver = marvPgDriver({ connection: config.database });
 
-  function connect(cb) {
-    pgDriver.connect((err) => {
-      if (!err) return cb();
-      pgDriver.disconnect(() => cb(err));
-    });
-  }
-
   function getMigrations(cb) {
     pgDriver.getMigrations((err, migrations) => {
       if (err) return cb(err);
@@ -33,5 +26,5 @@ export function marvFilbyDriver(config) {
     pgDriver.runMigration({ ...migration, script }, cb);
   }
 
-  return { ...pgDriver, connect, getMigrations, runMigration };
+  return { ...pgDriver, getMigrations, runMigration };
 }
