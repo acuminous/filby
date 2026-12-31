@@ -8,7 +8,7 @@ import { Filby, renderMigrationFile } from '../index.js';
 import { renderMigrationStatements } from '../lib/migrations/render-migration.js';
 import TestFilby from './TestFilby.js';
 
-const BLOCK_SIZE = 1024 * 1024;
+const BLOCK_SIZE = 256 * 1024;
 
 const ADD_ENTITY = [
   '- operation: ADD_ENTITY',

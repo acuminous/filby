@@ -5,7 +5,7 @@ import papaparse from 'papaparse';
 
 import { csvDelimiter } from './csv-limits.js';
 
-const BLOCK_SIZE = 1024 * 1024;
+const BLOCK_SIZE = 256 * 1024;
 const SAMPLE_LENGTH = 1024 * 1024;
 const SAMPLE_SIZE = 4 * SAMPLE_LENGTH;
 

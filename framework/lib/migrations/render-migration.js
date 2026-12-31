@@ -17,7 +17,9 @@ export function renderMigration(migration, limits) {
 }
 
 export function checkMigration(migration, limits) {
-  for (const _statement of renderMigrationStatements(migration, limits));
+  const statements = renderMigrationStatements(migration, limits);
+  for (const _statement of statements);
+  return statements;
 }
 
 export function renderMigrationStatements(migration, limits) {
@@ -28,7 +30,7 @@ export function renderMigrationStatements(migration, limits) {
   validateFieldTypes(migration.filename, document);
   const script = document.map(normalise);
   checkCsvLimits(migration, script, limits);
-  return renderStatements(migration, script);
+  return { [Symbol.iterator]: () => renderStatements(migration, script) };
 }
 
 export function parseMigration({ filename, script }) {

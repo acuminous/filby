@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 
 import marvPgDriver from 'marv-pg-driver';
 
-import { checkMigration, renderMigrationStatements } from './render-migration.js';
+import { checkMigration } from './render-migration.js';
 
 export const FILBY_MIGRATIONS = path.join(import.meta.dirname, '..', '..', 'migrations');
 
@@ -28,10 +28,8 @@ export function marvFilbyDriver(config) {
   }
 
   async function runStatements(migration) {
-    const limits = { csv: config.csv };
-    checkMigration(migration, limits);
     let script;
-    for (const statement of renderMigrationStatements(migration, limits)) {
+    for (const statement of checkMigration(migration, { csv: config.csv })) {
       if (script !== undefined) await run({ ...migration, script, directives: { ...migration.directives, audit: 'false' } });
       script = statement;
     }

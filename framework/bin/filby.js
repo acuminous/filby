@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import marv from 'marv/api/promise.js';
 
 import { Filby, UNRECORDED } from '../lib/Filby.js';
-import { checkMigration, renderMigrationStatements } from '../lib/migrations/render-migration.js';
+import { checkMigration } from '../lib/migrations/render-migration.js';
 
 const USAGE = [
   'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
@@ -125,8 +125,7 @@ async function scanDirectory(directory, options) {
 
 function tryRenderMigration(migration, options) {
   try {
-    checkMigration(migration, options);
-    return { filename: migration.filename, statements: () => renderMigrationStatements(migration, options) };
+    return { filename: migration.filename, statements: checkMigration(migration, options) };
   } catch (err) {
     return { error: describe(migration.filename, err) };
   }
@@ -150,7 +149,7 @@ async function preview(results) {
   if (!validate(results)) return false;
   for (const result of results) {
     await print(`-- ${result.filename}\n`);
-    for (const statement of result.statements()) await print(statement);
+    for (const statement of result.statements) await print(statement);
     await print('\n');
   }
   return true;
