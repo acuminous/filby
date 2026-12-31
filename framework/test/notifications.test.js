@@ -4,7 +4,7 @@ import pipsqueak from 'pipsqueak';
 import { Client } from 'pg';
 
 import TestFilby from './TestFilby.js';
-import { until, once } from './until.js';
+import { until, once, reportNotifications } from './until.js';
 
 const schedulers = [];
 const { promiseApi } = pipsqueak;
@@ -32,6 +32,7 @@ describe('Notifications', () => {
 
   before(async () => {
     filby = new TestFilby(config);
+    reportNotifications(filby);
     await filby.reset();
   });
 
@@ -179,6 +180,24 @@ describe('Notifications', () => {
     eq(notifications[0].status, 'PENDING');
     ok(notifications[0].last_attempted >= checkpoint);
     match(notifications[0].last_error, /Oh Noes! 3/);
+  });
+
+  it('should schedule a retry by the database clock when the application clock is ahead of it', async (t) => {
+    await setup();
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3600000 });
+
+    filby.subscribe('VAT Rate Changed', () => {
+      throw new Error('Oh Noes!');
+    });
+
+    const failed = once(filby, TestFilby.NOTIFICATION_ERROR);
+    filby.startNotifications();
+    await failed;
+    await filby.stopNotifications();
+
+    const [{ scheduled_for, last_attempted }] = await getNotifications();
+    ok(scheduled_for > last_attempted);
+    ok(scheduled_for.getTime() - last_attempted.getTime() < 60000, `Attempted at ${last_attempted.toISOString()} and rescheduled for ${scheduled_for.toISOString()}`);
   });
 
   it('should fail a notification that has no subscriber until one subscribes', async () => {

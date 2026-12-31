@@ -5,7 +5,7 @@ import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 import { Client } from 'pg';
 
 import TestFilby from './TestFilby.js';
-import { until } from './until.js';
+import { until, reportNotifications } from './until.js';
 
 const config = {
   notifications: {
@@ -54,6 +54,7 @@ describe('Migration Lock', () => {
 
   before(async () => {
     filby = new TestFilby(config);
+    reportNotifications(filby);
     await filby.reset();
   });
 

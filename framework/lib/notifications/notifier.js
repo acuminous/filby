@@ -186,10 +186,9 @@ class Notifier {
 
   async #failNotification(notification, err) {
     const rescheduleDelay = Math.min(2 ** notification.attempts * 1000, this.#maxRescheduleDelay);
-    const scheduledFor = new Date(Date.now() + rescheduleDelay);
     await this.#withTransaction(async (tx) => {
       await tx.query(sql.migrations.shareLock, [MIGRATION_LOCK_KEY]);
-      await tx.query(sql.notifications.fail, [notification.id, scheduledFor, err?.stack ?? String(err)]);
+      await tx.query(sql.notifications.fail, [notification.id, rescheduleDelay, err?.stack ?? String(err)]);
     });
   }
 }
