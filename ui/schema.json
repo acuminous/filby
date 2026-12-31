@@ -236,7 +236,7 @@
           "format": "time-zone"
         },
         "lockTimezone": {
-          "description": "Set to true to make every workbook use the time zone in timezone. By default a user may choose another time zone for a workbook.",
+          "description": "Set to true to make every workbook use the time zone in workbook.timezone. By default a user may choose another time zone for a workbook.",
           "type": "boolean",
           "default": false
         },
