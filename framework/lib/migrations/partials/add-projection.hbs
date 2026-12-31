@@ -1,5 +1,5 @@
 -- add projection
-DO $$
+DO {{#quoted}}
 DECLARE
   v_projection_id INTEGER;
   v_entity_id INTEGER;
@@ -125,4 +125,4 @@ BEGIN
     AND h.projection_id IS NULL;
 
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

@@ -1,5 +1,5 @@
 -- add hook
-DO $$
+DO {{#quoted}}
 DECLARE
   v_projection_id INTEGER;
   v_hook_id INTEGER;
@@ -26,4 +26,4 @@ BEGIN
 
   PERFORM fby_schedule_commencements(v_hook_id, v_projection_id);
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

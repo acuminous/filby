@@ -2,6 +2,7 @@ import pg from 'pg';
 import Handlebars from 'handlebars';
 
 import { canonicalise, v, table, aggregate, projectionFunction } from '../naming.js';
+import { dollarQuote } from './dollar-quote.js';
 import { frameChunks } from './frames.js';
 
 const { SafeString } = Handlebars;
@@ -11,13 +12,17 @@ function escapeIdentifier(value) {
 }
 
 function escapeLiteral(value) {
-  const parts = value.split(/(?<=\$)(?=\$)/);
-  return new SafeString(parts.length === 1 ? quoteLiteral(value) : `(${parts.map(quoteLiteral).join(' || ')})`);
+  return new SafeString(quoteLiteral(value));
 }
 
 function quoteLiteral(value) {
   const quoted = `'${value.replaceAll("'", "''")}'`;
   return quoted.includes('\\') ? ` E${quoted.replaceAll('\\', '\\\\')}` : quoted;
+}
+
+function quoted(...args) {
+  const options = args.pop();
+  return new SafeString(dollarQuote(options.fn(this), args[0]));
 }
 
 function and(...args) {
@@ -109,6 +114,7 @@ function nestPath(parent, name) {
 }
 
 export {
+  quoted,
   and,
   includes,
   ordinal,
