@@ -264,6 +264,19 @@ export class Sheet {
     return [...this.#edits].flatMap(([row, typed]) => (this.#deleted.has(row) ? [] : (this.#empty.get(row) ?? []).filter((column) => !typed.has(column)).map((column) => ({ row, column }))));
   }
 
+  reversed(): Written {
+    const reversed: Written = { set: [], deleted: [] };
+    for (const row of this.changedRows()) {
+      if (row < 0) reversed.deleted.push({ row, key: this.cells(row).slice(0, this.keyCount) });
+      else reversed.set.push({ row, cells: this.#base[row] ?? [] });
+    }
+    return reversed;
+  }
+
+  emptyInForce(): { row: number; column: number }[] {
+    return this.changedRows().flatMap((row) => (this.#empty.get(row) ?? []).map((column) => ({ row, column })));
+  }
+
   transact(act: () => void): Change {
     if (this.#step) {
       act();

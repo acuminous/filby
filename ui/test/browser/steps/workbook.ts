@@ -51,6 +51,21 @@ export default library()
     await expect(page.getByLabel('Effective from'), 'The date on which the workbook takes effect').toBeEnabled();
     await expect(page.getByLabel('Effective from'), 'The date on which the workbook takes effect').toHaveValue(date);
   })
+  .given('she has said that the change ends on $Day at $TimeOfDay', endAt)
+  .given('she has said that the change ends on $Day', endOn)
+  .when('she says that the change ends on $Day', endOn)
+  .when('she says that the change does not end', async ({ page }) => {
+    await endDate(page).fill('');
+    await endDate(page).blur();
+  })
+  .then('the change ends on $Day at $TimeOfDay', async ({ page }, date: string, time: string) => {
+    await expect(endDate(page), 'The date on which the change ends').toHaveValue(date);
+    await expect(endTime(page), 'The time at which the change ends').toHaveValue(time);
+  })
+  .then('the change does not end', async ({ page }) => {
+    await expect(endDate(page), 'The date on which the change ends').toBeVisible();
+    await expect(endDate(page), 'The date on which the change ends').toHaveValue('');
+  })
   .then('she is told that times are shown in $TimeZone', async ({ page }, zone: string) => {
     await expect(page.getByRole('contentinfo'), 'The time zone named at the foot of the page').toHaveText(`Times are shown in ${zone}`);
   })
@@ -166,6 +181,25 @@ export default library()
 async function takeEffect({ page }: Context, date: string) {
   await page.getByLabel('Effective from').fill(date);
   await page.getByLabel('Effective from').blur();
+}
+
+async function endOn({ page }: Context, date: string) {
+  await endDate(page).fill(date);
+  await endDate(page).blur();
+}
+
+async function endAt(context: Context, date: string, time: string) {
+  await endOn(context, date);
+  await endTime(context.page).fill(time);
+  await endTime(context.page).blur();
+}
+
+function endDate(page: Page) {
+  return page.getByLabel('Effective until', { exact: true });
+}
+
+function endTime(page: Page) {
+  return page.getByLabel('Effective until time', { exact: true });
 }
 
 async function describe({ page }: Context, description: string) {

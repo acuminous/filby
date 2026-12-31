@@ -718,6 +718,43 @@ describe('what is written', () => {
   });
 });
 
+describe('what puts back the rows in force', () => {
+  it('gives every changed or deleted row whole as it was in force, and the key of every added row', () => {
+    const sheet = loadedSheet();
+    const row = added(sheet, DC, { [CODE]: 'NQ', [SEASON]: '2026', [NAME]: 'Newquay' });
+    sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);
+    sheet.deleteRows([PR]);
+    expect(sheet.reversed()).toEqual({
+      set: [
+        { row: GS, cells: ['GS', '2026', 'Golden Sands', 'B', '8.00', 'false', null, null] },
+        { row: PR, cells: ['PR', '2026', null, null, null, null, null, null] },
+      ],
+      deleted: [{ row, key: ['NQ', '2026'] }],
+    });
+  });
+
+  it('gives nothing for a sheet with no changes', () => {
+    expect(loadedSheet().reversed()).toEqual({ set: [], deleted: [] });
+    expect(loadedSheet().emptyInForce()).toEqual([]);
+  });
+
+  it('names each empty value in force in a changed or deleted row, whether or not she typed over it', () => {
+    const sheet = loadedSheet();
+    expect(sheet.emptyInForce()).toEqual([]);
+    sheet.edit([{ row: PR, column: NAME, value: 'Primrose' }]);
+    sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);
+    expect(sheet.emptyInForce()).toEqual([
+      { row: GS, column: TAGS },
+      { row: PR, column: NAME },
+    ]);
+    sheet.deleteRows([PR]);
+    expect(sheet.emptyInForce()).toEqual([
+      { row: GS, column: TAGS },
+      { row: PR, column: NAME },
+    ]);
+  });
+});
+
 describe('what is stored', () => {
   it('keeps only the typed cells, the added rows and the keys of the deleted rows', () => {
     const sheet = loadedSheet();

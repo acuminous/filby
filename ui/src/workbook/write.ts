@@ -4,15 +4,19 @@ import type { Counts, Sheet } from './sheet';
 import type { Cell, Column } from './values';
 import { instantOf, offsetAt } from './zones';
 
-export type Properties = { description: string; date: string; time: string; zone: string };
+export type Properties = { description: string; date: string; time: string; zone: string; endDate?: string; endTime?: string };
 
-export type Frame = { entity: Reference; columns: readonly Column[]; set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; emptied: readonly string[]; counts: Counts };
+export type Rows = { set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; emptied: readonly string[]; counts: Counts };
+
+export type Frame = Rows & { entity: Reference; columns: readonly Column[]; reverse: Rows };
 
 export type WrittenFile = { name: string; content: string };
 
 export type ChangeSetFiles = { title: string; comment: string; migration: WrittenFile; files: WrittenFile[] };
 
 export const SLUG_LENGTH = 60;
+
+export const ENDS = 'ends';
 
 const ACTION = 'fby_action';
 const MINUTE = 60000;
@@ -25,11 +29,22 @@ export function frameOf(sheet: Sheet): Frame | undefined {
   const { entity, columns, counts } = sheet;
   const { set, deleted } = sheet.written();
   if (!entity || set.length + deleted.length === 0) return undefined;
-  const emptied = new Set(sheet.emptied().map(({ column }) => column));
-  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), emptied: columns.flatMap(({ name }, column) => (emptied.has(column) ? [name] : [])), counts };
+  const named = (cells: { column: number }[]) => columns.flatMap(({ name }, column) => (cells.some((cell) => cell.column === column) ? [name] : []));
+  const back = sheet.reversed();
+  const reverse = { set: back.set.map(({ cells }) => cells), deleted: back.deleted.map(({ key }) => key), emptied: named(sheet.emptyInForce()), counts: { added: counts.deleted, changed: counts.changed, deleted: counts.added } };
+  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), emptied: named(sheet.emptied()), counts, reverse };
 }
 
-export function unwritable({ columns, set }: Frame): string[] {
+export function reversed(frame: Frame): Frame {
+  const { entity, columns, reverse, set, deleted, emptied, counts } = frame;
+  return { entity, columns, ...reverse, reverse: { set, deleted, emptied, counts } };
+}
+
+export function endOf({ endDate, endTime, zone }: Pick<Properties, 'endDate' | 'endTime' | 'zone'>) {
+  return endDate ? { date: endDate, time: clockOf(endTime ?? MIDNIGHT), zone } : undefined;
+}
+
+export function unwritable({ columns, set }: Pick<Frame, 'columns' | 'set'>): string[] {
   return columns.flatMap((column, index) => (column.kind === 'json' && set.some((cells) => (cells[index] ?? null) !== null) ? [column.name] : []));
 }
 
@@ -69,17 +84,19 @@ function isOnlyMidnight(zone: string, date: string, instant: number) {
 
 export function writeChangeSet(properties: Properties, frames: readonly Frame[]): ChangeSetFiles {
   const title = properties.description.trim();
-  const { instant, text } = effectiveOf(properties);
+  const end = endOf(properties);
   const slug = slugOf(title, 'change-set');
-  const taken = new Set<string>();
-  const named = frames.map((frame) => ({ frame, name: `${slug}.${unused(entitySlug(frame.entity), taken)}.csv` }));
-  const workbook = { zone: properties.zone, effective: instant };
-  const migration = ['- operation: ADD_CHANGE_SET', `  description: ${JSON.stringify(title)}`, `  effective: ${text}`, `  timezone: ${properties.zone}`, '  changes:', ...named.flatMap(({ frame, name }) => [`    - entity: ${JSON.stringify(`${frame.entity.name}@${frame.entity.version}`)}`, `      source: ${JSON.stringify(`./${name}`)}`]), ''];
+  const taken = new Set<string>(end ? [ENDS] : []);
+  const named = frames.map((frame) => ({ frame, part: unused(entitySlug(frame.entity), taken) }));
+  const first = { description: title, when: properties, written: named.map(({ frame, part }) => ({ frame, name: `${slug}.${part}.csv` })) };
+  const second = end && { description: `${title} ${ENDS}`, when: end, written: named.map(({ frame, part }) => ({ frame: reversed(frame), name: `${slug}.${part}.${ENDS}.csv` })) };
+  const changeSets = [first, ...(second ? [second] : [])].map((each) => ({ ...each, ...effectiveOf(each.when) }));
+  const migration = changeSets.map(({ description, text, written }) => ['- operation: ADD_CHANGE_SET', `  description: ${JSON.stringify(description)}`, `  effective: ${text}`, `  timezone: ${properties.zone}`, '  changes:', ...written.flatMap(({ frame, name }) => [`    - entity: ${JSON.stringify(`${frame.entity.name}@${frame.entity.version}`)}`, `      source: ${JSON.stringify(`./${name}`)}`]), ''].join('\n'));
   return {
     title,
-    comment: [`Effective ${properties.date} ${clockOf(properties.time)} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
+    comment: [`Effective ${properties.date} ${clockOf(properties.time)}${end ? ` until ${end.date} ${end.time}` : ''} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
     migration: { name: `${slug}.yaml`, content: migration.join('\n') },
-    files: named.map(({ frame, name }) => ({ name, content: csvOf(frame, workbook) })),
+    files: changeSets.flatMap(({ instant, written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame, { zone: properties.zone, effective: instant }) }))),
   };
 }
 
@@ -94,7 +111,7 @@ export function countsText({ added, changed, deleted }: Counts) {
     .join(', ');
 }
 
-function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effective: Date }) {
+function csvOf({ columns, set, deleted }: Pick<Frame, 'columns' | 'set' | 'deleted'>, workbook: { zone: string; effective: Date }) {
   const blank = columns.map(() => null);
   const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((column, index) => sent(column, cells[index] ?? null, workbook))]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
   return `${lines.map((line) => line.map(csvValue).join(',')).join('\n')}\n`;
