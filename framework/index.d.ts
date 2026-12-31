@@ -48,8 +48,10 @@ declare class Filby {
 declare function getTouchedEntities(filename: string, content: string): TouchedEntities;
 
 declare function renderMigrationFile(directory: string, filename: string, options?: {
-    csvRowLimit?: number;
-    csvByteLimit?: number;
+    csv?: {
+        rowLimit?: number;
+        byteLimit?: number;
+    };
 }): string;
 
 type PoolConfig = pg.PoolConfig;
@@ -61,8 +63,10 @@ type Config = {
         path: string;
         url: string;
     })[];
-    csvRowLimit?: number;
-    csvByteLimit?: number;
+    csv?: {
+        rowLimit?: number;
+        byteLimit?: number;
+    };
     admin?: {
         entityPageMax?: number;
     };

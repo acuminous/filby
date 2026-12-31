@@ -13,13 +13,13 @@ const schema = {
     version: {
       type: 'string',
     },
-    csvRowLimit: {
-      type: 'integer',
-      minimum: 1,
-    },
-    csvByteLimit: {
-      type: 'integer',
-      minimum: 1,
+    csv: {
+      type: 'object',
+      properties: {
+        rowLimit: { type: 'integer', minimum: 1 },
+        byteLimit: { type: 'integer', minimum: 1 },
+      },
+      additionalProperties: false,
     },
     migrations: {
       type: 'array',

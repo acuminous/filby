@@ -6,7 +6,7 @@ import { renderMigration } from './render-migration.js';
 /**
  * @param {string} directory
  * @param {string} filename
- * @param {{ csvRowLimit?: number, csvByteLimit?: number }} [options]
+ * @param {{ csv?: { rowLimit?: number, byteLimit?: number } }} [options]
  * @returns {string}
  */
 export function renderMigrationFile(directory, filename, options) {
