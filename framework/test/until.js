@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const TICK = 100;
 const STALL = 1000;
+const REPORT_TIMEOUT = 2000;
 
 let defaultReport = () => '';
 
@@ -20,7 +21,7 @@ async function until(predicate, { timeout = 5000, interval = 20, report = defaul
 
 function once(filby, event, { timeout = 5000, report = defaultReport } = {}) {
   return new Promise((resolve, reject) => {
-    const wait = stopwatch(timeout, async () => reject(new Error(await explain(`${event} not received within ${timeout}ms`, wait, report))));
+    const wait = stopwatch(timeout, async () => reject(new Error(await explain(`${event} not received within ${timeout}ms`, wait, () => report(filby)))));
     filby.subscribe(event, (payload) => {
       wait.stop();
       resolve(payload);
@@ -29,7 +30,7 @@ function once(filby, event, { timeout = 5000, report = defaultReport } = {}) {
 }
 
 function reportNotifications(filby) {
-  defaultReport = () => describeNotifications(filby);
+  defaultReport = (instance = filby) => describeNotifications(filby, instance);
 }
 
 function stopwatch(timeout, onExpired = () => {}) {
@@ -71,11 +72,17 @@ function stopwatch(timeout, onExpired = () => {}) {
 
 async function explain(message, wait, report) {
   const summary = wait.summary();
-  const details = await Promise.resolve().then(report).catch((error) => `The report failed: ${error.message}`);
+  const details = await Promise.race([
+    Promise.resolve()
+      .then(() => report())
+      .catch((error) => `The report failed: ${error.message}`),
+    sleep(REPORT_TIMEOUT, `The report did not answer within ${REPORT_TIMEOUT}ms`, { ref: false }),
+  ]);
   return [message, summary, details].filter(Boolean).join('\n');
 }
 
-async function describeNotifications(filby) {
+async function describeNotifications(filby, instance) {
+  const status = await instance.getNotificationStatus().then(JSON.stringify, (error) => `not available: ${error.message}`);
   const asked = new Date();
   const { time, notifications } = await filby.withTransaction(async (tx) => {
     const { rows: [time] } = await tx.query('SELECT now() AS now, clock_timestamp() AS clock');
@@ -84,9 +91,10 @@ async function describeNotifications(filby) {
   });
   return [
     `The host's clock read ${asked.toISOString()} when the database's now() was ${time.now.toISOString()} and its clock_timestamp() was ${time.clock.toISOString()}.`,
-    `The host was ${asked.getTime() - time.clock.getTime()}ms ahead of the database.`,
+    `The host's clock less the database's was ${asked.getTime() - time.clock.getTime()}ms.`,
     notifications.length === 0 ? 'There were no notifications.' : 'The notifications were:',
     ...notifications.map(describeNotification),
+    `The notification status of the instance was ${status}`,
   ].join('\n');
 }
 
