@@ -7,6 +7,7 @@ import pkg from '../package.json';
 import { ApplicationConfig } from '../config';
 
 const info = { title: pkg.title, version: pkg.version, description: pkg.description };
+const EXPOSED = ['X-Total-Count', 'Link'];
 
 export default class Application {
 
@@ -17,8 +18,8 @@ export default class Application {
   constructor({ config }: { config: ApplicationConfig }) {
     this.#config = config;
     this.#filby = new Filby(config.filby);
-    this.#app.use('/api/*', cors({ origin: '*', allowMethods: ['GET'] }));
-    this.#app.use('/admin/*', cors({ origin: '*', allowMethods: ['GET', 'POST'] }));
+    this.#app.use('/api/*', cors({ origin: '*', allowMethods: ['GET'], exposeHeaders: EXPOSED }));
+    this.#app.use('/admin/*', cors({ origin: '*', allowMethods: ['GET', 'POST'], exposeHeaders: EXPOSED }));
     this.#app.get('/health', (c) => this.#getHealth(c));
     this.#app.get('/documentation', swaggerUI({ url: '/api/openapi.json' }));
     this.#app.all('/api/*', (c) => this.#filby.fetchProjections(c.req.raw, { basePath: '/api', info }));
