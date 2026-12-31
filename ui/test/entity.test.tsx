@@ -482,14 +482,14 @@ describe('Entity', () => {
         ['Parks v2', '/production/projections/Parks/v2'],
         ['Parks (Detailed) v1', '/production/projections/Parks%20(Detailed)/v1'],
       ]);
-      expect(usedBy.queryByText('None.')).toBeNull();
+      expect(usedBy.queryByText('None')).toBeNull();
     });
 
-    it('says that clients cannot fetch or follow an entity that no projection reads', async () => {
+    it('shows None, and nothing more, for an entity that no projection reads', async () => {
       stubApi(production());
       renderAt('/production/entities/Park%20Photo/v1/design');
       const usedBy = await section('Used by');
-      expect(usedBy.getByText('None.').parentElement?.textContent).toBe("None. Clients cannot fetch this entity's data or be told when it changes until a projection reads it.");
+      expect(usedBy.getByRole('heading').parentElement?.textContent).toBe('Used byNone');
       expect(usedBy.queryAllByRole('link')).toEqual([]);
     });
 
