@@ -457,6 +457,18 @@ describe('Find, with deleted rows hidden', () => {
     expect(active()).toBe(`${GS}:${NAME}`);
   });
 
+  it('shows the deleted rows again at once when she hides them while one still holds a match', () => {
+    shown();
+    remove(GS);
+    look('Sands');
+    hide();
+    expect(codes()).toEqual(['DC', 'GS', 'PR', 'RP', 'TB']);
+    expect(hiding()?.textContent).toBe('Hide 1 deleted row');
+    fireEvent.input(findBox(), { target: { value: 'Park' } });
+    hide();
+    expect(codes()).toEqual(['DC', 'PR', 'RP', 'TB']);
+  });
+
   it('leaves the deleted rows hidden while none holds a match', () => {
     shown();
     remove(GS);

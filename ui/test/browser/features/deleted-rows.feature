@@ -229,8 +229,9 @@ Rule: Find shows the deleted rows when one of them holds a match, so nothing is 
 
     Scenario: Replace all changes the rows she can see and leaves the deleted row as it was
 
-        When she looks for Sands
-        And she enters Dunes as the replacement
+        When she looks for Road
+        And she enters Lane as the replacement
         And she replaces every match
-        Then the sheet reports 0 of 1 cell replaced
-        And the name of GS reads Golden Sands
+        Then the sheet reports 4 of 5 cells replaced
+        And the address of CT reads Dunure Lane
+        And the address of GS reads Quebec Road
