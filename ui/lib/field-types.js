@@ -41,8 +41,7 @@ const KINDS = {
   json: ['json', 'jsonb'],
 };
 
-/** @type {Map<string, 'text' | 'number' | 'boolean' | 'json'>} */
-const HANDLED = new Map(Object.entries(KINDS).flatMap(([kind, names]) => names.map((name) => [name, /** @type {'text' | 'number' | 'boolean' | 'json'} */ (kind)])));
+const HANDLED = new Map(Object.entries(KINDS).flatMap(([kind, names]) => names.map((name) => [name, kind])));
 const UNLISTED = new Set(['box']);
 
 export const REFUSED_TYPES = ['time with time zone', 'timetz', 'bytea', 'interval', 'point', 'circle'];
@@ -51,7 +50,6 @@ const ARRAY = /(?:\s+array)?((?:\s*\[\s*\d*\s*\])*)\s*$/i;
 const CATALOGUE = /^\s*pg_catalog\s*\.\s*/i;
 const MODIFIER = /\s*\([^)]*\)\s*/g;
 
-/** @param {string} type */
 export function readType(type) {
   const [suffix = '', brackets = ''] = ARRAY.exec(type) ?? [];
   const dimensions = brackets.split('[').length - 1 || (suffix.trim() === '' ? 0 : 1);
@@ -59,22 +57,18 @@ export function readType(type) {
   return { name, dimensions };
 }
 
-/** @param {string} name */
 export function kindOf(name) {
   return HANDLED.get(name);
 }
 
-/** @param {string} name */
 export function listable(name) {
   return !UNLISTED.has(name);
 }
 
-/** @param {string} name */
 export function isRefused(name) {
   return REFUSED_TYPES.some((refused) => name === refused || name.startsWith(`${refused} `));
 }
 
-/** @param {string} type */
 export function isTextType(type) {
   const { name, dimensions } = readType(type);
   return name !== '' && dimensions === 0 && !isRefused(name);

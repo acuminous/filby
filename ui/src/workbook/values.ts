@@ -19,7 +19,7 @@ export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: Enum
   return ordered.map((field) => {
     const type = readType(field.type);
     const enumeration = enums.find(({ name }) => name === type.name);
-    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : kindOf(type.name)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : (kindOf(type.name) as Kind | undefined)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
   });
 }
 
