@@ -1,3 +1,4 @@
+import http from 'node:http';
 import path from 'node:path';
 import { createFilbyDriver } from '@filby/in-memory-driver';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,6 +96,24 @@ describe('the routes that preprocess rows', () => {
       const response = await post(unreachable, `/servers/parks-staging${PREPROCESS}`, JSON.stringify(ROWS));
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({ error: "Server 'Parks (Staging)' could not be reached" });
+    });
+
+    it('log the error once, and do not ask again, when the connection to the server fails on a POST', async () => {
+      let asked = 0;
+      const dropping = http.createServer((request) => {
+        asked++;
+        request.socket.destroy();
+      });
+      await new Promise<void>((resolve) => dropping.listen(0, resolve));
+      const { port } = dropping.address() as { port: number };
+      const unreachable = createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: DRIVER }, environments: [{ name: 'Staging', url: `http://localhost:${port}` }] }], drivers: { [DRIVER]: { factory: createFilbyDriver, options: SETTINGS } } });
+      const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const response = await post(unreachable, `/servers/parks-staging${PREPROCESS}`, JSON.stringify(ROWS));
+      expect([response.status, await response.json()]).toEqual([502, { error: "Server 'Parks (Staging)' could not be reached" }]);
+      expect(asked).toBe(1);
+      expect(failed.mock.calls).toEqual([[expect.stringMatching(new RegExp(`^Server 'Parks \\(Staging\\)' could not be reached: POST ${PREPROCESS} failed after \\d+ ms$`)), expect.objectContaining({ cause: expect.objectContaining({ code: expect.stringMatching(/^(ECONNRESET|UND_ERR_SOCKET)$/) }) })]]);
+      vi.restoreAllMocks();
+      await new Promise((resolve) => dropping.close(resolve));
     });
 
     it('refuse a body over the limit with a 413, and send the server nothing', async () => {
