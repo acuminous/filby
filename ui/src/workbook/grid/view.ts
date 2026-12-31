@@ -4,11 +4,11 @@ import { NARROWEST } from './columns';
 
 export const ZOOMS = [50, 75, 100, 125, 150, 200];
 
-export type View = { zoom: number; freeze: boolean; widths: Record<string, number>; hidden: string[] };
+export type View = { zoom: number; freeze: boolean; widths: Record<string, number> };
 
 const PREFIX = 'filby-ui-workbook-view:';
 
-export const PLAIN: View = { zoom: 100, freeze: true, widths: {}, hidden: [] };
+export const PLAIN: View = { zoom: 100, freeze: true, widths: {} };
 
 export function keyFor({ name, version }: Reference) {
   return `${PREFIX}${name}@${version}`;
@@ -29,14 +29,12 @@ function held(entity: Reference): Partial<Record<keyof View, unknown>> {
 
 export function readView(entity: Reference | undefined, columns: readonly Column[]): View {
   if (!entity) return PLAIN;
-  const { zoom, freeze, widths, hidden } = held(entity);
+  const { zoom, freeze, widths } = held(entity);
   const named = widths !== null && typeof widths === 'object' ? (widths as Record<string, unknown>) : {};
-  const unseen = Array.isArray(hidden) ? hidden : [];
   return {
     zoom: typeof zoom === 'number' && ZOOMS.includes(zoom) ? zoom : PLAIN.zoom,
     freeze: freeze !== false,
     widths: Object.fromEntries(columns.flatMap(({ name }) => (typeof named[name] === 'number' && named[name] >= NARROWEST ? [[name, named[name]]] : []))),
-    hidden: columns.filter(({ name, key }) => !key && unseen.includes(name)).map(({ name }) => name),
   };
 }
 

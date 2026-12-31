@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest';
 
 import { type Check, SheetView } from '../../../src/workbook/grid';
-import { keyFor } from '../../../src/workbook/grid/view';
+import { keepHidden } from '../../../src/workbook/grid/hiding';
 import { Sheet } from '../../../src/workbook/sheet';
 import { CODE, ENUMS, FIELDS, GRADE, NAME, PRICE, SEASON } from '../fixtures';
 
@@ -277,7 +277,7 @@ describe('Check', () => {
   it('brings back each hidden column that has a failure, and goes to the first failure', () => {
     localStorage.clear();
     const sheet = loaded();
-    localStorage.setItem(keyFor(PARK), JSON.stringify({ hidden: ['Price', 'Grade', 'Open'] }));
+    keepHidden(sheet, ['Price', 'Grade', 'Open']);
     render(<SheetView sheet={sheet} check={{ run: vi.fn() }} />);
     select(RP, NAME);
     act(() => {
@@ -291,13 +291,13 @@ describe('Check', () => {
     expect(heading('Open')).toBeNull();
     expect(count()).toBe('1 of 2');
     expect(message()).toBe('invalid input syntax for type numeric: "dear"');
-    expect(JSON.parse(localStorage.getItem(keyFor(PARK)) ?? '{}').hidden).toEqual(['Open']);
+    expect(screen.getByRole('button', { name: 'Show 1 hidden' }).title).toBe('Open');
   });
 
   it('brings the columns back for a sheet that was checked while it was not on screen, once', () => {
     localStorage.clear();
     const sheet = loaded();
-    localStorage.setItem(keyFor(PARK), JSON.stringify({ hidden: ['Price'] }));
+    keepHidden(sheet, ['Price']);
     sheet.mark([{ row: GS, column: PRICE, failure: NOT_A_NUMBER }]);
     const first = render(<SheetView sheet={sheet} check={{ run: vi.fn() }} />);
     expect(heading('Price')).not.toBeNull();

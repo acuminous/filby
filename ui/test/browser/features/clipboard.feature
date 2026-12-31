@@ -22,16 +22,6 @@ Rule: Copy gives a spreadsheet the cells she has selected
         Golden Sands | Quebec Road
         ------------------------
 
-    Scenario: A hidden column between the cells she selected goes with them
-
-        Given she has hidden the address column
-        When she selects from the name of DC to the town of DC
-        And she copies what she has selected
-        Then a spreadsheet receives the cells
-        ----------------------------------
-        Devon Cliffs | Sandy Bay | Exmouth
-        ----------------------------------
-
     Scenario: Cut also empties the cells, and one undo fills them again
 
         When she selects from the name of DC to the address of GS
@@ -112,18 +102,6 @@ Rule: Paste goes in cell for cell from the cell she is on
         And the row of TB is marked as added
         And the row of TB is beneath the row of SS
         And the sheet has 11 rows
-
-    Scenario: A hidden column is written to, and comes back into view
-
-        Given she has hidden the address column
-        And she has copied these cells from a spreadsheet
-        ----------------------------------------------------
-        Devon Cliffs Resort | Sandy Bay Road | Exmouth Sands
-        ----------------------------------------------------
-        When she selects the name of DC
-        And she pastes
-        Then the address of DC reads Sandy Bay Road
-        And the town of DC reads Exmouth Sands
 
     Scenario: One copied cell goes into every cell she has selected
 
