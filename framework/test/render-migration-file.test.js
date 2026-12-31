@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { match, throws } from 'node:assert';
+import { match, ok, throws } from 'node:assert';
 import { describe, it, beforeEach, afterEach } from 'node:test';
+
+import pg from 'pg';
 
 import { renderMigrationFile } from '../index.js';
 
@@ -36,6 +38,12 @@ describe('renderMigrationFile', () => {
     const sql = renderMigrationFile(directory, 'rates.yaml');
     match(sql, /"action":"SET","data":\{"type":"standard","rate":"0.20"\}/);
     match(sql, /"action":"DELETE","data":\{"type":"reduced","rate":null\}/);
+  });
+
+  it('should escape the rows of a csv file as node-pg does', () => {
+    write({ 'rates.yaml': CHANGE_SET, 'rates.csv': 'fby_action,type,rate\nSET,"it\'s a ""quoted"" \\ value",0.20\n' });
+    const rows = [{ action: 'SET', data: { type: 'it\'s a "quoted" \\ value', rate: '0.20' }, location: 2 }];
+    ok(renderMigrationFile(directory, 'rates.yaml').includes(`v_rows CONSTANT json := ${pg.escapeLiteral(JSON.stringify(rows))};`));
   });
 
   it('should render a sql migration as it is written', () => {

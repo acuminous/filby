@@ -9,10 +9,20 @@ import { csvDelimiter } from './csv-limits.js';
 const CHUNK_SIZE = 1000;
 
 function frameChunks(frame, options) {
-  const rows = frame.source ? loadCsv(frame, options) : frame.data.map((data, index) => ({ action: frame.action, data: emptyAsNull(data), location: index }));
-  const chunks = [];
-  for (let i = 0; i < rows.length; i += CHUNK_SIZE) chunks.push(toChunk(frame, rows.slice(i, i + CHUNK_SIZE)));
-  return chunks;
+  return frame.source ? csvChunks(frame, loadCsv(frame, options)) : dataChunks(frame);
+}
+
+function* dataChunks(frame) {
+  for (let i = 0; i < frame.data.length; i += CHUNK_SIZE) {
+    yield toChunk(frame, frame.data.slice(i, i + CHUNK_SIZE).map((data, index) => ({ action: frame.action, data: emptyAsNull(data), location: i + index })));
+  }
+}
+
+function* csvChunks(frame, { records, toRow }) {
+  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
+    yield toChunk(frame, records.slice(i, i + CHUNK_SIZE).map(toRow));
+    records.fill(undefined, i, i + CHUNK_SIZE);
+  }
 }
 
 function emptyAsNull(data) {
@@ -43,17 +53,24 @@ function frameAction(action) {
 
 function loadCsv(frame, options) {
   const csvPath = path.resolve(options.data.directory, frame.source);
-  const { rows, fields, errors } = parseCsv(csvPath);
+  const { records, fields, errors } = parseCsv(csvPath);
   if (errors[0]) throw new Error(`Error parsing ${csvPath}:${errors[0].row} - ${errors[0].message}`);
   const actionColumn = findActionColumn(frame, fields);
   const hasActionColumn = actionColumn !== undefined;
   if (frame.action !== undefined && hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' specifies action '${frame.action}' but ${csvPath} also has an fby_action column`);
   if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no fby_action column`);
-  if (frame.action !== undefined) return rows.map(({ data, row }) => ({ action: frame.action, data, location: row }));
-  return rows.map(({ data: { [actionColumn]: action, ...data }, row }) => {
-    if (action === null) throw new Error(`Error parsing ${csvPath}:${row} - Missing action`);
-    return { action, data, location: row };
-  });
+  const toData = ({ values }) => Object.fromEntries(fields.map((field, index) => [field, values[index] === '' ? null : values[index]]));
+  if (frame.action !== undefined) return { records, toRow: (record) => ({ action: frame.action, data: toData(record), location: record.row }) };
+  const actionIndex = fields.indexOf(actionColumn);
+  const unspecified = records.find(({ values }) => values[actionIndex] === '');
+  if (unspecified) throw new Error(`Error parsing ${csvPath}:${unspecified.row} - Missing action`);
+  return {
+    records,
+    toRow: (record) => {
+      const { [actionColumn]: action, ...data } = toData(record);
+      return { action, data, location: record.row };
+    },
+  };
 }
 
 function findActionColumn(frame, fields) {
@@ -63,17 +80,15 @@ function findActionColumn(frame, fields) {
 }
 
 function parseCsv(csvPath) {
-  const source = fs.readFileSync(csvPath, 'utf8');
-  const { data: records, errors } = papaparse.parse(source, {
+  const { data, errors } = papaparse.parse(fs.readFileSync(csvPath, 'utf8'), {
     delimiter: csvDelimiter(csvPath),
     dynamicTyping: false,
   });
-  const [header = { values: [] }, ...body] = records.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== '');
-  const fields = header.values;
+  const [header = { values: [] }, ...records] = data.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== '');
   return {
-    rows: body.map(({ values, row }) => ({ data: Object.fromEntries(fields.map((field, index) => [field, values[index] === '' ? null : values[index]])), row })),
-    fields,
-    errors: errors.map(({ message, row }) => ({ message, row: row + 1 })).concat(csvShapeErrors(header, body)),
+    records,
+    fields: header.values,
+    errors: errors.map(({ message, row }) => ({ message, row: row + 1 })).concat(csvShapeErrors(header, records)),
   };
 }
 
