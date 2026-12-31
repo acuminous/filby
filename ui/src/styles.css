@@ -1789,9 +1789,10 @@ table.documents .nest .panel {
   margin-top: 0.75rem;
 }
 
-/* Scrolls inside its box, so a long line does not widen the page. */
+/* Scrolls inside its box, both ways, so a long line or a large page does not widen or lengthen the page. */
 .response,
 .projection-design .query {
+  max-height: 70vh;
   overflow: auto;
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box);
@@ -1801,9 +1802,8 @@ table.documents .nest .panel {
   line-height: 1.5;
 }
 
-/* Scrolls both ways, so a large page does not lengthen the page either. */
-.response {
-  max-height: 70vh;
+.projection-design .query {
+  max-height: none;
 }
 
 .projection-design .query pre {
