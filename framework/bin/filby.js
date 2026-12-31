@@ -106,23 +106,27 @@ function readJson(file, description) {
 
 async function scan(directories, options) {
   const catalogue = createCatalogue();
-  const results = [];
+  const scanned = [];
   for (const directory of directories) {
-    results.push(...await scanDirectory(path.resolve(directory), options, catalogue));
+    scanned.push(...await scanDirectory(path.resolve(directory)));
   }
+  const namespaces = [...new Set(scanned.map(({ namespace }) => namespace))];
+  const results = new Map(scanned.filter(({ error }) => error).map((failure) => [failure, failure]));
+  const migrations = scanned.filter(({ error }) => !error).sort((a, b) => namespaces.indexOf(a.namespace) - namespaces.indexOf(b.namespace) || a.level - b.level);
+  for (const migration of migrations) results.set(migration, tryRenderMigration(migration, options, catalogue));
   for (const { filename, message } of catalogue.faults) {
-    const result = results.find((candidate) => candidate.filename === filename);
+    const result = [...results.values()].find((candidate) => candidate.filename === filename);
     if (result) Object.assign(result, { error: result.error ?? message });
   }
-  return results;
+  return scanned.map((entry) => results.get(entry));
 }
 
-async function scanDirectory(directory, options, catalogue) {
+async function scanDirectory(directory) {
   try {
     const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
     return scanned
       .sort((a, b) => a.level - b.level)
-      .map((migration) => tryRenderMigration({ ...migration, directory, filename: label(path.join(directory, migration.filename)) }, options, catalogue));
+      .map((migration) => ({ ...migration, namespace: migration.namespace ?? 'default', directory, filename: label(path.join(directory, migration.filename)) }));
   } catch (err) {
     return [{ error: describe(label(directory), err) }];
   }

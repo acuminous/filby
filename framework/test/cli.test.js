@@ -87,13 +87,19 @@ describe('CLI', () => {
       eq(stderr, REFUSED_REFERENCES);
     });
 
-    it('knows the entities declared and dropped in the directories before the one a reference is in', async () => {
-      const { stderr: alone } = await run(process.execPath, [filby, 'validate', 'test/cli/references-later']);
-      eq(alone, '');
+    it('reads directories that share a namespace in level order, as they are applied', async () => {
+      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', 'test/cli/references-by-level/first', 'test/cli/references-by-level/second']);
+      eq(stdout, '');
+      eq(stderr, '');
+    });
 
-      const { code, stderr } = await fails(['validate', 'test/cli/references', 'test/cli/references-later']);
+    it('reads one namespace after another, as they are applied', async () => {
+      const { code, stderr } = await fails(['validate', 'test/cli/references-by-namespace/alpha', 'test/cli/references-by-namespace/beta']);
       eq(code, 1);
-      eq(stderr, "test/cli/references-later/001.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; test/cli/references/003.park-v2.yaml dropped it\n");
+      eq(stderr, "test/cli/references-by-namespace/alpha/002.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; it is declared later, in test/cli/references-by-namespace/beta/001.park.yaml\n");
+
+      const { stderr: reversed } = await run(process.execPath, [filby, 'validate', 'test/cli/references-by-namespace/beta', 'test/cli/references-by-namespace/alpha']);
+      eq(reversed, '');
     });
 
     it('reports a SQL migration', async () => {
@@ -130,6 +136,11 @@ describe('CLI', () => {
         .join('');
       eq(stdout, expected);
       ok(stdout.startsWith('-- ../examples/migrations/0000.define-schema.yaml'));
+    });
+
+    it('prints the SQL in the order of the directories it was given', async () => {
+      const { stdout } = await run(process.execPath, [filby, 'preview', 'test/cli/references-by-level/first', 'test/cli/references-by-level/second']);
+      ok(stdout.indexOf('-- test/cli/references-by-level/first/002.pitch.yaml') < stdout.indexOf('-- test/cli/references-by-level/second/001.park.yaml'));
     });
 
     it('exits 1 and prints no SQL for the references it can tell are wrong from the files it has been shown', async () => {

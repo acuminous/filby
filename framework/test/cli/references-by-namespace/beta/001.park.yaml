@@ -1,0 +1,6 @@
+- operation: ADD_ENTITY
+  name: Park
+  fields:
+    Code: TEXT
+  key:
+    - Code

@@ -354,6 +354,13 @@ describe('References', () => {
       await refusesLater(t, [{ operation: 'ALTER_ENTITY', name: 'Park Amenity', version: 1, references: { drop: [{ entity: 'Park@2', on: { 'Park Code': 'Code' } }] } }], "Entity 'Park Amenity v1' has no reference to entity 'Park v2' on 'Park Code'");
     });
 
+    it('should refuse to drop a reference by the right fields and the wrong key', async (t) => {
+      await apply(t, PARK, AMENITY, PARK_AMENITY);
+
+      await refusesLater(t, [{ operation: 'ALTER_ENTITY', name: 'Park Amenity', version: 1, references: { drop: [{ entity: 'Park@1', on: { 'Park Code': 'Name' } }] } }], "Entity 'Park Amenity v1' has no reference to entity 'Park v1' on 'Park Code'");
+      deq(await getReferences('Park Amenity'), [PARK_REFERENCE, AMENITY_REFERENCE]);
+    });
+
     it('should refuse to add a reference the entity already has', async (t) => {
       await apply(t, PARK, AMENITY, PARK_AMENITY);
 
