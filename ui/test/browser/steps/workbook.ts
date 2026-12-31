@@ -2,21 +2,52 @@ import { type Locator, type Page, type Route, expect } from '@playwright/test';
 
 import type { Environment } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
-import { chooseFromMenu } from '../support/navigation.js';
+import { chooseWorkbook, editOf, spaceOf } from '../support/navigation.js';
 import { type Context, environmentOf } from '../support/world.js';
 import type { Drafting } from '../ui.js';
 
 const DESCRIPTION = 'Prices for the summer';
 const STEPS_BACK = 30;
+const TAB_STOPS = 60;
 
 export default library()
-  .then('the $Environment offers her the Workbook', async ({ page }, environment: Environment) => {
-    await expect(workbookIn(await menuOf(page, environment)), `The Workbook in the menu of the ${environment.called}`).toBeVisible();
+  .then('$Space offers her the Workbook under Edit, above its environments', async ({ page }, space: string) => {
+    await expect(workbookIn(editOf(page, space)), `The Workbook under Edit in ${space}`).toBeVisible();
+    await expect(spaceOf(page, space).getByRole('button').first(), `The first group of ${space}`).toHaveAccessibleName('Edit');
   })
-  .then('the $Environment does not offer her the Workbook', async ({ page }, environment: Environment) => {
+  .then('$Space does not offer her the Workbook', async ({ page }, space: string) => {
+    await expect(spaceOf(page, space).getByRole('link', { name: /^Entities/ }), `The menu of ${space}`).toBeVisible();
+    await expect(opener(page, space), `Edit in ${space}`).toHaveCount(0);
+    await expect(workbookIn(spaceOf(page, space)), `The Workbook in ${space}`).toHaveCount(0);
+  })
+  .then('$Space keeps the Workbook out of sight', async ({ page }, space: string) => {
+    await expect(opener(page, space), `Edit in ${space}`).toHaveAttribute('aria-expanded', 'false');
+    await expect(workbookIn(spaceOf(page, space)), `The Workbook in ${space}`).toHaveCount(0);
+  })
+  .then('the $Environment does not list the Workbook', async ({ page }, environment: Environment) => {
     const menu = await menuOf(page, environment);
     await expect(menu.getByRole('link', { name: /^Entities/ }), `The menu of the ${environment.called}`).toBeVisible();
     await expect(workbookIn(menu), `The Workbook in the menu of the ${environment.called}`).toHaveCount(0);
+  })
+  .given('she has closed Edit', closeEdit)
+  .when('she closes Edit', closeEdit)
+  .when('she opens Edit$', async ({ page, world }) => {
+    await opener(page, environmentOf(world).space).click();
+  })
+  .when('she opens Edit with the keyboard', async ({ page, world }) => {
+    const edit = opener(page, environmentOf(world).space);
+    await tabTo(page, edit, 'Edit');
+    await page.keyboard.press('Enter');
+    await expect(edit, 'Edit').toHaveAttribute('aria-expanded', 'true');
+  })
+  .when('she chooses the Workbook with the keyboard', async ({ page, world }) => {
+    await page.keyboard.press(nextStop(page));
+    await expect(workbookIn(editOf(page, environmentOf(world).space)), 'The Workbook under Edit').toBeFocused();
+    await page.keyboard.press('Enter');
+  })
+  .then('she is in the Workbook', async ({ page, world }) => {
+    await expect(page.getByRole('heading', { name: 'Workbook', exact: true }), 'The Workbook').toBeVisible();
+    await expect(workbookIn(editOf(page, environmentOf(world).space)), 'The Workbook under Edit').toHaveAttribute('aria-current', 'page');
   })
   .given('her computer keeps time in $TimeZone', async ({ page }, zone: string) => {
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'The time zone of her computer').toBe(zone);
@@ -175,7 +206,7 @@ export default library()
     await expect.poll(() => covered(page), { message: 'What lies outside the workbook' }).toEqual([]);
   })
   .then('she sees the menu beside the workbook', async ({ page, world }) => {
-    await expect(workbookIn(await menuOf(page, environmentOf(world))), 'The Workbook in the menu').toBeInViewport();
+    await expect(workbookIn(editOf(page, environmentOf(world).space)), 'The Workbook in the menu').toBeInViewport();
     await expect(tabs(page).first(), 'The first tab of the workbook').toBeInViewport();
   })
   .when('she collapses the menu', async ({ page }) => {
@@ -240,7 +271,7 @@ async function draft({ page, filbyUi }: Context, change: Drafting) {
 }
 
 async function openWorkbook({ page, world }: Context) {
-  await chooseFromMenu(page, environmentOf(world), 'Workbook');
+  await chooseWorkbook(page, environmentOf(world));
   await expect(page.getByRole('heading', { name: 'Workbook', exact: true }), 'The Workbook').toBeVisible();
 }
 
@@ -253,8 +284,30 @@ async function maximise({ page }: Context) {
   await page.getByRole('button', { name: 'Maximise', exact: true }).click();
 }
 
+async function closeEdit({ page, world }: Context) {
+  const edit = opener(page, environmentOf(world).space);
+  await edit.click();
+  await expect(edit, 'Edit').toHaveAttribute('aria-expanded', 'false');
+}
+
+async function tabTo(page: Page, target: Locator, name: string) {
+  for (let presses = 0; presses < TAB_STOPS; presses++) {
+    await page.keyboard.press(nextStop(page));
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error(`${name} was not reached in ${TAB_STOPS} presses of Tab`);
+}
+
+function nextStop(page: Page) {
+  return page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+}
+
+function opener(page: Page, space: string) {
+  return spaceOf(page, space).getByRole('button', { name: 'Edit', exact: true });
+}
+
 async function menuOf(page: Page, environment: Environment) {
-  const space = page.getByRole('navigation', { name: 'Spaces' }).getByRole('region', { name: environment.space });
+  const space = spaceOf(page, environment.space);
   const opener = space.getByRole('button', { name: new RegExp(`^${environment.name}\\b`) });
   if ((await opener.getAttribute('aria-expanded')) === 'false') await opener.click();
   return space.getByRole('list', { name: environment.name });

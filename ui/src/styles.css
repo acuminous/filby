@@ -177,7 +177,8 @@ code,
   flex: none;
 }
 
-.sidebar .server {
+.sidebar .server,
+.sidebar .edit {
   display: flex;
   align-items: center;
   gap: 0.5625rem;
@@ -201,11 +202,13 @@ code,
   border-top: 1px solid var(--color-base-300);
 }
 
-.sidebar .server svg {
+.sidebar .server svg,
+.sidebar .edit svg {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.sidebar .server > svg:last-child {
+.sidebar .server > svg:last-child,
+.sidebar .edit > svg:last-child {
   margin-left: auto;
 }
 
@@ -237,6 +240,7 @@ code,
 }
 
 .sidebar .server:hover,
+.sidebar .edit:hover,
 .sidebar li a:hover {
   background: color-mix(in oklab, var(--color-base-300) 60%, transparent);
 }

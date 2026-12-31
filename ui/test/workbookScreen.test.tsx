@@ -18,38 +18,75 @@ function alert() {
 }
 
 describe('where the Workbook is offered', () => {
-  it('heads the menu of the first environment of a space for a signed-in user, with the other items in their new order', async () => {
+  function groups() {
+    return within(menu().getByRole('region', { name: 'Parks' }))
+      .getAllByRole('button')
+      .map((button) => [button.querySelector(':scope > span:not(.icon):not(.sr-only)')?.textContent, button.getAttribute('aria-expanded')]);
+  }
+
+  async function edit() {
+    return within(await menu().findByRole('list', { name: 'Edit' }))
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]);
+  }
+
+  it('is the one item of the Edit group, which is above the first environment of the space for a signed-in user', async () => {
     await open({ url: URL_OF.entities });
-    await waitFor(async () => expect(await items('Development')).toEqual(['Workbook', 'Enums', 'Entities', 'Projections', 'Releases', 'Hooks']));
-    expect(within(await menu().findByRole('list', { name: 'Development' })).getByRole('link', { name: 'Workbook' }).getAttribute('href')).toBe(URL_OF.workbook);
+    expect(await edit()).toEqual([['Workbook', URL_OF.workbook]]);
+    expect(groups()).toEqual([
+      ['Edit', 'true'],
+      ['Development', 'true'],
+      ['Staging', 'false'],
+    ]);
+    expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
   });
 
-  it('is not offered on a later environment of the space', async () => {
+  it('is offered for the first environment while a later environment of the space is on screen', async () => {
     await open({ url: '/parks-staging/entities' });
+    expect(await edit()).toEqual([['Workbook', URL_OF.workbook]]);
+    expect(groups()).toEqual([
+      ['Edit', 'true'],
+      ['Development', 'false'],
+      ['Staging', 'true'],
+    ]);
     expect(await items('Staging')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
   });
 
-  it('is not offered in a space that does not say where its drafts go', async () => {
+  it('closes and opens the Edit group', async () => {
+    await open({ url: URL_OF.entities });
+    await edit();
+    fireEvent.click(menu().getByRole('button', { name: 'Edit' }));
+    expect(groups()[0]).toEqual(['Edit', 'false']);
+    expect(menu().queryByRole('link', { name: 'Workbook' })).toBeNull();
+    fireEvent.click(menu().getByRole('button', { name: 'Edit' }));
+    expect(await edit()).toEqual([['Workbook', URL_OF.workbook]]);
+  });
+
+  it('has no Edit group in a space that does not say where its drafts go', async () => {
     await open({ url: URL_OF.entities, drafts: false });
     await screen.findByRole('group', { name: 'Signed in' });
     expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
+    expect(menu().queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('is not offered to a user who has not signed in', async () => {
+  it('has no Edit group for a user who has not signed in', async () => {
     await open({ url: URL_OF.entities, signedIn: false });
     expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
+    expect(menu().queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('is not offered while the environment has no entities', async () => {
+  it('has no Edit group while the first environment has no entities', async () => {
     await open({ url: URL_OF.entities, entities: [] });
     await screen.findByRole('group', { name: 'Signed in' });
     expect(await items('Development')).toEqual(['Enums', 'Entities', 'Projections', 'Releases', 'Hooks']);
+    expect(menu().queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('marks the Workbook as the page on screen', async () => {
+  it('marks the Workbook as the page on screen, and nothing in an environment', async () => {
     await open();
     const link = await menu().findByRole('link', { name: 'Workbook' });
     expect(link.getAttribute('aria-current')).toBe('page');
+    expect(menu().getAllByRole('link', { current: 'page' })).toEqual([link]);
   });
 
   it.each([
