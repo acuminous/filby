@@ -51,6 +51,8 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   FieldValue: [/the (\w+) (\S+)/, async (field: string, value: string): Promise<FieldValue> => ({ field, value })],
   ChangeSet: [/(\d+)/, converters.integer],
   ChangeSets: [BLOCK, converters.table],
+  RecordRange: [/(\d+) to (\d+) of (\d+)/, async (first: string, last: string, total: string) => `${first}–${last} of ${total}`],
+  TideTime: [/(\d{1,2} [A-Z][a-z]{2} \d{4}) at (\d\d:\d\d)/, async (date: string, time: string) => new RegExp(`^${date}(?:,| at) ${time}$`)],
   Hook: [/([\w*-]+(?:\/[\w*-]+)+)/],
   Hooks: [BLOCK, converters.table],
   Event: [/([A-Z]+(?:_[A-Z]+)*)/],
