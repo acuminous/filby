@@ -21,8 +21,26 @@ const yaml = `- operation: ADD_CHANGE_SET
 const prices: DraftFile = { name: 'park-prices.price.csv', content: 'fby_action,id,amount\nSET,1,10.00\n' };
 const oldPrices: DraftFile = { name: 'old-park-prices.price.csv', content: 'fby_action,id\nDELETE,1\n' };
 
-function request(extra: Partial<{ title: string; folder: string; migration: DraftFile; files: DraftFile[]; proposed: boolean }> = {}) {
-  return { server: 'Staging', title: 'Park prices', comment: 'Prices for 2027', folder: 'migrations', migration: { name: 'park-prices.yaml', content: yaml }, files: [prices, oldPrices], proposed: false, ...extra };
+function request(extra: Partial<{ title: string; folder: string; migrations: DraftFile[]; files: DraftFile[]; proposed: boolean }> = {}) {
+  return { server: 'Staging', title: 'Park prices', comment: 'Prices for 2027', folder: 'migrations', migrations: [{ name: 'park-prices.yaml', content: yaml }], files: [prices, oldPrices], proposed: false, ...extra };
+}
+
+function sourced(description: string, effective: string, source: string) {
+  return `- operation: ADD_CHANGE_SET\n  description: ${description}\n  effective: ${effective}\n  timezone: Europe/London\n  changes:\n    - entity: Price@1\n      source: ./${source}\n`;
+}
+
+function expiring(slug: string) {
+  const [starts, expires] = [`${slug}.price.csv`, `${slug}-expiry.price.csv`];
+  return {
+    migrations: [
+      { name: `${slug}.yaml`, content: sourced('Offer', '2027-03-01', starts) },
+      { name: `${slug}-expiry.yaml`, content: sourced('Offer expiry', '2027-04-01', expires) },
+    ],
+    files: [
+      { name: starts, content: 'fby_action,id,amount\nSET,1,8.00\n' },
+      { name: expires, content: 'fby_action,id,amount\nSET,1,10.00\n' },
+    ],
+  };
 }
 
 function changeSets(...sets: [entity: string, effective: string][]) {
@@ -108,11 +126,55 @@ describe('A draft that the in-memory driver creates', () => {
     });
   });
 
+  it('holds each of two migrations under its own number, with the files it names', async () => {
+    for (const slug of ['offer', 'y', 'expiry']) {
+      const { driver, controller, ada, staging } = await started();
+      controller.changeArrives('Staging', arriving(13, '0013.seasons.yaml', changeSets(['Season', '2027-01-01T00:00:00Z'])));
+      const given = expiring(slug);
+      const draft = accepted(await create(driver, ada, given));
+      assert.deepEqual(draft.migrations, [
+        { namespace: 'default', level: 14, name: `0014.${slug}.yaml` },
+        { namespace: 'default', level: 15, name: `0015.${slug}-expiry.yaml` },
+      ]);
+      assert.deepEqual(staging().drafts[0]?.files, {
+        [`migrations/0014.${slug}.yaml`]: sourced('Offer', '2027-03-01', `0014.${slug}.price.csv`),
+        [`migrations/0015.${slug}-expiry.yaml`]: sourced('Offer expiry', '2027-04-01', `0015.${slug}-expiry.price.csv`),
+        [`migrations/0014.${slug}.price.csv`]: given.files[0]?.content,
+        [`migrations/0015.${slug}-expiry.price.csv`]: given.files[1]?.content,
+      });
+    }
+  });
+
+  it('gives both of its migrations and their files the next numbers when it is updated, and both become one change', async () => {
+    const { driver, controller, ada, ben, staging } = await started();
+    const draft = accepted(await create(driver, ada, { ...expiring('offer'), proposed: true }));
+    controller.changeArrives('Staging', arriving(1, '0001.seasons.yaml', changeSets(['Season', '2027-01-01T00:00:00Z'])));
+    const updated = accepted(await update(driver, ada, draft.id));
+    assert.deepEqual(updated.migrations, [
+      { namespace: 'default', level: 2, name: '0002.offer.yaml' },
+      { namespace: 'default', level: 3, name: '0003.offer-expiry.yaml' },
+    ]);
+    const expected = ['migrations/0002.offer.yaml', 'migrations/0003.offer-expiry.yaml', 'migrations/0002.offer.price.csv', 'migrations/0003.offer-expiry.price.csv'];
+    assert.deepEqual(Object.keys(staging().drafts[0]?.files ?? {}), expected);
+    assert.match(staging().drafts[0]?.files?.['migrations/0003.offer-expiry.yaml'] as string, /source: \.\/0003\.offer-expiry\.price\.csv\n/);
+    accepted(await driver.approveDraft({ session: ben, server: 'Staging', draft: draft.id }));
+    accepted(await driver.mergeDraft({ session: ada, server: 'Staging', draft: draft.id }));
+    assert.deepEqual(Object.keys(staging().changes[0]?.files ?? {}), expected);
+    assert.deepEqual(
+      accepted(await undeployed(driver, 'Staging', ada)).map(({ level, touched }) => [level, touched.known && touched.operations.map((each) => 'description' in each && each.description)]),
+      [
+        [2, ['Offer']],
+        [3, ['Offer expiry']],
+        [1, ['Season']],
+      ],
+    );
+  });
+
   it('has the package version of the newest change on the branch', async () => {
     const { driver, controller, ada, staging } = await started();
-    accepted(await create(driver, ada, { migration: { name: 'first.yaml', content: changeSets(['Price', '2027-03-01T00:00:00Z']) }, files: [] }));
+    accepted(await create(driver, ada, { migrations: [{ name: 'first.yaml', content: changeSets(['Price', '2027-03-01T00:00:00Z']) }], files: [] }));
     controller.changeArrives('Staging', arriving(1, '0001.seasons.yaml', changeSets(['Season', '2027-01-01T00:00:00Z'])));
-    accepted(await create(driver, ada, { migration: { name: 'second.yaml', content: changeSets(['Price', '2027-03-01T00:00:00Z']) }, files: [] }));
+    accepted(await create(driver, ada, { migrations: [{ name: 'second.yaml', content: changeSets(['Price', '2027-03-01T00:00:00Z']) }], files: [] }));
     assert.deepEqual(
       staging().drafts.map(({ title, packageVersion, currency }) => ({ title, packageVersion, currency })),
       [
@@ -135,13 +197,27 @@ describe('A draft that the in-memory driver creates', () => {
 
   it('is refused with the reason when Filby cannot read its migration', async () => {
     const { driver, ada } = await started();
-    assert.match(refused(await create(driver, ada, { migration: { name: 'park-prices.yaml', content: '- operation: ADD_CHANGE_SET\n' }, files: [] }), RefusalReason.OTHER).message, /^The migration cannot be read: 0001\.park-prices\.yaml: /);
-    assert.equal(refused(await create(driver, ada, { migration: { name: 'park-prices.sql', content: 'SELECT 1;' }, files: [] }), RefusalReason.OTHER).message, 'Filby cannot tell what park-prices.sql touches');
-    assert.equal(refused(await create(driver, ada, { migration: { name: 'park-prices.yaml', content: JSON.stringify([{ operation: 'DROP_ENTITY', name: 'Price', version: 1 }]) }, files: [] }), RefusalReason.OTHER).message, 'park-prices.yaml holds no change set');
-    assert.equal(refused(await create(driver, ada, { migration: { name: '../park-prices.yaml', content: yaml } }), RefusalReason.OTHER).message, "The file name '../park-prices.yaml' is not the name of a file in migrations");
+    assert.match(refused(await create(driver, ada, { migrations: [{ name: 'park-prices.yaml', content: '- operation: ADD_CHANGE_SET\n' }], files: [] }), RefusalReason.OTHER).message, /^The migration cannot be read: 0001\.park-prices\.yaml: /);
+    assert.equal(refused(await create(driver, ada, { migrations: [{ name: 'park-prices.sql', content: 'SELECT 1;' }], files: [] }), RefusalReason.OTHER).message, 'Filby cannot tell what park-prices.sql touches');
+    assert.equal(refused(await create(driver, ada, { migrations: [{ name: 'park-prices.yaml', content: JSON.stringify([{ operation: 'DROP_ENTITY', name: 'Price', version: 1 }]) }], files: [] }), RefusalReason.OTHER).message, 'park-prices.yaml holds no change set');
+    assert.equal(refused(await create(driver, ada, { migrations: [{ name: '../park-prices.yaml', content: yaml }] }), RefusalReason.OTHER).message, "The file name '../park-prices.yaml' is not the name of a file in migrations");
     assert.equal(refused(await create(driver, ada, { folder: 'elsewhere' }), RefusalReason.OTHER).message, 'elsewhere is not a migrations folder of In-Memory Stub');
-    assert.equal(refused(await create(driver, ada, { files: [prices, oldPrices, { name: 'park.csv', content: '' }] }), RefusalReason.OTHER).message, 'The migration does not name the file park.csv');
+    assert.equal(refused(await create(driver, ada, { files: [prices, oldPrices, { name: 'park.csv', content: '' }] }), RefusalReason.OTHER).message, 'No migration names the file park.csv');
     assert.equal(refused(await create(driver, ada, { title: ' ' }), RefusalReason.OTHER).message, 'A draft needs a title');
+    assert.equal(refused(await create(driver, ada, { migrations: [] }), RefusalReason.OTHER).message, 'A draft needs a list of at least one migration and a list of files, each with a name and content');
+  });
+
+  it('is refused whole, naming the migration at fault, when one of its two migrations cannot be kept', async () => {
+    const { driver, ada, staging } = await started();
+    const { migrations, files } = expiring('offer');
+    const [starts, expires] = migrations as [DraftFile, DraftFile];
+    const refusal = async (second: DraftFile, held = files) => refused(await create(driver, ada, { migrations: [starts, second], files: held }), RefusalReason.OTHER).message;
+    assert.match(await refusal({ ...expires, content: '- operation: ADD_CHANGE_SET\n' }, files.slice(0, 1)), /^The migration cannot be read: 0002\.offer-expiry\.yaml: /);
+    assert.equal(await refusal({ ...expires, content: JSON.stringify([{ operation: 'DROP_ENTITY', name: 'Price', version: 1 }]) }, files.slice(0, 1)), 'offer-expiry.yaml holds no change set');
+    assert.equal(await refusal({ ...expires, name: starts.name }), 'More than one file is named offer.yaml');
+    assert.equal(await refusal({ ...expires, content: starts.content }, files.slice(0, 1)), 'More than one migration names the file offer.price.csv');
+    assert.equal(await refusal({ ...expires, content: starts.content }), 'No migration names the file offer-expiry.price.csv');
+    assert.deepEqual(staging().drafts, []);
   });
 });
 
@@ -226,10 +302,19 @@ describe('Creating and updating a draft in the in-memory driver', () => {
     for (const session of [ada, ben]) assert.equal((await waiting(session)).toMerge, true);
   });
 
+  it('counts a change set that takes effect between the two migrations of a draft, when they share an entity', async () => {
+    const { driver, controller, ada, read } = await started();
+    const draft = accepted(await create(driver, ada, expiring('offer')));
+    controller.changeArrives('Staging', arriving(1, '0001.prices.yaml', changeSets(['Price', '2027-05-01T00:00:00Z'])));
+    assert.equal((await read(draft.id)).currency, DraftCurrency.BEHIND);
+    controller.changeArrives('Staging', arriving(2, '0002.prices.yaml', changeSets(['Price', '2027-03-15T00:00:00Z'])));
+    assert.equal((await read(draft.id)).currency, DraftCurrency.OVERTAKEN);
+  });
+
   it('counts a change set that takes effect between the two change sets of a draft, when they share an entity', async () => {
     const { driver, controller, ada, read } = await started();
     const content = changeSets(['Price', '2027-03-01T00:00:00Z'], ['Price', '2027-09-01T00:00:00Z'], ['Park', '2027-03-01T00:00:00Z']);
-    const draft = accepted(await create(driver, ada, { migration: { name: 'summer-prices.yaml', content }, files: [] }));
+    const draft = accepted(await create(driver, ada, { migrations: [{ name: 'summer-prices.yaml', content }], files: [] }));
     controller.changeArrives('Staging', arriving(1, '0001.parks.yaml', changeSets(['Park', '2027-06-01T00:00:00Z'])));
     assert.equal((await read(draft.id)).currency, DraftCurrency.BEHIND);
     controller.changeArrives('Staging', arriving(2, '0002.prices.yaml', changeSets(['Price', '2027-06-01T00:00:00Z'])));

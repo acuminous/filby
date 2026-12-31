@@ -15,7 +15,7 @@ import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
 import { unhandledFields } from '../../workbook/values';
-import { ENDS, type Frame, frameOf, writeChangeSet } from '../../workbook/write';
+import { EXPIRY, type Frame, frameOf, writeChangeSet } from '../../workbook/write';
 import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
@@ -389,7 +389,7 @@ export class Workbook {
       }
       const counted = (counts: (frame: Frame) => Counts) => written.map(({ tab, frame }) => ({ key: tab.key, title: titleOf(tab), counts: counts(frame) }));
       const first = { description: description.trim(), date, time: time || MIDNIGHT, entities: counted((frame) => frame.counts) };
-      const second = ending && { description: `${first.description} ${ENDS}`, date: endDate, time: endTime || MIDNIGHT, entities: counted((frame) => frame.reverse.counts) };
+      const second = ending && { description: `${first.description} ${EXPIRY}`, date: endDate, time: endTime || MIDNIGHT, entities: counted((frame) => frame.reverse.counts) };
       return {
         properties,
         frames: written.map(({ frame }) => frame),

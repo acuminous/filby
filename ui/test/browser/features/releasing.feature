@@ -87,6 +87,25 @@ Rule: A draft that is behind is updated before it is approved
         When Summer names is deployed
         Then she sees that Summer names has the status Deployed
 
+Rule: A change that ends is a draft of two migrations, the change and then its expiry, which keep their order
+
+    Background:
+
+        Given she has said that the change ends on 1 September 2027
+        And she has created a change set
+
+    Scenario: Updating gives both migrations the next numbers
+
+        Given 0014.park-prices.yaml has been merged first, with a change set for Park that takes effect on 1 May 2027
+        When she updates Summer names
+        Then she sees that Summer names is no longer Behind
+        And it adds the migrations 0015.summer-names.yaml and 0016.summer-names-expiry.yaml, in that order
+
+    Scenario: A change set for Beach that takes effect on 1 July 2027, before the expiry, leaves the draft Overtaken
+
+        When 0014.beach-flags.yaml is merged first, with a change set for Beach that takes effect on 1 July 2027
+        Then she sees that Summer names is Overtaken
+
 Rule: A draft that is overtaken goes no further
 
     Background:

@@ -12,11 +12,11 @@ export type Frame = Rows & { entity: Reference; columns: readonly Column[]; reve
 
 export type WrittenFile = { name: string; content: string };
 
-export type ChangeSetFiles = { title: string; comment: string; migration: WrittenFile; files: WrittenFile[] };
+export type ChangeSetFiles = { title: string; comment: string; migrations: WrittenFile[]; files: WrittenFile[] };
 
 export const SLUG_LENGTH = 60;
 
-export const ENDS = 'ends';
+export const EXPIRY = 'expiry';
 
 const ACTION = 'fby_action';
 const MINUTE = 60000;
@@ -81,16 +81,16 @@ export function writeChangeSet(properties: Properties, frames: readonly Frame[])
   const title = properties.description.trim();
   const end = endOf(properties);
   const slug = slugOf(title, 'change-set');
-  const taken = new Set<string>(end ? [ENDS] : []);
+  const taken = new Set<string>();
   const named = frames.map((frame) => ({ frame, part: unused(entitySlug(frame.entity), taken) }));
-  const first = { description: title, when: properties, written: named.map(({ frame, part }) => ({ frame, name: `${slug}.${part}.csv` })) };
-  const second = end && { description: `${title} ${ENDS}`, when: end, written: named.map(({ frame, part }) => ({ frame: reversed(frame), name: `${slug}.${part}.${ENDS}.csv` })) };
-  const changeSets = [first, ...(second ? [second] : [])].map((each) => ({ ...each, ...effectiveOf(each.when) }));
-  const migration = changeSets.map(({ description, text, written }) => ['- operation: ADD_CHANGE_SET', `  description: ${JSON.stringify(description)}`, `  effective: ${text}`, `  timezone: ${properties.zone}`, '  changes:', ...written.flatMap(({ frame, name }) => [`    - entity: ${JSON.stringify(`${frame.entity.name}@${frame.entity.version}`)}`, `      source: ${JSON.stringify(`./${name}`)}`]), ''].join('\n'));
+  const first = { description: title, slug, when: properties, frames: named };
+  const second = end && { description: `${title} ${EXPIRY}`, slug: `${slug}-${EXPIRY}`, when: end, frames: named.map(({ frame, part }) => ({ frame: reversed(frame), part })) };
+  const changeSets = [first, ...(second ? [second] : [])].map((each) => ({ ...each, ...effectiveOf(each.when), written: each.frames.map(({ frame, part }) => ({ frame, name: `${each.slug}.${part}.csv` })) }));
+  const contentOf = ({ description, text, written }: (typeof changeSets)[number]) => ['- operation: ADD_CHANGE_SET', `  description: ${JSON.stringify(description)}`, `  effective: ${text}`, `  timezone: ${properties.zone}`, '  changes:', ...written.flatMap(({ frame, name }) => [`    - entity: ${JSON.stringify(`${frame.entity.name}@${frame.entity.version}`)}`, `      source: ${JSON.stringify(`./${name}`)}`]), ''].join('\n');
   return {
     title,
     comment: [`Effective ${properties.date} ${clockOf(properties.time)}${end ? ` until ${end.date} ${end.time}` : ''} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
-    migration: { name: `${slug}.yaml`, content: migration.join('\n') },
+    migrations: changeSets.map((each) => ({ name: `${each.slug}.yaml`, content: contentOf(each) })),
     files: changeSets.flatMap(({ instant, written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame, { zone: properties.zone, effective: instant }) }))),
   };
 }

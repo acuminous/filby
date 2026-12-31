@@ -21,14 +21,14 @@ export type StoredChange = {
 export type Made = {
   folder: string;
   namespace: string;
-  migration: DraftFile;
+  migrations: DraftFile[];
   files: DraftFile[];
   base: number;
 };
 
 export type Rendered = {
-  migration: Migration;
-  content: string;
+  migrations: Migration[];
+  contents: Record<string, string>;
   files: Record<string, string>;
 };
 
@@ -108,13 +108,29 @@ export function compact<Value extends object>(value: Value): Value {
   return Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
 }
 
-export function render({ folder, namespace, migration, files }: Made, level: number): Rendered {
-  const numbered = (name: string) => `${String(level).padStart(4, '0')}.${name}`;
+function naming(files: DraftFile[]) {
   const names = files.map((file) => file.name).sort((a, b) => b.length - a.length);
-  const named = new RegExp(names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-  const content = names.length === 0 ? migration.content : migration.content.replace(named, numbered);
-  const name = numbered(migration.name);
-  return { migration: { namespace, level, name }, content, files: Object.fromEntries([[`${folder}/${name}`, content], ...files.map((file) => [`${folder}/${numbered(file.name)}`, file.content])]) };
+  return names.length === 0 ? undefined : new RegExp(names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+}
+
+export function namedBy(migration: DraftFile, files: DraftFile[]): string[] {
+  const named = naming(files);
+  return named ? [...new Set(migration.content.match(named))] : [];
+}
+
+export function render({ folder, namespace, migrations, files }: Made, level: number): Rendered {
+  const numbered = (at: number, name: string) => `${String(at).padStart(4, '0')}.${name}`;
+  const named = naming(files);
+  const written = migrations.map((migration, index) => {
+    const at = level + index;
+    return { at, names: namedBy(migration, files), migration: { namespace, level: at, name: numbered(at, migration.name) }, content: named ? migration.content.replace(named, (name) => numbered(at, name)) : migration.content };
+  });
+  const levelOf = (file: DraftFile) => written.find(({ names }) => names.includes(file.name))?.at ?? level;
+  return {
+    migrations: written.map(({ migration }) => migration),
+    contents: Object.fromEntries(written.map(({ migration, content }) => [migration.name, content])),
+    files: Object.fromEntries([...written.map(({ migration, content }) => [`${folder}/${migration.name}`, content]), ...files.map((file) => [`${folder}/${numbered(levelOf(file), file.name)}`, file.content])]),
+  };
 }
 
 function own<Value>(record: Record<string, Value>, key: string): Value | undefined {

@@ -3,7 +3,7 @@ import type { Change, Deployed, Draft, DraftFile, Driver, Hints, Page, PageReque
 import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from '@filby/driver-interface';
 import { getTouchedEntities } from '@filby/framework';
 import type { Made, Present, Store, StoredDraft, StoredRelease } from './store.js';
-import { compact, render } from './store.js';
+import { compact, namedBy, render } from './store.js';
 import type { Configuration, ServerAccess } from './types.js';
 
 type Refused = { ok: false; refusal: Refusal };
@@ -77,10 +77,12 @@ function countsAgainst(arrived: Touched, own: Touch[]) {
 export function currencyOf(store: Store, draft: StoredDraft): DraftCurrency | undefined {
   const { made } = draft;
   if (!made) return undefined;
-  const [migration] = draft.migrations;
-  const own = migration ? touchedBy(migration.name, draft.contents?.[migration.name]) : { known: false as const };
+  const own = draft.migrations.flatMap((migration) => {
+    const touched = touchedBy(migration.name, draft.contents?.[migration.name]);
+    return touched.known ? touched.operations : [];
+  });
   const since = store.present(draft.server).slice(made.base).flatMap(({ change }) => change.migrations.map((each) => ({ namespace: each.namespace, touched: touchedBy(each.name, change.contents?.[each.name]) })));
-  if (since.some(({ touched }) => countsAgainst(touched, own.known ? own.operations : []))) return DraftCurrency.OVERTAKEN;
+  if (since.some(({ touched }) => countsAgainst(touched, own))) return DraftCurrency.OVERTAKEN;
   return since.some(({ namespace }) => namespace === made.namespace) ? DraftCurrency.BEHIND : DraftCurrency.CURRENT;
 }
 
@@ -159,32 +161,38 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     return undefined;
   }
 
-  function invalid({ title, comment, folder, migration, files, proposed }: Record<string, unknown>): string | undefined {
+  function invalid({ title, comment, folder, migrations, files, proposed }: Record<string, unknown>): string | undefined {
     if (typeof title !== 'string' || title.trim() === '') return 'A draft needs a title';
     if (typeof comment !== 'string') return 'The comment of a draft must be text';
     if (typeof proposed !== 'boolean') return 'A draft is created as proposed or not';
-    if (!isFile(migration) || !Array.isArray(files) || !files.every(isFile)) return 'A draft needs a migration and a list of files, each with a name and content';
+    if (!Array.isArray(migrations) || migrations.length === 0 || !migrations.every(isFile) || !Array.isArray(files) || !files.every(isFile)) return 'A draft needs a list of at least one migration and a list of files, each with a name and content';
     if (typeof folder !== 'string' || store.namespace(folder) === undefined) return `${String(folder)} is not a migrations folder of ${name}`;
-    const names = [migration.name, ...files.map((file) => file.name)];
+    const names = [...migrations.map((migration) => migration.name), ...files.map((file) => file.name)];
     const outside = names.find((each) => !isPlain(each));
     if (outside !== undefined) return `The file name '${outside}' is not the name of a file in ${folder}`;
     const twice = names.find((each, index) => names.indexOf(each) !== index);
     if (twice !== undefined) return `More than one file is named ${twice}`;
-    const unnamed = files.find((file) => !migration.content.includes(file.name));
-    if (unnamed) return `The migration does not name the file ${unnamed.name}`;
+    const named = migrations.flatMap((migration) => namedBy(migration, files));
+    const unnamed = files.find((file) => !named.includes(file.name));
+    if (unnamed) return `No migration names the file ${unnamed.name}`;
+    const shared = named.find((each, index) => named.indexOf(each) !== index);
+    if (shared !== undefined) return `More than one migration names the file ${shared}`;
     return undefined;
   }
 
   function drafted(made: Made, level: number): Result<{ migrations: StoredDraft['migrations']; contents: Record<string, string> }> {
-    const { migration, content } = render(made, level);
-    try {
-      const touched = read(migration.name, content);
-      if (!touched.known) return refuse(RefusalReason.OTHER, `Filby cannot tell what ${made.migration.name} touches`);
-      if (!touched.operations.some((each) => each.operation === TouchOperation.ADD_CHANGE_SET)) return refuse(RefusalReason.OTHER, `${made.migration.name} holds no change set`);
-    } catch (err) {
-      return refuse(RefusalReason.OTHER, `The migration cannot be read: ${(err as Error).message}`);
+    const { migrations, contents } = render(made, level);
+    for (const [index, migration] of migrations.entries()) {
+      const given = made.migrations[index]?.name;
+      try {
+        const touched = read(migration.name, contents[migration.name] as string);
+        if (!touched.known) return refuse(RefusalReason.OTHER, `Filby cannot tell what ${given} touches`);
+        if (!touched.operations.some((each) => each.operation === TouchOperation.ADD_CHANGE_SET)) return refuse(RefusalReason.OTHER, `${given} holds no change set`);
+      } catch (err) {
+        return refuse(RefusalReason.OTHER, `The migration cannot be read: ${(err as Error).message}`);
+      }
     }
-    return { ok: true, value: { migrations: [migration], contents: { [migration.name]: content } } };
+    return { ok: true, value: { migrations, contents } };
   }
 
   function toRelease(release: StoredRelease, user: User | undefined): Release {
@@ -340,14 +348,14 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     },
 
     async createDraft(request) {
-      const { session, server, title, comment, folder, migration, files, proposed } = request;
+      const { session, server, title, comment, folder, migrations, files, proposed } = request;
       const acting = actor(session, server, Access.CREATE_DRAFT);
       if (!acting.ok) return acting;
       const proposing = proposed ? actor(session, server, Access.PROPOSE_DRAFT) : acting;
       if (!proposing.ok) return proposing;
       const reason = invalid(request);
       if (reason !== undefined) return refuse(RefusalReason.OTHER, reason);
-      const made: Made = { folder, namespace: store.namespace(folder) as string, migration: { ...migration }, files: files.map((file) => ({ ...file })), base: store.present(server).length };
+      const made: Made = { folder, namespace: store.namespace(folder) as string, migrations: migrations.map((migration) => ({ ...migration })), files: files.map((file) => ({ ...file })), base: store.present(server).length };
       const written = drafted(made, store.nextLevel(server, made.namespace));
       if (!written.ok) return written;
       const preparedAt = store.now();

@@ -43,6 +43,11 @@ const onlyBehindUpdated = 'Only a draft that is behind can be updated';
 const notMerged = 'A draft that is behind or overtaken cannot be merged';
 const undeployed = 'Migrations that are merged and not deployed are listed newest first, with what each touches';
 const undeployedDraft = 'A merged draft made in the UI is listed as not deployed, with what it touches';
+const twoMigrations = 'A draft of two migrations gives them consecutive numbers, in the order it was given them';
+const twoMerged = 'A merged draft of two migrations is one change that adds both, and each is listed as not deployed with what it touches';
+const twoUpdated = 'Updating a draft of two migrations that is behind gives both the next numbers, and keeps their order';
+const twoOvertaken = 'A draft of two migrations is overtaken by a change set that counts against either of them';
+const twoOrNone = 'A draft of two migrations is not created when either of them would be refused alone';
 const separate: StubOptions = { mergesOnApproval: false };
 
 const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
@@ -132,6 +137,11 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   undeployedIgnoresDeployed: { names: [undeployed, undeployedDraft] },
   undeployedReadsLastEntry: { names: [undeployed] },
   undeployedWithoutTouches: { names: [undeployed, undeployedDraft] },
+  draftHoldsFirstMigrationOnly: { names: [twoMigrations, twoMerged, twoUpdated] },
+  migrationsShareNumber: { names: [twoMigrations, twoMerged, twoUpdated] },
+  touchesOfFirstMigrationOnly: { names: [twoMerged, twoOvertaken] },
+  updateRenumbersFirstMigrationOnly: { names: [twoUpdated] },
+  checksFirstMigrationOnly: { names: [twoOrNone] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 
@@ -170,7 +180,7 @@ describe('The cases', () => {
   it('for drafts made in the UI are chosen only for a driver that creates drafts, and are added after every other case', async () => {
     const without = casesFor(await createStub({ creates: false }).driver.capabilities()).map((each) => each.name);
     const made = cases.filter((each) => !without.includes(each.name) && each.applies({ name: 'Stub', signIn: SignInMethod.PASSWORD, mergesOnApproval: true, createsDrafts: true })).map((each) => each.name);
-    assert.equal(made.length, 20);
+    assert.equal(made.length, 25);
     assert.deepEqual(
       cases.slice(80).map((each) => each.name),
       made,
@@ -216,7 +226,7 @@ describe('A case that needs access the fixture users lack', () => {
   it('is skipped for a driver with no drafts, and the rest pass', async () => {
     const { skipped, passed } = await sorted({ drafts: false });
     assert.deepEqual(skipped, needing(drafts));
-    assert.equal(skipped.length, 34);
+    assert.equal(skipped.length, 39);
     assert.equal(passed.length, 49);
   });
 
@@ -224,13 +234,13 @@ describe('A case that needs access the fixture users lack', () => {
     const { skipped, passed } = await sorted({ releases: false });
     assert.deepEqual(skipped, needing(releases));
     assert.equal(skipped.length, 20);
-    assert.equal(passed.length, 63);
+    assert.equal(passed.length, 68);
   });
 
   it('is not skipped for a driver that gives every member', async () => {
     const { skipped, passed } = await sorted({});
     assert.deepEqual(skipped, []);
-    assert.equal(passed.length, 83);
+    assert.equal(passed.length, 88);
   });
 
   it('names each member that is missing', async () => {
