@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createUi } from '../lib/index.js';
 import { browse } from './browser';
 import { polling } from './fixtures';
-import { row, rows, text, texts } from './pipeline';
+import { menu, row, rows, text, texts } from './pipeline';
 import { renderAt } from './render';
 
 const DIST = path.resolve(import.meta.dirname, 'fixtures/dist');
@@ -217,6 +217,18 @@ describe('A draft made in Filby UI, on the Releases page', () => {
       await overtaken();
       expect(await draft()).toEqual({ status: 'Draft', mark: ['Overtaken'], files: ['0001.park-names.yaml'], buttons: [] });
       expect((await row('Park names')).querySelector('.currency .badge')?.className).toBe('badge badge-sm badge-soft badge-error');
+    });
+
+    it('leaves the server with no marker, where a draft that is behind gives it one', async () => {
+      const marker = () => menu().getByRole('button', { name: /^Development/ }).querySelector('.icon .marker')?.className;
+      const opened = await open();
+      opened.merges('Beach', MAY);
+      await opened.show();
+      await waitFor(() => expect(marker()).toContain('blue'));
+      opened.merges('Park', MAY);
+      await vi.advanceTimersByTimeAsync(60000);
+      await waitFor(async () => expect((await draft()).mark).toEqual(['Overtaken']));
+      await waitFor(() => expect(marker()).toBeUndefined());
     });
 
     it('offers only Withdraw to its author once it is proposed', async () => {
