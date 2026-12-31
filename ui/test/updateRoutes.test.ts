@@ -33,7 +33,7 @@ function memory(seed?: object) {
 
 function ui(driver: unknown) {
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: `${FOLDER}/` }, environments: [{ name: 'Staging', filby: instance(), branch: 'main' }, { name: 'Production', filby: instance() }] };
-  return createUi({ dist: DIST, spaces: [space], drivers: { [DRIVER]: driver }, drafting: { timezone: 'Europe/London' } } as never);
+  return createUi({ dist: DIST, spaces: [space], drivers: { [DRIVER]: driver }, workbook: { timezone: 'Europe/London' } } as never);
 }
 
 function send(to: Ui, route: string, init: RequestInit = {}) {

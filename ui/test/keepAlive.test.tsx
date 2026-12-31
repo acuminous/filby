@@ -27,12 +27,12 @@ describe('keeping a session alive from a page that makes no requests', () => {
   let asked: () => number;
 
   const sitDown = async (idleTimeout: string) => {
-    ui = createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: PACKAGE }, drafts: { migrations: 'migrations' }, environments: [{ name: 'Development', filby: emptyFilby() }] }], drafting: { timezone: 'UTC' }, drivers: { [PACKAGE]: { factory: createFilbyDriver, options: SETTINGS } }, sessions: { idleTimeout } });
+    ui = createUi({ dist: DIST, spaces: [{ name: 'Parks', source: { driver: PACKAGE }, drafts: { migrations: 'migrations' }, environments: [{ name: 'Development', filby: emptyFilby() }] }], workbook: { timezone: 'UTC' }, drivers: { [PACKAGE]: { factory: createFilbyDriver, options: SETTINGS } }, sessions: { idleTimeout } });
     const { sent } = browse(ui);
     asked = () => sent.filter(({ method, path }) => method === 'GET' && path === USER_ROUTE).length;
     await fetch(`/drivers/${DRIVER}/sign-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ada', password: 'ada' }) });
-    const { drafting } = await (await fetch('/config.json')).json();
-    render(<Typing interval={drafting.keepAlive} />);
+    const { workbook } = await (await fetch('/config.json')).json();
+    render(<Typing interval={workbook.keepAlive} />);
     sent.length = 0;
   };
 

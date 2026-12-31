@@ -34,7 +34,7 @@ function options(drafting: Drafting, control: (controller: Controller) => void) 
     control(controller);
     return driver;
   };
-  return { ...config, releases: { ...config.releases, refreshInterval: REFRESH_INTERVAL }, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory, options: config.drivers[DRIVER] } } };
+  return { ...config, releases: { ...config.releases, refreshInterval: REFRESH_INTERVAL }, workbook: { ...config.workbook, ...drafting }, spaces, drivers: { [DRIVER]: { factory, options: config.drivers[DRIVER] } } };
 }
 
 function withoutDriverWarning<T>(fn: () => T) {

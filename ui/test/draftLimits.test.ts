@@ -28,7 +28,7 @@ function started() {
     access: { users: { ada: { 'parks-staging': ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT'] } } },
   } as never);
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: 'data/migrations/' }, environments: [{ name: 'Staging', filby: instance(), branch: 'main' }] };
-  return createUi({ dist: path.resolve('test/fixtures/dist'), spaces: [space], drivers: { [DRIVER]: driver }, drafting: { timezone: 'Europe/London' } } as never);
+  return createUi({ dist: path.resolve('test/fixtures/dist'), spaces: [space], drivers: { [DRIVER]: driver }, workbook: { timezone: 'Europe/London' } } as never);
 }
 
 async function create(body: unknown) {

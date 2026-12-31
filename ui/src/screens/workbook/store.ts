@@ -26,7 +26,7 @@ export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked
 
 export type Properties = { date: string; time: string; zone: string; description: string; endDate: string; endTime: string };
 
-export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: number };
+export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: number };
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
@@ -60,11 +60,11 @@ let channel: BroadcastChannel | undefined;
 let attending: (() => void) | undefined;
 let gone = false;
 
-export function workbookOf(server: string, driver: string, user: string, drafting: Drafting) {
+export function workbookOf(server: string, driver: string, user: string, settings: Settings) {
   const key = `${server}/${user}`;
   const held = workbooks.get(key);
   if (held) return held;
-  const workbook = new Workbook({ scope: basePath(), server, driver, user }, drafting);
+  const workbook = new Workbook({ scope: basePath(), server, driver, user }, settings);
   workbooks.set(key, workbook);
   return workbook;
 }
@@ -200,7 +200,7 @@ export class Workbook {
   #held = false;
   #storingNow = 0;
 
-  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Drafting) {
+  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Settings) {
     this.owner = owner;
     this.zone = timezone;
     this.zoneLocked = lockTimezone;
