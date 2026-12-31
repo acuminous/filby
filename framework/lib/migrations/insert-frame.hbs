@@ -1,0 +1,14 @@
+DO {{#quoted}}
+DECLARE
+  v_change_set_id CONSTANT INTEGER := current_setting('fby.change_set_id')::INTEGER;
+  v_entity_id INTEGER;
+  v_frame_id INTEGER;
+BEGIN
+  {{> insert_data_frame}}
+{{#if last}}
+
+  PERFORM fby_notify_add_change_set(v_change_set_id, {{literal entity}}, {{literal version}});
+{{/if}}
+END;
+{{/quoted}} LANGUAGE plpgsql;
+

@@ -12,6 +12,7 @@ Handlebars.registerHelper('eq', hostEq);
 
 import '../index.js';
 import { compileTemplate } from '../lib/migrations/compile-template.js';
+import { renderMigration } from '../lib/migrations/render-migration.js';
 
 describe('Compile Template', () => {
 
@@ -48,13 +49,16 @@ describe('Compile Template', () => {
     const lines = ['fby_action,type,rate'].concat(Array.from({ length: 20000 }, (_, i) => `SET,type-${i},${i}`));
     fs.writeFileSync(path.join(directory, 'vat-rates.csv'), lines.join('\n'));
 
-    const render = compileTemplate(path.join(import.meta.dirname, '..', 'lib', 'migrations'), 'template.hbs');
-    const sql = render([{
-      operation: 'ADD_CHANGE_SET',
-      description: '2020 VAT Rates',
-      effective: '2020-04-05T00:00:00.000Z',
-      frames: [{ entity: 'VAT Rate', version: 1, source: './vat-rates.csv' }],
-    }], { data: { filename: '001.vat-rates.yaml', directory } });
+    const sql = renderMigration({
+      directory,
+      filename: '001.vat-rates.json',
+      script: JSON.stringify([{
+        operation: 'ADD_CHANGE_SET',
+        description: '2020 VAT Rates',
+        effective: '2020-04-05T00:00:00.000Z',
+        frames: [{ entity: 'VAT Rate', version: 1, source: './vat-rates.csv' }],
+      }]),
+    });
 
     eq(count(sql, 'INSERT INTO fby_data_frame'), 40);
     eq(count(sql, 'INSERT INTO "vat_rate_v1"'), 40);
