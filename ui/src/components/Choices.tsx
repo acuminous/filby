@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { Plus, X } from 'lucide-preact';
 import { useEffect, useRef } from 'preact/hooks';
 
-import { type Choice, KINDS, type Kind, type Offered, covered, listed, settled } from '../choice';
+import { type Choice, KINDS, type Kind, type Offered, covered, labelled, listed, settled } from '../choice';
 import { usePopover } from '../hooks';
 
 type Props = { offered: Offered; choices: Choice[]; refused: (kind: Kind, names: string[]) => boolean; onChange: (kind: Kind, names: string[]) => void };
@@ -36,7 +36,7 @@ export function Choices({ offered, choices, refused, onChange }: Props) {
         {choices.map(({ kind, names }) => (
           <span key={kind} class="pill">
             <button type="button" class="edit" aria-expanded={edited === kind} onClick={() => show(kind)}>
-              <span class="match">{kind}</span> <b class="mono">{names.join(', ')}</b>
+              <span class="match">{kind}</span> <b class="mono">{names.map(labelled).join(', ')}</b>
             </button>
             <button type="button" class="remove" aria-label={`Remove ${kind}`} onClick={() => change(kind, [])}>
               <X size={12} aria-hidden="true" />
@@ -70,7 +70,7 @@ function Editor({ kind, names, chosen, refused, onApply }: EditorProps) {
         {names.map((name) => (
           <label key={name}>
             <input type="checkbox" class="checkbox checkbox-xs" checked={draft.value.includes(name)} disabled={fixed(name)} onChange={() => (draft.value = ticked(name))} />
-            <span class="mono">{name}</span>
+            <span class="mono">{labelled(name)}</span>
           </label>
         ))}
       </div>

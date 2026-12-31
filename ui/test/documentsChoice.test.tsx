@@ -127,11 +127,11 @@ describe('Documents with fields, nests and lookups chosen', () => {
       expect(await pills()).toEqual([]);
     });
 
-    it('offers to include the names Filby publishes, with each fby_shallow at the head of its level', async () => {
+    it('offers to include the names Filby publishes, with each fby_shallow at the head of its level, labelled (shallow)', async () => {
       stub();
       renderAt(`${AT}/2`);
       const editor = await edit('Include');
-      expect(names(editor)).toEqual(['fby_shallow', 'code', 'name', 'region', 'seasons', 'seasons.fby_shallow', 'seasons.year', 'seasons.opens', 'beach', 'beach.fby_shallow', 'beach.name', 'beach.surface']);
+      expect(names(editor)).toEqual(['(shallow)', 'code', 'name', 'region', 'seasons', 'seasons (shallow)', 'seasons.year', 'seasons.opens', 'beach', 'beach (shallow)', 'beach.name', 'beach.surface']);
       expect(editor.queryAllByRole('checkbox', { checked: true })).toEqual([]);
     });
 
@@ -148,7 +148,7 @@ describe('Documents with fields, nests and lookups chosen', () => {
       fireEvent.click(bar.getByRole('button', { name: 'Exclude' }));
       expect(names(within(bar.getByRole('form')))).toEqual(['name', 'region', 'pin', 'models']);
       fireEvent.click(bar.getByRole('button', { name: 'Include' }));
-      expect(names(within(bar.getByRole('form')))).toEqual(['fby_shallow', 'code', 'name', 'region', 'pin', 'pin.fby_shallow', 'pin.marker', 'models', 'models.model', 'models.model.fby_shallow', 'models.model.name']);
+      expect(names(within(bar.getByRole('form')))).toEqual(['(shallow)', 'code', 'name', 'region', 'pin', 'pin (shallow)', 'pin.marker', 'models', 'models.model', 'models.model (shallow)', 'models.model.name']);
     });
 
     it('offers them for a projection that declares no parameters', async () => {
@@ -214,14 +214,14 @@ describe('Documents with fields, nests and lookups chosen', () => {
       await waitFor(() => expect(sent(requests)).toContain(request('code=DC&fby_change_set_id=2&fby_exclude=name&fby_exclude=seasons&fby_page=2')));
     });
 
-    it('includes the names that are ticked, and shows the request as it was sent', async () => {
+    it('includes the names that are ticked, labels the pill as the list does, and shows the request as it was sent', async () => {
       const requests = stub();
       renderAt(`${AT}/2?fby_view=json`);
       const editor = await edit('Include');
-      tick(editor, 'seasons.fby_shallow', 'name', 'fby_shallow');
+      tick(editor, 'seasons (shallow)', 'name', '(shallow)');
       apply(editor);
       await waitFor(() => expect(location.search).toBe('?fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow&fby_view=json'));
-      expect(await pills()).toEqual(['include fby_shallow, name, seasons.fby_shallow']);
+      expect(await pills()).toEqual(['include (shallow), name, seasons (shallow)']);
       await waitFor(() => expect(shown()).toEqual(['GET', '/projections/Parks/v1?fby_change_set_id=2&fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow']));
       expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow'));
     });
@@ -237,7 +237,7 @@ describe('Documents with fields, nests and lookups chosen', () => {
           .getAllByRole('checkbox')
           .filter((box) => (box as HTMLInputElement).disabled)
           .map((box) => box.closest('label')?.textContent),
-      ).toEqual(['seasons.fby_shallow', 'seasons.year', 'seasons.opens']);
+      ).toEqual(['seasons (shallow)', 'seasons.year', 'seasons.opens']);
       apply(editor);
       await waitFor(() => expect(location.search).toBe('?fby_include=seasons'));
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Choice, choicesIn, hasNests, listed, narrow, refuses, settled, withChoice } from '../src/choice';
+import { type Choice, choicesIn, hasNests, labelled, listed, narrow, refuses, settled, withChoice } from '../src/choice';
 import { type Level, structure } from '../src/structure';
 import { entity, field } from './fixtures';
 import { carried, declaration, lookup, nest } from './projectionFixtures';
@@ -70,6 +70,10 @@ describe('choice', () => {
 
     it('leaves the names of one kind without fby_shallow as they are', () => {
       expect(listed(['name', 'models', 'models.name'])).toEqual(['name', 'models', 'models.name']);
+    });
+
+    it('labels the fby_shallow of a relation with its path and the word in brackets, and that of the root with the word alone', () => {
+      expect(['fby_shallow', 'seasons.fby_shallow', 'models.offers.fby_shallow', 'seasons', 'seasons.opens'].map(labelled)).toEqual(['(shallow)', 'seasons (shallow)', 'models.offers (shallow)', 'seasons', 'seasons.opens']);
     });
 
     it('drops a name beneath a relation that is named whole', () => {
