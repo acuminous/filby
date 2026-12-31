@@ -65,3 +65,35 @@ Rule: A projection is read as it stood at a change set
         When she asks for the JSON view
         Then she is shown the request GET /api/projections/Grades/v1?code=Gold&fby_change_set_id=7
         And the response beneath it holds 1 document, with the code Gold
+
+Rule: A projection can be read without some of what its documents hold
+
+    Background:
+
+        Given she is looking at the Grades v1 projection at change set 7, for the code Gold
+
+    Scenario: A nest that is left out is gone from each document
+
+        When she leaves out the attributes
+        Then each document holds its code and models alone
+
+    Scenario: A nest that was left out is put back
+
+        Given she has left out the attributes
+        When she puts back what she left out
+        Then she sees the document
+        --------------------------
+        code | models | attributes
+        Gold | 6      | 5
+        --------------------------
+
+    Scenario: A nest that is asked for alone comes with the key of each document
+
+        When she asks for the attributes alone
+        Then each document holds its code and attributes alone
+
+    Scenario: The request an application would make names what is left out
+
+        Given she has left out the attributes
+        When she asks for the JSON view
+        Then she is shown the request GET /api/projections/Grades/v1?code=Gold&fby_change_set_id=7&fby_exclude=attributes

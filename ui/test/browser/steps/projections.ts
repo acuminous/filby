@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 
 import type { FieldValue, Request, Row, Versioned } from '../support/dictionary.js';
 import { library } from '../support/library.js';
@@ -37,6 +37,18 @@ export default library()
   .then(['she sees the document\n$Documents', 'she sees the documents\n$Documents'], async ({ page }, documents: Row[]) => {
     await expectRows(page.locator('main table.documents'), documents, 'The documents she is shown', { rows: 'tr.opens' });
   })
+  .given('she has left out the $Field', leaveOut)
+  .when('she leaves out the $Field', leaveOut)
+  .when('she puts back what she left out', async ({ page }) => {
+    await properties(page).getByRole('button', { name: 'Remove exclude', exact: true }).click();
+  })
+  .when('she asks for the $Field alone', async ({ page }, field: string) => {
+    await choose(page, 'Include', field);
+  })
+  .then('each document holds its $Fields alone', async ({ page }, fields: string[]) => {
+    const held = async () => (await page.locator('main table.documents').first().locator(':scope > thead th').allTextContents()).filter(Boolean);
+    await expect.poll(held, { message: 'What each document holds' }).toEqual(fields);
+  })
   .when('she asks for the JSON view', async ({ page }) => {
     await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'JSON', exact: true }).click();
   })
@@ -54,6 +66,21 @@ export default library()
 
 async function list({ page, world }: Context) {
   await chooseFromMenu(page, environmentOf(world), 'Projections');
+}
+
+async function leaveOut({ page }: Context, field: string) {
+  await choose(page, 'Exclude', field);
+  await expect(properties(page).getByRole('button', { name: 'Remove exclude', exact: true }), `She has left out the ${field}`).toBeVisible();
+}
+
+async function choose(page: Page, kind: 'Include' | 'Exclude', field: string) {
+  await properties(page).getByRole('button', { name: kind, exact: true }).click();
+  await properties(page).getByRole('checkbox', { name: field, exact: true }).check();
+  await properties(page).getByRole('button', { name: 'Apply', exact: true }).click();
+}
+
+function properties(page: Page) {
+  return page.getByRole('group', { name: 'Properties' });
 }
 
 async function read({ page, world }: Context, projection: Versioned, changeSet: number, filter: FieldValue) {
