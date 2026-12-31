@@ -1,7 +1,8 @@
-import type { Cell } from '../values';
+import type { Cell, Column } from '../values';
 import { HEAD, type Tops } from './rows';
 
 export const WIDTH = 168;
+export const STAMP_WIDTH = 240;
 export const NARROWEST = 48;
 export const WIDEST = 640;
 export const MARKER = 44;
@@ -16,6 +17,10 @@ export type Shape = { marker: number; widths: readonly number[]; lefts: readonly
 export type Across = { left: number; width: number };
 
 export type Box = { left: number; top: number; width: number; height: number };
+
+export function widthFor(column: Pick<Column, 'zoned' | 'list'> | undefined) {
+  return column?.zoned && !column.list ? STAMP_WIDTH : WIDTH;
+}
 
 export function markerWidth(rows: number) {
   return Math.max(MARKER, String(rows).length * DIGIT + 14);

@@ -75,6 +75,27 @@ describe('the properties of the workbook', () => {
     expect(workbook().effective?.toISOString()).toBe('2026-12-31T15:00:00.000Z');
   });
 
+  it('read a time that the clocks repeat as the earlier moment', async () => {
+    const { workbook } = await open({ timezone: 'Europe/London' });
+    await describeWorkbook('2027-10-31');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    expect(workbook().effective?.toISOString()).toBe('2027-10-31T00:30:00.000Z');
+    expect([box('Effective from'), box('Time')].map((input) => input.getAttribute('aria-invalid'))).toEqual(['false', 'false']);
+  });
+
+  it('mark a date and time that the clocks skip, and add no tab until it is changed', async () => {
+    const { workbook } = await open({ timezone: 'Europe/London' });
+    await describeWorkbook('2027-03-28');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    expect([box('Effective from'), box('Time')].map((input) => input.getAttribute('aria-invalid'))).toEqual(['true', 'true']);
+    expect(workbook().effective).toBeUndefined();
+    add('Park');
+    expect(tabs()).toEqual([]);
+    fireEvent.change(box('Time'), { target: { value: '02:00' } });
+    expect([box('Effective from'), box('Time')].map((input) => input.getAttribute('aria-invalid'))).toEqual(['false', 'false']);
+    expect(workbook().effective?.toISOString()).toBe('2027-03-28T01:00:00.000Z');
+  });
+
   it('go back to the drafting time zone when the workbook is discarded', async () => {
     await open({ timezone: 'Asia/Tokyo' });
     await describeWorkbook();
@@ -433,6 +454,28 @@ describe('changing the effective date with tabs open', () => {
     fireEvent.change(box('Time'), { target: { value: '09:30' } });
     await waitFor(() => expect(workbook().effective?.toISOString()).toBe('2027-01-01T09:30:00.000Z'));
     expect(alert()).toBeUndefined();
+  });
+
+  it('keeps the time when the new one is a time that the clocks skip', async () => {
+    const { workbook } = await open({ timezone: 'Europe/London' });
+    await describeWorkbook('2027-03-28');
+    add('Park');
+    await loaded('Park');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    await waitFor(() => expect(box('Time').value).toBe('00:00'));
+    expect(workbook().effective?.toISOString()).toBe('2027-03-28T00:00:00.000Z');
+  });
+
+  it('keeps the time zone when the clocks skip the date and time in the new one', async () => {
+    const { workbook } = await open();
+    await describeWorkbook('2027-03-28');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    add('Park');
+    await loaded('Park');
+    fireEvent.change(box('Time zone'), { target: { value: 'Europe/London' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('UTC'));
+    expect(workbook().effective?.toISOString()).toBe('2027-03-28T01:30:00.000Z');
+    expect(footer()).toBe('Times are shown in UTC');
   });
 
   it('keeps the date when it is cleared', async () => {

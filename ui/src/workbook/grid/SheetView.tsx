@@ -9,7 +9,7 @@ import type { Change, Failed, Sheet } from '../sheet';
 import { suggestionsFor } from '../suggestions';
 import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
 import { type Cell, formatJson, readList, shownItem, shownList, spelled } from '../values';
-import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
+import { NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine, widthFor } from './columns';
 import { Editor, offeredBy, stretch, takesArrow } from './Editor';
 import { type Mode, actionFor, findingFor, historyFor, isClearing, isEditing, isFillDown, isReverting, isTyping } from './editing';
 import { FailureBar } from './FailureBar';
@@ -123,7 +123,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const tops = useMemo(() => lines.tops(rows, (row) => linesOf(sheet.cells(row), tall)), [lines, rows, layout]);
   const widths = visible.map((index) => {
     const name = sheet.columns[index]?.name ?? '';
-    return resizing?.name === name ? resizing.width : (view.widths[name] ?? WIDTH);
+    return resizing?.name === name ? resizing.width : (view.widths[name] ?? widthFor(sheet.columns[index]));
   });
   const shape = shapeOf(widths, view.freeze ? sheet.keyCount : 0, sheet.size);
   const bounds = { rows: rows.length, columns: visible.length };
@@ -749,7 +749,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     if (column !== undefined) {
       event.preventDefault();
       const name = sheet.columns[column]?.name ?? '';
-      resize.current = { name, from: event.clientX, width: view.widths[name] ?? WIDTH };
+      resize.current = { name, from: event.clientX, width: view.widths[name] ?? widthFor(sheet.columns[column]) };
       return;
     }
     if (event.target instanceof Element && event.target.closest('.sheet-fill')) {

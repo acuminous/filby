@@ -19,8 +19,44 @@ describe('instantOf', () => {
     expect(instantOf(date, time, zone)?.toISOString()).toBe(expected);
   });
 
-  it('reads a time that the clocks repeat as one of its two instants', () => {
-    expect(['2027-10-31T00:30:00.000Z', '2027-10-31T01:30:00.000Z']).toContain(instantOf('2027-10-31', '01:30', 'Europe/London')?.toISOString());
+  it.each([
+    ['2027-10-31', '00:59', 'Europe/London', '2027-10-30T23:59:00.000Z'],
+    ['2027-10-31', '01:00', 'Europe/London', '2027-10-31T00:00:00.000Z'],
+    ['2027-10-31', '01:30', 'Europe/London', '2027-10-31T00:30:00.000Z'],
+    ['2027-10-31', '01:59', 'Europe/London', '2027-10-31T00:59:00.000Z'],
+    ['2027-11-07', '01:30', 'America/New_York', '2027-11-07T05:30:00.000Z'],
+    ['2027-11-07', '02:00', 'America/New_York', '2027-11-07T07:00:00.000Z'],
+    ['2027-04-04', '02:30', 'Australia/Sydney', '2027-04-03T15:30:00.000Z'],
+    ['2027-04-04', '03:00', 'Australia/Sydney', '2027-04-03T17:00:00.000Z'],
+    ['2027-04-04', '01:29', 'Australia/Lord_Howe', '2027-04-03T14:29:00.000Z'],
+    ['2027-04-04', '01:45', 'Australia/Lord_Howe', '2027-04-03T14:45:00.000Z'],
+    ['2027-04-04', '02:00', 'Australia/Lord_Howe', '2027-04-03T15:30:00.000Z'],
+    ['2027-11-07', '00:00', 'America/Havana', '2027-11-07T04:00:00.000Z'],
+  ])('reads %s %s in %s, on the night the clocks go back, as %s, the earlier moment of a time they repeat', (date, time, zone, expected) => {
+    expect(instantOf(date, time, zone)?.toISOString()).toBe(expected);
+  });
+
+  it.each([
+    ['2027-03-28', '01:00', 'Europe/London'],
+    ['2027-03-28', '01:30', 'Europe/London'],
+    ['2027-03-28', '01:59', 'Europe/London'],
+    ['2027-03-14', '02:30', 'America/New_York'],
+    ['2027-10-03', '02:30', 'Australia/Sydney'],
+    ['2027-10-03', '02:15', 'Australia/Lord_Howe'],
+    ['2027-03-14', '00:00', 'America/Havana'],
+  ])('has no instant for %s %s in %s, which the clocks skip', (date, time, zone) => {
+    expect(instantOf(date, time, zone)).toBeUndefined();
+  });
+
+  it.each([
+    ['2027-03-14', '01:59', 'America/New_York', '2027-03-14T06:59:00.000Z'],
+    ['2027-03-14', '03:00', 'America/New_York', '2027-03-14T07:00:00.000Z'],
+    ['2027-10-03', '01:59', 'Australia/Sydney', '2027-10-02T15:59:00.000Z'],
+    ['2027-10-03', '03:00', 'Australia/Sydney', '2027-10-02T16:00:00.000Z'],
+    ['2027-10-03', '01:59', 'Australia/Lord_Howe', '2027-10-02T15:29:00.000Z'],
+    ['2027-10-03', '02:30', 'Australia/Lord_Howe', '2027-10-02T15:30:00.000Z'],
+  ])('reads %s %s in %s, either side of the time the clocks skip, as %s', (date, time, zone, expected) => {
+    expect(instantOf(date, time, zone)?.toISOString()).toBe(expected);
   });
 
   it.each([

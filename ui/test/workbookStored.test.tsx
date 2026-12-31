@@ -342,6 +342,43 @@ describe('when the work was stored in a time zone other than the drafting time z
   });
 });
 
+describe('when the work was stored at a time that the clocks skip in the time zone it opens in', () => {
+  const skipped = async () => {
+    const opened = await open();
+    await describeWorkbook('2027-03-28', 'Spring prices');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    add('Park');
+    await loaded('Park');
+    sheetOf(opened.workbook(), 'Park').edit([{ row: 0, column: 1, value: 'Typed' }]);
+    await opened.workbook().flush();
+  };
+  const marks = () => [box('Effective from'), box('Time')].map((input) => input.getAttribute('aria-invalid'));
+
+  it('keeps the tabs and the stored work, and marks the date and time', async () => {
+    const { again, held } = keeping();
+    await skipped();
+    const { workbook } = await again({ timezone: 'Europe/London', lockTimezone: true });
+    await waitFor(() => expect(tabs()).toEqual(['Park']));
+    expect([box('Effective from').value, box('Time').value, marks()]).toEqual(['2027-03-28', '01:30', ['true', 'true']]);
+    expect(workbook().effective).toBeUndefined();
+    fireEvent.input(box('Description'), { target: { value: 'Spring' } });
+    await workbook().flush();
+    expect(await held()).toMatchObject([{ description: 'Spring', tabs: [{ name: 'Park', kept: { work: { changed: [{ cells: { name: 'Typed' } }] } } }] }]);
+  });
+
+  it('puts the work back once she gives a time that the clocks do not skip', async () => {
+    const { again } = keeping();
+    await skipped();
+    const { workbook } = await again({ timezone: 'Europe/London', lockTimezone: true });
+    await waitFor(() => expect(tabs()).toEqual(['Park']));
+    fireEvent.change(box('Time'), { target: { value: '02:00' } });
+    await loaded('Park');
+    expect([box('Time').value, marks()]).toEqual(['02:00', ['false', 'false']]);
+    expect(workbook().effective?.toISOString()).toBe('2027-03-28T01:00:00.000Z');
+    expect(sheetOf(workbook(), 'Park').value(0, 1)).toBe('Typed');
+  });
+});
+
 describe('when the server cannot say which rows are in force', () => {
   const down = async () => new Response(JSON.stringify({ error: 'The database is down' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
 
