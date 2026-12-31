@@ -401,8 +401,6 @@ function refusalText(refusal: Refusal) {
   if (refusal.kind === 'limit') return `${refusal.entity} has ${count(refusal.total)} rows. The limit is ${count(refusal.limit)}.`;
   if (refusal.kind === 'type') return `${refusal.entity} cannot be opened. ${refusal.fields.map(({ name, type }) => `${name} is ${type}`).join(', ')}.`;
   if (refusal.kind === 'stale') return `${listed(refusal.entities)} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force since the workbook loaded them`;
-  if (refusal.kind === 'json') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} JSON.`;
-  if (refusal.kind === 'empty') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} an empty value.`;
   if (refusal.kind === 'ends') return 'Effective until is not later than Effective from';
   if (refusal.kind === 'undeployed') return refusal.migrations.map(({ name, entities }) => (entities ? `${name} is awaiting deployment and changes ${listed(entities)}.` : `${name} is awaiting deployment, and Filby cannot tell what it changes.`)).join(' ');
   return `${refusal.entities.join(', ')} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force on that date`;

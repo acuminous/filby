@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EntityField } from '../../src/types';
+import { requestOf } from '../../src/workbook/check';
 import { Sheet } from '../../src/workbook/sheet';
-import { effectiveOf, endOf, frameOf, reversed, slugOf, unwritable, writeChangeSet } from '../../src/workbook/write';
+import { effectiveOf, endOf, frameOf, reversed, slugOf, writeChangeSet } from '../../src/workbook/write';
 import { ENUMS, NAME, added, loadedSheet } from './fixtures';
 
-const [DC, GS] = [0, 1];
+const DC = 0;
 const JUNE = { description: '2027 prices', date: '2027-06-01', time: '00:00', zone: 'Europe/London' };
 
 const field = (name: string, type: string, key = false): EntityField => ({ name, type, key, nullable: !key, since: null });
@@ -216,77 +217,44 @@ describe('the files written for a change set', () => {
   });
 });
 
-describe('a frame that a CSV file cannot carry', () => {
-  function pitches() {
-    const sheet = loadedSheet();
-    const named = new Sheet({ entity: { name: 'Pitch', version: 1, fields: sheet.columns.map(({ field: each }) => each) }, enums: ENUMS });
-    named.append([
-      { Code: 'DC', Season: 2026, Name: 'Devon Cliffs', Grade: 'A', Price: '10.50', Open: true, Details: { pool: true }, Tags: ['sea'] },
-      { Code: 'GS', Season: 2026, Name: 'Golden Sands', Grade: 'B', Price: '8.00', Open: false, Details: null, Tags: [] },
-    ]);
-    named.finish();
-    return named;
-  }
+describe('a row that holds JSON', () => {
+  const pitches = () => sheetOf('Pitch', [field('code', 'TEXT', true), field('name', 'TEXT'), field('details', 'JSONB'), field('marker', 'JSON')], [
+    { code: 'A1', name: 'Sea view', details: { hookup: true, note: 'by the "gate", north' }, marker: [1, 'two', null] },
+    { code: 'B2', name: 'Hill', details: 'a string', marker: 12 },
+    { code: 'C3', name: 'Orchard', details: null, marker: false },
+  ]);
 
-  it('names each JSON field that holds a value in a row it sets', () => {
+  it('is written with each JSON value as JSON text, and a blank as NULL', () => {
     const sheet = pitches();
-    sheet.edit([{ row: DC, column: NAME, value: 'Devon' }]);
-    expect(unwritable(frame(sheet))).toEqual(['Details']);
+    sheet.edit([{ row: 0, column: 1, value: 'Sea View' }, { row: 1, column: 1, value: 'Hillside' }, { row: 2, column: 1, value: 'Old orchard' }]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe(['fby_action,code,name,details,marker', 'SET,A1,Sea View,"{""hookup"":true,""note"":""by the \\""gate\\"", north""}","[1,""two"",null]"', 'SET,B2,Hillside,"""a string""",12', 'SET,C3,Old orchard,,false', ''].join('\n'));
   });
 
-  it('is none when the JSON field of every row it sets is blank, or the row is deleted', () => {
+  it('is written with the JSON she wrote', () => {
     const sheet = pitches();
-    sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
-    sheet.deleteRows([DC]);
-    expect(unwritable(frame(sheet))).toEqual([]);
-  });
-
-  it('is none for an entity with no JSON field', () => {
-    const sheet = parks();
-    sheet.edit([{ row: 0, column: 1, value: 'Devon' }]);
-    expect(unwritable(frame(sheet))).toEqual([]);
+    sheet.edit([{ row: 2, column: 2, value: '{ "hookup": false }' }]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,details,marker\nSET,C3,Orchard,"{""hookup"":false}",false\n');
   });
 });
 
-describe('the empty values a row written whole would turn into NULL', () => {
+describe('an empty string in force', () => {
   const nicknamed = () => sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('nickname', 'TEXT'), field('tags', 'TEXT[]')], [
-    { code: 'PR', name: 'Primrose', nickname: '', tags: ['coastal'] },
+    { code: 'PR', name: 'Primrose', nickname: '', tags: ['coastal', ''] },
     { code: 'KP', name: 'Kiln Park', nickname: null, tags: [] },
-    { code: 'DC', name: 'Devon Cliffs', nickname: '', tags: [] },
   ]);
 
-  it('are the empty text in force in a changed row, which she has not changed, and never an empty list', () => {
+  it('is written as NULL in a changed row, as a blank is, and is kept inside a list', () => {
     const sheet = nicknamed();
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
-    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }], ['nickname']]);
     sheet.edit([{ row: 1, column: 1, value: 'Kiln' }]);
-    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }], ['nickname']]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,{coastal}\nSET,KP,Kiln,,{}\n');
+    expect(frame(sheet).set).toEqual([['PR', 'Primrose Valley', null, '{coastal,""}'], ['KP', 'Kiln', null, '{}']]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,"{coastal,""""}"\nSET,KP,Kiln,,{}\n');
   });
 
-  it('are none once she has typed a value over each', () => {
+  it('is sent to be checked as NULL', () => {
     const sheet = nicknamed();
-    sheet.edit([{ row: 2, column: 1, value: 'Devon' }, { row: 2, column: 2, value: 'The Cliffs' }, { row: 2, column: 3, value: '{coastal}' }]);
-    expect(frame(sheet).emptied).toEqual([]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,DC,Devon,The Cliffs,{coastal}\n');
-  });
-
-  it('are none in a row that is deleted, added or left alone, or whose value in force is NULL', () => {
-    const sheet = nicknamed();
-    sheet.deleteRows([0]);
-    added(sheet, 2, { 0: 'SB', 1: 'Saltwick Bay' });
-    expect(frame(sheet).emptied).toEqual([]);
-    const other = nicknamed();
-    other.edit([{ row: 1, column: 2, value: 'Kiln' }]);
-    expect(frame(other).emptied).toEqual([]);
-  });
-
-  it('come back when she reverts what she typed over one', () => {
-    const sheet = nicknamed();
-    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }, { row: 0, column: 2, value: 'Prim' }]);
-    expect(frame(sheet).emptied).toEqual([]);
-    sheet.edit([{ row: 0, column: 2, value: null }]);
-    expect(frame(sheet).emptied).toEqual(['nickname']);
+    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
+    expect(requestOf(sheet, { zone: 'Europe/London', effective: new Date('2027-06-01T00:00:00Z') }).body.rows).toEqual([['PR', 'Primrose Valley', null, '{coastal,""}']]);
   });
 });
 
@@ -296,7 +264,7 @@ describe('the frame that reverses a frame', () => {
     sheet.edit([{ row: 0, column: 1, value: 'Devon Cliffs Resort' }]);
     sheet.deleteRows([1]);
     added(sheet, 2, { 0: 'SB', 1: 'Saltwick Bay' });
-    expect(reversed(frame(sheet))).toMatchObject({ entity: { name: 'Park', version: 1 }, set: [['DC', 'Devon Cliffs', '1955-05-28'], ['GA', 'Greenacres', null]], deleted: [['SB']], emptied: [], counts: { added: 1, changed: 1, deleted: 1 } });
+    expect(reversed(frame(sheet))).toMatchObject({ entity: { name: 'Park', version: 1 }, set: [['DC', 'Devon Cliffs', '1955-05-28'], ['GA', 'Greenacres', null]], deleted: [['SB']], counts: { added: 1, changed: 1, deleted: 1 } });
   });
 
   it('counts a row for each row of the frame, with added and deleted exchanged', () => {
@@ -314,29 +282,19 @@ describe('the frame that reverses a frame', () => {
     expect(reversed(reversed(frame(sheet)))).toEqual(frame(sheet));
   });
 
-  it('names each JSON field that holds a value in force in a row it puts back, which the frame itself can carry when the row is deleted', () => {
-    const sheet = sheetOf('Pitch', [field('code', 'TEXT', true), field('name', 'TEXT'), field('details', 'JSONB')], [
-      { code: 'A1', name: 'Sea view', details: { hookup: true } },
-      { code: 'B2', name: 'Hill', details: null },
+  it('puts back the JSON in force, and NULL for an empty string in force', () => {
+    const sheet = sheetOf('Pitch', [field('code', 'TEXT', true), field('name', 'TEXT'), field('notes', 'TEXT'), field('details', 'JSONB')], [
+      { code: 'A1', name: 'Sea view', notes: '', details: { hookup: true } },
+      { code: 'B2', name: 'Hill', notes: '', details: null },
+      { code: 'C3', name: 'Orchard', notes: null, details: [1, 2] },
     ]);
-    sheet.deleteRows([0]);
-    sheet.edit([{ row: 1, column: 1, value: 'Hillside' }]);
-    expect(unwritable(frame(sheet))).toEqual([]);
-    expect(unwritable(reversed(frame(sheet)))).toEqual(['details']);
-  });
-
-  it('names each empty value in force in a row it puts back, even one she has typed over or deleted', () => {
-    const sheet = sheetOf('Pitch', [field('code', 'TEXT', true), field('name', 'TEXT'), field('notes', 'TEXT'), field('tags', 'TEXT[]')], [
-      { code: 'A1', name: 'Sea view', notes: '', tags: ['sea'] },
-      { code: 'B2', name: 'Hill', notes: null, tags: [] },
-      { code: 'C3', name: 'Orchard', notes: null, tags: null },
-    ]);
-    sheet.edit([{ row: 0, column: 2, value: 'Faces west' }]);
+    sheet.edit([{ row: 0, column: 2, value: 'Faces west' }, { row: 0, column: 3, value: null }]);
     sheet.deleteRows([1]);
     sheet.edit([{ row: 2, column: 1, value: 'Old orchard' }]);
     added(sheet, 2, { 0: 'D4' });
-    expect(frame(sheet).emptied).toEqual([]);
-    expect(reversed(frame(sheet)).emptied).toEqual(['notes']);
+    const [starts, ends] = writeChangeSet({ ...JUNE, endDate: '2027-09-01', endTime: '00:00' }, [frame(sheet)]).files.map(({ content }) => content);
+    expect(starts).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,Faces west,\nSET,C3,Old orchard,,"[1,2]"\nSET,D4,,,\nDELETE,B2,,,\n');
+    expect(ends).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,,"{""hookup"":true}"\nSET,B2,Hill,,\nSET,C3,Orchard,,"[1,2]"\nDELETE,D4,,,\n');
   });
 });
 

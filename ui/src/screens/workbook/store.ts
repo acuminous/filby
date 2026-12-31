@@ -15,7 +15,7 @@ import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
 import { unhandledFields } from '../../workbook/values';
-import { ENDS, type Frame, frameOf, reversed, unwritable, writeChangeSet } from '../../workbook/write';
+import { ENDS, type Frame, frameOf, writeChangeSet } from '../../workbook/write';
 import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
@@ -30,7 +30,7 @@ export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: numb
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] } | { kind: 'ends' };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'ends' };
 
 export type Later = { id: number; description: string; effective: string };
 
@@ -374,17 +374,6 @@ export class Workbook {
         return frame ? [{ tab, frame }] : [];
       });
       if (written.length === 0) return undefined;
-      for (const { tab, frame } of written) {
-        const fields = unwritable(frame);
-        if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
-        if (frame.emptied.length > 0) return refuse({ kind: 'empty', entity: titleOf(tab), fields: [...frame.emptied] }, tab.key);
-      }
-      for (const { tab, frame } of ending ? written : []) {
-        const back = reversed(frame);
-        const fields = unwritable(back);
-        if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
-        if (back.emptied.length > 0) return refuse({ kind: 'empty', entity: titleOf(tab), fields: [...back.emptied] }, tab.key);
-      }
       const changeSets = await Promise.all(tabs.map(({ tab }) => getEntityChangeSets(this.#server, tab.name, tab.version)));
       const stale = tabs.filter(({ base }, index) => baseAt(changeSets[index] ?? [], effective) !== base);
       if (stale.length > 0) return refuse({ kind: 'stale', entities: stale.map(({ tab }) => titleOf(tab)) });

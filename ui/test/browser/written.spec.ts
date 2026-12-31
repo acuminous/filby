@@ -13,7 +13,7 @@ import { checkSheet } from '../../src/workbook/check.js';
 import { createQueue, loadSheet } from '../../src/workbook/load.js';
 import { Sheet } from '../../src/workbook/sheet.js';
 import { type Cell, formatList } from '../../src/workbook/values.js';
-import { type Frame, type Properties, effectiveOf, endOf, frameOf, reversed, unwritable, writeChangeSet } from '../../src/workbook/write.js';
+import { type Frame, type Properties, effectiveOf, endOf, frameOf, writeChangeSet } from '../../src/workbook/write.js';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
 const DATABASE_SERVER = { host: '127.0.0.1', port: 5433, user: 'fby_example', password: 'fby_example' };
@@ -152,6 +152,44 @@ const PITCHES = `- operation: ADD_ENTITY
           Name: Six
           Tags: ["one, two", three]
           Features: ["Sea view, west"]
+
+- operation: ADD_ENTITY
+  name: Sign
+  fields:
+    Code: TEXT
+    Wording: TEXT
+    Details: JSONB
+    Marker: JSON
+    Extras: JSONB[]
+  key:
+    - Code
+
+- operation: ADD_CHANGE_SET
+  description: Signs
+  effective: 2026-01-01T00:00:00Z
+  changes:
+    - entity: Sign@1
+      action: SET
+      data:
+        - Code: S1
+          Wording: Welcome
+          Details:
+            text: 'say "hi", twice'
+            sizes: [1, 2.5, null]
+            nested:
+              lit: true
+              note: ""
+          Marker: [1, "two", null]
+          Extras: [{ fixing: 'post, "steel"' }, 2, "three", null]
+        - Code: S2
+          Wording: Exit
+          Details: a string
+          Marker: 12
+        - Code: S3
+          Wording: North gate
+          Marker: false
+        - Code: S4
+          Wording: Way in
 `;
 
 type Tab = { name: string; sheet: Sheet };
@@ -172,6 +210,7 @@ test.beforeAll(async () => {
   await cp(path.join(REPOSITORY, 'examples', 'migrations'), migrations, { recursive: true });
   await writeFile(path.join(migrations, '0014.pitches.yaml'), PITCHES);
   filby = await applied();
+  await stored("UPDATE pitch_v1 SET notes = '' WHERE code = 'B2' AND notes IS NULL");
   const made = quietly(() => createControlledDriver({ users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], servers: [{ name: SERVER, branch: 'main' }], migrations: [{ folder: FOLDER }], access: { users: { ada: { [SERVER]: ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'PROPOSE_DRAFT'] } } } } as never));
   controller = made.controller;
   const present = (await readdir(migrations)).filter((name) => /^\d+\./.test(name)).sort();
@@ -207,17 +246,13 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   const [season, ending] = keysOf(seasons);
   set(seasons, season, { next_season_start: null, next_season_end: null });
   remove(seasons, ending);
-  expect(await notesOf('B2', effectiveOf(properties).instant), 'The notes of the pitch before the workbook, which the sheet shows as blank').toBe('');
+  expect(await notesOf('B2', new Date(effectiveOf(properties).instant.getTime() - 1)), 'The notes of the pitch before the workbook, an empty string that the sheet shows as blank').toBe('');
   set(pitches, ['B2'], { name: 'Hillside', opens: '2027-07-01 09:00' });
-  expect(framed(pitches).emptied, 'The fields whose empty value the changed row would turn into NULL').toEqual(['notes']);
-  set(pitches, ['B2'], { notes: 'Faces east' });
   remove(pitches, ['A1']);
 
   const tabs = [parks, beaches, models, seasons, pitches];
   expect(await failing(tabs, properties), 'The failures of each tab when it is checked').toEqual([0, 0, 0, 0, 0]);
   const frames = tabs.map(framed);
-  expect(frames.map(unwritable), 'The JSON fields that stop each tab being written').toEqual([[], [], [], [], []]);
-  expect(frames.map(({ emptied }) => emptied), 'The empty values that stop each tab being written').toEqual([[], [], [], [], []]);
   const written = writeChangeSet(properties, frames);
   const draft = await create(written);
   expect(draft, 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
@@ -241,9 +276,10 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9], row[10]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
-    ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Faces east', null],
+    ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', null, null],
     ['C3', 'Orchard', null, null, '{"hookup":false}'],
   ]);
+  expect(await notesOf('B2', new Date('2027-05-31T23:00:00.000Z')), 'The notes of the changed pitch, which were an empty string and which she did not touch').toBeNull();
 });
 
 test('a time of day in the workbook is the moment the change set takes effect, even in the hour the clocks repeat', async () => {
@@ -283,7 +319,6 @@ test('a list in a workbook is in force as the same values in the same order, and
 
   expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
   const frame = framed(plots);
-  expect([unwritable(frame), frame.emptied], 'What stops the tab being written').toEqual([[], []]);
   expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plots-2027.plot.csv`, `${level}.plots-2027.yaml`]);
 
@@ -304,16 +339,16 @@ test('a list in a workbook is in force as the same values in the same order, and
   expect(again.sheet.counts.changed, 'The same values in the same order, however they are written, are no change').toBe(0);
 });
 
-test('a JSON value in a CSV file is stored as the value it spells, though a row that holds one is still not written', async () => {
+test('a JSON value in a changed row of a workbook is in force as the same value', async () => {
   const level = await nextLevel();
   const properties = { description: 'Orchard', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
   const [pitches] = await opened(properties, ['Pitch']);
   set(pitches, ['C3'], { name: 'Old orchard' });
-  expect(unwritable(framed(pitches)), 'The JSON fields that stop the tab being written').toEqual(['details']);
+  expect(await failing([pitches], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.orchard.pitch.csv`, `${level}.orchard.yaml`]);
   const [{ records }] = await pages('Pitch', new Date('2027-12-01T00:00:00.000Z'));
-  expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toEqual({ hookup: false });
+  expect(records.find(({ code }) => code === 'C3'), 'The pitch in force, whose details were { hookup: false }').toMatchObject({ name: 'Old orchard', details: { hookup: false } });
 });
 
 test('a blank in a field that must hold a value fails the check, so it is never written', async () => {
@@ -348,14 +383,9 @@ test('a workbook that ends puts back the rows that were in force before it, from
   set(pitches, ['B2'], { name: 'Spring hill', opens: null, notes: null });
   add(pitches, { code: 'D4', name: 'Meadow', opens: '2028-03-05 09:00', notes: 'New for spring' });
 
-  remove(pitches, ['C3']);
-  expect([unwritable(framed(pitches)), unwritable(reversed(framed(pitches)))], 'The JSON fields that stop the pitches being written, and being put back, once the pitch that holds JSON is deleted').toEqual([[], ['details']]);
-  pitches.sheet.undo();
-
   const tabs = [parks, beaches, seasons, pitches];
   expect(await failing(tabs, properties), 'The failures of each tab when it is checked').toEqual([0, 0, 0, 0]);
   const frames = tabs.map(framed);
-  expect(frames.flatMap((frame) => [unwritable(frame), unwritable(reversed(frame)), frame.emptied, reversed(frame).emptied]), 'The JSON fields and empty values that stop either change set being written').toEqual(frames.flatMap(() => [[], [], [], []]));
   const written = writeChangeSet(properties, frames);
   expect(await create(written), 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
   const committed = await deploy(properties.description);
@@ -450,7 +480,6 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
 
   expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
   const frame = framed(plots);
-  expect([unwritable(frame), unwritable(reversed(frame)), frame.emptied, reversed(frame).emptied], 'The JSON fields and empty values that stop either change set being written').toEqual([[], [], [], []]);
   expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plot-trial.plot.csv`, `${level}.plot-trial.plot.ends.csv`, `${level}.plot-trial.yaml`]);
 
@@ -463,6 +492,44 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
 
   expect(await inForce(['Plot'], ends), 'The plots in force from the moment the workbook ends, as a workbook shows them').toEqual([before]);
   expect(await plotsAt(ends), 'The plots in force from the moment the workbook ends, as Filby serves them').toEqual(served);
+});
+
+test('a workbook row that holds JSON is in force as the same values, and a workbook that ends puts them back', async () => {
+  const level = await nextLevel();
+  const properties = { description: 'Signs 2028', date: '2028-09-01', time: '00:00', zone: 'Europe/London', endDate: '2028-10-01', endTime: '00:00' };
+  const starts = effectiveOf(properties).instant;
+  const end = endOf(properties);
+  if (!end) throw new Error('The workbook has no end');
+  const ends = effectiveOf(end).instant;
+  const [signs] = await opened(properties, ['Sign']);
+  const served = await signsAt(new Date(starts.getTime() - 1));
+  expect(served, 'The signs in force before the workbook, as Filby serves them').toEqual({
+    S1: { wording: 'Welcome', details: { text: 'say "hi", twice', sizes: [1, 2.5, null], nested: { lit: true, note: '' } }, marker: [1, 'two', null], extras: [{ fixing: 'post, "steel"' }, 2, 'three', null] },
+    S2: { wording: 'Exit', details: 'a string', marker: 12, extras: null },
+    S3: { wording: 'North gate', details: null, marker: false, extras: null },
+    S4: { wording: 'Way in', details: null, marker: null, extras: null },
+  });
+
+  set(signs, ['S1'], { wording: 'Welcome back' });
+  set(signs, ['S2'], { wording: 'Way out', details: '{"lit": true, "text": "a \\"lit\\" sign, north"}', marker: '"a string"' });
+  set(signs, ['S3'], { marker: '[false, {"deep": [1, "two"]}]', extras: '{"{\\"post\\": true}","\\"\\""}' });
+  remove(signs, ['S4']);
+  add(signs, { code: 'S5', details: '12.5' });
+  expect(signs.sheet.counts, 'The rows the workbook changes').toEqual({ added: 1, changed: 3, deleted: 1 });
+
+  expect(await failing([signs], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  expect(await create(writeChangeSet(properties, [framed(signs)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.signs-2028.sign.csv`, `${level}.signs-2028.sign.ends.csv`, `${level}.signs-2028.yaml`]);
+
+  const between = {
+    S1: { wording: 'Welcome back', details: { text: 'say "hi", twice', sizes: [1, 2.5, null], nested: { lit: true, note: '' } }, marker: [1, 'two', null], extras: [{ fixing: 'post, "steel"' }, 2, 'three', null] },
+    S2: { wording: 'Way out', details: { lit: true, text: 'a "lit" sign, north' }, marker: 'a string', extras: null },
+    S3: { wording: 'North gate', details: null, marker: [false, { deep: [1, 'two'] }], extras: [{ post: true }, ''] },
+    S5: { wording: null, details: 12.5, marker: null, extras: null },
+  };
+  expect(await signsAt(starts), 'The signs in force from the moment the workbook takes effect, as Filby serves them').toEqual(between);
+  expect(await signsAt(new Date(ends.getTime() - 1)), 'The signs in force just before the workbook ends, as Filby serves them').toEqual(between);
+  expect(await signsAt(ends), 'The signs in force from the moment the workbook ends, as Filby serves them').toEqual(served);
 });
 
 async function nextLevel() {
@@ -525,6 +592,21 @@ async function pages(name: string, effective: Date) {
 async function plotsAt(effective: Date) {
   const [{ records }] = await pages('Plot', effective);
   return Object.fromEntries(records.map(({ code, ...rest }) => [code, rest]));
+}
+
+async function signsAt(effective: Date) {
+  const [{ records }] = await pages('Sign', effective);
+  return Object.fromEntries(records.map(({ code, ...rest }) => [code, rest]));
+}
+
+async function stored(statement: string) {
+  const client = new Client({ ...DATABASE_SERVER, database });
+  await client.connect();
+  try {
+    await client.query(statement);
+  } finally {
+    await client.end();
+  }
 }
 
 async function notesOf(code: string, effective: Date) {

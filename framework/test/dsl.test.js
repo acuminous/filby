@@ -6726,6 +6726,47 @@ describe('DSL', () => {
       });
     });
 
+    it('should store an inline empty string as NULL', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), vatRateWith('label: ""'));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      eq(frames[0].label, null);
+    });
+
+    it('should store an inline empty string for a JSONB field as NULL', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: ""'));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      eq(frames[0].metadata, null);
+    });
+
+    it('should reject an inline empty string for a field that is not nullable', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT', nullable: false }, 2), vatRateWith('label: ""')), (err) => {
+        eq(err.code, CHECK_VIOLATION);
+        eq(err.message, '001.should-reject-an-inline-empty-string-for-a-field-that-is-not-nullable.yaml: /1/frames/0/data/0 - new row for relation "vat_rate_v1" violates check constraint "not_null_label"');
+        return true;
+      });
+    });
+
+    for (const action of ['SET', 'DELETE']) {
+      it(`should reject an inline empty string in the key of a ${action} frame`, async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action, data: [{ type: 'standard', rate: 0.2 }, { type: '', rate: 0.1 }] }])), (err) => {
+          eq(err.code, NOT_NULL_VIOLATION);
+          eq(err.message, `001.should-reject-an-inline-empty-string-in-the-key-of-a-${action.toLowerCase()}-frame.yaml: /1/frames/0/data/1 - null value in column "type" of relation "vat_rate_v1" violates not-null constraint`);
+          return true;
+        });
+      });
+    }
+
+    it('should leave an inline empty string inside a list or a JSON value as it is', async (t) => {
+      const entity = transform(transform(ADD_ENTITY).insert('0.fields', { name: 'tags', type: 'TEXT[]' }, 2)).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 3);
+      await filby.applyYaml(t.name, entity, vatRateWith('tags: ["food", ""]\n          metadata:\n            note: ""\n            notes: [""]'));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames[0].tags, ['food', '']);
+      deq(frames[0].metadata, { note: '', notes: [''] });
+    });
+
     it('should store a string for a JSONB field written inline as a string', async (t) => {
       await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: "{ pool: true }"'));
 
