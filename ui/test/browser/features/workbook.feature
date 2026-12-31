@@ -148,6 +148,9 @@ Rule: An entity with a field of a type the Workbook cannot edit is not opened
             POINT
             CIRCLE
             DATE[][]
+            MONEY
+            CITEXT
+            BOX[]
 
     Scenario: An entity she can edit still opens afterwards
 
