@@ -101,7 +101,7 @@ describe('Migrate', () => {
       writeMigration('003.add-rate.yaml', addEntity('Rate'));
 
       await rejects(() => withFilby((filby) => filby.init()), (err) => {
-        eq(err.message, '002.add-season.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration');
+        eq(err.message, '002.add-season.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool');
         return true;
       });
       deq(await getEntityNames(), ['Park']);
@@ -123,7 +123,7 @@ describe('Migrate', () => {
       writeMigration('001.add-park.sql', 'SELECT 1;');
       const { code, stderr } = await fails(['migrate', '--config', writeConfig()]);
       eq(code, 1);
-      eq(stderr, '001.add-park.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration\n');
+      eq(stderr, '001.add-park.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool\n');
     });
   });
 

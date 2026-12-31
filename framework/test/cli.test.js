@@ -66,7 +66,7 @@ describe('CLI', () => {
       const { code, stdout, stderr } = await fails(['validate', 'test/cli/sql']);
       eq(code, 1);
       eq(stdout, '');
-      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration\n');
+      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool\n');
     });
 
     it('reports a directory that cannot be scanned', async () => {
@@ -102,7 +102,7 @@ describe('CLI', () => {
       const { code, stdout, stderr } = await fails(['preview', 'test/cli/sql']);
       eq(code, 1);
       eq(stdout, '');
-      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration\n');
+      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool\n');
     });
 
     it('exits 1 and prints no SQL when any migration is invalid', async () => {

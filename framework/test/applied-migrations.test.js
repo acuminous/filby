@@ -65,6 +65,16 @@ describe('Applied migrations', () => {
       deq(await getNames([alpha]), ['001.analyse.yaml']);
     });
 
+    it('should list a SQL migration that an earlier version applied', async () => {
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.analyse.yaml': addHook('alpha-analyse') });
+      await init([alpha]);
+      await fs.rename(path.join(alpha, '001.analyse.yaml'), path.join(alpha, '001.analyse.sql'));
+
+      await init([alpha]);
+
+      deq(await getNames([alpha]), ['001.analyse.sql']);
+    });
+
     it("should list Filby's own migrations", async () => {
       const filenames = (await fs.readdir(FILBY_DIRECTORY)).filter((filename) => filename.endsWith('.sql')).sort().reverse();
 

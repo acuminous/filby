@@ -432,7 +432,7 @@ describe('Declarations', () => {
       ]);
     });
 
-    it('should report a null migration file for a change set inserted by a SQL migration', async (t) => {
+    it('should report a null migration file for a change set inserted with SQL', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION);
       await filby.withTransaction(async (tx) => {
         await tx.query("INSERT INTO fby_change_set (id, effective, description) VALUES (fby_next_change_set_id(), '2020-04-05T00:00:00.000Z', '2020 VAT Rates')");

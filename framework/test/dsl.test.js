@@ -8668,7 +8668,7 @@ describe('DSL', () => {
 
     it('should refuse a SQL migration', async (t) => {
       await rejects(() => filby.apply(t.name, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate');", 'sql'), (err) => {
-        eq(err.message, '001.should-refuse-a-sql-migration.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration');
+        eq(err.message, '001.should-refuse-a-sql-migration.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool');
         return true;
       });
 
