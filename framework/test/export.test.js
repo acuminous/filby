@@ -21,7 +21,7 @@ const server = { user: 'fby_test', password: 'fby_test' };
 const exportDatabase = `${process.env.PGDATABASE || 'fby_test'}_export`;
 const database = { ...server, database: exportDatabase };
 const migrations = ['test/export/migrations'];
-const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
+const usage = /^Usage: filby <validate\|preview> \[--csv-row-limit <rows>\] \[directory \.\.\.\]$/m;
 
 describe('Export', () => {
 

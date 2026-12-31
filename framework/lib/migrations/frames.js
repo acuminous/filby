@@ -4,6 +4,7 @@ import path from 'node:path';
 import papaparse from 'papaparse';
 
 import { canonicalise, v } from '../naming.js';
+import { csvDelimiter } from './csv-row-limit.js';
 
 const CHUNK_SIZE = 1000;
 
@@ -64,7 +65,7 @@ function findActionColumn(frame, fields) {
 function parseCsv(csvPath) {
   const source = fs.readFileSync(csvPath, 'utf8');
   const { data: records, errors } = papaparse.parse(source, {
-    delimiter: path.extname(csvPath).toLowerCase() === '.tsv' ? '\t' : ',',
+    delimiter: csvDelimiter(csvPath),
     dynamicTyping: false,
   });
   const [header = { values: [] }, ...body] = records.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== '');
