@@ -303,7 +303,7 @@ Rule: Copy writes a list in braces, as the database does, and paste reads the sa
             Sandy, Pebbles              | Sandy, Pebbles
             {"Sea \"glass\" and sand"}  | Sea "glass" and sand
 
-    Scenario: A value the enum does not list is shown in the box, and goes when she changes it
+    Scenario: A list that holds a value the enum does not list cannot be finished
 
         Given she has copied these cells from a spreadsheet
         -----------
@@ -312,8 +312,18 @@ Rule: Copy writes a list in braces, as the database does, and paste reads the sa
         And she has selected the surfaces of HEADS_OF_AYR
         And she has pasted
         And she has opened the list of the surfaces of HEADS_OF_AYR
-        When she finishes the list
+        When she tries to finish the list
         Then the list is refused
+
+    Scenario: It can be finished once she has changed that value
+
+        Given she has copied these cells from a spreadsheet
+        -----------
+        {Sandy,Mud}
+        -----------
+        And she has selected the surfaces of HEADS_OF_AYR
+        And she has pasted
+        And she has opened the list of the surfaces of HEADS_OF_AYR
         When she changes the second value to Rocky
         And she finishes the list
         Then the surfaces of HEADS_OF_AYR lists
@@ -324,16 +334,26 @@ Rule: Copy writes a list in braces, as the database does, and paste reads the sa
 
 Rule: A changed list is a changed row of the change set
 
-    Scenario: The row is counted once, however many values changed
+    Background:
 
         Given she has opened the list of the surfaces of HEADS_OF_AYR
         And she has added Rocky to the list
         And she has removed the first value
         And she has finished the list
         And she has described the workbook as Rockier beaches
-        When she asks for a change set
+        And she has asked for a change set
+
+    Scenario: The row is counted once, however many values changed
+
         Then she is shown what it will change
         ---------------------------------
         Entity | Added | Changed | Deleted
         Beach  | 0     | 1       | 0
         ---------------------------------
+
+    Scenario: The change set is created
+
+        When she creates it
+        Then she is taken to the releases of the Staging environment of Park DB
+        And she sees that Rockier beaches has the status Awaiting approval
+        And it adds the migration 0014.rockier-beaches.yaml

@@ -55,7 +55,8 @@ export default library()
     await box(page).getByRole('radio', { name: 'List' }).check();
   })
   .given('she has finished the list', finish)
-  .when('she finishes the list', async ({ page }) => {
+  .when('she finishes the list', finish)
+  .when('she tries to finish the list', async ({ page }) => {
     await box(page).getByRole('button', { name: 'Done', exact: true }).click();
   })
   .given('she has cancelled the list', cancel)
