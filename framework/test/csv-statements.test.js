@@ -211,8 +211,8 @@ describe('CSV statements', () => {
       await filby.stop();
     });
 
-    async function migrate() {
-      write({ '.marvrc': JSON.stringify({ directives: { audit: false } }) });
+    async function migrate(directives) {
+      write({ '.marvrc': JSON.stringify({ directives: { audit: false, ...directives } }) });
       const instance = new Filby({ database: filby.config.database, migrations: [directory] });
       try {
         await instance.init();
@@ -245,7 +245,7 @@ describe('CSV statements', () => {
 
     it('should apply none of a migration when a late row of a csv file is refused, and all of it once the row is corrected', async () => {
       write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': csv(2500, { rate: (i) => (i === 2400 ? 'lots' : i) }) });
-      await rejects(migrate, { message: '001.rates.yaml: ./rates.csv:2402 - invalid input syntax for type numeric: "lots"' });
+      await rejects(() => migrate(), { message: '001.rates.yaml: ./rates.csv:2402 - invalid input syntax for type numeric: "lots"' });
       deq(await query('SELECT (SELECT count(*)::INT FROM fby_entity) AS entities, (SELECT count(*)::INT FROM fby_change_set) AS change_sets'), [{ entities: 0, change_sets: 0 }]);
 
       write({ 'rates.csv': csv(2500) });
@@ -253,9 +253,16 @@ describe('CSV statements', () => {
       deq(await query('SELECT count(*)::INT AS rows FROM vat_rate_v1'), [{ rows: 2500 }]);
     });
 
+    it('should warn of an unsupported directive once for a migration of many statements', async (t) => {
+      const warn = t.mock.method(console, 'warn', () => {});
+      write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': csv(2500) });
+      await migrate({ colour: 'blue' });
+      eq(warn.mock.calls.filter(({ arguments: [message] }) => message.startsWith('Ignoring unsupported directives')).length, 1);
+    });
+
     it('should report a fault in the last csv file of a migration before a row that the database refuses in the first', async () => {
       write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}\n${ADD_LATER_CHANGE_SET}`, 'rates.csv': csv(3, { rate: () => 'lots' }), 'later.csv': `${csv(1500)}\nSET,short\n` });
-      await rejects(migrate, { message: `Error parsing ${path.join(directory, 'later.csv')}:1502 - Too few fields: expected 3 fields but parsed 2` });
+      await rejects(() => migrate(), { message: `Error parsing ${path.join(directory, 'later.csv')}:1502 - Too few fields: expected 3 fields but parsed 2` });
     });
   });
 });

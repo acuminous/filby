@@ -30,7 +30,7 @@ export function marvFilbyDriver(config) {
   async function runStatements(migration) {
     let script;
     for (const statement of checkMigration(migration, { csv: config.csv })) {
-      if (script !== undefined) await run({ ...migration, script, directives: { ...migration.directives, audit: 'false' } });
+      if (script !== undefined) await run({ ...migration, script, directives: { skip: migration.directives?.skip, audit: 'false' } });
       script = statement;
     }
     await run({ ...migration, script });
