@@ -11,6 +11,7 @@ import { getTouchedEntities } from './lib/migrations/touched-entities.js';
  * @property {string} [version]
  * @property {(string | { path: string, url: string })[]} [migrations]
  * @property {number} [csvRowLimit]
+ * @property {number} [csvByteLimit]
  * @property {object} [admin]
  * @property {number} [admin.entityPageMax]
  * @property {object} [notifications]

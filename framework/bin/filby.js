@@ -8,7 +8,7 @@ import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { renderMigration } from '../lib/migrations/render-migration.js';
 
 const USAGE = [
-  'Usage: filby <validate|preview> [--csv-row-limit <rows>] [directory ...]',
+  'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
   '       filby migrate --config <file>',
   '       filby export --config <file> --projection <name@version> --out <file>',
 ].join('\n');
@@ -38,8 +38,8 @@ async function main() {
 }
 
 async function check(args, command) {
-  const { positionals: directories, values } = parseOptions(args, { allowPositionals: true, options: { 'csv-row-limit': { type: 'string' } } });
-  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csvRowLimit: toRowLimit(values['csv-row-limit']) });
+  const { positionals: directories, values } = parseOptions(args, { allowPositionals: true, options: { 'csv-row-limit': { type: 'string' }, 'csv-byte-limit': { type: 'string' } } });
+  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csvRowLimit: toLimit(values, 'csv-row-limit'), csvByteLimit: toLimit(values, 'csv-byte-limit') });
   return command(results);
 }
 
@@ -73,9 +73,10 @@ async function exportCommand(args) {
   return true;
 }
 
-function toRowLimit(value) {
+function toLimit(values, name) {
+  const value = values[name];
   if (value === undefined) return undefined;
-  if (!/^[1-9]\d*$/.test(value)) throw new UsageError("Option '--csv-row-limit' must be a whole number above zero");
+  if (!/^[1-9]\d*$/.test(value)) throw new UsageError(`Option '--${name}' must be a whole number above zero`);
   return Number(value);
 }
 

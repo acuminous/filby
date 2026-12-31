@@ -26,7 +26,7 @@ export function marvFilbyDriver(config) {
   function runMigration(migration, cb) {
     let script;
     try {
-      script = renderMigration(migration, { csvRowLimit: config.csvRowLimit });
+      script = renderMigration(migration, { csvRowLimit: config.csvRowLimit, csvByteLimit: config.csvByteLimit });
     } catch (err) {
       return cb(err);
     }

@@ -2,17 +2,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const DEFAULT_CSV_ROW_LIMIT = 500000;
+const DEFAULT_CSV_BYTE_LIMIT = 50 * 1024 * 1024;
 const BUFFER_SIZE = 1024 * 1024;
 const BYTE_ORDER_MARK = Buffer.from([0xef, 0xbb, 0xbf]);
 const QUOTE = 0x22;
 const LF = 0x0a;
 const CR = 0x0d;
 
-function checkCsvRowLimit({ filename, directory }, script, limit = DEFAULT_CSV_ROW_LIMIT) {
+function checkCsvLimits({ filename, directory }, script, { csvRowLimit = DEFAULT_CSV_ROW_LIMIT, csvByteLimit = DEFAULT_CSV_BYTE_LIMIT } = {}) {
   const sources = script.flatMap(({ frames = [] }) => frames).map(({ source }) => source).filter(Boolean);
   for (const source of sources) {
-    const rows = countCsvRows(path.resolve(directory, source));
-    if (rows > limit) throw new Error(`${filename}: ${source} has ${rows} rows. The limit is ${limit} (csvRowLimit)`);
+    const csvPath = path.resolve(directory, source);
+    const { size } = fs.statSync(csvPath);
+    if (size > csvByteLimit) throw new Error(`${filename}: ${source} is ${size} bytes. The limit is ${csvByteLimit} (csvByteLimit)`);
+    const rows = countCsvRows(csvPath);
+    if (rows > csvRowLimit) throw new Error(`${filename}: ${source} has ${rows} rows. The limit is ${csvRowLimit} (csvRowLimit)`);
   }
 }
 
@@ -97,4 +101,4 @@ function recordCounter(delimiter) {
   return { scan, end };
 }
 
-export { checkCsvRowLimit, csvDelimiter };
+export { checkCsvLimits, csvDelimiter };

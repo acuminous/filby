@@ -4,7 +4,7 @@ import path from 'node:path';
 import papaparse from 'papaparse';
 
 import { canonicalise, v } from '../naming.js';
-import { csvDelimiter } from './csv-row-limit.js';
+import { csvDelimiter } from './csv-limits.js';
 
 const CHUNK_SIZE = 1000;
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 
 import { compileTemplate } from './compile-template.js';
-import { checkCsvRowLimit } from './csv-row-limit.js';
+import { checkCsvLimits } from './csv-limits.js';
 import { canonicalise } from '../naming.js';
 import { toFunctionBody } from './projection-query.js';
 import { nestPath } from './template-helpers.js';
@@ -12,14 +12,14 @@ import { validateFieldTypes, validateMigration, validateTimeZones } from './vali
 const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
 const NUMBER_PRECISION = 15;
 
-export function renderMigration(migration, { csvRowLimit } = {}) {
+export function renderMigration(migration, limits) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
   if (fileType === 'sql') return migration.script;
   const document = parseMigration(migration);
   validateTimeZones(migration.filename, document);
   validateFieldTypes(migration.filename, document);
   const script = document.map(normalise);
-  checkCsvRowLimit(migration, script, csvRowLimit);
+  checkCsvLimits(migration, script, limits);
   return renderSql(migration, script);
 }
 

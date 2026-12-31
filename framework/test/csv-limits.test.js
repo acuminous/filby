@@ -33,7 +33,7 @@ const ADD_CHANGE_SET = [
 
 const THREE_ROWS = 'fby_action,type,rate\nSET,standard,0.20\nSET,reduced,0.05\nSET,zero,0\n';
 
-describe('CSV row limit', () => {
+describe('CSV limits', () => {
 
   let directory;
 
@@ -123,6 +123,65 @@ describe('CSV row limit', () => {
     });
   });
 
+  describe('renderMigrationFile byte limit', () => {
+
+    const SIZE = Buffer.byteLength(THREE_ROWS);
+
+    it('should render a csv file of fewer bytes than the limit', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
+      eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE + 1 })), 3);
+    });
+
+    it('should render a csv file of as many bytes as the limit', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
+      eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE })), 3);
+    });
+
+    it('should refuse a csv file of more bytes than the limit', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
+      throws(() => renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE - 1 }), { message: `rates.yaml: ./rates.csv is ${SIZE} bytes. The limit is ${SIZE - 1} (csvByteLimit)` });
+    });
+
+    it('should measure a csv file in bytes and not in characters', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': 'fby_action,type,rate\nSET,réduit,0.05\n' });
+      throws(() => renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: 37 }), { message: 'rates.yaml: ./rates.csv is 38 bytes. The limit is 37 (csvByteLimit)' });
+    });
+
+    it('should report the bytes of a csv file that is over both limits', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
+      throws(() => renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE - 1, csvRowLimit: 2 }), { message: `rates.yaml: ./rates.csv is ${SIZE} bytes. The limit is ${SIZE - 1} (csvByteLimit)` });
+    });
+
+    it('should refuse a csv file of more rows than the limit that is within the byte limit', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
+      throws(() => renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE, csvRowLimit: 2 }), { message: 'rates.yaml: ./rates.csv has 3 rows. The limit is 2 (csvRowLimit)' });
+    });
+
+    it('should refuse a tsv file of more bytes than the limit', () => {
+      const tsv = THREE_ROWS.replaceAll(',', '\t');
+      write({ 'rates.yaml': ADD_CHANGE_SET.replace('rates.csv', 'rates.tsv'), 'rates.tsv': tsv });
+      eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE })), 3);
+      throws(() => renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE - 1 }), { message: `rates.yaml: ./rates.tsv is ${SIZE} bytes. The limit is ${SIZE - 1} (csvByteLimit)` });
+    });
+
+    it('should measure each csv file of a change set by itself', () => {
+      write({ 'rates.yaml': `${ADD_CHANGE_SET}\n    - entity: VAT Rate@1\n      source: ./more.csv`, 'rates.csv': THREE_ROWS, 'more.csv': THREE_ROWS });
+      eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csvByteLimit: SIZE })), 6);
+    });
+
+    it('should refuse a csv file of more than 52428800 bytes unless the limit is raised', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': '' });
+      fs.truncateSync(path.join(directory, 'rates.csv'), 52428801);
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv is 52428801 bytes. The limit is 52428800 (csvByteLimit)' });
+    });
+
+    it('should read a csv file of 52428800 bytes', () => {
+      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': 'type,rate\n' });
+      fs.truncateSync(path.join(directory, 'rates.csv'), 52428800);
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 2 fields but parsed 1` });
+    });
+  });
+
   describe('migrations', () => {
 
     let filby;
@@ -167,6 +226,19 @@ describe('CSV row limit', () => {
       eq(await countEntities(), 0);
     });
 
+    it('should refuse a migration with a csv file of more bytes than the configured limit, and apply none of it', async () => {
+      write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': THREE_ROWS });
+      await rejects(() => migrate({ csvByteLimit: 10 }), { message: `001.rates.yaml: ./rates.csv is ${Buffer.byteLength(THREE_ROWS)} bytes. The limit is 10 (csvByteLimit)` });
+      eq(await countEntities(), 0);
+    });
+
+    it('should apply a migration with a csv file of as many bytes as the configured limit', async () => {
+      write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': THREE_ROWS });
+      await migrate({ csvByteLimit: Buffer.byteLength(THREE_ROWS) });
+      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT type FROM vat_rate_v1 ORDER BY type'));
+      eq(rows.map(({ type }) => type).join(), 'reduced,standard,zero');
+    });
+
     it('should apply a migration with a csv file of as many rows as the configured limit', async () => {
       write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': THREE_ROWS });
       await migrate({ csvRowLimit: 3 });
@@ -181,6 +253,12 @@ describe('CSV row limit', () => {
       throws(() => new Filby({ csvRowLimit: '500000' }), { message: 'Invalid config: /csvRowLimit must be integer' });
       throws(() => new Filby({ csvRowLimit: 1.5 }), { message: 'Invalid config: /csvRowLimit must be integer' });
       throws(() => new Filby({ csvRowLimit: 0 }), { message: 'Invalid config: /csvRowLimit must be >= 1' });
+    });
+
+    it('should reject a csv byte limit that is not a whole number above zero', () => {
+      throws(() => new Filby({ csvByteLimit: '50MB' }), { message: 'Invalid config: /csvByteLimit must be integer' });
+      throws(() => new Filby({ csvByteLimit: 1.5 }), { message: 'Invalid config: /csvByteLimit must be integer' });
+      throws(() => new Filby({ csvByteLimit: 0 }), { message: 'Invalid config: /csvByteLimit must be >= 1' });
     });
   });
 
@@ -209,6 +287,26 @@ describe('CSV row limit', () => {
       it(`${command} accepts a csv file with as many rows as --csv-row-limit`, async () => {
         const { stderr } = await run(process.execPath, [cli, command, '--csv-row-limit', '3', 'test/cli/csv-rows']);
         eq(stderr, '');
+      });
+
+      it(`${command} exits 1 and prints no SQL for a csv file with more bytes than --csv-byte-limit`, async () => {
+        const { code, stdout, stderr } = await fails([command, '--csv-byte-limit', '66', 'test/cli/csv-rows']);
+        eq(code, 1);
+        eq(stdout, '');
+        eq(stderr, 'test/cli/csv-rows/001.rates.yaml: ./rates.csv is 67 bytes. The limit is 66 (csvByteLimit)\n');
+      });
+
+      it(`${command} accepts a csv file with as many bytes as --csv-byte-limit`, async () => {
+        const { stderr } = await run(process.execPath, [cli, command, '--csv-byte-limit', '67', 'test/cli/csv-rows']);
+        eq(stderr, '');
+      });
+
+      it(`${command} prints usage for a --csv-byte-limit that is not a whole number above zero`, async () => {
+        for (const value of ['0', '50MB', '1.5']) {
+          const { code, stderr } = await fails([command, '--csv-byte-limit', value, 'test/cli/csv-rows']);
+          eq(code, 1);
+          match(stderr, /^Option '--csv-byte-limit' must be a whole number above zero\nUsage: filby/);
+        }
       });
 
       it(`${command} prints usage for a --csv-row-limit that is not a whole number above zero`, async () => {

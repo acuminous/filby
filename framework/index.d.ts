@@ -49,6 +49,7 @@ declare function getTouchedEntities(filename: string, content: string): TouchedE
 
 declare function renderMigrationFile(directory: string, filename: string, options?: {
     csvRowLimit?: number;
+    csvByteLimit?: number;
 }): string;
 
 type PoolConfig = pg.PoolConfig;
@@ -61,6 +62,7 @@ type Config = {
         url: string;
     })[];
     csvRowLimit?: number;
+    csvByteLimit?: number;
     admin?: {
         entityPageMax?: number;
     };
