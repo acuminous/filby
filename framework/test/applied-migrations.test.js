@@ -58,11 +58,11 @@ describe('Applied migrations', () => {
     });
 
     it('should list a migration that adds no change set', async () => {
-      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.analyse.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.analyse.yaml': addHook('alpha-analyse') });
 
       await init([alpha]);
 
-      deq(await getNames([alpha]), ['001.analyse.sql']);
+      deq(await getNames([alpha]), ['001.analyse.yaml']);
     });
 
     it("should list Filby's own migrations", async () => {
@@ -75,53 +75,53 @@ describe('Applied migrations', () => {
     });
 
     it('should list the migrations of every configured directory', async () => {
-      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.sql': 'SELECT 1;' });
-      const beta = await createDirectory({ '.marvrc': marvrc('beta'), '001.first.sql': 'SELECT 1;', '002.second.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.yaml': addHook('alpha-first') });
+      const beta = await createDirectory({ '.marvrc': marvrc('beta'), '001.first.yaml': addHook('beta-first'), '002.second.yaml': addHook('beta-second') });
       const migrations = [{ path: alpha, url: ALPHA_URL }, { path: beta, url: BETA_URL }];
 
       await init(migrations);
 
       const files = (await listed(await get('/migrations', migrations))).map(({ namespace, level, file }) => ({ namespace, level, ...file }));
       deq(files.sort((a, b) => a.namespace.localeCompare(b.namespace) || a.level - b.level), [
-        { namespace: 'alpha', level: 1, name: '001.first.sql', url: `${ALPHA_URL}/001.first.sql` },
-        { namespace: 'beta', level: 1, name: '001.first.sql', url: `${BETA_URL}/001.first.sql` },
-        { namespace: 'beta', level: 2, name: '002.second.sql', url: `${BETA_URL}/002.second.sql` },
+        { namespace: 'alpha', level: 1, name: '001.first.yaml', url: `${ALPHA_URL}/001.first.yaml` },
+        { namespace: 'beta', level: 1, name: '001.first.yaml', url: `${BETA_URL}/001.first.yaml` },
+        { namespace: 'beta', level: 2, name: '002.second.yaml', url: `${BETA_URL}/002.second.yaml` },
       ]);
     });
 
     it('should list the migrations of directories that share the default namespace', async () => {
-      const first = await createDirectory({ '002.second.sql': 'SELECT 1;' });
-      const second = await createDirectory({ '001.first.sql': 'SELECT 1;' });
+      const first = await createDirectory({ '002.second.yaml': addHook('default-second') });
+      const second = await createDirectory({ '001.first.yaml': addHook('default-first') });
       const migrations = [{ path: first, url: ALPHA_URL }, second];
 
       await init(migrations);
 
       const files = (await listed(await get('/migrations', migrations))).map(({ namespace, level, file }) => ({ namespace, level, ...file }));
       deq(files, [
-        { namespace: 'default', level: 2, name: '002.second.sql', url: `${ALPHA_URL}/002.second.sql` },
-        { namespace: 'default', level: 1, name: '001.first.sql', url: null },
+        { namespace: 'default', level: 2, name: '002.second.yaml', url: `${ALPHA_URL}/002.second.yaml` },
+        { namespace: 'default', level: 1, name: '001.first.yaml', url: null },
       ]);
     });
 
     it('should list the migrations applied most recently first', async () => {
-      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.sql': 'SELECT 1;', '002.second.sql': 'SELECT 1;' });
-      const beta = await createDirectory({ '.marvrc': marvrc('beta'), '001.first.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.yaml': addHook('alpha-first'), '002.second.yaml': addHook('alpha-second') });
+      const beta = await createDirectory({ '.marvrc': marvrc('beta'), '001.first.yaml': addHook('beta-first') });
 
       await init([alpha]);
       await pause();
       await init([alpha, beta]);
       await pause();
-      await fs.writeFile(path.join(alpha, '003.third.sql'), 'SELECT 1;');
+      await fs.writeFile(path.join(alpha, '003.third.yaml'), addHook('alpha-third'));
       await init([alpha, beta]);
 
       const migrations = await listed(await get('/migrations', [alpha, beta]));
-      deq(migrations.map(({ namespace, file }) => `${namespace} ${file.name}`), ['alpha 003.third.sql', 'beta 001.first.sql', 'alpha 002.second.sql', 'alpha 001.first.sql']);
+      deq(migrations.map(({ namespace, file }) => `${namespace} ${file.name}`), ['alpha 003.third.yaml', 'beta 001.first.yaml', 'alpha 002.second.yaml', 'alpha 001.first.yaml']);
       const times = migrations.map(({ applied }) => Date.parse(applied));
       ok(times[0] > times[1] && times[1] > times[2] && times[2] >= times[3], JSON.stringify(times));
     });
 
     it('should list a migration whose file the instance does not have, without a file name', async () => {
-      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.yaml': addHook('alpha-first') });
       await init([alpha]);
 
       const migrations = (await all()).filter(({ namespace }) => namespace === 'alpha').map(({ namespace, level, comment, file }) => ({ namespace, level, comment, file }));
@@ -130,8 +130,8 @@ describe('Applied migrations', () => {
     });
 
     it('should list a migration whose level two of the directories of the instance use in its namespace, without a file name', async () => {
-      const first = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.sql': 'SELECT 1;' });
-      const second = await createDirectory({ '.marvrc': marvrc('alpha'), '001.other.sql': 'SELECT 1;' });
+      const first = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.yaml': addHook('alpha-first') });
+      const second = await createDirectory({ '.marvrc': marvrc('alpha'), '001.other.yaml': addHook('alpha-other') });
       await init([first]);
 
       const migrations = (await listed(await get('/migrations', [first, second]))).map(({ namespace, level, comment, file }) => ({ namespace, level, comment, file }));
@@ -140,7 +140,7 @@ describe('Applied migrations', () => {
     });
 
     it('should leave out a migration that is not audited', async () => {
-      const alpha = await createDirectory({ '.marvrc': JSON.stringify({ namespace: 'alpha', directives: { audit: false } }), '001.first.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': JSON.stringify({ namespace: 'alpha', directives: { audit: false } }), '001.first.yaml': addHook('alpha-first') });
 
       await init([alpha]);
 
@@ -246,7 +246,7 @@ describe('Applied migrations', () => {
     });
 
     it('should describe the response of the route', async () => {
-      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.sql': 'SELECT 1;' });
+      const alpha = await createDirectory({ '.marvrc': marvrc('alpha'), '001.first.yaml': addHook('alpha-first') });
       await init([{ path: alpha, url: ALPHA_URL }]);
 
       const document = await (await filby.fetchAdmin(new Request('http://localhost/openapi.json'))).json();
@@ -256,7 +256,7 @@ describe('Applied migrations', () => {
       const validate = ajv.compile(JSON.parse(JSON.stringify(document.paths['/migrations'].get.responses['200'].content['application/json'].schema).replaceAll('#/components', 'admin#/components')));
 
       const known = await listed(await get('/migrations', [{ path: alpha, url: ALPHA_URL }]));
-      eq(known[0].file.url, `${ALPHA_URL}/001.first.sql`);
+      eq(known[0].file.url, `${ALPHA_URL}/001.first.yaml`);
       eq(validate(known), true, JSON.stringify(validate.errors));
 
       const unknown = await all();

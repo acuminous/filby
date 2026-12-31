@@ -38,9 +38,9 @@ describe('renderMigrationFile', () => {
     match(sql, /"action":"DELETE","data":\{"type":"reduced","rate":null\}/);
   });
 
-  it('should render a sql migration as it is written', () => {
+  it('should refuse a sql migration', () => {
     write({ 'custom.sql': 'DELETE FROM vat_rate_v1;' });
-    match(renderMigrationFile(directory, 'custom.sql'), /^DELETE FROM vat_rate_v1;$/);
+    throws(() => renderMigrationFile(directory, 'custom.sql'), { message: 'custom.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration' });
   });
 
   it('should reject a migration the schema refuses', () => {

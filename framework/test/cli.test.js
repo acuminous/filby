@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -63,6 +62,13 @@ describe('CLI', () => {
       eq(stderr, REFUSED_QUERIES);
     });
 
+    it('reports a SQL migration', async () => {
+      const { code, stdout, stderr } = await fails(['validate', 'test/cli/sql']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration\n');
+    });
+
     it('reports a directory that cannot be scanned', async () => {
       const { code, stderr } = await fails(['validate', '../examples/migrations', 'test/cli/missing']);
       eq(code, 1);
@@ -92,10 +98,11 @@ describe('CLI', () => {
       ok(stdout.startsWith('-- ../examples/migrations/0000.define-schema.yaml'));
     });
 
-    it('prints SQL migrations verbatim', async () => {
-      const { stdout } = await run(process.execPath, [filby, 'preview', 'test/cli/sql']);
-      const script = fs.readFileSync(path.resolve('test/cli/sql/001.create-get-park-codes-v1-fn.sql'), 'utf8');
-      eq(stdout, `-- test/cli/sql/001.create-get-park-codes-v1-fn.sql\n${script}\n`);
+    it('exits 1 and prints no SQL for a SQL migration', async () => {
+      const { code, stdout, stderr } = await fails(['preview', 'test/cli/sql']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration\n');
     });
 
     it('exits 1 and prints no SQL when any migration is invalid', async () => {

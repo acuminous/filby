@@ -14,7 +14,7 @@ const NUMBER_PRECISION = 15;
 
 export function renderMigration(migration, limits) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
-  if (fileType === 'sql') return migration.script;
+  if (fileType === 'sql') throw new Error(`${migration.filename}: Filby does not apply SQL migrations. Write it as a YAML or JSON migration`);
   const document = parseMigration(migration);
   validateTimeZones(migration.filename, document);
   validateFieldTypes(migration.filename, document);

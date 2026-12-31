@@ -69,10 +69,10 @@ describe('Checksums', () => {
   });
 
   it('should not check user migrations', async () => {
-    const filename = path.join(directory, '001.add-checksum.sql');
-    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('Checksum', 1, 'checksum_v1', 'get_checksum_v1_aggregate');");
+    const filename = path.join(directory, '001.add-checksum.yaml');
+    await fs.writeFile(filename, addHook('checksum'));
     await init();
-    await fs.writeFile(filename, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('Edited', 1, 'edited_v1', 'get_edited_v1_aggregate');");
+    await fs.writeFile(filename, addHook('edited'));
     const warn = mock.method(console, 'warn', () => {});
 
     await init();
@@ -100,4 +100,8 @@ describe('Checksums', () => {
 
 function md5(script) {
   return crypto.createHash('md5').update(script, 'utf8').digest('hex');
+}
+
+function addHook(name) {
+  return ['- operation: ADD_HOOK', `  name: ${name}`, '  event: ADD_CHANGE_SET'].join('\n');
 }

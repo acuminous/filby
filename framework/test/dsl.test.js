@@ -8666,15 +8666,14 @@ describe('DSL', () => {
       deq(entities[0], { name: 'VAT Rate', version: 1 });
     });
 
-    it('supports SQL', async (t) => {
-      await filby.applySql(t.name, `
-        INSERT INTO fby_entity(id, name, version, table_name, aggregate_function) VALUES
-          (1, 'VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate');
-        `);
+    it('should refuse a SQL migration', async (t) => {
+      await rejects(() => filby.apply(t.name, "INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('VAT Rate', 1, 'vat_rate_v1', 'get_vat_rate_v1_aggregate');", 'sql'), (err) => {
+        eq(err.message, '001.should-refuse-a-sql-migration.sql: Filby does not apply SQL migrations. Write it as a YAML or JSON migration');
+        return true;
+      });
 
       const { rows: entities } = await filby.withTransaction((tx) => tx.query('SELECT name, version FROM fby_entity'));
-      eq(entities.length, 1);
-      deq(entities[0], { name: 'VAT Rate', version: 1 });
+      eq(entities.length, 0);
     });
 
     it('should report unsupported file types', async () => {
