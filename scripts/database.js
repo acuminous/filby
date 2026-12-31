@@ -35,6 +35,7 @@ async function drop() {
     await client.query(`DROP DATABASE IF EXISTS ${database}_upgrade WITH (FORCE)`);
     await client.query(`DROP DATABASE IF EXISTS ${database}_export WITH (FORCE)`);
     await client.query(`DROP DATABASE IF EXISTS ${database}_browser WITH (FORCE)`);
+    await client.query(`DROP DATABASE IF EXISTS ${database}_written WITH (FORCE)`);
   });
 }
 

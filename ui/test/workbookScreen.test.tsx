@@ -474,12 +474,6 @@ describe('the workbook as a whole', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
     expect(screenOf()).toBe('workbook');
   });
-
-  it('has no button to create a change set', async () => {
-    await open();
-    await screen.findByRole('heading', { name: 'Workbook' });
-    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
-  });
 });
 
 function sold() {

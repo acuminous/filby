@@ -1,14 +1,24 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { renderMigrationFile } from '@filby/framework';
+
 import { idleOf } from './activity.js';
 import { FRAMING } from './headers.js';
 import { PAGE_SIZE_MAX } from './releases.js';
+import { BODY_LIMIT } from './servers.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|unlinked|waiting)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|unlinked|waiting|undeployed)$/;
 const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|merge-draft|withdraw-draft|propose-release|approve-release|merge-release|withdraw-release)$/;
+const CREATE_PATH = /^\/servers\/([^/]+)\/create-draft$/;
 const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'merge-draft': ['mergeDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'merge-release': ['mergeRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
+const DEPLOYED = /^(.*)@(0|[1-9]\d*)$/;
+const MEBIBYTE = 1024 * 1024;
 const NOT_OWN_PAGE = 'This request is accepted only from a page of this Filby UI';
 const NOT_SIGNED_IN = 'Sign in to send rows to this environment';
 const PACKAGE_VERSION_READERS = 4;
@@ -17,18 +27,20 @@ const HINTS = ['mayApprove', 'mayMerge'];
 const STEPS = { SIGNED_IN: ['status', 'user'], AWAITING_CODE: ['status', 'attempt', 'code', 'link', 'expiresAt', 'retryAfterSeconds'], AWAITING_RETURN: ['status', 'attempt', 'link'] };
 
 export function isDriverRoute(pathname) {
-  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname);
+  return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname) || CREATE_PATH.test(pathname);
 }
 
 export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting };
+  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting, undeployed };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
     if (served) return READ.includes(request.method) ? read(request, serverId, readings[reading]) : notAllowed(request, READ);
     const [acted, actedOn, verb] = pathname.match(ACTION_PATH) ?? [];
     if (acted) return posted(request, (body) => act(request, actedOn, verb, body));
+    const [creating, createdOn] = pathname.match(CREATE_PATH) ?? [];
+    if (creating) return request.method === 'POST' ? signedIn(request, createdOn, () => posted(request, (body) => create(request, createdOn, body), BODY_LIMIT)) : notAllowed(request, ['POST']);
     const [, id, action] = pathname.match(DRIVER_PATH);
     const entry = drivers.list.find((candidate) => candidate.id === id);
     if (!entry) return json(404, { error: `Driver '${id}' does not exist` });
@@ -36,13 +48,34 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     return posted(request, (body) => actions[action](request, entry, body));
   }
 
-  async function posted(request, answer) {
+  async function posted(request, answer, limit) {
     if (request.method !== 'POST') return notAllowed(request, ['POST']);
     if (!isFromOwnPage(request)) return json(403, { error: NOT_OWN_PAGE });
     if (!isJson(request)) return json(415, { error: 'The body of this request must be JSON, with the content type application/json' });
-    const body = await parse(request);
+    const text = await textOf(request, limit ?? MAX_BODY);
+    if (text === undefined && limit !== undefined) return json(413, { error: `The change set is larger than ${limit / MEBIBYTE} MiB` });
+    const body = parse(text);
     if (!body) return json(400, { error: 'The body of this request must be a JSON object' });
     return answer(body);
+  }
+
+  async function signedIn(request, id, answer) {
+    const server = servers.find((candidate) => candidate.id === id);
+    if (!server) return json(404, { error: `Server '${id}' does not exist` });
+    return (await refusal(request, server)) ?? answer();
+  }
+
+  async function create(request, id, body) {
+    const { title, comment, migration, files, proposed } = body;
+    if (typeof title !== 'string' || typeof comment !== 'string' || typeof proposed !== 'boolean' || !isFile(migration) || !Array.isArray(files) || !files.every(isFile)) return json(400, { error: "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, a 'migration' and a list of 'files', each with a name and content" });
+    const folder = servers.find((candidate) => candidate.id === id)?.drafts?.migrations;
+    return placedAt(id, async (entry) => {
+      if (folder === undefined || typeof entry.driver.createDraft !== 'function') return json(404, { error: `Server '${id}' takes no drafts made in Filby UI` });
+      const fault = await unreadable(migration, files);
+      if (fault !== undefined) return json(422, { error: fault });
+      const result = await entry.driver.createDraft({ ...withSession(await current(request, entry)), server: id, title, comment, folder, migration: { name: migration.name, content: migration.content }, files: files.map(({ name, content }) => ({ name, content })), proposed });
+      return json(200, result.ok ? { ok: true, value: { id: result.value.id, state: result.value.state } } : refused(result));
+    });
   }
 
   async function act(request, id, verb, body) {
@@ -176,6 +209,14 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     if (release?.unlinked !== true) return json(200, { ok: true, value: {} });
     const { id, name, link } = release;
     return json(200, { ok: true, value: { unlinked: { id, ...(typeof name === 'string' && name.trim() !== '' && { name }), ...(typeof link === 'string' && { link }) } } });
+  }
+
+  async function undeployed(request, driver, _, query) {
+    const deployed = query.getAll('deployed').map((each) => each.match(DEPLOYED));
+    if (deployed.includes(null)) return json(400, { error: "Each 'deployed' names a namespace and the highest level applied in it, as namespace@level" });
+    if (typeof driver.listUndeployed !== 'function') return json(404, { error: `Server '${request.server}' takes no drafts made in Filby UI` });
+    const result = await driver.listUndeployed({ ...request, deployed: deployed.map(([, namespace, level]) => ({ namespace, level: Number(level) })) });
+    return json(200, result.ok ? { ok: true, value: { items: result.value.map(({ namespace, level, name, link, touched }) => ({ namespace, level, name, ...(typeof link === 'string' && { link }), touched })) } } : refused(result));
   }
 
   async function waiting(request, driver) {
@@ -315,8 +356,7 @@ function isJson(request) {
   return (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
 }
 
-async function parse(request) {
-  const text = await read(request);
+function parse(text) {
   if (text === undefined) return undefined;
   try {
     const body = JSON.parse(text || '{}');
@@ -326,20 +366,46 @@ async function parse(request) {
   }
 }
 
-async function read(request) {
+async function textOf(request, limit) {
   if (!request.body) return '';
   const reader = request.body.getReader();
   const chunks = [];
   let size = 0;
   for (let part = await reader.read(); !part.done; part = await reader.read()) {
     size += part.value.byteLength;
-    if (size > MAX_BODY) {
+    if (size > limit) {
       await reader.cancel().catch(() => undefined);
       return undefined;
     }
     chunks.push(part.value);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+function isFile(value) {
+  return typeof value === 'object' && value !== null && typeof value.name === 'string' && typeof value.content === 'string';
+}
+
+function isPlain(name) {
+  return name.trim() !== '' && name !== '.' && name !== '..' && !/[\\/\0]/.test(name);
+}
+
+async function unreadable(migration, files) {
+  const names = [migration.name, ...files.map(({ name }) => name)];
+  const outside = names.find((name) => !isPlain(name));
+  if (outside !== undefined) return `The file name '${outside}' is not the name of a file in a migrations folder`;
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice !== undefined) return `More than one file is named ${twice}`;
+  const directory = await mkdtemp(path.join(tmpdir(), 'filby-ui-draft-'));
+  try {
+    for (const { name, content } of [migration, ...files]) await writeFile(path.join(directory, name), content);
+    renderMigrationFile(directory, migration.name);
+    return undefined;
+  } catch (err) {
+    return String(err.message).replaceAll(`${directory}${path.sep}`, '');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 function isTextRecord(value) {

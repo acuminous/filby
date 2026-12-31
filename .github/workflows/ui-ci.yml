@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'ui/**'
+      - 'framework/**'
       - 'driver-interface/**'
       - 'in-memory-driver/**'
       - 'examples/holiday-park/filby-ui.json'
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - 'ui/**'
+      - 'framework/**'
       - 'driver-interface/**'
       - 'in-memory-driver/**'
       - 'examples/holiday-park/filby-ui.json'

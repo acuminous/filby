@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { createFilbyDriver } from '@filby/in-memory-driver';
+import { type Controller, createControlledDriver } from '@filby/in-memory-driver';
 import { serve } from '@hono/node-server';
 import { test as base } from '@playwright/test';
 
@@ -10,15 +10,27 @@ import { createUi } from '../../lib/index.js';
 import { CONFIG, DRIVER, ENVIRONMENTS } from './support/holidayPark.js';
 
 const ENVIRONMENT_IDS = ENVIRONMENTS.map(({ id }) => id);
+const AUTHOR = 'sarah';
+const NAMESPACE = 'default';
+const PACKAGE_VERSION = '1.0.0';
 
 export type Drafting = { timezone?: string; lockTimezone?: boolean };
 
-export type FilbyUi = { address: string; draft: (change: Drafting) => Promise<void> };
+export type Merged = { name: string; title: string; content: string };
 
-function options(drafting: Drafting) {
+export type FilbyUi = { address: string; draft: (change: Drafting) => Promise<void>; merge: (environment: string, merged: Merged) => void; refuseDrafts: () => void };
+
+type Servers = { id: string; upstream?: string; source: { branch?: string } }[];
+
+function options(drafting: Drafting, control: (controller: Controller) => void) {
   const { $schema, ...config } = CONFIG;
   const spaces = config.spaces.map((space: { environments: object[] }) => ({ ...space, environments: space.environments.map((environment) => ({ ...environment, url: process.env.FILBY_EXAMPLE_URL })) }));
-  return { ...config, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory: createFilbyDriver, options: config.drivers[DRIVER] } } };
+  const factory = ({ options: { seed, ...configuration }, servers }: { options: typeof config.drivers[typeof DRIVER]; servers: Servers }) => {
+    const { driver, controller } = createControlledDriver({ ...configuration, servers: servers.map(({ id, upstream, source }) => ({ name: id, ...(upstream !== undefined && { upstream }), ...(source.branch !== undefined && { branch: source.branch }) })) }, seed);
+    control(controller);
+    return driver;
+  };
+  return { ...config, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory, options: config.drivers[DRIVER] } } };
 }
 
 function withoutDriverWarning<T>(fn: () => T) {
@@ -34,28 +46,35 @@ function withoutDriverWarning<T>(fn: () => T) {
 }
 
 async function start(drafting: Drafting) {
-  const ui = withoutDriverWarning(() => createUi(options(drafting)));
+  const controllers: Controller[] = [];
+  const ui = withoutDriverWarning(() => createUi(options(drafting, (controller) => controllers.push(controller))));
   await ui.ready();
-  return ui;
+  const [controller] = controllers;
+  if (!controller) throw new Error('Filby UI did not make the in-memory driver');
+  return { ui, controller };
 }
 
 export const test = base.extend<{ filbyUi: FilbyUi }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern, and this one has none
   filbyUi: async ({}, use) => {
     let drafting: Drafting = {};
-    let ui = await start(drafting);
-    const server = serve({ fetch: (request) => ui.fetch(request), port: 0, hostname: 'localhost' }) as Server;
+    let started = await start(drafting);
+    const server = serve({ fetch: (request) => started.ui.fetch(request), port: 0, hostname: 'localhost' }) as Server;
     await once(server, 'listening');
     const draft = async (change: Drafting) => {
       drafting = { ...drafting, ...change };
-      const replaced = ui;
-      ui = await start(drafting);
-      await replaced.close();
+      const replaced = started;
+      started = await start(drafting);
+      await replaced.ui.close();
     };
-    await use({ address: `http://localhost:${(server.address() as AddressInfo).port}`, draft });
+    const merge = (environment: string, { name, title, content }: Merged) => {
+      started.controller.changeArrives(environment, { author: AUTHOR, title, comment: '', migrations: [{ namespace: NAMESPACE, level: Number.parseInt(name, 10), name, content }], changeTypes: ['MIGRATIONS'], packageVersion: PACKAGE_VERSION });
+    };
+    const refuseDrafts = () => started.controller.fail('createDraft');
+    await use({ address: `http://localhost:${(server.address() as AddressInfo).port}`, draft, merge, refuseDrafts });
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    await ui.close();
+    await started.ui.close();
   },
   baseURL: async ({ filbyUi }, use) => {
     await use(filbyUi.address);

@@ -2,7 +2,6 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'features.spec.ts',
   outputDir: '../../test-results',
   globalSetup: './servers.ts',
   fullyParallel: true,
@@ -18,7 +17,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'webkit', use: devices['Desktop Safari'] },
-    { name: 'chromium', use: devices['Desktop Chrome'] },
+    { name: 'webkit', testMatch: 'features.spec.ts', use: devices['Desktop Safari'] },
+    { name: 'chromium', testMatch: 'features.spec.ts', use: devices['Desktop Chrome'] },
+    { name: 'written', testMatch: 'written.spec.ts' },
   ],
 });

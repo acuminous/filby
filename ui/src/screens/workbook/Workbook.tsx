@@ -1,5 +1,7 @@
 import { useSignal } from '@preact/signals';
-import { ChevronLeft, ChevronRight, GripVertical, Maximize, Minimize, Plus, Trash2, TriangleAlert, X } from 'lucide-preact';
+import { Check, ChevronLeft, ChevronRight, GripVertical, Maximize, Minimize, Plus, Trash2, TriangleAlert, X } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
+import { useLocation } from 'preact-iso';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import './workbook.css';
@@ -10,10 +12,12 @@ import { ErrorMessage, Loading } from '../../components/Status';
 import { plural, timeZone } from '../../format';
 import { useKeepAlive } from '../../keepAlive';
 import { useLists } from '../../model';
+import { releasesPath } from '../../routes';
 import { useServer } from '../../server';
 import { useDrivers } from '../../session';
 import type { EntitySummary } from '../../types';
-import { MIDNIGHT, type Refusal, type Tab, type Workbook, changesIn, dropFailed, keyOf, shownZone, titleOf, workbookOf } from './store';
+import { Create } from './Create';
+import { MIDNIGHT, type Refusal, type Summary, type Tab, type Workbook, changesIn, dropFailed, keyOf, shownZone, titleOf, workbookOf } from './store';
 import { SheetView } from '../../workbook/grid';
 import { zoneNamed, zoneNames } from '../../workbook/zones';
 
@@ -32,18 +36,32 @@ export function WorkbookScreen() {
   if (session.state.status === 'loading' || lists.status === 'loading') return <Loading />;
   const user = session.state.user?.id;
   if (!user || lists.data.entities.length === 0) return <NoScreen />;
-  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook)} entities={lists.data.entities} />;
+  return <Page key={`${server.id}/${user}`} workbook={workbookOf(server.id, server.driver ?? '', user, server.workbook)} entities={lists.data.entities} proposeNow={server.workbook.proposeNow} />;
 }
 
 function NoScreen() {
   return <ErrorMessage error={new ApiError(404, `No screen for ${location.pathname}`)} />;
 }
 
-function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySummary[] }) {
+function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities: EntitySummary[]; proposeNow: boolean }) {
   const state = workbook.state.value;
   const maxed = useSignal(false);
   const asking = useSignal<Asking | undefined>(undefined);
+  const creating = useSignal<{ summary: Summary; opener: HTMLElement } | undefined>(undefined);
+  const preparing = useSignal(false);
+  const changes = useSignal(workbook.changes);
+  const { route } = useLocation();
   useEffect(() => () => dropFailed(workbook), [workbook]);
+  useEffect(() => {
+    const read = () => {
+      changes.value = workbook.changes;
+    };
+    read();
+    const stops = state.tabs.flatMap(({ load }) => (load.status === 'ready' ? [load.sheet.subscribe(read)] : []));
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [state.tabs]);
   useEffect(() => {
     shownZone.value = state.zone;
     return () => {
@@ -59,6 +77,29 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
   const discard = () => {
     asking.value = { heading: 'Discard workbook', line: 'Do you really want to discard the workbook?', verb: 'Discard', act: () => workbook.discard() };
   };
+
+  const prepare = async (opener: HTMLElement) => {
+    preparing.value = true;
+    try {
+      const summary = await workbook.prepare();
+      if (summary) creating.value = { summary, opener };
+    } finally {
+      preparing.value = false;
+    }
+  };
+  const create = async (proposed: boolean) => {
+    const created = await workbook.create(proposed);
+    if (created.status === 'refused') return created.message;
+    creating.value = undefined;
+    if (created.status === 'created') route(releasesPath(workbook.owner.server));
+    return undefined;
+  };
+  const creator = (
+    <button type="button" class="btn btn-sm btn-primary create" disabled={preparing.value || changes.value === 0 || !workbook.creatable} aria-busy={preparing.value} onClick={(event) => prepare(event.currentTarget)}>
+      <Check size={14} aria-hidden="true" />
+      Create change set
+    </button>
+  );
 
   const heading = (
     <header class="page-header compact">
@@ -96,7 +137,10 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
     <div class={maxed.value ? 'workbook maxed' : 'workbook'}>
       {heading}
       {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
-      <Properties workbook={workbook} onDiscard={discard} />
+      {creating.value && <Create summary={creating.value.summary} properties={state} proposeNow={proposeNow} opener={creating.value.opener} onCreate={create} onCancel={() => (creating.value = undefined)} />}
+      <Properties workbook={workbook} onDiscard={discard}>
+        {creator}
+      </Properties>
       {state.refusal && (
         <p class="workbook-refusal">
           <Notice kind="error" role="alert">
@@ -128,6 +172,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
         </span>
         <Strip workbook={workbook} onRemove={remove} />
         <span class="spacer" />
+        {maxed.value && creator}
         <button type="button" class="slide" aria-label={maxed.value ? 'Restore' : 'Maximise'} title={maxed.value ? 'Restore' : 'Maximise'} aria-pressed={maxed.value} onClick={() => (maxed.value = !maxed.value)}>
           {maxed.value ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         </button>
@@ -137,7 +182,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
   );
 }
 
-function Properties({ workbook, onDiscard }: { workbook: Workbook; onDiscard: () => void }) {
+function Properties({ workbook, onDiscard, children }: { workbook: Workbook; onDiscard: () => void; children: ComponentChildren }) {
   const state = workbook.state.value;
   const zones = useMemo(() => zoneNames(timeZone(), workbook.zone), [workbook.zone]);
   const list = useId();
@@ -180,10 +225,13 @@ function Properties({ workbook, onDiscard }: { workbook: Workbook; onDiscard: ()
         Description
         <input type="text" class="input input-sm" required value={state.description} onInput={(event) => workbook.describe(event.currentTarget.value)} />
       </label>
-      <button type="button" class="btn btn-sm" disabled={!workbook.started} onClick={onDiscard}>
-        <Trash2 size={14} aria-hidden="true" />
-        Discard
-      </button>
+      <span class="acts">
+        {children}
+        <button type="button" class="btn btn-sm" disabled={!workbook.started} onClick={onDiscard}>
+          <Trash2 size={14} aria-hidden="true" />
+          Discard
+        </button>
+      </span>
     </div>
   );
 }
@@ -341,6 +389,10 @@ function Body({ tab, onCheck }: { tab: Tab; onCheck: () => void }) {
 function refusalText(refusal: Refusal) {
   if (refusal.kind === 'failed') return refusal.error.message;
   if (refusal.kind === 'limit') return `${refusal.entity} has ${count(refusal.total)} rows. The limit is ${count(refusal.limit)}.`;
+  if (refusal.kind === 'stale') return `${listed(refusal.entities)} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force since the workbook loaded them`;
+  if (refusal.kind === 'json') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} JSON.`;
+  if (refusal.kind === 'empty') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} an empty value.`;
+  if (refusal.kind === 'undeployed') return refusal.migrations.map(({ name, entities }) => (entities ? `${name} is awaiting deployment and changes ${listed(entities)}.` : `${name} is awaiting deployment, and Filby cannot tell what it changes.`)).join(' ');
   return `${refusal.entities.join(', ')} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force on that date`;
 }
 

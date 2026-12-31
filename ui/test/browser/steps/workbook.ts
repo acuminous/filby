@@ -31,13 +31,10 @@ export default library()
   .when('she opens the Workbook', openWorkbook)
   .given('she has started a workbook that takes effect on $Day', start)
   .when('she starts a workbook that takes effect on $Day', start)
-  .when('she says that the workbook takes effect on $Day', async ({ page }, date: string) => {
-    await page.getByLabel('Effective from').fill(date);
-    await page.getByLabel('Effective from').blur();
-  })
-  .when('she describes the workbook as $Description', async ({ page }, description: string) => {
-    await page.getByLabel('Description').fill(description);
-  })
+  .given('she has said that the workbook takes effect on $Day', takeEffect)
+  .when('she says that the workbook takes effect on $Day', takeEffect)
+  .given('she has described the workbook as $Description', describe)
+  .when('she describes the workbook as $Description', describe)
   .when('she says that the workbook is in $TimeZone', async ({ page }, zone: string) => {
     await page.getByLabel('Time zone').fill(zone);
     await page.getByLabel('Time zone').blur();
@@ -165,6 +162,15 @@ export default library()
     await expect(menu.getByRole('link'), 'The links of the collapsed menu').toHaveCount(0);
     await expect(menu.locator('svg'), 'The icons of the collapsed menu').toHaveCount(1);
   });
+
+async function takeEffect({ page }: Context, date: string) {
+  await page.getByLabel('Effective from').fill(date);
+  await page.getByLabel('Effective from').blur();
+}
+
+async function describe({ page }: Context, description: string) {
+  await page.getByLabel('Description').fill(description);
+}
 
 async function start(context: Context, date: string) {
   await openWorkbook(context);

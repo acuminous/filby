@@ -92,6 +92,9 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Reason: [/(.+)/],
   Computer: [oneOf(Object.keys(COMPUTERS)), async (text: string): Promise<Computer> => COMPUTERS[text as keyof typeof COMPUTERS]],
   Shortcuts: [BLOCK, converters.table],
+  Migration: [/(\d{4}\.[a-z0-9-]+\.(?:yaml|sql))/],
+  RowCounts: [BLOCK, converters.table],
+  Reissued: [BLOCK, converters.table],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());
