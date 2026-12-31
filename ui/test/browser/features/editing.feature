@@ -213,25 +213,6 @@ Rule: A cell of an enum field takes only the values of its enum
         When she presses Escape
         Then the region of DC reads South West
 
-Rule: An array takes a list separated by commas
-
-    Background:
-
-        Given she has added Beach
-        And she has selected the surfaces of HEADS_OF_AYR
-
-    Scenario: Each value of the list is kept
-
-        When she types Sandy, Rocky
-        And she presses Return
-        Then the surfaces of HEADS_OF_AYR reads Sandy, Rocky
-
-    Scenario: A list that holds a value outside the enum is refused
-
-        When she types Sandy, Mud
-        And she presses Return
-        Then what she typed is refused
-
 Rule: A field of any type takes what she types
 
     Scenario: [Entity] takes a value for a field of type [Type]

@@ -12,7 +12,7 @@ import type { Document, EntityChangeSet, EntityDeclaration, EnumDeclaration } fr
 import { checkSheet } from '../../src/workbook/check.js';
 import { createQueue, loadSheet } from '../../src/workbook/load.js';
 import { Sheet } from '../../src/workbook/sheet.js';
-import type { Cell } from '../../src/workbook/values.js';
+import { type Cell, formatList } from '../../src/workbook/values.js';
 import { type Frame, type Properties, effectiveOf, frameOf, unwritable, writeChangeSet } from '../../src/workbook/write.js';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -55,7 +55,72 @@ const PITCHES = `- operation: ADD_ENTITY
           Name: Orchard
           Details:
             hookup: false
+
+- operation: ADD_ENUM
+  name: Plot Feature
+  values:
+    - Hook-up
+    - "Sea view, west"
+    - 'Says "quiet"'
+    - " padded "
+    - 'back\\slash'
+    - "{curly}"
+    - "NULL"
+
+- operation: ADD_ENUM
+  name: Plot Grade
+  values:
+    - A
+    - B
+
+- operation: ADD_ENTITY
+  name: Plot
+  fields:
+    Code: TEXT
+    Name: TEXT
+    Tags: TEXT[]
+    Features: Plot Feature[]
+    Sizes:
+      type: NUMERIC(6,2)[]
+      json: number
+    Opens: TIMESTAMP WITH TIME ZONE[]
+  key:
+    - Code
+
+- operation: ADD_CHANGE_SET
+  description: Plots
+  effective: 2026-01-01T00:00:00Z
+  changes:
+    - entity: Plot@1
+      action: SET
+      data:
+        - Code: P1
+          Name: One
+          Tags: [sea]
+          Features: [Hook-up]
+          Sizes: [1.50]
+        - Code: P2
+          Name: Two
+          Tags: [sea]
+          Features: [Hook-up]
+        - Code: P3
+          Name: Three
+          Tags: [sea]
+          Features: [Hook-up]
+        - Code: P4
+          Name: Four
+          Tags: ["a,b", 'say "hi"', " padded ", "", null, "NULL", "{curly}"]
+          Features: ["Sea view, west", 'Says "quiet"', null, " padded "]
+          Sizes: [10.00, null, 2.5]
+        - Code: P5
+          Name: Five
+          Tags: []
+          Features: []
+          Sizes: []
 `;
+
+const TAGS = ['a,b', 'say "hi"', ' padded ', 'back\\slash', '', null, 'NULL', 'null', '{curly}', 'two\nlines', 'tab\there', "it's", 'plain', 'plain'];
+const FEATURES = ['Sea view, west', 'Says "quiet"', ' padded ', 'back\\slash', '{curly}', 'NULL', null, 'Hook-up', 'Hook-up'];
 
 type Tab = { name: string; sheet: Sheet };
 
@@ -103,7 +168,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   remove(parks, ['SS']);
   add(parks, { code: 'ZZ', name: '  Saltwick Bay', address: 'Cliff Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO22 4JX', region: 'North East', opened: '2027-06-01' });
   const [beach] = keysOf(beaches);
-  set(beaches, beach, { surfaces: 'Shingle, Rocky' });
+  set(beaches, beach, { surfaces: '{Shingle,Rocky}' });
   const [model] = keysOf(models);
   set(models, model, { berths: '12', length: '39.5', double_glazed: 'false' });
   const [season, ending] = keysOf(seasons);
@@ -139,7 +204,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
       ['ZZ', '  Saltwick Bay', 'Cliff Road', 'Whitby', 'North Yorkshire', 'YO22 4JX', 'North East', '2027-06-01'],
     ]),
   );
-  expect(after[1], 'The beaches in force').toEqual(beachesBefore.map((row) => (row[0] === beach[0] ? [row[0], row[1], 'Shingle, Rocky'] : row)));
+  expect(after[1], 'The beaches in force').toEqual(beachesBefore.map((row) => (row[0] === beach[0] ? [row[0], row[1], '{Shingle,Rocky}'] : row)));
   expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
@@ -162,13 +227,53 @@ test('a time of day in the workbook is the moment the change set takes effect, e
   expect((await inForce(['Pitch'], instant))[0]?.[0], 'The pitch in force').toEqual(['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Line one\nLine two, with a comma', null]);
 });
 
+test('a list in a workbook is in force as the same values in the same order, and an empty list apart from NULL', async () => {
+  const properties = { description: 'Plots 2027', date: '2027-11-15', time: '09:30', zone: 'Europe/London' };
+  const { instant } = effectiveOf(properties);
+  const [plots] = await opened(properties, ['Plot']);
+  expect(await plotsAt(instant), 'The lists in force before the workbook, as Filby serves them').toMatchObject({
+    P4: { tags: ['a,b', 'say "hi"', ' padded ', '', null, 'NULL', '{curly}'], features: ['Sea view, west', 'Says "quiet"', null, ' padded '], sizes: [10, null, 2.5] },
+    P5: { tags: [], features: [], sizes: [] },
+  });
+
+  set(plots, ['P1'], { tags: formatList(TAGS), features: formatList(FEATURES), sizes: '{1.50, NULL ,"-0.25"}', opens: '{"2027-07-01 09:00",2027-07-01T09:00:00Z,NULL}' });
+  set(plots, ['P2'], { tags: '{}', features: '{}', sizes: '{}', opens: '{}' });
+  set(plots, ['P3'], { tags: null, features: null });
+  set(plots, ['P4'], { name: 'Fourth' });
+  set(plots, ['P5'], { name: 'Fifth' });
+  add(plots, { code: 'P6', name: 'Six', tags: '{"one, two",three}', features: '{"Sea view, west"}' });
+  expect(plots.sheet.counts, 'The rows the workbook changes').toEqual({ added: 1, changed: 5, deleted: 0 });
+
+  expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  const frame = framed(plots);
+  expect([unwritable(frame), frame.emptied], 'What stops the tab being written').toEqual([[], []]);
+  expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0017.plots-2027.plot.csv', '0017.plots-2027.yaml']);
+
+  expect(await plotsAt(instant), 'The plots in force, as Filby serves them').toEqual({
+    P1: { name: 'One', tags: TAGS, features: FEATURES, sizes: [1.5, null, -0.25], opens: ['2027-07-01T08:00:00.000Z', '2027-07-01T09:00:00.000Z', null] },
+    P2: { name: 'Two', tags: [], features: [], sizes: [], opens: [] },
+    P3: { name: 'Three', tags: null, features: null, sizes: null, opens: null },
+    P4: { name: 'Fourth', tags: ['a,b', 'say "hi"', ' padded ', '', null, 'NULL', '{curly}'], features: ['Sea view, west', 'Says "quiet"', null, ' padded '], sizes: [10, null, 2.5], opens: null },
+    P5: { name: 'Fifth', tags: [], features: [], sizes: [], opens: null },
+    P6: { name: 'Six', tags: ['one, two', 'three'], features: ['Sea view, west'], sizes: null, opens: null },
+  });
+
+  const [again] = await opened({ ...properties, date: '2027-11-16' }, ['Plot']);
+  set(again, ['P1'], { tags: formatList(TAGS.toReversed()) });
+  expect(again.sheet.counts.changed, 'A list in another order is a changed row').toBe(1);
+  set(again, ['P1'], { tags: `{ ${TAGS.map((tag) => (tag === null ? 'null' : `"${tag.replace(/(["\\])/g, '\\$1')}"`)).join(' , ')} }` });
+  set(again, ['P2'], { tags: '{ }' });
+  expect(again.sheet.counts.changed, 'The same values in the same order, however they are written, are no change').toBe(0);
+});
+
 test('a JSON value in a CSV file is stored as text, which is why a row that holds one is not written', async () => {
   const properties = { description: 'Orchard', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
   const [pitches] = await opened(properties, ['Pitch']);
   set(pitches, ['C3'], { name: 'Old orchard' });
   expect(unwritable(framed(pitches)), 'The JSON fields that stop the tab being written').toEqual(['details']);
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0017.orchard.pitch.csv', '0017.orchard.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0018.orchard.pitch.csv', '0018.orchard.yaml']);
   const [{ records }] = await pages('Pitch', new Date('2027-12-01T00:00:00.000Z'));
   expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toBe('{"hookup":false}');
 });
@@ -230,6 +335,11 @@ async function pages(name: string, effective: Date) {
     return { records: (await response.json()) as Document[], total: Number(response.headers.get('X-Total-Count')) };
   };
   return [{ base, page, records: base === null ? [] : (await page(base, 1, 1000)).records }] as const;
+}
+
+async function plotsAt(effective: Date) {
+  const [{ records }] = await pages('Plot', effective);
+  return Object.fromEntries(records.map(({ code, ...rest }) => [code, rest]));
 }
 
 async function notesOf(code: string, effective: Date) {
