@@ -47,7 +47,7 @@ async function open({ user = 'ada', proposed = false, approved = false, access =
   const { driver, controller } = createControlledDriver(configuration as never);
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: `${FOLDER}/` }, environments: [{ name: 'Development', filby: filby(), branch: 'main' }] };
   const browser = browse(createUi({ dist: DIST, spaces: [space], drivers: { [DRIVER]: driver }, drafting: { timezone: 'Europe/London' } } as never));
-  const created = await driver.createDraft?.({ session: await session(driver, 'ada'), server: SERVER, title: 'Park names', comment: '', folder: FOLDER, migrations: [{ name: 'park-names.yaml', content: changeSet('Park', JUNE) }], files: [], proposed });
+  const created = await driver.createDraft?.({ session: await session(driver, 'ada'), server: SERVER, title: 'Park names', comment: '', folder: FOLDER, migrations: [{ migration: { name: 'park-names.yaml', content: changeSet('Park', JUNE) }, files: [] }], proposed });
   if (!created?.ok) throw new Error('The draft was not created');
   if (approved) await controller.as('ben').approveDraft(SERVER, created.value.id);
   const merges = (entity: string, effective: string) => {

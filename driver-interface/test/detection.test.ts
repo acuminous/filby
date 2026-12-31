@@ -142,6 +142,7 @@ const detectedBy: Record<Fault, { names: string[]; options?: StubOptions }> = {
   touchesOfFirstMigrationOnly: { names: [twoMerged, twoOvertaken] },
   updateRenumbersFirstMigrationOnly: { names: [twoUpdated] },
   checksFirstMigrationOnly: { names: [twoOrNone] },
+  fileNamedByAnyMigration: { names: [twoOrNone] },
   nothingEverWaits: { names: ['A draft waits to be proposed, then to be approved, and no longer once it is merged', 'An available change waits to be proposed, then to be approved, and no longer once it is merged'] },
 };
 

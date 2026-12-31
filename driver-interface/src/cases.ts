@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import semver from 'semver';
 import { isCompatible } from './compatibility.js';
-import type { Arrival, Capabilities, Case, Change, ChangeRelease, Deployed, Draft, DraftFile, Driver, Fixture, FixtureExtra, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, Touched, UndeployedMigration, User } from './interface.js';
+import type { Arrival, Capabilities, Case, Change, ChangeRelease, Deployed, Draft, DraftFile, DraftMigration, Driver, Fixture, FixtureExtra, FixtureUser, Need, Page, PageRequest, Refusal, Release, Result, Touched, UndeployedMigration, User } from './interface.js';
 import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from './interface.js';
 import { interfaceVersion } from './version.js';
 
@@ -209,7 +209,7 @@ function another(fixture: Fixture): Driver {
   return fixture.otherInstance();
 }
 
-type Requested = { title: string; comment: string; migrations: DraftFile[]; files: DraftFile[]; proposed: boolean };
+type Requested = { title: string; comment: string; migrations: DraftMigration[]; proposed: boolean };
 
 type Expected = { operation: TouchOperation; entities: string[]; effective?: string };
 
@@ -237,12 +237,12 @@ function migrating(author: FixtureUser, level: number, name: string, operations:
 
 function requested(name: string, entity: string, effective: string, extra: Partial<Requested> = {}): Requested {
   const file = `${name}.${entity.toLowerCase()}.csv`;
-  return { title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ name: `${name}.yaml`, content: JSON.stringify([changeSet(entity, effective, file)]) }], files: [{ name: file, content: 'fby_action,id\nSET,1\n' }], proposed: false, ...extra };
+  return { title: `Title of ${name}`, comment: `Comment on ${name}`, migrations: [{ migration: { name: `${name}.yaml`, content: JSON.stringify([changeSet(entity, effective, file)]) }, files: [{ name: file, content: 'fby_action,id\nSET,1\n' }] }], proposed: false, ...extra };
 }
 
 function expiring(name: string, entity: string, effective: string, until: string, extra: Partial<Requested> = {}): Requested {
   const [change, expiry] = [requested(name, entity, effective), requested(`${name}-expiry`, entity, until)];
-  return { ...change, migrations: [...change.migrations, ...expiry.migrations], files: [...change.files, ...expiry.files], ...extra };
+  return { ...change, migrations: [...change.migrations, ...expiry.migrations], ...extra };
 }
 
 function adds(draft: Draft | Change, level: number, ...names: string[]) {
@@ -1784,9 +1784,9 @@ export const cases: Case[] = [
     async run(fixture) {
       const { creating, drafts, one } = await startCreating(fixture);
       const request = requested('park-prices', 'Price', MARCH);
-      for (const content of [JSON.stringify([removal('Price')]), JSON.stringify([alteration('Price')]), '[]', '']) refused(await creating(one, { ...request, migrations: [{ name: 'park-prices.yaml', content }], files: [] }), RefusalReason.OTHER);
-      refused(await creating(one, { ...request, migrations: [{ name: 'park-prices.sql', content: 'SELECT 1;' }], files: [] }), RefusalReason.OTHER);
-      refused(await creating(one, { ...request, migrations: [], files: [] }), RefusalReason.OTHER);
+      for (const content of [JSON.stringify([removal('Price')]), JSON.stringify([alteration('Price')]), '[]', '']) refused(await creating(one, { ...request, migrations: [{ migration: { name: 'park-prices.yaml', content }, files: [] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [{ migration: { name: 'park-prices.sql', content: 'SELECT 1;' }, files: [] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [] }), RefusalReason.OTHER);
       assert.deepEqual(await drafts(), []);
     },
   },
@@ -1797,10 +1797,10 @@ export const cases: Case[] = [
     async run(fixture) {
       const { creating, drafts, one } = await startCreating(fixture);
       const request = requested('park-prices', 'Price', MARCH);
-      const [file] = request.files as [DraftFile];
-      const [migration] = request.migrations as [DraftFile];
-      for (const name of ['../park-prices.yaml', 'elsewhere/park-prices.yaml', '/park-prices.yaml', 'elsewhere\\park-prices.yaml', '']) refused(await creating(one, { ...request, migrations: [{ ...migration, name }] }), RefusalReason.OTHER);
-      for (const name of [`../${file.name}`, `csv/${file.name}`]) refused(await creating(one, { ...request, migrations: [{ name: 'park-prices.yaml', content: JSON.stringify([changeSet('Price', MARCH, name)]) }], files: [{ ...file, name }] }), RefusalReason.OTHER);
+      const [{ migration, files }] = request.migrations as [DraftMigration];
+      const [file] = files as [DraftFile];
+      for (const name of ['../park-prices.yaml', 'elsewhere/park-prices.yaml', '/park-prices.yaml', 'elsewhere\\park-prices.yaml', '']) refused(await creating(one, { ...request, migrations: [{ migration: { ...migration, name }, files }] }), RefusalReason.OTHER);
+      for (const name of [`../${file.name}`, `csv/${file.name}`]) refused(await creating(one, { ...request, migrations: [{ migration: { name: 'park-prices.yaml', content: JSON.stringify([changeSet('Price', MARCH, name)]) }, files: [{ ...file, name }] }] }), RefusalReason.OTHER);
       refused(await creating(one, request, `${fixture.folder}-that-the-driver-was-never-given`), RefusalReason.OTHER);
       assert.deepEqual(await drafts(), []);
     },
@@ -1812,9 +1812,10 @@ export const cases: Case[] = [
     async run(fixture) {
       const { creating, drafts, one } = await startCreating(fixture);
       const request = requested('park-prices', 'Price', MARCH);
-      const [file] = request.files as [DraftFile];
-      refused(await creating(one, { ...request, files: [file, { name: 'park-prices.park.csv', content: file.content }] }), RefusalReason.OTHER);
-      refused(await creating(one, { ...request, files: [file, file] }), RefusalReason.OTHER);
+      const [{ migration, files }] = request.migrations as [DraftMigration];
+      const [file] = files as [DraftFile];
+      refused(await creating(one, { ...request, migrations: [{ migration, files: [file, { name: 'park-prices.park.csv', content: file.content }] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [{ migration, files: [file, file] }] }), RefusalReason.OTHER);
       assert.deepEqual(await drafts(), []);
     },
   },
@@ -2117,11 +2118,14 @@ export const cases: Case[] = [
     async run(fixture) {
       const { creating, drafts, one } = await startCreating(fixture);
       const request = expiring('summer-prices', 'Price', MARCH, APRIL);
-      const [change, expiry] = request.migrations as [DraftFile, DraftFile];
-      const [file] = request.files as [DraftFile];
-      for (const content of [JSON.stringify([removal('Price')]), '']) refused(await creating(one, { ...request, migrations: [change, { ...expiry, content }], files: [file] }), RefusalReason.OTHER);
-      refused(await creating(one, { ...request, migrations: [change, { ...expiry, name: '../summer-prices-expiry.yaml' }] }), RefusalReason.OTHER);
-      refused(await creating(one, { ...request, migrations: [change, { ...expiry, name: change.name }] }), RefusalReason.OTHER);
+      const [change, expiry] = request.migrations as [DraftMigration, DraftMigration];
+      const [file] = change.files as [DraftFile];
+      for (const content of [JSON.stringify([removal('Price')]), '']) refused(await creating(one, { ...request, migrations: [change, { migration: { ...expiry.migration, content }, files: [] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [change, { ...expiry, migration: { ...expiry.migration, name: '../summer-prices-expiry.yaml' } }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [change, { ...expiry, migration: { ...expiry.migration, name: change.migration.name } }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [change, { migration: { ...expiry.migration, content: JSON.stringify([changeSet('Price', APRIL, file.name)]) }, files: [file] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [change, { ...expiry, files: [...expiry.files, { name: 'summer-prices-expiry.park.csv', content: file.content }] }] }), RefusalReason.OTHER);
+      refused(await creating(one, { ...request, migrations: [{ ...change, files: [...change.files, ...expiry.files] }, { ...expiry, files: [] }] }), RefusalReason.OTHER);
       assert.deepEqual(await drafts(), []);
     },
   },

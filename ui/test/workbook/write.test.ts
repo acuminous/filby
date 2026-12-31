@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { EntityField } from '../../src/types';
 import { requestOf } from '../../src/workbook/check';
 import { Sheet } from '../../src/workbook/sheet';
-import { effectiveOf, endOf, frameOf, reversed, slugOf, writeChangeSet } from '../../src/workbook/write';
+import { type WrittenMigration, effectiveOf, endOf, frameOf, reversed, slugOf, writeChangeSet } from '../../src/workbook/write';
 import { ENUMS, NAME, added, loadedSheet } from './fixtures';
 
 const DC = 0;
 const JUNE = { description: '2027 prices', date: '2027-06-01', time: '00:00', zone: 'Europe/London' };
 
+const filesOf = ({ migrations }: ReturnType<typeof writeChangeSet>) => migrations.flatMap(({ files }) => files);
 const field = (name: string, type: string, key = false): EntityField => ({ name, type, key, nullable: !key, since: null });
 
 function sheetOf(name: string, fields: EntityField[], records: Record<string, unknown>[] = [], version = 1) {
@@ -135,13 +136,15 @@ describe('the files written for a change set', () => {
       comment: 'Effective 2027-06-01 00:00 Europe/London. Park: 1 added, 1 changed, 1 deleted. Beach Hut v2: 1 changed.',
       migrations: [
         {
-          name: '2027-prices.yaml',
-          content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices.beach-hut-v2.csv"', ''].join('\n'),
+          migration: {
+            name: '2027-prices.yaml',
+            content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices.beach-hut-v2.csv"', ''].join('\n'),
+          },
+          files: [
+            { name: '2027-prices.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs Resort,1955-05-28\nSET,SB,Saltwick Bay,\nDELETE,GA,,\n' },
+            { name: '2027-prices.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut One\n' },
+          ],
         },
-      ],
-      files: [
-        { name: '2027-prices.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs Resort,1955-05-28\nSET,SB,Saltwick Bay,\nDELETE,GA,,\n' },
-        { name: '2027-prices.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut One\n' },
       ],
     });
   });
@@ -150,7 +153,7 @@ describe('the files written for a change set', () => {
     const park = parks();
     park.deleteRows([0]);
     const { comment, migrations } = writeChangeSet({ ...JUNE, time: '09:30' }, [frame(park)]);
-    expect(migrations[0]?.content).toContain('\n  effective: 2027-06-01T09:30:00+01:00\n  timezone: Europe/London\n');
+    expect(migrations[0]?.migration.content).toContain('\n  effective: 2027-06-01T09:30:00+01:00\n  timezone: Europe/London\n');
     expect(comment).toBe('Effective 2027-06-01 09:30 Europe/London. Park: 1 deleted.');
   });
 
@@ -165,15 +168,15 @@ describe('the files written for a change set', () => {
     ]) {
       const { title, migrations } = writeChangeSet({ ...JUNE, description: description as string }, [frame(park)]);
       expect(title).toBe((description as string).trim());
-      expect(migrations[0]?.content.split('\n')[1]).toBe(`  description: ${written}`);
+      expect(migrations[0]?.migration.content.split('\n')[1]).toBe(`  description: ${written}`);
     }
   });
 
   it('names the files change-set when the description has no letter or digit', () => {
     const park = parks();
     park.deleteRows([0]);
-    const { migrations, files } = writeChangeSet({ ...JUNE, description: '!!!' }, [frame(park)]);
-    expect([...migrations, ...files].map(({ name }) => name)).toEqual(['change-set.yaml', 'change-set.park.csv']);
+    const [{ migration, files }] = writeChangeSet({ ...JUNE, description: '!!!' }, [frame(park)]).migrations as [WrittenMigration];
+    expect([migration, ...files].map(({ name }) => name)).toEqual(['change-set.yaml', 'change-set.park.csv']);
   });
 
   it('gives each entity a file name of its own', () => {
@@ -181,7 +184,7 @@ describe('the files written for a change set', () => {
       sheet.deleteRows([0]);
       return frame(sheet);
     });
-    expect(writeChangeSet(JUNE, frames).files.map(({ name }) => name)).toEqual(['2027-prices.park-type.csv', '2027-prices.park-type-2.csv', '2027-prices.park-type-v2.csv', '2027-prices.entity.csv']);
+    expect(filesOf(writeChangeSet(JUNE, frames)).map(({ name }) => name)).toEqual(['2027-prices.park-type.csv', '2027-prices.park-type-2.csv', '2027-prices.park-type-v2.csv', '2027-prices.entity.csv']);
   });
 
   it('writes a blank cell as an empty value, and quotes a value that holds a comma, a quote, a line break or a space at either end', () => {
@@ -190,26 +193,26 @@ describe('the files written for a change set', () => {
     added(sheet, 0, { 0: 'B', 1: 'one, two', 2: 'say "hello"' });
     added(sheet, 0, { 0: 'C', 1: 'line one\nline two', 2: ' padded ' });
     added(sheet, 0, { 0: 'D', 1: "it's", 2: 'a;b|c\td' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe(['fby_action,code,text,more', 'SET,A,kept,', 'SET,D,it\'s,a;b|c\td', 'SET,C,"line one\nline two"," padded "', 'SET,B,"one, two","say ""hello"""', ''].join('\n'));
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe(['fby_action,code,text,more', 'SET,A,kept,', 'SET,D,it\'s,a;b|c\td', 'SET,C,"line one\nline two"," padded "', 'SET,B,"one, two","say ""hello"""', ''].join('\n'));
   });
 
   it('quotes a field name that holds a comma or a quote', () => {
     const sheet = sheetOf('Odd', [field('code', 'TEXT', true), field('first, last', 'TEXT'), field('the "one"', 'TEXT')], [{ code: 'A' }]);
     sheet.deleteRows([0]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,"first, last","the ""one"""\nDELETE,A,,\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe('fby_action,code,"first, last","the ""one"""\nDELETE,A,,\n');
   });
 
   it('writes a list as a PostgreSQL array, a number and a boolean as typed, and a value with a time zone completed', () => {
     const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('tags', 'TEXT[]')], []);
     added(sheet, null, { 0: 'A', 1: '{A,C}', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '{"sea view, \\"quiet\\"",b,"",NULL}' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00:00+00:00,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe('fby_action,code,grades,price,open,from,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00:00+00:00,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
   });
 
   it('writes an empty list apart from NULL', () => {
     const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('tags', 'TEXT[]')], [{ code: 'A', grades: ['A'], tags: [] }]);
     sheet.edit([{ row: 0, column: 1, value: '{}' }]);
     added(sheet, 0, { 0: 'B' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,tags\nSET,A,{},{}\nSET,B,,\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe('fby_action,code,grades,tags\nSET,A,{},{}\nSET,B,,\n');
   });
 
   it('writes every key field of a deleted row and nothing else', () => {
@@ -218,7 +221,7 @@ describe('the files written for a change set', () => {
     named.append([{ Code: 'DC', Season: 2026, Name: 'Devon Cliffs', Grade: 'A', Price: '10.50', Open: true, Details: null, Tags: ['sea'] }]);
     named.finish();
     named.deleteRows([0]);
-    expect(writeChangeSet(JUNE, [frame(named)]).files[0]?.content).toBe('fby_action,Code,Season,Name,Grade,Price,Open,Details,Tags\nDELETE,DC,2026,,,,,,\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(named)]))[0]?.content).toBe('fby_action,Code,Season,Name,Grade,Price,Open,Details,Tags\nDELETE,DC,2026,,,,,,\n');
   });
 });
 
@@ -232,13 +235,13 @@ describe('a row that holds JSON', () => {
   it('is written with each JSON value as JSON text, and a blank as NULL', () => {
     const sheet = pitches();
     sheet.edit([{ row: 0, column: 1, value: 'Sea View' }, { row: 1, column: 1, value: 'Hillside' }, { row: 2, column: 1, value: 'Old orchard' }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe(['fby_action,code,name,details,marker', 'SET,A1,Sea View,"{""hookup"":true,""note"":""by the \\""gate\\"", north""}","[1,""two"",null]"', 'SET,B2,Hillside,"""a string""",12', 'SET,C3,Old orchard,,false', ''].join('\n'));
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe(['fby_action,code,name,details,marker', 'SET,A1,Sea View,"{""hookup"":true,""note"":""by the \\""gate\\"", north""}","[1,""two"",null]"', 'SET,B2,Hillside,"""a string""",12', 'SET,C3,Old orchard,,false', ''].join('\n'));
   });
 
   it('is written with the JSON she wrote', () => {
     const sheet = pitches();
     sheet.edit([{ row: 2, column: 2, value: '{ "hookup": false }' }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,details,marker\nSET,C3,Orchard,"{""hookup"":false}",false\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe('fby_action,code,name,details,marker\nSET,C3,Orchard,"{""hookup"":false}",false\n');
   });
 });
 
@@ -253,7 +256,7 @@ describe('an empty string in force', () => {
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
     sheet.edit([{ row: 1, column: 1, value: 'Kiln' }]);
     expect(frame(sheet).set).toEqual([['PR', 'Primrose Valley', null, '{coastal,""}'], ['KP', 'Kiln', null, '{}']]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,"{coastal,""""}"\nSET,KP,Kiln,,{}\n');
+    expect(filesOf(writeChangeSet(JUNE, [frame(sheet)]))[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,"{coastal,""""}"\nSET,KP,Kiln,,{}\n');
   });
 
   it('is sent to be checked as NULL', () => {
@@ -297,7 +300,7 @@ describe('the frame that reverses a frame', () => {
     sheet.deleteRows([1]);
     sheet.edit([{ row: 2, column: 1, value: 'Old orchard' }]);
     added(sheet, 2, { 0: 'D4' });
-    const [starts, ends] = writeChangeSet({ ...JUNE, endDate: '2027-09-01', endTime: '00:00' }, [frame(sheet)]).files.map(({ content }) => content);
+    const [starts, ends] = filesOf(writeChangeSet({ ...JUNE, endDate: '2027-09-01', endTime: '00:00' }, [frame(sheet)])).map(({ content }) => content);
     expect(starts).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,Faces west,\nSET,C3,Old orchard,,"[1,2]"\nSET,D4,,,\nDELETE,B2,,,\n');
     expect(ends).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,,"{""hookup"":true}"\nSET,B2,Hill,,\nSET,C3,Orchard,,"[1,2]"\nDELETE,D4,,,\n');
   });
@@ -338,19 +341,25 @@ describe('the files written for a change that ends', () => {
       comment: 'Effective 2027-06-01 00:00 until 2027-09-01 00:00 Europe/London. Park: 1 added, 1 changed, 1 deleted. Beach Hut v2: 1 changed.',
       migrations: [
         {
-          name: '2027-prices.yaml',
-          content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices.beach-hut-v2.csv"', ''].join('\n'),
+          migration: {
+            name: '2027-prices.yaml',
+            content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices.beach-hut-v2.csv"', ''].join('\n'),
+          },
+          files: [
+            { name: '2027-prices.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs Resort,1955-05-28\nSET,SB,Saltwick Bay,\nDELETE,GA,,\n' },
+            { name: '2027-prices.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut One\n' },
+          ],
         },
         {
-          name: '2027-prices-expiry.yaml',
-          content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices expiry"', '  effective: 2027-09-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices-expiry.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices-expiry.beach-hut-v2.csv"', ''].join('\n'),
+          migration: {
+            name: '2027-prices-expiry.yaml',
+            content: ['- operation: ADD_CHANGE_SET', '  description: "2027 prices expiry"', '  effective: 2027-09-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices-expiry.park.csv"', '    - entity: "Beach Hut@2"', '      source: "./2027-prices-expiry.beach-hut-v2.csv"', ''].join('\n'),
+          },
+          files: [
+            { name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs,1955-05-28\nSET,GA,Greenacres,\nDELETE,SB,,\n' },
+            { name: '2027-prices-expiry.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut 1\n' },
+          ],
         },
-      ],
-      files: [
-        { name: '2027-prices.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs Resort,1955-05-28\nSET,SB,Saltwick Bay,\nDELETE,GA,,\n' },
-        { name: '2027-prices.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut One\n' },
-        { name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name,opened\nSET,DC,Devon Cliffs,1955-05-28\nSET,GA,Greenacres,\nDELETE,SB,,\n' },
-        { name: '2027-prices-expiry.beach-hut-v2.csv', content: 'fby_action,code,name\nSET,B1,Hut 1\n' },
       ],
     });
   });
@@ -358,28 +367,25 @@ describe('the files written for a change that ends', () => {
   it('writes the first migration and its files as it does for a change that does not end', () => {
     const [once, twice] = [writeChangeSet(JUNE, worked()), writeChangeSet(SUMMER, worked())];
     expect(twice.migrations.slice(0, 1)).toEqual(once.migrations);
-    expect(twice.files.slice(0, 2)).toEqual(once.files);
     expect(writeChangeSet({ ...JUNE, endDate: '', endTime: '09:30' }, worked())).toEqual(once);
   });
 
   it('writes the time of the end and its offset when the change does not end at midnight', () => {
     const { comment, migrations } = writeChangeSet({ ...JUNE, time: '09:30', endDate: '2027-12-01', endTime: '17:45' }, worked());
-    expect(migrations[0]?.content).toContain('\n  effective: 2027-06-01T09:30:00+01:00\n  timezone: Europe/London\n');
-    expect(migrations[1]?.content).toContain('\n  description: "2027 prices expiry"\n  effective: 2027-12-01T17:45:00+00:00\n  timezone: Europe/London\n');
+    expect(migrations[0]?.migration.content).toContain('\n  effective: 2027-06-01T09:30:00+01:00\n  timezone: Europe/London\n');
+    expect(migrations[1]?.migration.content).toContain('\n  description: "2027 prices expiry"\n  effective: 2027-12-01T17:45:00+00:00\n  timezone: Europe/London\n');
     expect(comment).toBe('Effective 2027-06-01 09:30 until 2027-12-01 17:45 Europe/London. Park: 1 added, 1 changed, 1 deleted. Beach Hut v2: 1 changed.');
   });
 
-  it('gives each file a name of its own, which one migration reads once, whatever the description and the entities are called', () => {
+  it('gives each migration its own files, each with a name of its own, whatever the description and the entities are called', () => {
     const sheets = ['Expiry', 'A', 'Data', 'Park', 'Park Expiry', 'Y'].map((name) => sheetOf(name, [field('code', 'TEXT', true)], [{ code: 'A' }]));
     for (const sheet of sheets) sheet.deleteRows([0]);
     for (const description of ['Expiry', 'A', 'Y', 'Park', 'expiry expiry', 'a.expiry', 'x'.repeat(80)]) {
-      const { migrations, files } = writeChangeSet({ ...SUMMER, description }, sheets.map(frame));
-      const names = [...migrations, ...files].map(({ name }) => name);
+      const { migrations } = writeChangeSet({ ...SUMMER, description }, sheets.map(frame));
+      const names = migrations.flatMap(({ migration, files }) => [migration, ...files]).map(({ name }) => name);
       expect(new Set(names).size).toBe(14);
-      expect(migrations[1]?.name).toBe(migrations[0]?.name.replace(/\.yaml$/, '-expiry.yaml'));
-      for (const { name } of files) expect(migrations.map(({ content }) => content.split(`"./${name}"`).length - 1).sort()).toEqual([0, 1]);
-      for (const [index, { content }] of migrations.entries()) expect(files.filter(({ name }) => content.includes(`"./${name}"`))).toEqual(files.slice(index * 6, index * 6 + 6));
+      expect(migrations[1]?.migration.name).toBe(migrations[0]?.migration.name.replace(/\.yaml$/, '-expiry.yaml'));
+      for (const { migration, files } of migrations) expect([...migration.content.matchAll(/source: "\.\/(.+)"/g)].map(([, name]) => name)).toEqual(files.map(({ name }) => name));
     }
   });
 });
-

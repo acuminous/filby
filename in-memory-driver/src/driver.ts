@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Change, Deployed, Draft, DraftFile, Driver, Hints, Page, PageRequest, Refusal, Release, Result, Touch, Touched, User } from '@filby/driver-interface';
+import type { Change, Deployed, Draft, DraftFile, DraftMigration, Driver, Hints, Page, PageRequest, Refusal, Release, Result, Touch, Touched, User } from '@filby/driver-interface';
 import { Access, ChangeListing, ChangeType, DraftCurrency, DraftState, interfaceVersion, RefusalReason, ReleaseState, SignInMethod, SignInStatus, TouchOperation } from '@filby/driver-interface';
 import { getTouchedEntities } from '@filby/framework';
 import type { Made, Present, Store, StoredDraft, StoredRelease } from './store.js';
-import { compact, namedBy, render } from './store.js';
+import { compact, render } from './store.js';
 import type { Configuration, ServerAccess } from './types.js';
 
 type Refused = { ok: false; refusal: Refusal };
@@ -96,6 +96,10 @@ function isFile(value: unknown): value is DraftFile {
   return typeof value === 'object' && value !== null && typeof (value as DraftFile).name === 'string' && typeof (value as DraftFile).content === 'string';
 }
 
+function isMigration(value: unknown): value is DraftMigration {
+  return typeof value === 'object' && value !== null && isFile((value as DraftMigration).migration) && Array.isArray((value as DraftMigration).files) && (value as DraftMigration).files.every(isFile);
+}
+
 function isPlain(name: string) {
   return name.trim() !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
 }
@@ -161,29 +165,28 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     return undefined;
   }
 
-  function invalid({ title, comment, folder, migrations, files, proposed }: Record<string, unknown>): string | undefined {
+  function invalid({ title, comment, folder, migrations, proposed }: Record<string, unknown>): string | undefined {
     if (typeof title !== 'string' || title.trim() === '') return 'A draft needs a title';
     if (typeof comment !== 'string') return 'The comment of a draft must be text';
     if (typeof proposed !== 'boolean') return 'A draft is created as proposed or not';
-    if (!Array.isArray(migrations) || migrations.length === 0 || !migrations.every(isFile) || !Array.isArray(files) || !files.every(isFile)) return 'A draft needs a list of at least one migration and a list of files, each with a name and content';
+    if (!Array.isArray(migrations) || migrations.length === 0 || !migrations.every(isMigration)) return 'A draft needs a list of at least one migration, each with its files, and a name and content for each';
     if (typeof folder !== 'string' || store.namespace(folder) === undefined) return `${String(folder)} is not a migrations folder of ${name}`;
-    const names = [...migrations.map((migration) => migration.name), ...files.map((file) => file.name)];
+    const names = migrations.flatMap(({ migration, files }) => [migration.name, ...files.map((file) => file.name)]);
     const outside = names.find((each) => !isPlain(each));
     if (outside !== undefined) return `The file name '${outside}' is not the name of a file in ${folder}`;
     const twice = names.find((each, index) => names.indexOf(each) !== index);
     if (twice !== undefined) return `More than one file is named ${twice}`;
-    const named = migrations.flatMap((migration) => namedBy(migration, files));
-    const unnamed = files.find((file) => !named.includes(file.name));
-    if (unnamed) return `No migration names the file ${unnamed.name}`;
-    const shared = named.find((each, index) => named.indexOf(each) !== index);
-    if (shared !== undefined) return `More than one migration names the file ${shared}`;
+    for (const { migration, files } of migrations) {
+      const unnamed = files.find((file) => !migration.content.includes(file.name));
+      if (unnamed) return `${migration.name} does not name the file ${unnamed.name}`;
+    }
     return undefined;
   }
 
   function drafted(made: Made, level: number): Result<{ migrations: StoredDraft['migrations']; contents: Record<string, string> }> {
     const { migrations, contents } = render(made, level);
     for (const [index, migration] of migrations.entries()) {
-      const given = made.migrations[index]?.name;
+      const given = made.migrations[index]?.migration.name;
       try {
         const touched = read(migration.name, contents[migration.name] as string);
         if (!touched.known) return refuse(RefusalReason.OTHER, `Filby cannot tell what ${given} touches`);
@@ -348,14 +351,14 @@ export function createOperations(configuration: Configuration, store: Store): Dr
     },
 
     async createDraft(request) {
-      const { session, server, title, comment, folder, migrations, files, proposed } = request;
+      const { session, server, title, comment, folder, migrations, proposed } = request;
       const acting = actor(session, server, Access.CREATE_DRAFT);
       if (!acting.ok) return acting;
       const proposing = proposed ? actor(session, server, Access.PROPOSE_DRAFT) : acting;
       if (!proposing.ok) return proposing;
       const reason = invalid(request);
       if (reason !== undefined) return refuse(RefusalReason.OTHER, reason);
-      const made: Made = { folder, namespace: store.namespace(folder) as string, migrations: migrations.map((migration) => ({ ...migration })), files: files.map((file) => ({ ...file })), base: store.present(server).length };
+      const made: Made = { folder, namespace: store.namespace(folder) as string, migrations: migrations.map(({ migration, files }) => ({ migration: { ...migration }, files: files.map((file) => ({ ...file })) })), base: store.present(server).length };
       const written = drafted(made, store.nextLevel(server, made.namespace));
       if (!written.ok) return written;
       const preparedAt = store.now();

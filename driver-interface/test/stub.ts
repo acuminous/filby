@@ -93,7 +93,8 @@ export type Fault =
   | 'migrationsShareNumber'
   | 'touchesOfFirstMigrationOnly'
   | 'updateRenumbersFirstMigrationOnly'
-  | 'checksFirstMigrationOnly';
+  | 'checksFirstMigrationOnly'
+  | 'fileNamedByAnyMigration';
 
 export type StubOptions = {
   signIn?: SignInMethod;
@@ -510,24 +511,24 @@ export function createStub(options: StubOptions = {}): Fixture {
 
     ...(creates
       ? {
-          async createDraft({ session, server, title, comment, folder, migrations: given, files, proposed }) {
+          async createDraft({ session, server, title, comment, folder, migrations: given, proposed }) {
             const acting = actor(session, draftsSupported);
             if (!acting.ok) return acting;
             if (server !== servers.first) return refusal(RefusalReason.NOT_FOUND, 'This server has no drafts');
             const checked = fault === 'checksFirstMigrationOnly' ? given.slice(0, 1) : given;
-            const names = [...checked.map((migration) => migration.name), ...files.map((file) => file.name)];
+            const names = checked.flatMap(({ migration, files }) => [migration.name, ...files.map((file) => file.name)]);
             if (fault !== 'createsDraftOutsideFolder' && (folder !== FOLDER || !names.every(isPlain))) return refusal(RefusalReason.OTHER, 'A draft is written to the migrations folder');
-            if (fault !== 'createsDraftWithUnnamedFile' && (new Set(names).size !== names.length || files.some((file) => !given.some((migration) => migration.content.includes(file.name))))) return refusal(RefusalReason.OTHER, 'Each file of a draft is named once, and by one of its migrations');
-            const touched = checked.flatMap((migration) => isReadable(migration) ?? []);
+            if (fault !== 'createsDraftWithUnnamedFile' && (new Set(names).size !== names.length || checked.some(({ migration, files }) => files.some((file) => !(fault === 'fileNamedByAnyMigration' ? checked.map((each) => each.migration) : [migration]).some(({ content }) => content.includes(file.name)))))) return refusal(RefusalReason.OTHER, 'Each file of a draft is named once, and by its migration');
+            const touched = checked.flatMap(({ migration }) => isReadable(migration) ?? []);
             if (touched.length === 0 || touched.length !== checked.length) return refusal(RefusalReason.OTHER, 'Each migration of a draft holds at least one change set');
             const held = fault === 'draftHoldsFirstMigrationOnly' ? given.slice(0, 1) : given;
             const id = next('draft');
             const level = nextLevel('default');
             const preparedAt = now();
-            const added = held.map((migration, index) => ({ namespace: 'default', level: levelOf(level, index), name: numbered(levelOf(level, index), migration.name) }));
+            const added = held.map(({ migration }, index) => ({ namespace: 'default', level: levelOf(level, index), name: numbered(levelOf(level, index), migration.name) }));
             const draft: StoredDraft = { id, title, comment, migrations: added, changeTypes: [ChangeType.MIGRATIONS], link: `https://changes.example.com/drafts/${id}`, state: DraftState.DRAFT, author: acting.value, preparedAt, ...(proposed && fault !== 'draftNeverProposed' && { state: DraftState.PROPOSED, proposer: acting.value, proposedAt: preparedAt }) };
             drafts.push(draft);
-            made.set(id, { names: held.map((migration) => migration.name), base: (present[servers.first] as StoredChange[]).length });
+            made.set(id, { names: held.map(({ migration }) => migration.name), base: (present[servers.first] as StoredChange[]).length });
             touching.set(id, fault === 'touchesOfFirstMigrationOnly' ? touched.slice(0, 1) : touched);
             return answer(draftFor(draft, session));
           },

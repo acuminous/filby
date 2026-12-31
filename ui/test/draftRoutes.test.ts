@@ -17,10 +17,13 @@ const CREATE = '/servers/parks-staging/create-draft';
 const UNDEPLOYED = '/servers/parks-staging/undeployed';
 const MIGRATION = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', ''].join('\n');
 const CSV = 'fby_action,code,name\nSET,DC,Devon Cliffs\nDELETE,GA,\n';
-const DRAFT = { title: '2027 prices', comment: 'Park: 1 changed, 1 deleted', migrations: [{ name: '2027-prices.yaml', content: MIGRATION }], files: [{ name: '2027-prices.park.csv', content: CSV }], proposed: false };
+const CHANGE = { migration: { name: '2027-prices.yaml', content: MIGRATION }, files: [{ name: '2027-prices.park.csv', content: CSV }] };
+const DRAFT = { title: '2027 prices', comment: 'Park: 1 changed, 1 deleted', migrations: [CHANGE], proposed: false };
+const holding = (...files: { name: string; content: string }[]) => ({ ...DRAFT, migrations: [{ ...CHANGE, files }] });
 const EXPIRY = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices expiry"', '  effective: 2027-09-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices-expiry.park.csv"', ''].join('\n');
 const BACK = 'fby_action,code,name\nSET,DC,Devon Cliffs Park\nSET,GA,Greenacres\n';
-const ENDING = { ...DRAFT, migrations: [...DRAFT.migrations, { name: '2027-prices-expiry.yaml', content: EXPIRY }], files: [...DRAFT.files, { name: '2027-prices-expiry.park.csv', content: BACK }] };
+const REVERSAL = { migration: { name: '2027-prices-expiry.yaml', content: EXPIRY }, files: [{ name: '2027-prices-expiry.park.csv', content: BACK }] };
+const ENDING = { ...DRAFT, migrations: [CHANGE, REVERSAL] };
 
 const changeSet = (entity: string, effective: string) => JSON.stringify([{ operation: 'ADD_CHANGE_SET', description: `${entity} changes`, effective, changes: [{ entity: `${entity}@1`, action: 'SET', data: [{ code: 'A' }] }] }]);
 
@@ -103,14 +106,15 @@ describe('the route that creates a draft', () => {
     const { driver, controller } = memory();
     const asked = vi.spyOn(driver, 'createDraft');
     const made = ui(driver);
-    const [change, expiry] = ENDING.migrations;
-    const [csv, back] = ENDING.files;
-    expect(await create(made, 'ada', { ...ENDING, files: [csv, { name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name\nSET,DC\n' }] })).toEqual([422, { error: '2027-prices-expiry.yaml: Error parsing 2027-prices-expiry.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
-    expect(await create(made, 'ada', { ...ENDING, migrations: [change, { name: '2027-prices-expiry.yaml', content: EXPIRY.replace('  timezone: Europe/London\n', '') }] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: \/0\/effective /) }]);
-    expect(await create(made, 'ada', { ...ENDING, files: [csv] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: .*ENOENT/) }]);
-    expect(await create(made, 'ada', { ...ENDING, files: [back] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
-    expect(await create(made, 'ada', { ...ENDING, migrations: [change, { ...expiry, name: '2027-prices.yaml' }] })).toEqual([422, { error: 'More than one file is named 2027-prices.yaml' }]);
-    expect(await create(made, 'ada', { ...ENDING, migrations: [change, { ...expiry, name: '../2027-prices-expiry.yaml' }] })).toEqual([422, { error: "The file name '../2027-prices-expiry.yaml' is not the name of a file in a migrations folder" }]);
+    const ending = (expiry: object, change: object = CHANGE) => create(made, 'ada', { ...ENDING, migrations: [change, expiry] });
+    expect(await ending({ ...REVERSAL, files: [{ name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name\nSET,DC\n' }] })).toEqual([422, { error: '2027-prices-expiry.yaml: Error parsing 2027-prices-expiry.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
+    expect(await ending({ ...REVERSAL, migration: { name: '2027-prices-expiry.yaml', content: EXPIRY.replace('  timezone: Europe/London\n', '') } })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: \/0\/effective /) }]);
+    expect(await ending({ ...REVERSAL, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: .*ENOENT/) }]);
+    expect(await ending({ migration: { ...REVERSAL.migration, content: EXPIRY.replace('2027-prices-expiry.park.csv', '2027-prices.park.csv') }, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: .*ENOENT.*2027-prices\.park\.csv/) }]);
+    expect(await ending(REVERSAL, { ...CHANGE, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
+    expect(await ending({ ...REVERSAL, migration: { ...REVERSAL.migration, name: '2027-prices.yaml' } })).toEqual([422, { error: 'More than one file is named 2027-prices.yaml' }]);
+    expect(await ending({ ...REVERSAL, files: [...REVERSAL.files, ...CHANGE.files] })).toEqual([422, { error: 'More than one file is named 2027-prices.park.csv' }]);
+    expect(await ending({ ...REVERSAL, migration: { ...REVERSAL.migration, name: '../2027-prices-expiry.yaml' } })).toEqual([422, { error: "The file name '../2027-prices-expiry.yaml' is not the name of a file in a migrations folder" }]);
     expect(asked).not.toHaveBeenCalled();
     expect(controller.state().servers[0]?.drafts).toEqual([]);
   });
@@ -152,10 +156,10 @@ describe('the route that creates a draft', () => {
     const { driver, controller } = memory();
     const asked = vi.spyOn(driver, 'createDraft');
     const made = ui(driver);
-    expect(await create(made, 'ada', { ...DRAFT, migrations: [{ name: '2027-prices.yaml', content: MIGRATION.replace('  timezone: Europe/London\n', '') }] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: \/0\/effective '2027-06-01' is a calendar date in the change set's timezone, but the change set has no timezone/) }]);
-    expect(await create(made, 'ada', { ...DRAFT, files: [{ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC\n' }] })).toEqual([422, { error: '2027-prices.yaml: Error parsing 2027-prices.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
-    expect(await create(made, 'ada', { ...DRAFT, files: [{ name: '2027-prices.park.csv', content: 'code,name\nDC,Devon Cliffs\n' }] })).toEqual([422, { error: "2027-prices.yaml: Frame for entity 'Park v1' does not specify an action and 2027-prices.park.csv has no fby_action column" }]);
-    expect(await create(made, 'ada', { ...DRAFT, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
+    expect(await create(made, 'ada', { ...DRAFT, migrations: [{ ...CHANGE, migration: { name: '2027-prices.yaml', content: MIGRATION.replace('  timezone: Europe/London\n', '') } }] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: \/0\/effective '2027-06-01' is a calendar date in the change set's timezone, but the change set has no timezone/) }]);
+    expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC\n' }))).toEqual([422, { error: '2027-prices.yaml: Error parsing 2027-prices.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
+    expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'code,name\nDC,Devon Cliffs\n' }))).toEqual([422, { error: "2027-prices.yaml: Frame for entity 'Park v1' does not specify an action and 2027-prices.park.csv has no fby_action column" }]);
+    expect(await create(made, 'ada', holding())).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
     expect(asked).not.toHaveBeenCalled();
     expect(controller.state().servers[0]?.drafts).toEqual([]);
   });
@@ -163,30 +167,37 @@ describe('the route that creates a draft', () => {
   it('refuses a file name that would be written outside the folder', async () => {
     const { driver } = memory();
     const made = ui(driver);
-    for (const name of ['../2027-prices.park.csv', 'csv/2027-prices.park.csv', '..', ' ', 'a\\b.csv']) expect(await create(made, 'ada', { ...DRAFT, files: [{ name, content: CSV }] })).toEqual([422, { error: `The file name '${name}' is not the name of a file in a migrations folder` }]);
-    expect(await create(made, 'ada', { ...DRAFT, migrations: [{ name: '/tmp/2027-prices.yaml', content: MIGRATION }] })).toEqual([422, { error: "The file name '/tmp/2027-prices.yaml' is not the name of a file in a migrations folder" }]);
-    expect(await create(made, 'ada', { ...DRAFT, files: [...DRAFT.files, ...DRAFT.files] })).toEqual([422, { error: 'More than one file is named 2027-prices.park.csv' }]);
+    for (const name of ['../2027-prices.park.csv', 'csv/2027-prices.park.csv', '..', ' ', 'a\\b.csv']) expect(await create(made, 'ada', holding({ name, content: CSV }))).toEqual([422, { error: `The file name '${name}' is not the name of a file in a migrations folder` }]);
+    expect(await create(made, 'ada', { ...DRAFT, migrations: [{ ...CHANGE, migration: { name: '/tmp/2027-prices.yaml', content: MIGRATION } }] })).toEqual([422, { error: "The file name '/tmp/2027-prices.yaml' is not the name of a file in a migrations folder" }]);
+    expect(await create(made, 'ada', holding(...CHANGE.files, ...CHANGE.files))).toEqual([422, { error: 'More than one file is named 2027-prices.park.csv' }]);
   });
 
   it('refuses a body that is not a draft', async () => {
     const { driver } = memory();
     const made = ui(driver);
-    const error = "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, a list of at least one of 'migrations' and a list of 'files', each with a name and content";
-    for (const body of [{}, { ...DRAFT, title: 7 }, { ...DRAFT, comment: undefined }, { ...DRAFT, proposed: 'yes' }, { ...DRAFT, migrations: [{ name: 'a.yaml' }] }, { ...DRAFT, migrations: [] }, { ...DRAFT, migrations: DRAFT.migrations[0] }, { ...DRAFT, migrations: undefined, migration: DRAFT.migrations[0] }, { ...DRAFT, files: [{ content: '' }] }, { ...DRAFT, files: 'none' }]) expect(await create(made, 'ada', body)).toEqual([400, { error }]);
+    const error = "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, and a list of at least one of 'migrations', each a 'migration' and a list of its 'files', with a name and content for each";
+    for (const body of [{}, { ...DRAFT, title: 7 }, { ...DRAFT, comment: undefined }, { ...DRAFT, proposed: 'yes' }, { ...DRAFT, migrations: [{ migration: { name: 'a.yaml' }, files: [] }] }, { ...DRAFT, migrations: [] }, { ...DRAFT, migrations: CHANGE }, { ...DRAFT, migrations: [CHANGE.migration] }, { ...DRAFT, migrations: [{ migration: CHANGE.migration }] }, { ...DRAFT, migrations: undefined, migration: CHANGE.migration, files: CHANGE.files }, { ...DRAFT, migrations: [CHANGE.migration], files: CHANGE.files }, holding({ content: '' } as never), { ...DRAFT, migrations: [{ ...CHANGE, files: 'none' }] }]) expect(await create(made, 'ada', body)).toEqual([400, { error }]);
     expect(await create(made, 'ada', '[]')).toEqual([400, { error: 'The body of this request must be a JSON object' }]);
   });
 
   it('refuses a body larger than 32 MiB', async () => {
     const { driver, controller } = memory();
-    expect(await create(ui(driver), 'ada', { ...DRAFT, files: [{ name: '2027-prices.park.csv', content: 'x'.repeat(32 * 1024 * 1024) }] })).toEqual([413, { error: 'The change set is larger than 32 MiB' }]);
+    expect(await create(ui(driver), 'ada', holding({ name: '2027-prices.park.csv', content: 'x'.repeat(32 * 1024 * 1024) }))).toEqual([413, { error: 'The change set is larger than 32 MiB' }]);
     expect(controller.state().servers[0]?.drafts).toEqual([]);
   });
 
   it('takes a body far larger than the other routes do', async () => {
     const { driver } = memory();
     const rows = Array.from({ length: 100000 }, (_, index) => `SET,P${index},Park ${index}`).join('\n');
-    expect(await create(ui(driver), 'ada', { ...DRAFT, files: [{ name: '2027-prices.park.csv', content: `fby_action,code,name\n${rows}\n` }] })).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
+    expect(await create(ui(driver), 'ada', holding({ name: '2027-prices.park.csv', content: `fby_action,code,name\n${rows}\n` }))).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
   });
+
+  it('takes a CSV file of more rows than the framework reads by default, because the 32 MiB of the body is the limit', async () => {
+    const { driver, controller } = memory();
+    const rows = Array.from({ length: 500001 }, (_, index) => `SET,P${index},`).join('\n');
+    expect(await create(ui(driver), 'ada', holding({ name: '2027-prices.park.csv', content: `fby_action,code,name\n${rows}\n` }))).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
+    expect(controller.state().servers[0]?.drafts).toHaveLength(1);
+  }, 60000);
 
   it('is refused from another site, by another method and with another content type', async () => {
     const { driver } = memory();

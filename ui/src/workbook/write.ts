@@ -11,7 +11,9 @@ export type Frame = Rows & { entity: Reference; columns: readonly Column[]; reve
 
 export type WrittenFile = { name: string; content: string };
 
-export type ChangeSetFiles = { title: string; comment: string; migrations: WrittenFile[]; files: WrittenFile[] };
+export type WrittenMigration = { migration: WrittenFile; files: WrittenFile[] };
+
+export type ChangeSetFiles = { title: string; comment: string; migrations: WrittenMigration[] };
 
 export const SLUG_LENGTH = 60;
 
@@ -81,8 +83,7 @@ export function writeChangeSet(properties: Properties, frames: readonly Frame[])
   return {
     title,
     comment: [`Effective ${properties.date} ${clockOf(properties.time)}${end ? ` until ${end.date} ${end.time}` : ''} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
-    migrations: changeSets.map((each) => ({ name: `${each.slug}.yaml`, content: contentOf(each) })),
-    files: changeSets.flatMap(({ written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame) }))),
+    migrations: changeSets.map((each) => ({ migration: { name: `${each.slug}.yaml`, content: contentOf(each) }, files: each.written.map(({ frame, name }) => ({ name, content: csvOf(frame) })) })),
   };
 }
 
