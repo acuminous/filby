@@ -2,6 +2,7 @@ import addDurationFormats from '@acuminous/ajv-formats-human-duration';
 import Ajv from 'ajv';
 
 import fileSchema from '../schema.json' with { type: 'json' };
+import { isTextType } from './field-types.js';
 
 const { spaces, sessions } = fileSchema.properties;
 const { environments } = spaces.items.properties;
@@ -20,6 +21,7 @@ const UTC = /^utc$/i;
 const FORMATS = {
   'web-address': 'must be an http:// or https:// address',
   'time-zone': 'must be the IANA name of a time zone, such as Europe/London or UTC',
+  'text-type': 'must name a type that the Workbook can edit as text, which no list is, nor TIME WITH TIME ZONE, BYTEA, INTERVAL, POINT or CIRCLE',
   'repository-folder': 'must be a path from the root of the repository, such as db/migrations, with no leading /, no \\ and no . or .. part',
 };
 
@@ -40,6 +42,7 @@ ajv.addFormat('web-address', (value) => URL.canParse(value) && ['http:', 'https:
 
 ajv.addFormat('time-zone', isTimeZone);
 ajv.addFormat('repository-folder', isRepositoryFolder);
+ajv.addFormat('text-type', isTextType);
 
 const validateFile = ajv.compile(fileSchema);
 const validateOptions = ajv.compile(optionsSchema);

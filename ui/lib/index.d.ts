@@ -77,6 +77,7 @@ export interface WorkbookOptions {
   timezone?: string;
   lockTimezone?: boolean;
   rowLimit?: number;
+  textTypes?: string[];
 }
 
 export interface UiOptions {

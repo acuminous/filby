@@ -15,6 +15,28 @@ describe('columnsOf', () => {
     expect(columns.map(({ name }) => name)).toEqual(['Code', 'Season', 'Name', 'Grade', 'Price', 'Open', 'Details', 'Tags']);
   });
 
+  it('reads a list, its kind and its time zone from every spelling of a type', () => {
+    const read = (type: string) => {
+      const [{ kind, list, zoned } = {}] = columnsOf({ fields: [{ name: 'Value', type, key: false, nullable: true, since: null }] }, ENUMS);
+      return { kind, list, zoned };
+    };
+    expect(read('INTEGER ARRAY')).toEqual({ kind: 'number', list: true, zoned: false });
+    expect(read('integer[3]')).toEqual({ kind: 'number', list: true, zoned: false });
+    expect(read('pg_catalog.int4')).toEqual({ kind: 'number', list: false, zoned: false });
+    expect(read('dec(10,2)')).toEqual({ kind: 'number', list: false, zoned: false });
+    expect(read('Bool')).toEqual({ kind: 'boolean', list: false, zoned: false });
+    expect(read('pg_catalog.jsonb []')).toEqual({ kind: 'json', list: true, zoned: false });
+    expect(read('timestamptz(3) ARRAY')).toEqual({ kind: 'text', list: true, zoned: true });
+    expect(read('TIMESTAMP (3) WITH TIME ZONE')).toEqual({ kind: 'text', list: false, zoned: true });
+    expect(read('citext[]')).toEqual({ kind: 'text', list: true, zoned: false });
+    expect(read('numeric_code')).toEqual({ kind: 'text', list: false, zoned: false });
+  });
+
+  it('gives a list of an enum its values', () => {
+    const [grades] = columnsOf({ fields: [{ name: 'Grades', type: 'grade ARRAY', key: false, nullable: true, since: null }] }, ENUMS);
+    expect([...(grades?.allowed ?? [])]).toEqual(['A', 'B', 'C']);
+  });
+
   it('gives an enum field its list of values', () => {
     expect([...(column(GRADE).allowed ?? [])]).toEqual(['A', 'B', 'C']);
     expect(column(NAME).allowed).toBeNull();
@@ -22,7 +44,9 @@ describe('columnsOf', () => {
 });
 
 describe('unhandledFields', () => {
-  const unhandled = (...types: string[]) => unhandledFields({ fields: types.map((type, index) => ({ name: `field ${index}`, type, key: false, nullable: true, since: null })) }).map(({ type }) => type);
+  const fieldsOf = (types: string[]) => ({ fields: types.map((type, index) => ({ name: `field ${index}`, type, key: false, nullable: true, since: null })) });
+  const unhandled = (...types: string[]) => unhandledFields(fieldsOf(types), ENUMS).map(({ type }) => type);
+  const unhandledWith = (textTypes: string[], ...types: string[]) => unhandledFields(fieldsOf(types), ENUMS, textTypes).map(({ type }) => type);
 
   it.each(['TIME WITH TIME ZONE', 'time  with time zone', 'TIMETZ', 'TIME(3) WITH TIME ZONE', 'timetz(3)', 'pg_catalog.timetz', 'TIMETZ[]', 'TIME WITH TIME ZONE[]', 'TIMETZ ARRAY'])('names a field that is a time of day with a time zone: %s', (type) => {
     expect(unhandled(type)).toEqual([type]);
@@ -37,11 +61,27 @@ describe('unhandledFields', () => {
   });
 
   it('names every such field of an entity, in the declared order', () => {
-    expect(unhandledFields({ fields: [{ name: 'code', type: 'TEXT', key: true, nullable: false, since: null }, { name: 'daily', type: 'TIMETZ', key: false, nullable: true, since: null }, { name: 'photo', type: 'BYTEA', key: false, nullable: true, since: null }] }).map(({ name }) => name)).toEqual(['daily', 'photo']);
+    expect(unhandledFields({ fields: [{ name: 'code', type: 'TEXT', key: true, nullable: false, since: null }, { name: 'daily', type: 'TIMETZ', key: false, nullable: true, since: null }, { name: 'photo', type: 'BYTEA', key: false, nullable: true, since: null }] }, ENUMS).map(({ name }) => name)).toEqual(['daily', 'photo']);
   });
 
   it('names no field of the types the Workbook edits', () => {
-    expect(unhandled('TEXT', 'TEXT[]', 'INTEGER', 'NUMERIC(10,2)', 'BOOLEAN', 'JSONB', 'JSONB[]', 'DATE', 'TIME', 'TIME(3) WITHOUT TIME ZONE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMPTZ[]', 'grade', 'grade[]', 'UUID', 'TSTZRANGE', 'interval_kind', 'pointer')).toEqual([]);
+    expect(unhandled('TEXT', 'TEXT[]', 'INTEGER', 'INTEGER ARRAY', 'NUMERIC(10,2)', 'BOOLEAN', 'JSONB', 'JSONB[]', 'DATE', 'TIME', 'TIME(3) WITHOUT TIME ZONE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMPTZ[]', 'grade', 'grade[]', 'UUID', 'uuid[]', 'pg_catalog.uuid', 'INET', 'DATERANGE', 'XML', 'BIT(8)', 'POLYGON[]', 'BOX')).toEqual([]);
+  });
+
+  it.each(['MONEY', 'TSTZRANGE', 'citext', 'citext[]', 'postcode', 'public.postcode', 'interval_kind', 'pointer', 'surface', 'surface[]', 'SERIAL', 'geometry(Point,4326)', 'BOX[]'])('names a field of a type the Workbook does not have: %s', (type) => {
+    expect(unhandled(type)).toEqual([type]);
+  });
+
+  it.each(['citext', 'CITEXT', 'Citext[]', 'citext ARRAY', 'pg_catalog.citext', 'citext(3)'])('names no field of a type the settings give as text: %s', (type) => {
+    expect(unhandledWith(['money', 'CIText'], type, 'MONEY')).toEqual([]);
+  });
+
+  it('reads the types the settings give as it reads the type of a field', () => {
+    expect(unhandledWith([' Geometry (Point, 4326) ', 'public.postcode'], 'geometry', 'GEOMETRY(Polygon,27700)[]', 'PUBLIC.POSTCODE', 'postcode')).toEqual(['postcode']);
+  });
+
+  it('names a field of a type the settings give when it is an array of arrays, or of a type the Workbook refuses', () => {
+    expect(unhandledWith(['citext', 'bytea', 'timetz', 'interval', 'point', 'circle'], 'citext[][]', 'BYTEA', 'TIMETZ', 'INTERVAL DAY', 'POINT[]', 'CIRCLE')).toEqual(['citext[][]', 'BYTEA', 'TIMETZ', 'INTERVAL DAY', 'POINT[]', 'CIRCLE']);
   });
 });
 
@@ -68,6 +108,13 @@ describe('toCell', () => {
     expect(toCell(column(TAGS), ['sea view', 'a,b', '', null, 'null', 7, true])).toBe('{"sea view","a,b","",NULL,"null",7,true}');
     expect(toCell(column(TAGS), [])).toBe('{}');
     expect(toCell(column(TAGS), null)).toBeNull();
+  });
+
+  it('reads a list that is served as PostgreSQL writes it', () => {
+    expect(toCell(column(TAGS), '{Devon,"Primrose Valley",NULL,"a \\"b\\" c"}')).toBe('{Devon,"Primrose Valley",NULL,"a \\"b\\" c"}');
+    expect(toCell(column(TAGS), '{"[1,5)",empty}')).toBe('{"[1,5)",empty}');
+    expect(toCell(column(TAGS), '{}')).toBe('{}');
+    expect(toCell(column(TAGS), 'Devon')).toBe('{Devon}');
   });
 
   it('holds each item of a list of JSON values as JSON, so that a string keeps its quotes', () => {

@@ -246,6 +246,36 @@ describe('loading a tab', () => {
     expect(alert()).toBeUndefined();
   });
 
+  const located = () => ({ declaration: entity({ name: 'Park', fields: [field('code', 'TEXT', { key: true }), field('name'), field('area', 'CITEXT'), field('routes', 'citext[]')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'DC', name: 'Devon Cliffs', area: 'South West', routes: '{Coast,"Red Cliff"}' }] });
+
+  it('does not open an entity with a field of a type that is not among those it edits', async () => {
+    const { asked } = await open({ entities: [located(), park('Beach', 2)] });
+    await describeWorkbook();
+    add('Park');
+    await waitFor(() => expect(alert()).toBe('Park cannot be opened. area is CITEXT, routes is citext[].'));
+    expect(tabs()).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('opens an entity with a field of a type that the settings give as text, and a list of it, and edits both as text', async () => {
+    const { workbook } = await open({ entities: [located(), park('Beach', 2)], textTypes: ['citext'] });
+    await describeWorkbook();
+    add('Park');
+    await loaded('Park');
+    expect(alert()).toBeUndefined();
+    const sheet = sheetOf(workbook(), 'Park');
+    expect(sheet.columns.map(({ name, kind, list }) => [name, kind, list])).toEqual([
+      ['code', 'text', false],
+      ['name', 'text', false],
+      ['area', 'text', false],
+      ['routes', 'text', true],
+    ]);
+    const [row = 0] = sheet.rows;
+    expect(sheet.cells(row)).toEqual(['DC', 'Devon Cliffs', 'South West', '{Coast,"Red Cliff"}']);
+    sheet.edit([{ row, column: 2, value: 'south west' }]);
+    expect(sheet.written().set.map(({ cells }) => cells)).toEqual([['DC', 'Devon Cliffs', 'south west', '{Coast,"Red Cliff"}']]);
+  });
+
   it('shows the error on the tab when a page fails three times, and stops asking', async () => {
     const { asked } = await open({ entities: [park('Park', 25)], pageMax: 10, failing: (_, page) => page === 2 });
     await describeWorkbook();
