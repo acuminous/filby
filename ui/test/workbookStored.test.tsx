@@ -422,6 +422,21 @@ describe('when the rows in force have changed', () => {
     await waitFor(() => expect(alert()).toBe('The workbook was not restored. Park has different rows in force.'));
   });
 
+  it('leaves out a tab whose entity has gained a field of a type the Workbook cannot edit, names the field, and keeps the other tabs', async () => {
+    const { again, held } = keeping();
+    await work(await open());
+    const widened = park();
+    widened.declaration.fields = [...widened.declaration.fields, field('daily', 'TIME WITH TIME ZONE', { nullable: true })];
+    const { workbook } = await again({ entities: [widened, park('Beach', 2)] });
+    await waitFor(() => expect(alert()).toBe('Park cannot be opened. daily is TIME WITH TIME ZONE.'));
+    await waitFor(() => expect(tabs()).toEqual(['Beach']));
+    await loaded('Beach');
+    expect(sheetOf(workbook(), 'Beach').counts).toEqual({ added: 1, changed: 0, deleted: 0 });
+    await workbook().flush();
+    expect(await held()).toMatchObject([{ tabs: [{ name: 'Beach' }] }]);
+    expect(JSON.stringify(await held())).not.toContain('Park');
+  });
+
   it('counts an entity whose key has another field', async () => {
     const { again } = keeping();
     await work(await open());

@@ -125,6 +125,40 @@ Rule: Each entity opens in a tab
         Then Accessory is in view
         But Park Offer is out of view
 
+Rule: An entity with a field of a type the Workbook cannot edit is not opened
+
+    Background:
+
+        Given she has signed in
+        And she has started a workbook that takes effect on 1 June 2027
+
+    Scenario: Park is not opened when one of its fields is [FieldType]
+
+        Given the opened of Park is declared as [FieldType]
+        When she tries to add Park
+        Then she is told that Park cannot be opened, because opened is [FieldType]
+        And the workbook has no tabs
+
+        Where:
+            FieldType
+            TIME WITH TIME ZONE
+            TIMETZ[]
+            INTERVAL
+            BYTEA
+            POINT
+            CIRCLE
+            DATE[][]
+
+    Scenario: An entity she can edit still opens afterwards
+
+        Given the opened of Park is declared as TIME WITH TIME ZONE
+        And she has been told that Park cannot be opened
+        When she adds Beach
+        Then the workbook has the tabs
+        ------
+        Beach
+        ------
+
 Rule: A tab that holds changes is marked, and removing it asks first
 
     Background:

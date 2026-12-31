@@ -1,6 +1,5 @@
 import type { Failed, Sheet } from './sheet';
 import { type Cell, type Column, formatList, readList } from './values';
-import { offsetAt } from './zones';
 
 export type Workbook = { zone: string; effective: Date };
 
@@ -11,31 +10,22 @@ export type Answer = { failures: { row: number; field?: string; message: string 
 export type CheckOptions = Workbook & { send: (rows: Rows) => Promise<Answer> };
 
 const STAMP = /^(?:timestamp(?:\s*\(\d+\))?\s+with\s+time\s+zone|timestamptz(?:\s*\(\d+\))?)$/i;
-const TIME = /^(?:time(?:\s*\(\d+\))?\s+with\s+time\s+zone|timetz(?:\s*\(\d+\))?)$/i;
 const UNZONED = /^(?:[+-]?infinity|epoch)$/i;
 const OFFSET = /\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]m)?\s*[+-]\d{1,2}(?::?\d{2}){0,2}$/i;
 const ZULU = /\d\s*z$/i;
 const ABBREVIATION = /[\s\d][a-z]{3,5}$/i;
 const NAMED = /[a-z_]+(?:\/[a-z0-9_+-]+)+$/i;
-const MINUTE = 60000;
 
 export function sent(column: Column, value: Cell, workbook: Workbook): Cell {
   if (value === null || value === '') return value;
   const type = (column.list ? column.field.type.slice(0, -2) : column.field.type).trim();
-  const [stamp, time] = [STAMP.test(type), TIME.test(type)];
-  if (!stamp && !time) return value;
+  if (!STAMP.test(type)) return value;
   const zoned = (item: string) => {
     const text = item.trim();
     if (UNZONED.test(text) || [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(text))) return item;
-    return stamp ? `${text} ${workbook.zone}` : `${text} ${offsetOf(workbook)}`;
+    return `${text} ${workbook.zone}`;
   };
   return column.list ? formatList(readList(value).map((item) => (item === null ? null : zoned(item)))) : zoned(value);
-}
-
-function offsetOf({ zone, effective }: Workbook) {
-  const minutes = Math.round(offsetAt(zone, effective.getTime()) / MINUTE);
-  const [hours, rest] = [Math.floor(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
-  return `${minutes < 0 ? '-' : '+'}${String(hours).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
 export function requestOf(sheet: Sheet, workbook: Workbook): { rows: number[]; body: Rows } {
