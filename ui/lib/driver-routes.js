@@ -71,7 +71,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     if (typeof title !== 'string' || typeof comment !== 'string' || typeof proposed !== 'boolean' || !isFile(migration) || !Array.isArray(files) || !files.every(isFile)) return json(400, { error: "This request needs a 'title' and a 'comment' as text, 'proposed' as true or false, a 'migration' and a list of 'files', each with a name and content" });
     const folder = servers.find((candidate) => candidate.id === id)?.drafts?.migrations;
     return placedAt(id, async (entry) => {
-      if (folder === undefined || typeof entry.driver.createDraft !== 'function') return json(404, { error: `Server '${id}' takes no drafts made in Filby UI` });
+      if (folder === undefined) return json(404, { error: `Server '${id}' takes no drafts made in Filby UI` });
       const fault = await unreadable(migration, files);
       if (fault !== undefined) return json(422, { error: fault });
       const result = await entry.driver.createDraft({ ...withSession(await current(request, entry)), server: id, title, comment, folder, migration: { name: migration.name, content: migration.content }, files: files.map(({ name, content }) => ({ name, content })), proposed });

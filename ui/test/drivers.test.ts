@@ -75,7 +75,11 @@ describe('drivers', () => {
       const ZONE = "Invalid config: /drafting/timezone must be the IANA name of a time zone, such as Europe/London or UTC";
       const FOLDER = 'Invalid config: /spaces/0/drafts/migrations must be a path from the root of the repository, such as db/migrations, with no leading /, no \\ and no . or .. part';
       const drafted = (migrations = 'db/migrations') => ({ ...parks(staging, production), drafts: { migrations } });
-      const made = (options: object, spaces: object[] = [drafted(), local]) => createUi({ dist: DIST, spaces, drivers: { '@example/repository': stubDriver(interfaceVersion) }, ...options } as never);
+      const unused = async () => {
+        throw new Error('The stub driver creates no drafts');
+      };
+      const drafting = () => ({ ...stubDriver(interfaceVersion), createDraft: unused, listUndeployed: unused });
+      const made = (options: object, spaces: object[] = [drafted(), local]) => createUi({ dist: DIST, spaces, drivers: { '@example/repository': drafting() }, ...options } as never);
       const told = async (options: object, spaces?: object[]) => (await send(made(options, spaces), '/config.json')).json();
 
       it('tells the browser the drafting settings, with their defaults, and that the first environment of a space that has drafts takes them, and not where they go', async () => {
@@ -115,7 +119,7 @@ describe('drivers', () => {
         const setups: Setup[] = [];
         const factory = (setup: Setup) => {
           setups.push(setup);
-          return stubDriver(interfaceVersion);
+          return drafting();
         };
         createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': factory }, drafting: { timezone: 'Europe/London' } });
         expect(JSON.stringify(setups)).not.toContain('migrations');
@@ -138,6 +142,22 @@ describe('drivers', () => {
       it('stops when a space has drafts and no source', () => {
         const unsourced = { ...local, drafts: { migrations: 'migrations' } };
         expect(() => createUi({ dist: DIST, spaces: [unsourced], drafting: { timezone: 'Europe/London' } })).toThrow("The space 'Demo' has drafts, and it has no source");
+      });
+
+      it('stops when a space has drafts and its driver cannot create them', () => {
+        const { createDraft, listUndeployed, ...reading } = drafting();
+        const refusal = "The space 'Parks' has drafts, and the driver '@example/repository' cannot create them";
+        const started = (driver: object, spaces: object[] = [drafted(), local]) => () => createUi({ dist: DIST, spaces, drivers: { '@example/repository': driver }, drafting: { timezone: 'Europe/London' } } as never);
+        expect(started(reading)).toThrow(refusal);
+        expect(started({ ...reading, createDraft })).toThrow(refusal);
+        expect(started({ ...reading, listUndeployed })).toThrow(refusal);
+        expect(started(() => reading)).toThrow(refusal);
+        expect(started({ ...reading, createDraft, listUndeployed })).not.toThrow();
+        expect(started(reading, [parks(staging, production), local])).not.toThrow();
+      });
+
+      it('names the time zone before the driver when a space has drafts and neither', () => {
+        expect(() => createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never)).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
       });
 
       it.each(['/migrations', '../migrations', 'db/../migrations', 'db/..', './migrations', 'db/./migrations', 'db//migrations', '', '/', 'db\\migrations', 'C:/migrations', 'c:migrations'])('rejects the migrations folder %j', (migrations) => {
