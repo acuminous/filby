@@ -55,7 +55,7 @@ function add(text: string) {
 describe('a cell that holds a list', () => {
   it('shows its values on one line, an empty list as a symbol alone and NULL as blank', () => {
     shown();
-    expect([cell(AYR, TAGS), cell(BAY, TAGS), cell(COVE, TAGS)].map((each) => [each.textContent, each.classList.contains('list')])).toEqual([
+    expect([cell(AYR, TAGS), cell(BAY, TAGS), cell(COVE, TAGS)].map((each) => [each.textContent, each.classList.contains('array')])).toEqual([
       ['sea view · a,b', true],
       ['', true],
       ['', false],
@@ -198,7 +198,7 @@ describe('the box that edits a list of text', () => {
     expect(count()).toBe('0');
     done();
     expect(sheet.value(AYR, TAGS)).toBe('{}');
-    expect([cell(AYR, TAGS).textContent, cell(AYR, TAGS).classList.contains('list')]).toEqual(['', true]);
+    expect([cell(AYR, TAGS).textContent, cell(AYR, TAGS).classList.contains('array')]).toEqual(['', true]);
     open(AYR, TAGS);
     expect([kind('List').checked, values()]).toEqual([true, []]);
   });

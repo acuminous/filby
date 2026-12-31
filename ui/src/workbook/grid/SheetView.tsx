@@ -939,7 +939,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
                         const active = position === focus.row && column === focus.column;
                         const held = cells[index] ?? null;
                         const list = sheet.columns[index]?.list === true;
-                        const kind = list ? (held === null ? '' : ' list') : sheet.columns[index]?.kind === 'json' ? ' json' : '';
+                        const kind = list ? (held === null ? '' : ' array') : sheet.columns[index]?.kind === 'json' ? ' json' : '';
                         const state = sheet.isChanged(row, index) ? 'typed' : 'grey';
                         const failing = sheet.failure(row, index) !== undefined;
                         const corner = handled && position === range.bottom && column === range.right;

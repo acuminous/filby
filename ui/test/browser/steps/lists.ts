@@ -6,7 +6,7 @@ import { library } from '../support/library.js';
 import type { Context } from '../support/world.js';
 
 const BETWEEN = ' · ';
-const LISTED = /(^| )list( |$)/;
+const LISTED = /(^| )array( |$)/;
 
 export default library()
   .then('$SheetCell lists\n$ListValues', async ({ page }, cell: SheetCell, values: string[]) => {
