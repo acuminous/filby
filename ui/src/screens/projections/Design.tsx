@@ -7,7 +7,7 @@ import { Structure } from './Structure';
 type Props = { server: string; declaration: ProjectionDeclaration; entities: EntityDeclaration[] };
 
 export function Design({ server, declaration, entities }: Props) {
-  const { parameters, dependencies } = declaration;
+  const { parameters, dependencies, query, columns } = declaration;
   const root = structure(declaration, entities);
   return (
     <div class="projection-design">
@@ -29,6 +29,25 @@ export function Design({ server, declaration, entities }: Props) {
         <section>
           <h2>Structure</h2>
           <Structure server={server} level={root} />
+        </section>
+      )}
+      {columns !== null && (
+        <section>
+          <h2>Columns</h2>
+          <IndexTable columns={['Column', 'Type']}>
+            {columns.map(({ name, type }) => (
+              <tr key={name}>
+                <td class="mono">{name}</td>
+                <td class="mono">{type}</td>
+              </tr>
+            ))}
+          </IndexTable>
+        </section>
+      )}
+      {query !== null && (
+        <section>
+          <h2>Query</h2>
+          <pre>{query}</pre>
         </section>
       )}
       {!root && dependencies.length > 0 && (

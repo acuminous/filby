@@ -414,6 +414,26 @@ describe('Projection design', () => {
       expect(main().queryByRole('table')).toBeNull();
       expect(requests.filter(({ pathname }) => pathname.includes('/admin/entities/'))).toEqual([]);
     });
+
+    it('shows the SQL query and columns when the declaration provides them', async () => {
+      const query = 'SELECT price_code, amount\nFROM price_list\nWHERE active = true';
+      const custom = {
+        ...PRICE_LIST,
+        query,
+        columns: [{ name: 'price_code', type: 'TEXT' }, { name: 'amount', type: 'NUMERIC(10,2)' }],
+      } as ProjectionDeclaration;
+      stubApi(production(custom));
+      renderAt('/production/projections/Price%20List/v1/design');
+      await main().findByRole('heading', { name: 'Query' });
+
+      expect(headings()).toEqual(['Columns', 'Query', 'Dependencies']);
+      expect(Array.from(main().getByRole('table').querySelectorAll('tr')).map((row) => Array.from(row.children).map((cell) => cell.textContent))).toEqual([
+        ['Column', 'Type'],
+        ['price_code', 'TEXT'],
+        ['amount', 'NUMERIC(10,2)'],
+      ]);
+      expect(screen.getByRole('main').querySelector('pre')?.textContent).toBe(query);
+    });
   });
 
   it('shows the API error of the declaration', async () => {

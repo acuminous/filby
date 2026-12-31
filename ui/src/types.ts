@@ -54,7 +54,7 @@ export type ProjectionJoin = { field: string; parentField: string };
 
 export type ProjectionNest = { name: string; lookup: boolean; entity: Reference; on: ProjectionJoin[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; nests: ProjectionNest[]; since: number | null };
 
-export type ProjectionDeclaration = ProjectionSummary & { dependencies: Reference[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; parameters: ProjectionParameter[]; paging: ProjectionPaging | null; nests: ProjectionNest[] };
+export type ProjectionDeclaration = ProjectionSummary & { dependencies: Reference[]; fields: ProjectionField[] | null; order: ProjectionOrder[]; parameters: ProjectionParameter[]; paging: ProjectionPaging | null; nests: ProjectionNest[]; query: string | null; columns: { name: string; type: string }[] | null };
 
 export type Document = Record<string, unknown>;
 
