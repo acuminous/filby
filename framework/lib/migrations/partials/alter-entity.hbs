@@ -1,5 +1,5 @@
 -- alter entity
-DO $$
+DO {{#quoted}}
 DECLARE
   v_entity_id INTEGER;
   v_since INTEGER;
@@ -101,4 +101,4 @@ BEGIN
     PERFORM fby_create_projection_function(v_root.id);
   END LOOP;
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

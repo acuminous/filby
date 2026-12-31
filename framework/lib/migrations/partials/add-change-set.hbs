@@ -1,5 +1,5 @@
 -- add change set
-DO $$
+DO {{#quoted}}
 DECLARE
   v_change_set_id INTEGER;
   v_entity_id INTEGER;
@@ -14,4 +14,4 @@ BEGIN
   PERFORM fby_notify_add_change_set(v_change_set_id, {{literal entity}}, {{literal version}});
   {{/frames}}
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

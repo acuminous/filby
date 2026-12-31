@@ -1,5 +1,5 @@
 -- alter projection
-DO $$
+DO {{#quoted}}
 DECLARE
   v_projection_id INTEGER;
   v_root_id INTEGER;
@@ -107,4 +107,4 @@ BEGIN
 
   PERFORM fby_create_projection_function(v_projection_id);
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

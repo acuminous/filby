@@ -1,5 +1,5 @@
 -- add entity
-DO $$
+DO {{#quoted}}
 DECLARE
   v_existing TEXT;
   v_kind TEXT;
@@ -43,7 +43,7 @@ BEGIN
     THEN RAISE EXCEPTION 'Entity ''%'' already exists', {{literal name (v version)}};
   END;
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;
 
 INSERT INTO fby_entity_field (entity_id, position, name, given_name, type, json, identity, nullable)
 SELECT e.id, f.position, f.name, f.given_name, f.type, f.json, f.identity, f.nullable
@@ -67,7 +67,7 @@ WHERE e.name = {{literal name}}
   AND e.version = {{literal version}};
 {{/if}}
 
-DO $$
+DO {{#quoted}}
 DECLARE
   v_entity_id INTEGER;
   v_columns TEXT;
@@ -82,18 +82,18 @@ BEGIN
   FROM fby_entity_field
   WHERE entity_id = v_entity_id;
 
-  EXECUTE $table$CREATE TABLE {{identifier (table name version)}} (
+  EXECUTE {{#quoted 'table'}}CREATE TABLE {{identifier (table name version)}} (
     fby_frame_id INTEGER PRIMARY KEY,
     fby_change_set_id INTEGER NOT NULL,
     fby_action fby_action_type NOT NULL,
-    $table$ || v_columns || $table$,
+    {{/quoted}} || v_columns || {{#quoted 'table'}},
     {{frameReference this}},
     {{unique this}}{{notNull this}}{{integerRanges this}}{{#if checks}},{{/if}}
     {{#each checks}}
     {{check @key this}}{{#unless @last}},{{/unless}}
     {{/each}}
-  )$table$;
+  ){{/quoted}};
 
   PERFORM fby_create_aggregate_function(v_entity_id);
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;
