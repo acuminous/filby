@@ -1,3 +1,4 @@
+import { isRefused, kindOf, listable, readType } from '../../lib/field-types.js';
 import type { EntityDeclaration, EntityField, EnumDeclaration } from '../types';
 import { comparableStamp, compareStamps, enteredStamp, isStamp, shownStamp } from './stamps';
 
@@ -9,12 +10,6 @@ export type Column = { field: EntityField; name: string; key: boolean; kind: Kin
 
 export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check'; message: string };
 
-const NUMBER = /^(smallint|integer|bigint|int[248]?|numeric|decimal|real|double precision|float[48]?)\b/i;
-const BOOLEAN = /^bool(ean)?$/i;
-const JSON_TYPE = /^jsonb?$/i;
-const ARRAY = /(?:\s+array)?((?:\s*\[\s*\d*\s*\])*)\s*$/i;
-const CATALOGUE = /^\s*pg_catalog\s*\.\s*/i;
-const UNHANDLED = [/^(?:time(?:\s*\(\s*\d+\s*\)\s*|\s+)with\s+time\s+zone|timetz(?:\s*\(\s*\d+\s*\))?)$/i, /^bytea$/i, /^interval(?:[\s(]|$)/i, /^point$/i, /^circle$/i];
 const DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?$/;
 const TRUE = new Set(['true', 't', 'yes', 'y', 'on', '1']);
 const FALSE = new Set(['false', 'f', 'no', 'n', 'off', '0']);
@@ -22,31 +17,29 @@ const FALSE = new Set(['false', 'f', 'no', 'n', 'off', '0']);
 export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: EnumDeclaration[]): Column[] {
   const ordered = [...entity.fields.filter(({ key }) => key), ...entity.fields.filter(({ key }) => !key)];
   return ordered.map((field) => {
-    const list = field.type.endsWith('[]');
-    const type = list ? field.type.slice(0, -2) : field.type;
-    const enumeration = enums.find(({ name }) => name === type);
-    return { field, name: field.name, key: field.key, kind: kindOf(type), list, zoned: isStamp(type), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+    const type = readType(field.type);
+    const enumeration = enums.find(({ name }) => name === type.name);
+    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : kindOf(type.name)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
   });
 }
 
-export function unhandledFields({ fields }: Pick<EntityDeclaration, 'fields'>): EntityField[] {
+export function unhandledFields({ fields }: Pick<EntityDeclaration, 'fields'>, enums: EnumDeclaration[], textTypes: readonly string[] = []): EntityField[] {
+  const given = new Set(textTypes.map((type) => readType(type).name));
   return fields.filter(({ type }) => {
-    const dimensions = ARRAY.exec(type)?.[1]?.split('[').length ?? 1;
-    const element = type.replace(ARRAY, '').replace(CATALOGUE, '').trim();
-    return dimensions > 2 || UNHANDLED.some((unhandled) => unhandled.test(element));
+    const { name, dimensions } = readType(type);
+    if (dimensions > 1) return true;
+    if (enums.some((enumeration) => enumeration.name === name)) return false;
+    if (isRefused(name)) return true;
+    if (kindOf(name) !== undefined) return dimensions > 0 && !listable(name);
+    return !given.has(name);
   });
-}
-
-function kindOf(type: string): Kind {
-  if (JSON_TYPE.test(type)) return 'json';
-  if (NUMBER.test(type)) return 'number';
-  if (BOOLEAN.test(type)) return 'boolean';
-  return 'text';
 }
 
 export function toCell(column: Column, value: unknown): Cell {
   if (value === null || value === undefined) return null;
   if (column.kind === 'json' && !column.list) return JSON.stringify(value);
+  const items = column.list && typeof value === 'string' ? parseList(value) : undefined;
+  if (items) return formatList(items);
   if (Array.isArray(value)) return formatList(value.map((item) => (item === null || item === undefined ? null : column.kind === 'json' ? JSON.stringify(item) : itemText(item))));
   if (column.list) return formatList([itemText(value)]);
   return itemText(value) || null;

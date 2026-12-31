@@ -8,5 +8,5 @@ it('imports nothing from the screen', () => {
   const files = readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isFile() ? [entry.name] : []));
   const imports = files.flatMap((file) => [...readFileSync(join(directory, file), 'utf8').matchAll(/from '([^']+)'/g)].map(([, source]) => source));
   expect(files.length).toBeGreaterThan(0);
-  expect(imports.filter((source) => source !== '../types' && !source?.startsWith('./'))).toEqual([]);
+  expect(imports.filter((source) => source !== '../types' && source !== '../../lib/field-types.js' && !source?.startsWith('./'))).toEqual([]);
 });

@@ -245,6 +245,15 @@
           "type": "integer",
           "minimum": 1,
           "default": 100000
+        },
+        "textTypes": {
+          "description": "Names of field types that the Workbook shows and writes as text, beyond the types it already edits. Give a type here when its values read back from the database as they are written, such as citext or a domain. Case is ignored, and so is anything in brackets after the name. A list of a named type is edited too. Do not name a list, TIME WITH TIME ZONE, BYTEA, INTERVAL, POINT or CIRCLE.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "text-type"
+          },
+          "default": []
         }
       },
       "additionalProperties": false
