@@ -15,7 +15,7 @@ const cli = path.resolve('bin/filby.js');
 const server = { user: 'fby_test', password: 'fby_test' };
 const migrateDatabase = `${process.env.PGDATABASE || 'fby_test'}_migrate`;
 const database = { ...server, database: migrateDatabase };
-const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
+const usage = /^Usage: filby <validate\|preview> \[--csv-row-limit <rows>\] \[--csv-byte-limit <bytes>\] \[directory \.\.\.\]$/m;
 
 describe('Migrate', () => {
 

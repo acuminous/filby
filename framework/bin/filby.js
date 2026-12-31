@@ -8,7 +8,7 @@ import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { renderMigration } from '../lib/migrations/render-migration.js';
 
 const USAGE = [
-  'Usage: filby <validate|preview> [directory ...]',
+  'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
   '       filby migrate --config <file>',
   '       filby export --config <file> --projection <name@version> --out <file>',
 ].join('\n');
@@ -38,8 +38,8 @@ async function main() {
 }
 
 async function check(args, command) {
-  const { positionals: directories } = parseOptions(args, { allowPositionals: true });
-  const results = await scan(directories.length > 0 ? directories : ['migrations']);
+  const { positionals: directories, values } = parseOptions(args, { allowPositionals: true, options: { 'csv-row-limit': { type: 'string' }, 'csv-byte-limit': { type: 'string' } } });
+  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csvRowLimit: toLimit(values, 'csv-row-limit'), csvByteLimit: toLimit(values, 'csv-byte-limit') });
   return command(results);
 }
 
@@ -73,6 +73,13 @@ async function exportCommand(args) {
   return true;
 }
 
+function toLimit(values, name) {
+  const value = values[name];
+  if (value === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(value)) throw new UsageError(`Option '--${name}' must be a whole number above zero`);
+  return Number(value);
+}
+
 function parseOptions(args, config) {
   try {
     return parseArgs({ args, ...config });
@@ -96,28 +103,28 @@ function readJson(file, description) {
   }
 }
 
-async function scan(directories) {
+async function scan(directories, options) {
   const results = [];
   for (const directory of directories) {
-    results.push(...await scanDirectory(path.resolve(directory)));
+    results.push(...await scanDirectory(path.resolve(directory), options));
   }
   return results;
 }
 
-async function scanDirectory(directory) {
+async function scanDirectory(directory, options) {
   try {
     const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
     return scanned
       .sort((a, b) => a.level - b.level)
-      .map((migration) => tryRenderMigration({ ...migration, directory, filename: label(path.join(directory, migration.filename)) }));
+      .map((migration) => tryRenderMigration({ ...migration, directory, filename: label(path.join(directory, migration.filename)) }, options));
   } catch (err) {
     return [{ error: describe(label(directory), err) }];
   }
 }
 
-function tryRenderMigration(migration) {
+function tryRenderMigration(migration, options) {
   try {
-    return { filename: migration.filename, sql: renderMigration(migration) };
+    return { filename: migration.filename, sql: renderMigration(migration, options) };
   } catch (err) {
     return { error: describe(migration.filename, err) };
   }

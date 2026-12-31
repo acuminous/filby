@@ -14,7 +14,7 @@ const REFUSED_TIME_ZONES = [
   "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
   "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
 ].join('\n');
-const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
+const usage = /^Usage: filby <validate\|preview> \[--csv-row-limit <rows>\] \[--csv-byte-limit <bytes>\] \[directory \.\.\.\]$/m;
 
 const REFUSED_QUERIES = [
   "test/cli/refused-query/001.no-query.yaml: /0 must have required property 'query'",
