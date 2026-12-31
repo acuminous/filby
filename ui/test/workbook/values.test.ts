@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { choicesFor, columnsOf, compareCells, failureOf, formatJson, formatList, normalise, parseList, readList, same, shownList, spelled, toCell } from '../../src/workbook/values';
+import { choicesFor, columnsOf, compareCells, failureOf, formatJson, formatList, normalise, parseList, readList, same, shownList, spelled, toCell, unhandledFields } from '../../src/workbook/values';
 import { DETAILS, ENUMS, FIELDS, GRADE, NAME, OPEN, PRICE, TAGS } from './fixtures';
 
 const columns = columnsOf({ fields: FIELDS }, ENUMS);
@@ -18,6 +18,30 @@ describe('columnsOf', () => {
   it('gives an enum field its list of values', () => {
     expect([...(column(GRADE).allowed ?? [])]).toEqual(['A', 'B', 'C']);
     expect(column(NAME).allowed).toBeNull();
+  });
+});
+
+describe('unhandledFields', () => {
+  const unhandled = (...types: string[]) => unhandledFields({ fields: types.map((type, index) => ({ name: `field ${index}`, type, key: false, nullable: true, since: null })) }).map(({ type }) => type);
+
+  it.each(['TIME WITH TIME ZONE', 'time  with time zone', 'TIMETZ', 'TIME(3) WITH TIME ZONE', 'timetz(3)', 'pg_catalog.timetz', 'TIMETZ[]', 'TIME WITH TIME ZONE[]', 'TIMETZ ARRAY'])('names a field that is a time of day with a time zone: %s', (type) => {
+    expect(unhandled(type)).toEqual([type]);
+  });
+
+  it.each(['BYTEA', 'bytea[]', 'INTERVAL', 'interval(3)', 'INTERVAL YEAR TO MONTH', 'INTERVAL DAY TO SECOND(3)', 'INTERVAL[]', 'POINT', 'point[]', 'CIRCLE', 'pg_catalog.interval'])('names a field whose value is not served as PostgreSQL writes it: %s', (type) => {
+    expect(unhandled(type)).toEqual([type]);
+  });
+
+  it.each(['TEXT[][]', 'INTEGER[3][3]', 'grade[] []'])('names a field that is an array of arrays: %s', (type) => {
+    expect(unhandled(type)).toEqual([type]);
+  });
+
+  it('names every such field of an entity, in the declared order', () => {
+    expect(unhandledFields({ fields: [{ name: 'code', type: 'TEXT', key: true, nullable: false, since: null }, { name: 'daily', type: 'TIMETZ', key: false, nullable: true, since: null }, { name: 'photo', type: 'BYTEA', key: false, nullable: true, since: null }] }).map(({ name }) => name)).toEqual(['daily', 'photo']);
+  });
+
+  it('names no field of the types the Workbook edits', () => {
+    expect(unhandled('TEXT', 'TEXT[]', 'INTEGER', 'NUMERIC(10,2)', 'BOOLEAN', 'JSONB', 'JSONB[]', 'DATE', 'TIME', 'TIME(3) WITHOUT TIME ZONE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMPTZ[]', 'grade', 'grade[]', 'UUID', 'TSTZRANGE', 'interval_kind', 'pointer')).toEqual([]);
   });
 });
 

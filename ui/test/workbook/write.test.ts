@@ -194,9 +194,9 @@ describe('the files written for a change set', () => {
   });
 
   it('writes a list as a PostgreSQL array, a number and a boolean as typed, and a value with a time zone completed', () => {
-    const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('at', 'TIMETZ'), field('tags', 'TEXT[]')], []);
-    added(sheet, null, { 0: 'A', 1: '{A,C}', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '09:00', 6: '{"sea view, \\"quiet\\"",b,"",NULL}' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,at,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00 Europe/London,09:00 +01:00,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
+    const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('tags', 'TEXT[]')], []);
+    added(sheet, null, { 0: 'A', 1: '{A,C}', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '{"sea view, \\"quiet\\"",b,"",NULL}' });
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00 Europe/London,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
   });
 
   it('writes an empty list apart from NULL', () => {
@@ -438,12 +438,5 @@ describe('the files written for a change that ends', () => {
     sheet.deleteRows([0]);
     expect(writeChangeSet(JUNE, [frame(sheet)]).files.map(({ name }) => name)).toEqual(['2027-prices.ends.csv']);
     expect(writeChangeSet(SUMMER, [frame(sheet)]).files.map(({ name }) => name)).toEqual(['2027-prices.ends-2.csv', '2027-prices.ends-2.ends.csv']);
-  });
-
-  it('completes a typed time of day with the offset of the zone when its own change set takes effect', () => {
-    const sheet = sheetOf('Opening', [field('code', 'TEXT', true), field('opens', 'TIME WITH TIME ZONE')], [{ code: 'A', opens: '09:00:00+01' }]);
-    sheet.edit([{ row: 0, column: 1, value: '10:00' }]);
-    const { files } = writeChangeSet({ ...JUNE, endDate: '2027-12-01' }, [frame(sheet)]);
-    expect(files.map(({ content }) => content)).toEqual(['fby_action,code,opens\nSET,A,10:00 +01:00\n', 'fby_action,code,opens\nSET,A,09:00:00+01\n']);
   });
 });

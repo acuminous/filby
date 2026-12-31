@@ -8,9 +8,6 @@ import { CODE, ENUMS, GRADE, NAME, PRICE, SEASON, TAGS, added, loadedSheet } fro
 
 const [DC, GS, PR] = [0, 1, 2];
 const LONDON = { zone: 'Europe/London', effective: new Date('2027-06-01T00:00:00+01:00') };
-const WINTER = { zone: 'Europe/London', effective: new Date('2027-01-01T00:00:00Z') };
-const KOLKATA = { zone: 'Asia/Kolkata', effective: new Date('2027-01-01T00:00:00Z') };
-const NEW_YORK = { zone: 'America/New_York', effective: new Date('2027-01-01T00:00:00Z') };
 
 const field = (name: string, type: string, key = false): EntityField => ({ name, type, key, nullable: !key, since: null });
 const column = (type: string) => columnsOf({ fields: [field('at', type)] }, ENUMS)[0] as ReturnType<typeof columnsOf>[number];
@@ -50,29 +47,13 @@ describe('what a cell sends', () => {
     expect(sent(column('TIMESTAMP WITH TIME ZONE'), text, LONDON)).toBe(text);
   });
 
-  it.each([
-    ['09:00', LONDON, '09:00 +01:00'],
-    ['09:00:30.5', LONDON, '09:00:30.5 +01:00'],
-    ['09:00', WINTER, '09:00 +00:00'],
-    ['09:00', KOLKATA, '09:00 +05:30'],
-    ['09:00', NEW_YORK, '09:00 -05:00'],
-    ['9:00 PM', NEW_YORK, '9:00 PM -05:00'],
-  ])('has the offset of the workbook at its effective date after a time of day that names none, because PostgreSQL takes no named zone there: %j', (text, workbook, expected) => {
-    for (const type of ['TIME WITH TIME ZONE', 'TIMETZ', 'time(3) with time zone']) expect(sent(column(type), text, workbook), type).toBe(expected);
-  });
-
-  it.each(['09:00+01', '09:00:00-05:30', '09:00Z', '09:00 UTC', '09:00 PST'])('leaves a time of day that names a zone as it stands: %j', (text) => {
-    expect(sent(column('TIMETZ'), text, LONDON)).toBe(text);
-  });
-
   it.each(['TSTZRANGE', 'TSTZMULTIRANGE'])('leaves a range of %s for the server to refuse', (type) => {
     expect(sent(column('TSTZRANGE'), '[2027-06-01 09:00,2027-06-02 09:00)', LONDON)).toBe('[2027-06-01 09:00,2027-06-02 09:00)');
     expect(sent(column(type), '2027-06-01 09:00', LONDON)).not.toContain('Europe/London');
   });
 
-  it('gives each value of a list of timestamps or times of day the zone it lacks', () => {
+  it('gives each value of a list of timestamps the zone it lacks', () => {
     expect(sent(column('TIMESTAMP WITH TIME ZONE[]'), '{"2027-06-01 09:00","2027-06-01 09:00+02",NULL,infinity}', LONDON)).toBe('{"2027-06-01 09:00 Europe/London","2027-06-01 09:00+02",NULL,infinity}');
-    expect(sent(column('TIMETZ[]'), '{09:00,10:00Z}', LONDON)).toBe('{"09:00 +01:00",10:00Z}');
     expect(sent(column('TIMESTAMPTZ[]'), '{}', LONDON)).toBe('{}');
   });
 
@@ -109,14 +90,14 @@ describe('the rows that Check sends', () => {
   });
 
   it('carry the time zone of the workbook on a value that names none', () => {
-    const sheet = new Sheet({ entity: { fields: [field('code', 'TEXT', true), field('opens', 'TIMESTAMP WITH TIME ZONE'), field('daily', 'TIMETZ')] }, enums: [] });
-    sheet.append([{ code: 'DC', opens: '2027-03-01T09:00:00.000Z', daily: '09:00:00+00' }]);
+    const sheet = new Sheet({ entity: { fields: [field('code', 'TEXT', true), field('opens', 'TIMESTAMP WITH TIME ZONE')] }, enums: [] });
+    sheet.append([{ code: 'DC', opens: '2027-03-01T09:00:00.000Z' }]);
     sheet.finish();
-    added(sheet, DC, { 0: 'GS', 1: '2027-03-01 09:00', 2: '10:00' });
-    sheet.edit([{ row: DC, column: 2, value: '08:30' }]);
+    added(sheet, DC, { 0: 'GS', 1: '2027-03-01 09:00' });
+    sheet.edit([{ row: DC, column: 1, value: '2027-03-02T09:00:00Z' }]);
     expect(requestOf(sheet, LONDON).body.rows).toEqual([
-      ['DC', '2027-03-01T09:00:00.000Z', '08:30 +01:00'],
-      ['GS', '2027-03-01 09:00 Europe/London', '10:00 +01:00'],
+      ['DC', '2027-03-02T09:00:00Z'],
+      ['GS', '2027-03-01 09:00 Europe/London'],
     ]);
   });
 });
