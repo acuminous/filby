@@ -44,7 +44,7 @@ export function endOf({ endDate, endTime, zone }: Pick<Properties, 'endDate' | '
   return endDate ? { date: endDate, time: clockOf(endTime ?? MIDNIGHT), zone } : undefined;
 }
 
-export function unwritable({ columns, set }: Pick<Frame, 'columns' | 'set'>): string[] {
+export function unwritable({ columns, set }: Frame): string[] {
   return columns.flatMap((column, index) => (column.kind === 'json' && set.some((cells) => (cells[index] ?? null) !== null) ? [column.name] : []));
 }
 
@@ -111,7 +111,7 @@ export function countsText({ added, changed, deleted }: Counts) {
     .join(', ');
 }
 
-function csvOf({ columns, set, deleted }: Pick<Frame, 'columns' | 'set' | 'deleted'>, workbook: { zone: string; effective: Date }) {
+function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effective: Date }) {
   const blank = columns.map(() => null);
   const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((column, index) => sent(column, cells[index] ?? null, workbook))]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
   return `${lines.map((line) => line.map(csvValue).join(',')).join('\n')}\n`;
