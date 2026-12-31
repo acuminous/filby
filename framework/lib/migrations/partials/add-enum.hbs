@@ -1,5 +1,5 @@
 -- add enum
-DO $$
+DO {{#quoted}}
 DECLARE
   v_existing TEXT;
   v_canonical TEXT;
@@ -22,7 +22,7 @@ BEGIN
       RAISE EXCEPTION 'Enum ''%'' already exists', {{literal name}};
   END;
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;
 
 INSERT INTO fby_enum (name, given_name, position, value) VALUES
 {{#values}}

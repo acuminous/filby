@@ -1,5 +1,5 @@
 -- drop enum
-DO $$
+DO {{#quoted}}
 DECLARE
   v_exists BOOLEAN;
 BEGIN
@@ -17,4 +17,4 @@ BEGIN
 
   DELETE FROM fby_enum WHERE name = {{literal (canonical name)}};
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

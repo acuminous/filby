@@ -26,7 +26,7 @@ export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked
 
 export type Properties = { date: string; time: string; zone: string; description: string; endDate: string; endTime: string };
 
-export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: number };
+export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: number; textTypes?: readonly string[] };
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
@@ -188,6 +188,7 @@ export class Workbook {
 
   #server: string;
   #limit: number;
+  #textTypes: readonly string[];
   #run = createQueue();
   #loads = new Map<string, AbortController>();
   #pageSize: Promise<number> | undefined;
@@ -200,12 +201,13 @@ export class Workbook {
   #held = false;
   #storingNow = 0;
 
-  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Settings) {
+  constructor(owner: Owner, { timezone, lockTimezone, rowLimit, textTypes = [] }: Settings) {
     this.owner = owner;
     this.zone = timezone;
     this.zoneLocked = lockTimezone;
     this.#server = owner.server;
     this.#limit = rowLimit;
+    this.#textTypes = textTypes;
     this.state = signal({ ...blank(timezone), stage: stash.enabled ? { status: 'opening' } : OPEN });
     if (stash.enabled) this.#reopen();
   }
@@ -567,7 +569,7 @@ export class Workbook {
     try {
       const [entity, enums, pageSize] = await Promise.all([getEntity(this.#server, tab.name, tab.version), listEnums(this.#server), this.#largestPage()]);
       if (!current()) return;
-      const unhandled = unhandledFields(entity);
+      const unhandled = unhandledFields(entity, enums, this.#textTypes);
       if (unhandled.length > 0) {
         this.remove(tab.key);
         return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });

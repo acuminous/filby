@@ -1,5 +1,5 @@
 -- drop hook
-DO $$
+DO {{#quoted}}
 DECLARE
   v_hook_id INTEGER;
 BEGIN
@@ -14,4 +14,4 @@ BEGIN
   DELETE FROM fby_hook
   WHERE id = v_hook_id;
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

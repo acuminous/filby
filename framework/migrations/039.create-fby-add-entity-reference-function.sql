@@ -69,8 +69,8 @@ BEGIN
   FROM unnest(p_fields, p_given_fields, v_key_fields) WITH ORDINALITY AS o (field, given_field, key_field, position)
   INNER JOIN fby_entity_field f ON f.entity_id = p_entity_id AND f.name = o.field
   INNER JOIN fby_entity_field k ON k.entity_id = v_referenced.id AND k.name = o.key_field
-  INNER JOIN pg_attribute fa ON fa.attrelid = to_regclass(format('%I', v_entity.table_name)) AND fa.attname = o.field
-  INNER JOIN pg_attribute ka ON ka.attrelid = to_regclass(format('%I', v_referenced.table_name)) AND ka.attname = o.key_field
+  INNER JOIN pg_attribute fa ON fa.attrelid = to_regclass(format('%I', v_entity.table_name)) AND fa.attname = o.field::name
+  INNER JOIN pg_attribute ka ON ka.attrelid = to_regclass(format('%I', v_referenced.table_name)) AND ka.attname = o.key_field::name
   WHERE fa.atttypid <> ka.atttypid
   ORDER BY o.position
   LIMIT 1;

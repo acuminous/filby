@@ -1458,6 +1458,7 @@ dialog.confirm a.file svg {
 
 .documents-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.5rem;
   min-height: 1.75rem;
@@ -1610,6 +1611,28 @@ dialog.confirm a.file svg {
 
 .filters .editor .values .input {
   width: 100%;
+}
+
+.filters .choices {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.filters .choices .pill .edit {
+  text-align: left;
+}
+
+.filters .choices .options input:disabled + .mono {
+  opacity: 0.45;
+}
+
+.filters .choices .editor {
+  max-height: none;
+}
+
+.filters .choices .options {
+  max-height: min(24rem, 50vh);
+  overflow: auto;
 }
 
 .filters .editor .btn {

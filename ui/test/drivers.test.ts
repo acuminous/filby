@@ -99,6 +99,17 @@ describe('drivers', () => {
         expect(workbook).toEqual({ timezone: 'UTC', lockTimezone: true, rowLimit: 250000, keepAlive: 120000 });
       });
 
+      it('tells the browser the types that the configuration gives the Workbook to edit as text, and nothing of them when it gives none', async () => {
+        expect((await told({ workbook: { timezone: 'UTC', textTypes: ['citext', 'MONEY', 'public.postcode', 'geometry(Point,4326)'] } })).workbook.textTypes).toEqual(['citext', 'MONEY', 'public.postcode', 'geometry(Point,4326)']);
+        expect((await told({ workbook: { timezone: 'UTC', textTypes: [] } })).workbook).toEqual({ timezone: 'UTC', lockTimezone: false, rowLimit: 100000, keepAlive: 120000 });
+      });
+
+      it.each(['TIME WITH TIME ZONE', 'time(3) with time zone', 'timetz', 'BYTEA', 'interval', 'INTERVAL YEAR TO MONTH', 'Point', 'CIRCLE', 'pg_catalog.bytea', 'citext[]', 'citext ARRAY', '', ' '])('rejects %j as a type for the Workbook to edit as text, whether or not a space has drafts', (type) => {
+        const refusal = 'Invalid config: /workbook/textTypes/1 must name a type that the Workbook can edit as text, which no list is, nor TIME WITH TIME ZONE, BYTEA, INTERVAL, POINT or CIRCLE';
+        expect(() => made({ workbook: { timezone: 'UTC', textTypes: ['citext', type] } })).toThrow(refusal);
+        expect(() => made({ workbook: { textTypes: ['citext', type] } }, [local])).toThrow(refusal);
+      });
+
       it('tells the browser to say that the user is active once in each tenth of the idle timeout, and no more than once a second', async () => {
         const keepAlive = async (idleTimeout: string) => (await told({ workbook: { timezone: 'UTC' }, sessions: { idleTimeout } })).workbook.keepAlive;
         expect(await keepAlive('1h')).toBe(360000);
@@ -185,6 +196,8 @@ describe('drivers', () => {
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 0 } })).toThrow('Invalid config: /workbook/rowLimit must be >= 1');
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 1.5 } })).toThrow('Invalid config: /workbook/rowLimit must be integer');
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: '100000' } })).toThrow('Invalid config: /workbook/rowLimit must be integer');
+        expect(() => made({ workbook: { timezone: 'UTC', textTypes: 'citext' } })).toThrow('Invalid config: /workbook/textTypes must be array');
+        expect(() => made({ workbook: { timezone: 'UTC', textTypes: [7] } })).toThrow('Invalid config: /workbook/textTypes/0 must be string');
         expect(() => made({ workbook: { timezone: 'UTC', limit: 5 } })).toThrow("Invalid config: /workbook must NOT have additional property 'limit'");
         expect(() => made({ workbook: { timezone: 'UTC' }, drafting: { rowLimit: 5 } })).toThrow("Invalid config: / must NOT have additional property 'drafting'");
       });

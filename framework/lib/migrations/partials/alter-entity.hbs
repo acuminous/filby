@@ -1,5 +1,5 @@
 -- alter entity
-DO $$
+DO {{#quoted}}
 DECLARE
   v_entity_id INTEGER;
   v_since INTEGER;
@@ -111,4 +111,4 @@ BEGIN
   END LOOP;
   {{/if}}
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;

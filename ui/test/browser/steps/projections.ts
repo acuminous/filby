@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 
 import type { FieldValue, Request, Row, Versioned } from '../support/dictionary.js';
 import { library } from '../support/library.js';
@@ -37,6 +37,19 @@ export default library()
   .then(['she sees the document\n$Documents', 'she sees the documents\n$Documents'], async ({ page }, documents: Row[]) => {
     await expectRows(page.locator('main table.documents'), documents, 'The documents she is shown', { rows: 'tr.opens' });
   })
+  .given('she has left out the $Property', leaveOut)
+  .when('she leaves out the $Property', leaveOut)
+  .when('she puts back what she left out', async ({ page }) => {
+    await properties(page).getByRole('button', { name: 'Remove exclude', exact: true }).click();
+  })
+  .when('she asks for the $Property alone', async ({ page }, property: string) => {
+    await choose(page, 'Include', property);
+  })
+  .then('each document in the response holds its $Properties alone', async ({ page }, properties: string[]) => {
+    await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'JSON', exact: true }).click();
+    const held = async () => (JSON.parse((await page.getByRole('region', { name: 'Response body' }).locator('pre').textContent()) ?? '[]') as Row[]).map((document) => Object.keys(document));
+    await expect.poll(held, { message: 'What each document in the response holds' }).toEqual([properties]);
+  })
   .when('she asks for the JSON view', async ({ page }) => {
     await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'JSON', exact: true }).click();
   })
@@ -54,6 +67,21 @@ export default library()
 
 async function list({ page, world }: Context) {
   await chooseFromMenu(page, environmentOf(world), 'Projections');
+}
+
+async function leaveOut({ page }: Context, property: string) {
+  await choose(page, 'Exclude', property);
+  await expect(properties(page).getByRole('button', { name: 'Remove exclude', exact: true }), `She has left out the ${property}`).toBeVisible();
+}
+
+async function choose(page: Page, kind: 'Include' | 'Exclude', property: string) {
+  await properties(page).getByRole('button', { name: kind, exact: true }).click();
+  await properties(page).getByRole('checkbox', { name: property, exact: true }).check();
+  await properties(page).getByRole('button', { name: 'Apply', exact: true }).click();
+}
+
+function properties(page: Page) {
+  return page.getByRole('group', { name: 'Properties' });
 }
 
 async function read({ page, world }: Context, projection: Versioned, changeSet: number, filter: FieldValue) {

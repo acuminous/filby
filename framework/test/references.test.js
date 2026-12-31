@@ -236,6 +236,14 @@ describe('References', () => {
         await refusesLater(t, [withField(AMENITY, 'Park Code', { type: 'INTEGER', references: 'Park@1' })], "Entity 'Amenity v1' field 'Park Code' is INTEGER, but it references field 'Code' of entity 'Park v1', which is TEXT");
       });
 
+      it('should refuse fields of different types whose names are longer than PostgreSQL keeps', async (t) => {
+        const code = `Code ${'x'.repeat(70)}`;
+        const parkCode = `Park Code ${'x'.repeat(70)}`;
+        await apply(t, { ...PARK, fields: { [code]: 'TEXT' }, key: [code] });
+
+        await refusesLater(t, [withField(AMENITY, parkCode, { type: 'INTEGER', references: 'Park@1' })], `Entity 'Amenity v1' field '${parkCode}' is INTEGER, but it references field '${code}' of entity 'Park v1', which is TEXT`);
+      });
+
       it('should refuse a text field that references an enum key', async (t) => {
         const parkCode = { operation: 'ADD_ENUM', name: 'Park Code', values: ['DC', 'GA'] };
 

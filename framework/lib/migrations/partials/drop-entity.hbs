@@ -1,5 +1,5 @@
 -- drop entity
-DO $$
+DO {{#quoted}}
 DECLARE
   v_entity_id INTEGER;
   v_count INTEGER;
@@ -60,4 +60,4 @@ BEGIN
 
   DROP FUNCTION {{identifier (aggregate name version)}};
 END;
-$$ LANGUAGE plpgsql;
+{{/quoted}} LANGUAGE plpgsql;
