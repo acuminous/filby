@@ -19,6 +19,7 @@ const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
 const DATABASE_SERVER = { host: '127.0.0.1', port: 5433, user: 'fby_example', password: 'fby_example' };
 const DRIVER = '@filby/in-memory-driver';
 const SERVER = 'parks-staging';
+const ZONE = 'Europe/London';
 const ORIGIN = 'http://ui.test';
 const FOLDER = 'data/migrations';
 const TAGS = ['a,b', 'say "hi"', ' padded ', 'back\\slash', '', null, 'NULL', 'null', '{curly}', 'two\nlines', 'tab\there', "it's", 'plain', 'plain'];
@@ -241,7 +242,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9], row[10]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
-    ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Faces east', null],
+    ['B2', 'Hillside', '2027-07-01 09:00:00+01:00', 'Faces east', null],
     ['C3', 'Orchard', null, null, '{"hookup":false}'],
   ]);
 });
@@ -386,9 +387,9 @@ test('a workbook that ends puts back the rows that were in force before it, from
     sorted([...parksBefore.filter((row) => !matches(row, renamed) && !matches(row, closed)), [...(rowOf(parksBefore, renamed).slice(0, 1) as Cell[]), 'Spring, the "offer"\nPark', ...rowOf(parksBefore, renamed).slice(2, 8), null], ['YY', 'Filey Brigg', 'Brigg Road', 'Filey', 'North Yorkshire', 'YO14 9ET', 'North East', '{}', '2028-03-01']]),
     beachesBefore.filter((row) => !matches(row, lost)).map((row) => (matches(row, beach) ? [row[0], row[1], '{Sandy}'] : row)),
     seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)),
-    sorted([...pitchesBefore.filter((row) => !matches(row, ['B2'])), ['B2', 'Spring hill', null, null, null], ['D4', 'Meadow', '2028-03-05T09:00:00.000Z', 'New for spring', null]]),
+    sorted([...pitchesBefore.filter((row) => !matches(row, ['B2'])), ['B2', 'Spring hill', null, null, null], ['D4', 'Meadow', '2028-03-05 09:00:00+00:00', 'New for spring', null]]),
   ];
-  expect(rowOf(pitchesBefore, ['B2']), 'The pitch before the workbook, which holds a moment and notes that run over two lines').toEqual(['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Line one\nLine two, with a comma', null]);
+  expect(rowOf(pitchesBefore, ['B2']), 'The pitch before the workbook, which holds a moment and notes that run over two lines').toEqual(['B2', 'Hillside', '2027-07-01 09:00:00+01:00', 'Line one\nLine two, with a comma', null]);
   expect(await inForce(names, starts), 'The rows in force from the moment the workbook takes effect').toEqual(between);
   expect(await inForce(names, new Date(ends.getTime() - 1)), 'The rows in force just before the workbook ends').toEqual(between);
   expect(between, 'The rows in force between the two moments, which differ from those before').not.toEqual(before);
@@ -465,6 +466,48 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
   expect(await plotsAt(ends), 'The plots in force from the moment the workbook ends, as Filby serves them').toEqual(served);
 });
 
+test('a tide is changed and deleted by the moment its key shows, and a time typed with no offset is in force as that moment in the time zone of the workbook', async () => {
+  const level = await nextLevel();
+  const properties = { description: 'Tides 2027', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
+  const { instant } = effectiveOf(properties);
+  const before = await tidesAt(instant);
+  expect(['SANDY_BAY 2027-03-28T05:38:00.000Z', 'SANDY_BAY 2027-10-31T01:52:00.000Z', 'HEADS_OF_AYR 2027-10-31T00:52:00.000Z'].map((tide) => before[tide]), 'The heights of three tides before the workbook, as Filby serves them').toEqual([0.9, 1.5, 1.1]);
+
+  const [tides] = (await opened(properties, ['Beach Tide'])) as unknown as [Tab];
+  set(tides, ['SANDY_BAY', '2027-03-28 06:38:00+01:00'], { height: '1.2' });
+  set(tides, ['SANDY_BAY', '2027-10-31 01:52:00+00:00'], { height: '1.7' });
+  remove(tides, ['HEADS_OF_AYR', '2027-10-31 01:52:00+01:00']);
+  add(tides, { beach_code: 'SANDY_BAY', at: '2027-06-01 09:00', tide: 'High', height: '4.1' });
+  add(tides, { beach_code: 'SANDY_BAY', at: '2027-01-15 09:00', tide: 'High', height: '4.2' });
+  add(tides, { beach_code: 'SANDY_BAY', at: '2027-10-31 01:30', tide: 'Low', height: '1.3' });
+  add(tides, { beach_code: 'SANDY_BAY', at: '2027-10-31 01:30+00', tide: 'Low', height: '1.4' });
+  const [skipped] = tides.sheet.addRows(null).added as [number];
+  expect(tides.sheet.edit([{ row: skipped, column: columnOf(tides, 'at'), value: '2027-03-28 01:30' }]).refused.map(({ message }) => message), 'Why a time the clocks skip in London is refused').toEqual(['2027-03-28 01:30 is not a time in Europe/London']);
+  tides.sheet.undo();
+  expect(tides.sheet.counts, 'The rows the workbook changes').toEqual({ added: 4, changed: 2, deleted: 1 });
+
+  const [inNewYork] = (await opened({ ...properties, zone: 'America/New_York' }, ['Beach Tide'])) as unknown as [Tab];
+  expect(find(inNewYork, ['SANDY_BAY', '2027-03-28 01:38:00-04:00']), 'The row of the same tide in a workbook in New York').toBe(find(tides, ['SANDY_BAY', '2027-03-28 06:38:00+01:00']));
+
+  expect(await failing([tides], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  expect(await create(writeChangeSet(properties, [framed(tides)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.tides-2027.beach-tide.csv`, `${level}.tides-2027.yaml`]);
+
+  const after = await tidesAt(instant);
+  const { 'HEADS_OF_AYR 2027-10-31T00:52:00.000Z': deleted, ...kept } = before;
+  expect(deleted, 'The height of the tide the workbook deleted').toBe(1.1);
+  expect(after, 'The tides in force, by beach and moment as Filby serves them, with the height of each').toEqual({
+    ...kept,
+    'SANDY_BAY 2027-03-28T05:38:00.000Z': 1.2,
+    'SANDY_BAY 2027-10-31T01:52:00.000Z': 1.7,
+    'SANDY_BAY 2027-06-01T08:00:00.000Z': 4.1,
+    'SANDY_BAY 2027-01-15T09:00:00.000Z': 4.2,
+    'SANDY_BAY 2027-10-31T00:30:00.000Z': 1.3,
+    'SANDY_BAY 2027-10-31T01:30:00.000Z': 1.4,
+  });
+  expect(await tidesAt(new Date(instant.getTime() - 1)), 'The tides in force just before the workbook takes effect').toEqual(before);
+});
+
 async function nextLevel() {
   const levels = (await readdir(migrations)).map((name) => Number.parseInt(name, 10)).filter(Number.isInteger);
   return String(Math.max(...levels) + 1).padStart(4, '0');
@@ -527,20 +570,30 @@ async function plotsAt(effective: Date) {
   return Object.fromEntries(records.map(({ code, ...rest }) => [code, rest]));
 }
 
+async function tidesAt(effective: Date) {
+  const [{ base, page, records }] = await pages('Beach Tide', effective);
+  if (base === null) return {};
+  const { total } = await page(base, 1, 1000);
+  const rest = await Promise.all(Array.from({ length: Math.ceil(total / 1000) - 1 }, (_, index) => page(base, index + 2, 1000)));
+  const tides = [...records, ...rest.flatMap((each) => each.records)];
+  expect(tides.length, 'The number of tides Filby served').toBe(total);
+  return Object.fromEntries(tides.map(({ beach_code, at, height }) => [`${beach_code} ${at}`, height]));
+}
+
 async function notesOf(code: string, effective: Date) {
   const [{ records }] = await pages('Pitch', effective);
   return records.find((record) => record.code === code)?.notes;
 }
 
-async function load(name: string, effective: Date): Promise<Tab> {
+async function load(name: string, effective: Date, zone = ZONE): Promise<Tab> {
   const [entity, enums, [{ base, page }]] = await Promise.all([read<EntityDeclaration>(entityRoute(name)), read<EnumDeclaration[]>('/enums'), pages(name, effective)]);
-  const loaded = await loadSheet({ source: { base: async () => base, page }, limit: 100000, pageSize: 1000, open: () => new Sheet({ entity, enums }), run: createQueue(), onProgress: () => {}, signal: new AbortController().signal });
+  const loaded = await loadSheet({ source: { base: async () => base, page }, limit: 100000, pageSize: 1000, open: () => new Sheet({ entity, enums, zone }), run: createQueue(), onProgress: () => {}, signal: new AbortController().signal });
   if (loaded.status !== 'loaded') throw new Error(`${name} has too many rows`);
   return { name, sheet: loaded.sheet };
 }
 
 function opened(properties: Properties, names: string[]) {
-  return Promise.all(names.map((name) => load(name, effectiveOf(properties).instant))) as Promise<[Tab, Tab, Tab, Tab, Tab]>;
+  return Promise.all(names.map((name) => load(name, effectiveOf(properties).instant, properties.zone))) as Promise<[Tab, Tab, Tab, Tab, Tab]>;
 }
 
 async function inForce(names: string[], effective: Date) {
@@ -607,7 +660,6 @@ function failing(tabs: Tab[], properties: Properties) {
   return Promise.all(
     tabs.map(({ name, sheet }) =>
       checkSheet(sheet, {
-        zone: properties.zone,
         effective: instant,
         send: async (rows) => {
           const response = await ask(`/admin${entityRoute(name)}/preprocess`, { method: 'POST', body: JSON.stringify(rows) });

@@ -196,7 +196,7 @@ describe('the files written for a change set', () => {
   it('writes a list as a PostgreSQL array, a number and a boolean as typed, and a value with a time zone completed', () => {
     const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('tags', 'TEXT[]')], []);
     added(sheet, null, { 0: 'A', 1: '{A,C}', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '{"sea view, \\"quiet\\"",b,"",NULL}' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00 Europe/London,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00:00+00:00,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
   });
 
   it('writes an empty list apart from NULL', () => {

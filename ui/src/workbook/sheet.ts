@@ -1,5 +1,5 @@
 import type { Document, EntityDeclaration, EnumDeclaration, Reference } from '../types';
-import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, failureOf, normalise, same, toCell } from './values';
+import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, enteredCell, failureOf, normalise, same, shownCell, toCell } from './values';
 
 export type Selection = { rows: readonly number[] | 'all'; columns: readonly number[] | 'all' };
 
@@ -9,7 +9,7 @@ export type Origin = 'typed' | 'pasted';
 
 export type CellEdit = { row: number; column: number; value: string | null };
 
-export type Refusal = { row: number; column: number; reason: 'key' | 'deleted' | 'enum' | 'json'; message?: string };
+export type Refusal = { row: number; column: number; reason: 'key' | 'deleted' | 'enum' | 'json' | 'time'; message?: string };
 
 export type Change = { rows: ReadonlySet<number>; cells: readonly { row: number; column: number }[]; structure: boolean; added: readonly number[]; refused: readonly Refusal[]; marked: boolean };
 
@@ -27,7 +27,7 @@ export type StoredSheet = {
   added: { after: string[] | null; cells: Record<string, string> }[];
 };
 
-export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'> & Partial<Reference>; enums: EnumDeclaration[] };
+export type SheetOptions = { entity: Pick<EntityDeclaration, 'fields'> & Partial<Reference>; enums: EnumDeclaration[]; zone?: string };
 
 type Run = { after: number | null; rows: { row: number; cells: Cell[] }[] };
 
@@ -67,8 +67,10 @@ export class Sheet {
   #nextAdded = -1;
   #loading = true;
   #version = 0;
+  #zone: string;
 
-  constructor({ entity, enums }: SheetOptions) {
+  constructor({ entity, enums, zone = 'UTC' }: SheetOptions) {
+    this.#zone = zone;
     this.columns = columnsOf(entity, enums);
     this.keyCount = this.columns.filter(({ key }) => key).length;
     this.entity = entity.name !== undefined && entity.version !== undefined ? { name: entity.name, version: entity.version } : undefined;
@@ -122,7 +124,7 @@ export class Sheet {
     if (!this.#loading) throw new Error('The sheet has finished loading');
     return this.#unrecorded((step) => {
       for (const record of records) {
-        const cells = this.columns.map((column) => toCell(column, record[column.name]));
+        const cells = this.columns.map((column) => shownCell(column, toCell(column, record[column.name]), this.#zone));
         const row = this.#base.length;
         const empty = cells.flatMap((cell, column) => (cell === null && (record[this.columns[column]?.name ?? ''] ?? null) !== null ? [column] : []));
         if (empty.length > 0) this.#empty.set(row, empty);
@@ -138,6 +140,17 @@ export class Sheet {
     this.#loading = false;
     this.#version++;
     return this.#unrecorded(() => {});
+  }
+
+  rezone(zone: string): Change {
+    return this.#unrecorded((step) => {
+      if (zone === this.#zone) return;
+      this.#zone = zone;
+      const zoned = this.columns.flatMap((column, index) => (column.zoned ? [{ column, index }] : []));
+      if (zoned.length === 0) return;
+      for (const cells of this.#base) for (const { column, index } of zoned) cells[index] = shownCell(column, cells[index] ?? null, zone);
+      step.structure = this.#base.length > 0;
+    });
   }
 
   has(row: number) {
@@ -530,8 +543,13 @@ export class Sheet {
     const declared = this.columns[column];
     if (!declared || !this.has(row)) return;
     const step = this.#now();
-    const value = normalise(declared, text);
+    const entered = enteredCell(declared, normalise(declared, text), this.#zone);
     const fixed = this.#deleted.has(row) ? 'deleted' : row >= 0 && declared.key ? 'key' : undefined;
+    if ('refused' in entered) {
+      step.refused.push({ row, column, reason: fixed ?? 'time', message: entered.refused });
+      return;
+    }
+    const { value } = entered;
     if (fixed) {
       if (!same(declared, this.value(row, column), value)) step.refused.push({ row, column, reason: fixed });
       return;

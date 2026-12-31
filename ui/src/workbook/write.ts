@@ -1,5 +1,4 @@
 import type { Reference } from '../types';
-import { sent } from './check';
 import type { Counts, Sheet } from './sheet';
 import type { Cell, Column } from './values';
 import { instantOf, offsetAt } from './zones';
@@ -96,7 +95,7 @@ export function writeChangeSet(properties: Properties, frames: readonly Frame[])
     title,
     comment: [`Effective ${properties.date} ${clockOf(properties.time)}${end ? ` until ${end.date} ${end.time}` : ''} ${properties.zone}.`, ...frames.map(({ entity, counts }) => `${titleOf(entity)}: ${countsText(counts)}.`)].join(' '),
     migration: { name: `${slug}.yaml`, content: migration.join('\n') },
-    files: changeSets.flatMap(({ instant, written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame, { zone: properties.zone, effective: instant }) }))),
+    files: changeSets.flatMap(({ written }) => written.map(({ frame, name }) => ({ name, content: csvOf(frame) }))),
   };
 }
 
@@ -111,9 +110,9 @@ export function countsText({ added, changed, deleted }: Counts) {
     .join(', ');
 }
 
-function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effective: Date }) {
+function csvOf({ columns, set, deleted }: Frame) {
   const blank = columns.map(() => null);
-  const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((column, index) => sent(column, cells[index] ?? null, workbook))]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
+  const lines = [[ACTION, ...columns.map(({ name }) => name)], ...set.map((cells) => ['SET', ...columns.map((_, index) => cells[index] ?? null)]), ...deleted.map((key) => ['DELETE', ...blank.map((_, index) => key[index] ?? null)])];
   return `${lines.map((line) => line.map(csvValue).join(',')).join('\n')}\n`;
 }
 

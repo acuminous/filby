@@ -249,6 +249,7 @@ export class Workbook {
     const effective = effectiveOf(wanted);
     const settle = (change: Partial<State>) => {
       this.#put(change);
+      for (const { load } of this.state.value.tabs) if (load.status === 'ready') load.sheet.rezone(this.state.value.zone);
       this.#keep();
     };
     if (before.tabs.length === 0) return settle({ ...wanted, refusal: undefined });
@@ -317,7 +318,7 @@ export class Workbook {
     };
     show({ status: 'checking' });
     try {
-      const failures = await checkSheet(sheet, { zone: this.state.value.zone, effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
+      const failures = await checkSheet(sheet, { effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
       show(failures === 0 ? { status: 'passed', version: sheet.version } : undefined);
       return failures;
     } catch (err) {
@@ -574,11 +575,12 @@ export class Workbook {
         this.remove(tab.key);
         return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });
       }
-      const open = () => new Sheet({ entity, enums });
+      const open = () => new Sheet({ entity, enums, zone: this.state.value.zone });
       const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
       if (!current()) return;
       if (loaded.status === 'loaded') {
         const { sheet, base } = loaded;
+        sheet.rezone(this.state.value.zone);
         if (tab.kept && (base !== tab.kept.base || sheet.restore(tab.kept.work) > 0)) return this.#empty({ status: 'changed', entities: [titleOf(tab)] });
         this.#watched.set(
           tab.key,

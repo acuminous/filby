@@ -216,7 +216,7 @@ describe('checking a tab of the workbook', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('completes a value that names no time zone with the time zone of the workbook', async () => {
+  it('gives a value that names no time zone the offset of the time zone of the workbook, in the cell and in what Check sends', async () => {
     const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
     const declaration = entity({ name: 'Event', fields: [field('code', 'TEXT', { key: true }), field('starts', 'TIMESTAMP WITH TIME ZONE')] });
     const events = { declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'FAIR', starts: '2027-07-01T09:00:00.000Z' }] };
@@ -234,7 +234,30 @@ describe('checking a tab of the workbook', () => {
     type(1, 1, '2027-07-04 18:00');
     fireEvent.click(check());
     await waitFor(() => expect(preprocess).toHaveBeenCalledTimes(1));
-    expect(preprocess.mock.calls[0]?.[1]).toEqual({ effective: '2027-07-01T04:00:00.000Z', compare: false, fields: ['code', 'starts'], rows: [['GALA', '2027-07-04 18:00 America/New_York']] });
-    expect(cell(1, 1).textContent).toBe('2027-07-04 18:00');
+    expect(preprocess.mock.calls[0]?.[1]).toEqual({ effective: '2027-07-01T04:00:00.000Z', compare: false, fields: ['code', 'starts'], rows: [['GALA', '2027-07-04 18:00:00-04:00']] });
+    expect(cell(1, 1).textContent).toBe('2027-07-04 18:00:00-04:00');
+    expect(cell(0, 1).textContent).toBe('2027-07-01 05:00:00-04:00');
+  });
+
+  it('shows the dates and times in force in a new time zone without a change, and leaves a typed one meaning the same moment', async () => {
+    const declaration = entity({ name: 'Event', fields: [field('code', 'TEXT', { key: true }), field('starts', 'TIMESTAMP WITH TIME ZONE')] });
+    const events = { declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'FAIR', starts: '2027-07-01T09:00:00.000Z' }] };
+    await open({ entities: [events], timezone: 'Europe/London' });
+    await describeWorkbook('2027-07-01');
+    add('Event');
+    await loaded('Event');
+    await screen.findByRole('grid', { name: 'Event' });
+    expect(cell(0, 1).textContent).toBe('2027-07-01 10:00:00+01:00');
+    fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
+    await waitFor(() => expect(cell(0, 1).textContent).toBe('2027-07-01 05:00:00-04:00'));
+    expect(screen.queryByRole('img', { name: 'Has changes' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+    fireEvent.keyDown(grid(), { key: 'G' });
+    fireEvent.input(editor(), { target: { value: 'GALA' } });
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    type(1, 1, '2027-07-04 18:00');
+    fireEvent.change(box('Time zone'), { target: { value: 'UTC' } });
+    await waitFor(() => expect(cell(0, 1).textContent).toBe('2027-07-01 09:00:00+00:00'));
+    expect(cell(1, 1).textContent).toBe('2027-07-04 18:00:00-04:00');
   });
 });

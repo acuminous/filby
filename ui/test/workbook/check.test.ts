@@ -1,67 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { EntityField } from '../../src/types';
-import { type Rows, checkSheet, requestOf, sent } from '../../src/workbook/check';
+import { type Rows, checkSheet, requestOf } from '../../src/workbook/check';
 import { Sheet } from '../../src/workbook/sheet';
-import { columnsOf } from '../../src/workbook/values';
-import { CODE, ENUMS, GRADE, NAME, PRICE, SEASON, TAGS, added, loadedSheet } from './fixtures';
+import { CODE, GRADE, NAME, PRICE, SEASON, TAGS, added, loadedSheet } from './fixtures';
 
 const [DC, GS, PR] = [0, 1, 2];
 const LONDON = { zone: 'Europe/London', effective: new Date('2027-06-01T00:00:00+01:00') };
 
 const field = (name: string, type: string, key = false): EntityField => ({ name, type, key, nullable: !key, since: null });
-const column = (type: string) => columnsOf({ fields: [field('at', type)] }, ENUMS)[0] as ReturnType<typeof columnsOf>[number];
 const passing = () => vi.fn(async (_: Rows) => ({ failures: [] }));
-
-describe('what a cell sends', () => {
-  it.each([
-    ['TEXT', 'Devon Cliffs', 'Devon Cliffs'],
-    ['TEXT', '2027-06-01 09:00', '2027-06-01 09:00'],
-    ['INTEGER', ' 12', ' 12'],
-    ['JSONB', '{"a":1}', '{"a":1}'],
-    ['TIMESTAMP', '2027-06-01 09:00', '2027-06-01 09:00'],
-    ['TIMESTAMP WITHOUT TIME ZONE', '2027-06-01 09:00', '2027-06-01 09:00'],
-    ['TIME', '09:00', '09:00'],
-    ['DATE', '2027-06-01', '2027-06-01'],
-  ])('is the text of a %s cell as it stands: %j', (type, text, expected) => {
-    expect(sent(column(type), text, LONDON)).toBe(expected);
-  });
-
-  it('is nothing for a blank cell of any type', () => {
-    for (const type of ['TEXT', 'TEXT[]', 'TIMESTAMP WITH TIME ZONE']) expect(sent(column(type), null, LONDON)).toBeNull();
-  });
-
-  it.each([
-    ['2027-06-01 09:00', '2027-06-01 09:00 Europe/London'],
-    ['2027-06-01T09:00:00', '2027-06-01T09:00:00 Europe/London'],
-    ['2027-06-01T09:00:00.250', '2027-06-01T09:00:00.250 Europe/London'],
-    ['2027-06-01', '2027-06-01 Europe/London'],
-    ['1 June 2027 09:00', '1 June 2027 09:00 Europe/London'],
-    ['2027-06-01 9:00 PM', '2027-06-01 9:00 PM Europe/London'],
-    ['2027-06-01 09:00 ', '2027-06-01 09:00 Europe/London'],
-  ])('has the time zone of the workbook after a value for a field with a time zone that names none: %j', (text, expected) => {
-    for (const type of ['TIMESTAMP WITH TIME ZONE', 'timestamp with time zone', 'TIMESTAMPTZ', 'TIMESTAMP(3) WITH TIME ZONE', 'timestamptz(0)']) expect(sent(column(type), text, LONDON), type).toBe(expected);
-  });
-
-  it.each(['2027-06-01T09:00:00Z', '2027-06-01T09:00:00.000Z', '2027-06-01 09:00z', '2027-06-01 09:00+01', '2027-06-01 09:00:00+01:00', '2027-06-01T09:00:00-0500', '2027-06-01 09:00 -05:30', '2027-06-01 09:00 UTC', '2027-06-01 09:00 utc', '2027-06-01 09:00 BST', '2027-06-01 09:00 Europe/London', '2027-06-01 09:00 America/Argentina/Buenos_Aires', '2027-06-01 09:00 Etc/GMT+5', 'infinity', '-infinity', 'Infinity', 'epoch'])('leaves a value that names a zone, or needs none, as it stands: %j', (text) => {
-    expect(sent(column('TIMESTAMP WITH TIME ZONE'), text, LONDON)).toBe(text);
-  });
-
-  it.each(['TSTZRANGE', 'TSTZMULTIRANGE'])('leaves a range of %s for the server to refuse', (type) => {
-    expect(sent(column('TSTZRANGE'), '[2027-06-01 09:00,2027-06-02 09:00)', LONDON)).toBe('[2027-06-01 09:00,2027-06-02 09:00)');
-    expect(sent(column(type), '2027-06-01 09:00', LONDON)).not.toContain('Europe/London');
-  });
-
-  it('gives each value of a list of timestamps the zone it lacks', () => {
-    expect(sent(column('TIMESTAMP WITH TIME ZONE[]'), '{"2027-06-01 09:00","2027-06-01 09:00+02",NULL,infinity}', LONDON)).toBe('{"2027-06-01 09:00 Europe/London","2027-06-01 09:00+02",NULL,infinity}');
-    expect(sent(column('TIMESTAMPTZ[]'), '{}', LONDON)).toBe('{}');
-  });
-
-  it.each(['{sea,cliff}', '{"a \\"quoted\\" value","back\\\\slash","a,b"}', '{"NULL",NULL,""}', '{}'])('is a list as the sheet holds it, which is how PostgreSQL writes an array: %j', (text) => {
-    expect(sent(column('TEXT[]'), text, LONDON)).toBe(text);
-    expect(sent(column('grade[]'), text, LONDON)).toBe(text);
-  });
-});
 
 describe('the rows that Check sends', () => {
   it('are the added and changed rows, whole, under the names of their fields, with nothing compared', () => {
@@ -89,15 +37,22 @@ describe('the rows that Check sends', () => {
     expect(requestOf(sheet, LONDON)).toMatchObject({ rows: [], body: { rows: [] } });
   });
 
-  it('carry the time zone of the workbook on a value that names none', () => {
-    const sheet = new Sheet({ entity: { fields: [field('code', 'TEXT', true), field('opens', 'TIMESTAMP WITH TIME ZONE')] }, enums: [] });
-    sheet.append([{ code: 'DC', opens: '2027-03-01T09:00:00.000Z' }]);
+  it('carry each date and time as its cell shows it, with its offset', () => {
+    const sheet = new Sheet({ entity: { fields: [field('code', 'TEXT', true), field('opens', 'TIMESTAMP WITH TIME ZONE'), field('name', 'TEXT')] }, enums: [], zone: 'Europe/London' });
+    sheet.append([
+      { code: 'DC', opens: '2027-03-01T09:00:00.000Z', name: 'Devon Cliffs' },
+      { code: 'PR', opens: '2027-06-01T08:00:00.000Z', name: 'Primrose' },
+    ]);
     sheet.finish();
-    added(sheet, DC, { 0: 'GS', 1: '2027-03-01 09:00' });
-    sheet.edit([{ row: DC, column: 1, value: '2027-03-02T09:00:00Z' }]);
+    added(sheet, 1, { 0: 'GS', 1: '2027-06-01 09:00' });
+    sheet.edit([
+      { row: 0, column: 1, value: '2027-03-02T09:00:00Z' },
+      { row: 1, column: 2, value: 'Primrose Valley' },
+    ]);
     expect(requestOf(sheet, LONDON).body.rows).toEqual([
-      ['DC', '2027-03-02T09:00:00Z'],
-      ['GS', '2027-03-01 09:00 Europe/London'],
+      ['DC', '2027-03-02T09:00:00Z', 'Devon Cliffs'],
+      ['PR', '2027-06-01 09:00:00+01:00', 'Primrose Valley'],
+      ['GS', '2027-06-01 09:00:00+01:00', null],
     ]);
   });
 });

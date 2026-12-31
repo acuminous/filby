@@ -49,7 +49,6 @@ async function check() {
   const started = performance.now();
   const sizes = { rows: 0, bytes: 0, built: 0, answered: 0 };
   const failures = await checkSheet(sheet, {
-    zone: 'Europe/London',
     effective: new Date('2027-06-01T00:00:00Z'),
     send: async (rows) => {
       Object.assign(sizes, { rows: rows.rows.length, bytes: new Blob([JSON.stringify(rows)]).size, built: performance.now() - started });
