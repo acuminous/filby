@@ -451,6 +451,21 @@ describe('Relations', () => {
       deq(park, { code: 'PV', seasons: [{ park: { name: 'Primrose Valley' } }] });
     });
 
+    it('should respond with 400 for fby_shallow at a lookup without fields, which would be left with nothing in it', async (t) => {
+      const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { ...PARK, fields: [], nest: { seasons: { entity: 'season@1', on: { park_code: 'code' } } } } } }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, ADD_PARK_CHANGE_SET);
+
+      await assertRefused(SEASONS, 'fby_include=park.fby_shallow', "Relation 'park' would be left with nothing in it, so it must keep at least one of 'park.seasons'");
+    });
+
+    it('should serve the key fields alone for fby_shallow at a level that serves no other field', async (t) => {
+      const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', version: 1, root: 'park@1', fields: ['code'], parameters: { code: { field: 'code' } }, nest: { seasons: { entity: 'season@1', on: { park_code: 'code' }, fields: ['type', 'start'], nest: { rates: RATES } } } }]);
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=fby_shallow&code=PV'), [{ code: 'PV' }]);
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z' }] }]);
+    });
+
     it('should give requests for the same levels one canonical query, on the redirect and on the links', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
       const changeSetId = await getChangeSetId('2019 Parks');
@@ -638,6 +653,13 @@ describe('Relations', () => {
 
         const { parameters } = await getOperation('/projections/Parks/v1');
         deq(parameters.filter(({ name }) => ['fby_include', 'fby_exclude'].includes(name)).map(({ name, schema }) => [name, schema.items.enum]), [['fby_include', ['code', 'fby_shallow']]]);
+      });
+
+      it('should list fby_shallow for a relation without fields', async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_EMPTY_SEASONS_PROJECTION);
+
+        const { parameters } = await getOperation('/projections/Parks/v1');
+        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'name', 'seasons', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'seasons.park', 'seasons.park.name', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow', 'seasons.park.fby_shallow']);
       });
 
       it('should keep describing the default response, with every relation that was required still required', async (t) => {
