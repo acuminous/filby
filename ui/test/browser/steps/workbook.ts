@@ -29,14 +29,21 @@ export default library()
     await expect(menu.getByRole('link', { name: /^Entities/ }), `The menu of the ${environment.called}`).toBeVisible();
     await expect(workbookIn(menu), `The Workbook in the menu of the ${environment.called}`).toHaveCount(0);
   })
-  .given('she has closed Edit', closeEdit)
-  .when('she closes Edit', closeEdit)
+  .when('she closes Edit$', async ({ page, world }) => {
+    await opener(page, environmentOf(world).space).click();
+  })
+  .when('she closes Edit with the keyboard', async ({ page, world }) => {
+    const edit = opener(page, environmentOf(world).space);
+    await tabTo(page, edit, 'Edit');
+    await page.keyboard.press('Enter');
+    await expect(edit, 'Edit').toHaveAttribute('aria-expanded', 'false');
+  })
   .when('she opens Edit$', async ({ page, world }) => {
     await opener(page, environmentOf(world).space).click();
   })
   .when('she opens Edit with the keyboard', async ({ page, world }) => {
     const edit = opener(page, environmentOf(world).space);
-    await tabTo(page, edit, 'Edit');
+    await expect(edit, 'Edit').toBeFocused();
     await page.keyboard.press('Enter');
     await expect(edit, 'Edit').toHaveAttribute('aria-expanded', 'true');
   })
@@ -282,12 +289,6 @@ async function turnTo({ page }: Context, name: string) {
 
 async function maximise({ page }: Context) {
   await page.getByRole('button', { name: 'Maximise', exact: true }).click();
-}
-
-async function closeEdit({ page, world }: Context) {
-  const edit = opener(page, environmentOf(world).space);
-  await edit.click();
-  await expect(edit, 'Edit').toHaveAttribute('aria-expanded', 'false');
 }
 
 async function tabTo(page: Page, target: Locator, name: string) {

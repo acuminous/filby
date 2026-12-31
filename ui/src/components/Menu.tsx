@@ -56,7 +56,7 @@ export function Menu({ servers, viewed, section }: Props) {
           return (
             <section key={space} class="space" aria-label={space}>
               <h2>{space}</h2>
-              {members[0]?.workbook && <Edit server={members[0]} open={editing.value[space] ?? space === viewed?.space} current={members[0].id === viewed?.id && section === 'workbook'} onToggle={(open) => (editing.value = { ...editing.value, [space]: open })} />}
+              {members[0]?.workbook && <Edit server={members[0]} open={editing.value[space] ?? true} current={members[0].id === viewed?.id && section === 'workbook'} onToggle={(open) => (editing.value = { ...editing.value, [space]: open })} />}
               {entries}
             </section>
           );

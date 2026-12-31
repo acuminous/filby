@@ -32,7 +32,8 @@ Rule: The Workbook is offered under Edit, above the environments of a space, to 
     Scenario: She reaches the Workbook with the keyboard alone
 
         Given she has signed in
-        And she has closed Edit
+        When she closes Edit with the keyboard
+        Then Park DB keeps the Workbook out of sight
         When she opens Edit with the keyboard
         And she chooses the Workbook with the keyboard
         Then she is in the Workbook
