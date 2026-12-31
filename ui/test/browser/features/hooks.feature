@@ -32,7 +32,7 @@ Scenario: A hook that watches one projection notifies of that projection alone
 Scenario: A hook that watches every projection notifies of each version of each one
 
     When she looks at the httpbin/add-projection hook
-    Then she sees that it notifies of 9 projections, including
+    Then she sees that it notifies of 10 projections, including
     --------
     Parks v1
     Parks v2

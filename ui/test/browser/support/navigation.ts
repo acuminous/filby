@@ -6,6 +6,7 @@ import type { Environment } from './holidayPark.js';
 export const addresses = {
   projections: (environment: Environment) => `/${environment.id}/projections`,
   projection: (environment: Environment, projection: Versioned) => `/${environment.id}/projections/${versioned(projection)}`,
+  design: (environment: Environment, projection: Versioned) => `${addresses.projection(environment, projection)}/design`,
   documents: (environment: Environment, projection: Versioned, changeSet: number, filter: FieldValue) => `${addresses.projection(environment, projection)}/change-sets/${changeSet}?${query(filter)}`,
   entity: (environment: Environment, entity: Versioned) => `/${environment.id}/entities/${versioned(entity)}`,
   timeline: (environment: Environment, entity: Versioned, key: FieldValue) => `${addresses.entity(environment, entity)}?${query(key)}`,

@@ -1,0 +1,10 @@
+- operation: ADD_PROJECTION
+  name: Parks by Region
+  description: The number of parks in each region
+  dependencies:
+    - entity: Park@1
+  query: |-
+    SELECT region, count(*)::integer AS parks
+    FROM get_park_v1_aggregate(fby_change_set_id)
+    GROUP BY region
+    ORDER BY region

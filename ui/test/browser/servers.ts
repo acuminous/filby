@@ -4,10 +4,12 @@ import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
+import { Filby } from '@filby/framework';
 import { Client } from 'pg';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
 const EXAMPLE = path.join(REPOSITORY, 'examples', 'holiday-park');
+const MIGRATIONS = [path.join(REPOSITORY, 'examples', 'migrations'), path.join(import.meta.dirname, 'migrations')];
 const DATABASE_SERVER = { port: 5433, user: 'fby_example', password: 'fby_example', database: 'fby_example' };
 const STOP_TIMEOUT = 10000;
 
@@ -22,6 +24,7 @@ export default async function start() {
     stops.push(() => close(receiver));
     await recreate(database);
     stops.push(() => drop(database));
+    await migrate(database);
     const port = await freePort();
     const example = await startExample({ PORT: String(port), PGPORT: String(DATABASE_SERVER.port), PGDATABASE: database, WEBHOOK_URL: `http://127.0.0.1:${portOf(receiver)}` });
     stops.push(() => end(example));
@@ -49,6 +52,15 @@ async function recreate(database: string) {
     await client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
     await client.query(`CREATE DATABASE ${database}`);
   });
+}
+
+async function migrate(database: string) {
+  const filby = new Filby({ database: { ...DATABASE_SERVER, database }, migrations: MIGRATIONS, notifications: { listen: false } } as never);
+  try {
+    await filby.init();
+  } finally {
+    await filby.stop();
+  }
 }
 
 async function drop(database: string) {
