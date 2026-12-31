@@ -534,6 +534,23 @@ describe('signing out', () => {
     expect(await held()).toMatchObject([{ tabs: [{ name: 'Park', kept: { work: { changed: [{ cells: { name: 'Typed' } }, { cells: { name: 'Later' } }] } } }, { name: 'Beach' }] }]);
   });
 
+  it('says why she is still signed in when she had said yes and the server could not sign her out, and keeps the stored work', async () => {
+    const { held } = keeping();
+    const opened = await open();
+    await work(opened);
+    answering(/\/sign-out$/, async () => {
+      throw new TypeError('Load failed');
+    });
+    signOut();
+    await waitFor(() => expect(dialogue().heading).toBe('Sign out'));
+    dialogue().press('Sign out');
+    expect((await within(screen.getByRole('complementary')).findByRole('alert')).textContent).toBe('Load failed');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    expect(tabs()).toEqual(['Park', 'Beach']);
+    expect(await held()).toHaveLength(1);
+  });
+
   it('says 1 row for one', async () => {
     keeping();
     const { workbook } = await open();

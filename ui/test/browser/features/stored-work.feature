@@ -91,6 +91,16 @@ Rule: Signing out clears the workbook, and asks first when it has changes
         Then she is signed in as Rose Tyler
         And the name of HEADS_OF_AYR reads Ayr Heads
 
+    Scenario: A sign-out that fails says why, and keeps her signed in with the workbook as it was
+
+        Given she has changed the name of HEADS_OF_AYR to Ayr Heads
+        And signing out will fail because The repository is not answering
+        When she signs out
+        And she answers Sign out
+        Then she is told that she was not signed out because The repository is not answering
+        And she is signed in as Rose Tyler
+        And the name of HEADS_OF_AYR reads Ayr Heads
+
     Scenario: The workbook has gone when she signs in again
 
         Given she has changed the name of HEADS_OF_AYR to Ayr Heads

@@ -334,6 +334,25 @@ describe('Signing in', () => {
       expect(calls(driver, 'signOut')).toEqual([{ session: 'session 1;=' }]);
       expect(cookies.size).toBe(0);
     });
+
+    it('says why a sign-out failed, keeps the user signed in, and signs out when it is tried again', async () => {
+      open();
+      await signInWith(PASSWORD);
+      const real = fetch;
+      vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => {
+        if (!String(input).endsWith('/sign-out')) return real(input, init);
+        vi.stubGlobal('fetch', real);
+        return Promise.resolve(Response.json({ error: 'The repository is not answering' }, { status: 502 }));
+      });
+      fireEvent.click(await menu().findByRole('button', { name: 'Sign out' }));
+      expect((await menu().findByRole('alert')).textContent).toBe('The repository is not answering');
+      expect(menu().getByText(ADA.name)).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Sign in' })).toBeNull();
+
+      fireEvent.click(menu().getByRole('button', { name: 'Sign out' }));
+      expect(await screen.findByRole('button', { name: SIGN_IN })).toBeTruthy();
+      expect(menu().queryByRole('alert')).toBeNull();
+    });
   });
 
   describe('on another device', () => {
