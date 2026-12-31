@@ -662,6 +662,14 @@ describe('Relations', () => {
         deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'name', 'seasons', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'seasons.park', 'seasons.park.name', 'fby_shallow', 'seasons.rates.fby_shallow', 'seasons.park.fby_shallow']);
       });
 
+      it('should list fby_shallow for a relation that serves its key fields alone', async (t) => {
+        const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', version: 1, root: 'park@1', fields: ['code'], nest: { seasons: { entity: 'season@1', on: { park_code: 'code' }, fields: ['type', 'start'], nest: { rates: RATES } } } }]);
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection);
+
+        const { parameters } = await getOperation('/projections/Parks/v1');
+        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'seasons', 'seasons.type', 'seasons.start', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow']);
+      });
+
       it('should keep describing the default response, with every relation that was required still required', async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION);
 
