@@ -1622,6 +1622,10 @@ dialog.confirm a.file svg {
   text-align: left;
 }
 
+.filters .choices .options input:disabled + .mono {
+  opacity: 0.45;
+}
+
 .filters .choices .editor {
   max-height: none;
 }

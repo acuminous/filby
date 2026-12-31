@@ -75,7 +75,7 @@ Rule: A projection can be read without some of what its documents hold
     Scenario: A nest that is left out is gone from each document
 
         When she leaves out the attributes
-        Then each document holds its code and models alone
+        Then each document in the response holds its code and models alone
 
     Scenario: A nest that was left out is put back
 
@@ -90,7 +90,7 @@ Rule: A projection can be read without some of what its documents hold
     Scenario: A nest that is asked for alone comes with the key of each document
 
         When she asks for the attributes alone
-        Then each document holds its code and attributes alone
+        Then each document in the response holds its code and attributes alone
 
     Scenario: The request an application would make names what is left out
 
