@@ -1923,6 +1923,8 @@ describe('HTTP', () => {
         { name: 'at_most', in: 'query', schema: { type: 'string' } },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['rate'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['type', 'rate', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -1951,7 +1953,7 @@ describe('HTTP', () => {
 
       const { paths } = await getDocument();
       const { parameters } = paths['/projections/VAT%20Rates/v1'].get;
-      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'fby_at', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
+      deq(parameters.map(({ name }) => name), ['fby_change_set_id', 'fby_at', 'type', 'prefix', 'types', 'rate_from', 'rate_to', 'above', 'at_least', 'below', 'at_most', 'fby_page', 'fby_page_size', 'fby_exclude', 'fby_include', 'fby_format', 'If-None-Match']);
       deq(parameters.filter(({ name }) => ['fby_page', 'fby_page_size'].includes(name)), [
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },

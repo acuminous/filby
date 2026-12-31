@@ -114,7 +114,6 @@ function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effec
 
 function csvValue(value: Cell) {
   if (value === null) return '';
-  if (value === '') return '""';
   return QUOTED.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 

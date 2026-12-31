@@ -89,11 +89,15 @@ function remote({ name, url, apiPath = '/api', adminPath = '/admin', headers: gi
   const base = trim(pathname);
   const paths = { api: join(base, apiPath), admin: join(base, adminPath) };
   const urls = { api: `${origin}${paths.api}`, admin: `${origin}${paths.admin}` };
-  const retrying = twice(within);
   const send = async (request, kind, prefix, rest, body) => {
     const condition = request.headers.get('If-None-Match');
     const init = { method: request.method, headers: { ...(condition !== null && { 'If-None-Match': condition }), ...(body && JSON_BODY), ...headers }, redirect: 'manual', signal: request.signal, ...(body && { body }) };
-    const response = await (RETRIED.includes(request.method) ? retrying : within)(`${urls[kind]}${rest}`, init).catch(() => undefined);
+    const asked = `${request.method} ${paths[kind]}${rest}`;
+    const started = Date.now();
+    const retrying = twice(within, ({ status, err, elapsed }) => console.warn(`Server '${name}' ${status ? `answered ${status} to` : 'did not answer'} ${asked} after ${elapsed} ms, and is asked again`, ...(err ? [err] : [])));
+    const response = await (RETRIED.includes(request.method) ? retrying : within)(`${urls[kind]}${rest}`, init).catch((err) => {
+      if (!request.signal?.aborted) console.error(`Server '${name}' could not be reached: ${asked} failed after ${Date.now() - started} ms`, err);
+    });
     return { response: response ?? unreachable(name), own: response === undefined, rewrite: (value) => rewritePrefix(value, origin, paths[kind], prefix) };
   };
   return { send, urls };

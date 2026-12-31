@@ -17,7 +17,7 @@ const ABBREVIATION = /[\s\d][a-z]{3,5}$/i;
 const NAMED = /[a-z_]+(?:\/[a-z0-9_+-]+)+$/i;
 
 export function sent(column: Column, value: Cell, workbook: Workbook): Cell {
-  if (value === null || value === '') return value;
+  if (value === null) return null;
   const type = (column.list ? column.field.type.slice(0, -2) : column.field.type).trim();
   if (!STAMP.test(type)) return value;
   const zoned = (item: string) => {

@@ -229,7 +229,7 @@ describe('creating a change set from the workbook', () => {
       expect(drafts(opened)[0]?.files?.['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,details\nSET,A,Sea View,"{""hookup"":true}"\n');
     });
 
-    it('writes an empty string in force in a changed row as a quoted empty value', async () => {
+    it('writes an empty string in force in a changed row as NULL', async () => {
       const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('notes'), field('tags', 'TEXT[]')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', notes: '', tags: [] }, { code: 'B', name: 'Hill', notes: null, tags: ['quiet'] }] };
       const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
       add('Pitch');
@@ -241,7 +241,7 @@ describe('creating a change set from the workbook', () => {
       confirm(await shown());
       await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       expect(refusal()).toBeUndefined();
-      expect(drafts(opened)[0]?.files?.['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,tags\nSET,A,Sea View,"",{}\nSET,B,Hillside,,{quiet}\n');
+      expect(drafts(opened)[0]?.files?.['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,tags\nSET,A,Sea View,,{}\nSET,B,Hillside,,{quiet}\n');
     });
 
     it('shows why when the undeployed migrations cannot be read', async () => {

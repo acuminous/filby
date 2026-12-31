@@ -22,7 +22,7 @@ const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Update|Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'the keys for done': 'ControlOrMeta+Enter', 'Option with the up arrow': 'Alt+ArrowUp', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'the keys for done': 'ControlOrMeta+Enter', 'Option with the up arrow': 'Alt+ArrowUp', 'Option with the down arrow': 'Alt+ArrowDown', Space: 'Space', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
 const UNWANTED = {
   'with a space at the end': (text: string) => `${text} `,
   'with non-breaking spaces': (text: string) => text.replaceAll(' ', '\u00A0'),
@@ -97,6 +97,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Sought: [/(.+)/],
   Replacement: [/(.+)/],
   MatchCount: [/(\d+ of \d+)/],
+  Refused: [/(pasted|filled|cleared|cut)/],
   FailureNumber: [/(\d+ of \d+)/],
   Reason: [/(.+)/],
   Computer: [oneOf(Object.keys(COMPUTERS)), async (text: string): Promise<Computer> => COMPUTERS[text as keyof typeof COMPUTERS]],

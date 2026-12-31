@@ -67,6 +67,8 @@ Rule: Each shortcut is written with the keys of her computer
         Paste            | ⌘ V
         New line         | ⌥ Return
         Replace with     | ⇧ ⌘ H
+        Columns          | ⌥ ↓
+        Match case       | ⌃ C
         ----------------------------------
 
     Scenario: On a Windows PC they are the words on its keys
@@ -84,6 +86,8 @@ Rule: Each shortcut is written with the keys of her computer
         Paste            | Ctrl V
         New line         | Alt Enter
         Replace with     | Ctrl H
+        Columns          | Alt ↓
+        Match case       | Alt C
         -----------------------------------------------
 
 Rule: The key for Revert puts back what she has selected

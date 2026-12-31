@@ -62,6 +62,7 @@ const config = {
 const ADD_ENUM = loadYaml('ADD_ENUM');
 const ALTER_ENUM = loadYaml('ALTER_ENUM');
 const DROP_ENUM = loadYaml('DROP_ENUM');
+const TIME_ZONE_REFUSED = "is not accepted. Use 'UTC' or a region name such as 'Europe/London'";
 const ADD_ENTITY = loadYaml('ADD_ENTITY');
 const DROP_ENTITY = loadYaml('DROP_ENTITY');
 const ADD_PROJECTION = loadYaml('ADD_PROJECTION');
@@ -3045,6 +3046,8 @@ describe('DSL', () => {
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['rate'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['type', 'rate', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -4350,8 +4353,8 @@ describe('DSL', () => {
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
-        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates'] } }, description: 'The nests and lookups to leave out. The property of each one named is removed from the documents, with every nest and lookup beneath it. Cannot be combined with fby_include', style: 'form', explode: true },
-        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates', 'fby_root_only'] } }, description: 'The only nests and lookups to return. The property of every other nest and lookup is removed from the documents, except for the parents of one that is named. fby_root_only removes them all. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['name', 'seasons', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.amount'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -5609,9 +5612,41 @@ describe('DSL', () => {
 
     it('should reject an unknown timezone', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01', timezone: 'Mars/Olympus_Mons' })), (err) => {
-        eq(err.message, 'time zone "Mars/Olympus_Mons" not recognized');
+        eq(err.message, `001.should-reject-an-unknown-timezone.yaml: /1/timezone 'Mars/Olympus_Mons' ${TIME_ZONE_REFUSED}`);
         return true;
       });
+    });
+
+    for (const [kind, timezone] of [['an offset', '+01:00'], ['an offset in hours', '-05'], ['an abbreviation', 'CET'], ['a daylight abbreviation', 'BST'], ['a POSIX specification', 'EST5EDT'], ['GMT', 'GMT'], ['an Etc name', 'Etc/GMT-1'], ['the Etc name for UTC', 'Etc/UTC'], ['an Etc name in lower case', 'etc/utc'], ['an empty string', '']]) {
+      it(`should reject a timezone that is ${kind}`, async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01', timezone })), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/timezone '${timezone}' ${TIME_ZONE_REFUSED}`);
+          return true;
+        });
+      });
+    }
+
+    it('should reject an offset timezone when effective has an explicit offset', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01T00:00:00+01:00', timezone: '+01:00' })), (err) => {
+        eq(err.message, `001.should-reject-an-offset-timezone-when-effective-has-an-explicit-offset.yaml: /1/timezone '+01:00' ${TIME_ZONE_REFUSED}`);
+        return true;
+      });
+    });
+
+    for (const [kind, timezone, expected] of [['UTC', 'UTC', '2026-07-01T00:00:00.000Z'], ['UTC in lower case', 'utc', '2026-07-01T00:00:00.000Z'], ['a region name', 'America/Argentina/Buenos_Aires', '2026-07-01T03:00:00.000Z'], ['a region name in lower case', 'europe/london', '2026-06-30T23:00:00.000Z']]) {
+      it(`should accept a timezone that is ${kind}`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-07-01', timezone }));
+
+        const [frame] = await getDataFrames('2020 VAT Rates');
+        eq(frame.effective.toISOString(), expected);
+      });
+    }
+
+    it('should accept an effective timestamp with its own offset', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2027-06-01T00:00:00+01:00' }));
+
+      const [frame] = await getDataFrames('2020 VAT Rates');
+      eq(frame.effective.toISOString(), '2027-05-31T23:00:00.000Z');
     });
 
     it('should require at least one frame', async (t) => {
@@ -6691,46 +6726,46 @@ describe('DSL', () => {
       });
     });
 
-    it('should store a quoted empty csv cell as an empty string and a bare empty cell as NULL', async (t) => {
-      const source = await writeCsvText(t.name, ['fby_action,type,rate,label', 'SET,standard,0.2,""', 'SET,reduced,0.1,'].join('\n'));
-      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
+    it('should store an inline empty string as NULL', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), vatRateWith('label: ""'));
 
       const frames = await getDataFrames('2020 VAT Rates');
-      deq(frames.map((frame) => frame.label), ['', null]);
+      eq(frames[0].label, null);
     });
 
-    it('should set and delete a row whose key is a quoted empty csv cell', async (t) => {
-      const changeSet = async (year, lines) => {
-        const source = await writeCsvText(`${t.name} ${year}`, ['fby_action,type,rate', ...lines].join('\n'));
-        return `\n- operation: ADD_CHANGE_SET\n  description: ${year} VAT Rates\n  effective: ${year}-04-05T00:00:00.000Z\n  frames:\n    - entity: VAT Rate\n      version: 1\n      source: ${source}`;
-      };
-      await filby.applyYaml(t.name, ADD_ENTITY, await changeSet(2020, ['SET,"",0.2', 'SET,standard,0.1']), await changeSet(2021, ['SET,"",0.3']), await changeSet(2022, ['DELETE,"",']));
-
-      const aggregates = async (description) => (await filby.getAggregates(await getChangeSetId(description), 'VAT Rate', 1)).map(({ type, rate }) => ({ type, rate }));
-      deq(await aggregates('2020 VAT Rates'), [{ type: '', rate: '0.2' }, { type: 'standard', rate: '0.1' }]);
-      deq(await aggregates('2021 VAT Rates'), [{ type: '', rate: '0.3' }, { type: 'standard', rate: '0.1' }]);
-      deq(await aggregates('2022 VAT Rates'), [{ type: 'standard', rate: '0.1' }]);
-    });
-
-    it('should load a row holding only a quoted empty cell from a csv with a single column', async (t) => {
-      const source = await writeCsvText(t.name, 'type\n""\n\nstandard\n');
-      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', source }]));
+    it('should store an inline empty string for a JSONB field as NULL', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: ""'));
 
       const frames = await getDataFrames('2020 VAT Rates');
-      deq(frames.map((frame) => frame.type), ['', 'standard']);
+      eq(frames[0].metadata, null);
     });
 
-    for (const type of ['INTEGER', 'BOOLEAN', 'DATE', 'TIMESTAMP WITH TIME ZONE', 'JSON', 'JSONB', 'TEXT[]', 'vat_tax_rate']) {
-      it(`should reject a quoted empty csv cell for a ${type} field`, async (t) => {
-        const name = t.name.replace('[]', ' list');
-        const source = await writeCsvText(name, ['fby_action,type,rate,extra', 'SET,standard,0.2,', 'SET,reduced,0.1,""'].join('\n'));
+    it('should reject an inline empty string for a field that is not nullable', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT', nullable: false }, 2), vatRateWith('label: ""')), (err) => {
+        eq(err.code, CHECK_VIOLATION);
+        eq(err.message, '001.should-reject-an-inline-empty-string-for-a-field-that-is-not-nullable.yaml: /1/frames/0/data/0 - new row for relation "vat_rate_v1" violates check constraint "not_null_label"');
+        return true;
+      });
+    });
 
-        await rejects(() => filby.applyYaml(name, ADD_ENUM, transform(ADD_ENTITY).insert('0.fields', { name: 'extra', type }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
-          ok(/^001\.[^:]+\.yaml: \.\/001\.[^:]+\.csv:3 - (invalid input (syntax|value) for|malformed array literal)/.test(err.message), err.message);
+    for (const action of ['SET', 'DELETE']) {
+      it(`should reject an inline empty string in the key of a ${action} frame`, async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action, data: [{ type: 'standard', rate: 0.2 }, { type: '', rate: 0.1 }] }])), (err) => {
+          eq(err.code, NOT_NULL_VIOLATION);
+          eq(err.message, `001.should-reject-an-inline-empty-string-in-the-key-of-a-${action.toLowerCase()}-frame.yaml: /1/frames/0/data/1 - null value in column "type" of relation "vat_rate_v1" violates not-null constraint`);
           return true;
         });
       });
     }
+
+    it('should leave an inline empty string inside a list or a JSON value as it is', async (t) => {
+      const entity = transform(transform(ADD_ENTITY).insert('0.fields', { name: 'tags', type: 'TEXT[]' }, 2)).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 3);
+      await filby.applyYaml(t.name, entity, vatRateWith('tags: ["food", ""]\n          metadata:\n            note: ""\n            notes: [""]'));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames[0].tags, ['food', '']);
+      deq(frames[0].metadata, { note: '', notes: [''] });
+    });
 
     it('should store a string for a JSONB field written inline as a string', async (t) => {
       await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: "{ pool: true }"'));
@@ -7885,15 +7920,6 @@ describe('DSL', () => {
       });
     });
 
-    it('should reject quoted empty csv action cells', async (t) => {
-      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2\n"",reduced,0.05\n');
-      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
-      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:3 - Missing action`);
-        return true;
-      });
-    });
-
     it('should load a csv with an fby_action column into an entity that has a field named action', async (t) => {
       const source = await writeCsvText(t.name, 'action,type,fby_action\nreview,standard,SET\n,reduced,DELETE\n');
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
@@ -8111,12 +8137,12 @@ describe('DSL', () => {
       });
     });
 
-    it('should count a csv record holding only an empty quoted cell as a row', async (t) => {
-      const source = await writeCsvText(t.name, 'fby_action,type,rate\n\n""\nSET,reduced,five\n');
+    it('should count a csv record holding only an empty quoted cell as a blank row', async (t) => {
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\n""\nSET,standard,0.2\n\n""\n\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:3 - Too few fields: expected 3 fields but parsed 1`);
+        eq(err.message, `001.should-count-a-csv-record-holding-only-an-empty-quoted-cell-as-a-blank-row.yaml: ${source}:7 - invalid input syntax for type numeric: "five"`);
         return true;
       });
     });

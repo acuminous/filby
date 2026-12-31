@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+import { usePopover } from '../../hooks';
 import type { Sheet } from '../sheet';
 import { findingFor } from './editing';
 import { shortcutFor, written } from './shortcuts';
@@ -16,6 +17,7 @@ type Props = {
   found: Found;
   asked: Asked;
   mac: boolean;
+  hidden: readonly string[];
   shown: () => readonly number[];
   onAsk: (box: Asked['box']) => void;
   onList: () => void;
@@ -31,21 +33,25 @@ const ICON = 14;
 const BUDGET = 8;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
-export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, onAsk, onList, onFound, onGo, onReplaced, onClose }: Props) {
+export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, shown, onAsk, onList, onFound, onGo, onReplaced, onClose }: Props) {
   const [text, setText] = useState('');
   const [replacement, setReplacement] = useState('');
-  const [whole, setWhole] = useState(true);
+  const [matchCase, setMatchCase] = useState(true);
+  const [columns, setColumns] = useState<readonly number[]>(() => sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index])));
+  const { open, anchor } = usePopover<HTMLSpanElement>();
+  const looking = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+  const opened = useRef(false);
+  const unseen = useRef(hidden);
   const find = useRef<HTMLInputElement>(null);
   const swap = useRef<HTMLInputElement>(null);
   const held = useRef<Held | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const column = whole ? undefined : at.column;
-  const name = sheet.columns[at.column]?.name ?? '';
   const count = found.codes.length;
 
   const isHeld = (list: readonly number[], at: number, query: Query) => {
     const { current } = held;
-    return current !== null && current.rows === list && current.version === at && current.text === query.text && current.column === query.column;
+    return current !== null && current.rows === list && current.version === at && current.text === query.text && current.columns === query.columns && current.matchCase === query.matchCase;
   };
 
   const settle = (list: readonly number[], at: number, query: Query, next: Found) => {
@@ -57,12 +63,12 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
 
   const settled = () => {
     const list = shown();
-    const query = { text, column };
+    const query = { text, columns, matchCase };
     return { list, matches: isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query)) };
   };
 
   useEffect(() => {
-    const query = { text, column };
+    const query = { text, columns, matchCase };
     if (isHeld(rows, version, query)) return;
     const run = searching(sheet, rows, query);
     const slice = () => {
@@ -76,7 +82,23 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
     };
     slice();
     return () => clearTimeout(timer.current);
-  }, [sheet, rows, version, text, column]);
+  }, [sheet, rows, version, text, columns, matchCase]);
+
+  useEffect(() => {
+    const before = unseen.current;
+    unseen.current = hidden;
+    if (before === hidden) return;
+    const named = (names: readonly string[]) => names.map((name) => sheet.columns.findIndex((column) => column.name === name));
+    const gone = named(hidden.filter((name) => !before.includes(name)));
+    const back = named(before.filter((name) => !hidden.includes(name)));
+    if (gone.length + back.length > 0) setColumns((picked) => [...new Set([...picked, ...back])].filter((column) => !gone.includes(column)));
+  }, [hidden]);
+
+  useLayoutEffect(() => {
+    if (open.value) menu.current?.querySelector('input')?.focus();
+    else if (opened.current && (document.activeElement === document.body || document.activeElement === null)) looking.current?.focus();
+    opened.current = open.value;
+  }, [open.value]);
 
   useLayoutEffect(() => {
     const box = asked.box === 'find' ? find.current : swap.current;
@@ -94,7 +116,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
     const { list, matches } = settled();
     const index = indexOf(matches, at);
     if (index === -1) return go(1);
-    onReplaced(replace(sheet, list, matches, [index], text, replacement));
+    onReplaced(replace(sheet, list, matches, [index], { text, matchCase }, replacement));
     const left = settled();
     const from = left.list[at.position] === list[at.position] ? at : { position: at.position, column: -1 };
     const match = matchAt(left.matches, beside(left.matches, from, 1));
@@ -104,18 +126,30 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
   const replaceAll = () => {
     const { list, matches } = settled();
     if (matches.codes.length === 0) return;
-    onReplaced(replace(sheet, list, matches, matches.codes.keys(), text, replacement));
+    onReplaced(replace(sheet, list, matches, matches.codes.keys(), { text, matchCase }, replacement));
     settled();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     const box = findingFor(event, mac, 'bar');
     const pressed = shortcutFor('bar', event, mac);
-    if (!box && pressed !== 'closeFind' && pressed !== 'shortcuts') return;
+    if (!box && pressed !== 'closeFind' && pressed !== 'shortcuts' && pressed !== 'lookIn' && pressed !== 'matchCase') return;
     event.preventDefault();
     if (box) onAsk(box);
     else if (pressed === 'shortcuts') onList();
+    else if (pressed === 'lookIn') open.value = !open.value;
+    else if (pressed === 'matchCase') setMatchCase((on) => !on);
     else onClose();
+  };
+
+  const tick = (column: number, on: boolean) => setColumns((picked) => (on ? [...picked, column] : picked.filter((each) => each !== column)));
+
+  const onListKey = (event: KeyboardEvent) => {
+    if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.altKey) return;
+    event.preventDefault();
+    const boxes = [...(menu.current?.querySelectorAll('input') ?? [])];
+    const on = boxes.indexOf(document.activeElement as HTMLInputElement);
+    boxes[(on + (event.key === 'ArrowDown' ? 1 : -1) + boxes.length) % boxes.length]?.focus();
   };
 
   const onReturn = (state: 'find' | 'replace') => (event: KeyboardEvent) => {
@@ -149,10 +183,38 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, shown, on
         Replace all
       </button>
       <span class="sheet-rule" />
-      <select class="select select-sm" aria-label="Look in" value={whole ? 'sheet' : 'column'} onChange={(event) => setWhole(event.currentTarget.value === 'sheet')}>
-        <option value="sheet">Sheet</option>
-        <option value="column">Column {name}</option>
-      </select>
+      <span ref={anchor} class="anchor">
+        <button ref={looking} type="button" class="btn btn-sm" aria-haspopup="true" aria-expanded={open.value} title={`Columns (${written('lookIn', mac)})`} onClick={() => (open.value = !open.value)}>
+          Columns
+          <span class="sheet-looked">
+            {columns.length} of {sheet.columns.length}
+          </span>
+          <ChevronDown size={ICON} aria-hidden="true" />
+        </button>
+        {open.value && (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame and a legend inside the menu
+          <ul ref={menu} class="popover sheet-columns" role="group" aria-label="Columns" onKeyDown={onListKey}>
+            <li>
+              <label>
+                <input type="checkbox" class="checkbox checkbox-sm" checked={columns.length === sheet.columns.length} indeterminate={columns.length > 0 && columns.length < sheet.columns.length} onChange={(event) => setColumns(event.currentTarget.checked ? sheet.columns.map((_, index) => index) : [])} />
+                All
+              </label>
+            </li>
+            {sheet.columns.map(({ name }, index) => (
+              <li key={name}>
+                <label>
+                  <input type="checkbox" class="checkbox checkbox-sm" checked={columns.includes(index)} onChange={(event) => tick(index, event.currentTarget.checked)} />
+                  {name}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </span>
+      <label class="sheet-switch" title={`Match case (${written('matchCase', mac)})`}>
+        <input type="checkbox" class="checkbox checkbox-sm" checked={matchCase} onChange={(event) => setMatchCase(event.currentTarget.checked)} />
+        Match case
+      </label>
       <span class="sheet-gap" />
       <button type="button" {...STAY} class="btn btn-sm btn-square btn-ghost" aria-label="Close find" title={`Close find (${written('closeFind', mac)})`} onClick={onClose}>
         <X size={ICON} aria-hidden="true" />

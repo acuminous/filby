@@ -16,11 +16,12 @@ import { FailureBar } from './FailureBar';
 import { beside, hiddenWithout, indexAt } from './failures';
 import { fillEdits, stretched } from './filling';
 import { type Asked, FindBar } from './FindBar';
-import { type Match, NOTHING, type Replaced, foundIn } from './finding';
+import { type Found, type Match, NOTHING, type Replaced, columnsOf, foundIn } from './finding';
+import { type Refused, crosses, hiddenAmong, hiddenOf, keepHidden, onScreen, refusal, shownOf } from './hiding';
 import './grid.css';
 import { landing } from './landing';
 import { ListBox } from './ListBox';
-import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto } from './pasting';
+import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto, targetOf } from './pasting';
 import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
 import { ShortcutsBox } from './ShortcutsBox';
 import { shortcutFor, written } from './shortcuts';
@@ -86,6 +87,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const wanted = useRef(false);
   const [, redraw] = useState(0);
   const [view, setView] = useState(() => readView(sheet.entity, sheet.columns));
+  const [hidden, setHidden] = useState(() => hiddenOf(sheet));
   const [changedOnly, setChangedOnly] = useState(false);
   const [selected, setSelected] = useState(START);
   const chosen = useRef(selected);
@@ -102,6 +104,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const [finding, setFinding] = useState<Asked | null>(null);
   const [found, setFound] = useState(NOTHING);
   const [replaced, setReplaced] = useState<Replaced | null>(null);
+  const [barred, setBarred] = useState<Refused | null>(null);
   const [listing, setListing] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const session = useRef<{ row: number; column: number; mode: Mode } | null>(null);
@@ -112,7 +115,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
 
   const mac = isMac(navigator.platform);
   const scale = view.zoom / 100;
-  const visible = useMemo(() => sheet.columns.flatMap(({ name }, index) => (view.hidden.includes(name) ? [] : [index])), [sheet, view.hidden]);
+  const visible = useMemo(() => shownOf(sheet, hidden), [sheet, hidden]);
   const tall = useMemo(() => visible.filter((index) => sheet.columns[index]?.kind !== 'json' && !sheet.columns[index]?.list), [sheet, visible]);
   const lines = useMemo(() => new RowLines(), [tall]);
   const rows = changedOnly ? sheet.changedRows() : sheet.rows;
@@ -161,8 +164,8 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const checked = check?.state;
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
-  const latest = useRef({ scale, view });
-  latest.current = { scale, view };
+  const latest = useRef({ scale, view, hidden, visible });
+  latest.current = { scale, view, hidden, visible };
 
   const update = (patch: Partial<View>) => {
     const next = { ...latest.current.view, ...patch };
@@ -171,11 +174,28 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     writeView(sheet.entity, next);
   };
 
+  const cover = (next: readonly string[]) => {
+    latest.current.hidden = next;
+    latest.current.visible = shownOf(sheet, next);
+    keepHidden(sheet, next);
+    setHidden(next);
+    setBarred(null);
+  };
+
   const rest = () => table.current?.focus({ preventScroll: true });
 
   const select = (next: Selected) => {
     chosen.current = next;
     setSelected(next);
+    setBarred(null);
+  };
+
+  const uncover = (kept: readonly string[]) => {
+    const before = latest.current.visible;
+    if (kept.length === latest.current.hidden.length) return before;
+    select(remapped(clamped(chosen.current, { rows: rows.length, columns: before.length }), before, shownOf(sheet, kept)));
+    cover(kept);
+    return latest.current.visible;
   };
 
   const settle = () => {
@@ -216,6 +236,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
       if (resized) setLayout((count) => count + 1);
       setPasted(null);
       setReplaced(null);
+      setBarred(null);
       redraw((count) => count + 1);
     });
   }, [sheet, lines]);
@@ -429,8 +450,15 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     if (store()) go(held.row, { rows: 1, columns: 0 });
   };
 
+  const refuse = (did: Refused['did'], kind: Selected['kind'], span: Rect, cells = (span.bottom - span.top + 1) * (span.right - span.left + 1)) => {
+    const crossed = hiddenAmong(columnsIn(kind, visible, span, sheet.columns.length), visible);
+    if (crosses(crossed)) setBarred({ did, cells, hidden: crossed });
+    return crosses(crossed);
+  };
+
   const clear = () => {
-    sheet.clear(toSheet(clamped(chosen.current, bounds), rows, visible, !changedOnly));
+    const at = clamped(chosen.current, bounds);
+    if (!refuse('cleared', at.kind, rangeOf(at, bounds))) sheet.clear(toSheet(at, rows, visible, !changedOnly));
   };
 
   const shownRows = () => (changedOnly ? sheet.changedRows() : sheet.rows);
@@ -487,32 +515,24 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     stay(sheet.revert(toSheet(held.at, held.before, visible, !changedOnly)), held);
   };
 
-  const unhide = (first: number, last: number) => {
-    const hidden = hiddenOutside(sheet, latest.current.view.hidden, first, last);
-    if (hidden === latest.current.view.hidden) return visible;
-    update({ hidden: [...hidden] });
-    return sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
-  };
+  const unhide = (first: number, last: number) => uncover(hiddenOutside(sheet, latest.current.hidden, first, last));
 
   const taking = () => {
     const held = reach();
     const everyRow = (held.at.kind === 'columns' || held.at.kind === 'all') && !changedOnly;
-    return { held, everyRow, rows: held.before.slice(held.span.top, held.span.bottom + 1), columns: columnsIn(held.at.kind, visible, held.span, sheet.columns.length) };
+    return { held, everyRow, rows: held.before.slice(held.span.top, held.span.bottom + 1), columns: onScreen(visible, held.span) };
   };
 
   const cut = () => {
     const { held, everyRow, rows: gone, columns } = taking();
-    const change = sheet.clear({ rows: everyRow ? 'all' : gone, columns });
-    const shown = unhide(columns[0] ?? 0, columns.at(-1) ?? -1);
-    if (shown !== visible) select(remapped(held.at, visible, shown));
-    stay(change, held);
+    stay(sheet.clear({ rows: everyRow ? 'all' : gone, columns }), held);
   };
 
   const put = (block: readonly (readonly string[])[]) => {
     const { before, at, span } = reach();
     const done = pasteInto(sheet, block, before, visible, { kind: at.kind, span });
     if (!done) return;
-    select(landed(shownRows(), unhide(done.first, done.last), done, at.focus));
+    select(landed(shownRows(), visible, done, at.focus));
     setPasted(done.written < done.cells ? { written: done.written, cells: done.cells } : null);
     wanted.current = true;
     rest();
@@ -520,6 +540,10 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
 
   const paste = (text: string) => {
     const block = parseClipboard(text);
+    const { at, span } = reach();
+    const target = targetOf(block, visible, { kind: at.kind, span }, sheet.columns.length);
+    const crossed = hiddenAmong(target?.columns ?? [], visible);
+    if (target && crosses(crossed)) return setBarred({ did: 'pasted', cells: target.cells, hidden: crossed });
     const found = unwantedIn(block);
     if (found.edges + found.invisible + found.typographic > 0) setWarned({ block, found });
     else put(block);
@@ -541,7 +565,8 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
       if (data.types.includes('text/plain')) paste(data.getData('text/plain'));
       return;
     }
-    const { rows: lines, columns } = taking();
+    const { held, rows: lines, columns } = taking();
+    if (event.type === 'cut' && refuse('cut', held.at.kind, held.span)) return;
     data.setData('text/plain', formatClipboard(copied(sheet, lines, columns)));
     if (event.type === 'cut') cut();
   };
@@ -576,21 +601,22 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     wanted.current = true;
   };
 
+  const showHolding = (columns: ReadonlySet<number>) => uncover(latest.current.hidden.filter((name) => !columns.has(sheet.columns.findIndex((column) => column.name === name))));
+
+  const onFound = (next: Found) => {
+    setFound(next);
+    if (latest.current.hidden.length > 0) showHolding(columnsOf(next));
+  };
+
   const onReplaced = (done: Replaced) => {
-    const written = new Set(done.columns.map((column) => sheet.columns[column]?.name));
-    const hidden = latest.current.view.hidden.filter((name) => !written.has(name));
-    if (hidden.length < latest.current.view.hidden.length) {
-      const shown = sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
-      select(remapped(clamped(chosen.current, bounds), visible, shown));
-      update({ hidden });
-    }
+    showHolding(new Set(done.columns));
     setReplaced(done.written < done.cells ? done : null);
   };
 
   const showFailing = (failed: readonly Failed[]) => {
-    const hidden = hiddenWithout(sheet, latest.current.view.hidden, failed);
-    if (hidden !== latest.current.view.hidden) update({ hidden: [...hidden] });
-    return sheet.columns.flatMap(({ name }, index) => (hidden.includes(name) ? [] : [index]));
+    const kept = hiddenWithout(sheet, latest.current.hidden, failed);
+    if (kept !== latest.current.hidden) cover(kept);
+    return latest.current.visible;
   };
 
   const toFailure = (failed: Failed, shown: readonly Failed[] = [failed]) => {
@@ -623,11 +649,16 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     else toFailure(first, failures);
   }, [sheet.checks]);
 
-  const fill = (source: Rect, target: Rect) => sheet.edit(fillEdits(sheet, shownRows(), visible, source, target), 'pasted');
+  const fill = (source: Rect, target: Rect, kind: Selected['kind']) => {
+    const cells = (target.bottom - target.top + 1) * (target.right - target.left + 1) - (source.bottom - source.top + 1) * (source.right - source.left + 1);
+    if (refuse('filled', kind, target, cells)) return false;
+    sheet.edit(fillEdits(sheet, shownRows(), visible, source, target), 'pasted');
+    return true;
+  };
 
   const fillDown = () => {
-    const { span } = reach();
-    if (span.bottom > span.top) fill({ ...span, bottom: span.top }, span);
+    const { at, span } = reach();
+    if (span.bottom > span.top) fill({ ...span, bottom: span.top }, span, at.kind);
     rest();
   };
 
@@ -636,8 +667,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const target = fillTo.current ? stretched(span, fillTo.current) : undefined;
     fillTo.current = null;
     setFilling(null);
-    if (!target) return;
-    fill(span, target);
+    if (!target || !fill(span, target, 'cells')) return;
     select(cellAt({ row: target.top, column: target.left }, cellAt({ row: target.bottom, column: target.right })));
   };
 
@@ -796,7 +826,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const names = hideable.map((index) => sheet.columns[index]?.name ?? '');
     select(cellAt({ row: focus.row, column: Math.min(range.left, visible.length - names.length - 1) }));
     wanted.current = true;
-    update({ hidden: [...view.hidden, ...names] });
+    cover([...hidden, ...names]);
     rest();
   };
 
@@ -804,7 +834,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const column = activeColumn === undefined ? 0 : activeColumn;
     select(cellAt({ row: focus.row, column }));
     wanted.current = true;
-    update({ hidden: [] });
+    cover([]);
     rest();
   };
 
@@ -837,7 +867,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
         {check && <span class="sheet-rule" />}
         {check && <Tool icon={ListChecks} label="Check" busy={checked?.status === 'checking'} disabled={checked?.status === 'checking'} onClick={runCheck} />}
       </Toolbar>
-      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} onFound={setFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
+      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} hidden={hidden} onFound={onFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
       {checked?.status === 'failed' && checked.version === version && (
         <p class="sheet-refusal">
           <Notice kind="error" role="alert">
@@ -1026,16 +1056,21 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
           <EyeOff size={ICON} aria-hidden="true" />
           {hideable.length > 1 ? `Hide ${hideable.length} columns` : 'Hide column'}
         </button>
-        {view.hidden.length > 0 && (
-          <button type="button" {...STAY} class="btn btn-sm btn-ghost" title={view.hidden.join(', ')} onClick={show}>
+        {hidden.length > 0 && (
+          <button type="button" {...STAY} class="btn btn-sm btn-ghost" title={hidden.join(', ')} onClick={show}>
             <Eye size={ICON} aria-hidden="true" />
-            Show {view.hidden.length} hidden
+            Show {hidden.length} hidden
           </button>
         )}
         <span class="sheet-gap" />
         {pasted && (
           <span class="sheet-pasted" role="status" aria-label="Pasted">
             {pasted.written.toLocaleString()} of {pasted.cells.toLocaleString()} {pasted.cells === 1 ? 'cell' : 'cells'} pasted
+          </span>
+        )}
+        {barred && (
+          <span class="sheet-pasted" role="status" aria-label="Refused">
+            {refusal(barred)}
           </span>
         )}
         {checked?.status === 'passed' && checked.version === version && (

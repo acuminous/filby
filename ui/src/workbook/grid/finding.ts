@@ -1,7 +1,7 @@
 import type { CellEdit, Sheet } from '../sheet';
 import { type Column, formatList, readList, spelled } from '../values';
 
-export type Query = { text: string; column?: number };
+export type Query = { text: string; columns: readonly number[]; matchCase: boolean };
 
 export type Found = { codes: readonly number[]; width: number };
 
@@ -15,21 +15,20 @@ const PACE = 256;
 
 export const NOTHING: Found = { codes: [], width: 1 };
 
-export function matcher(text: string, every = false) {
-  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), every ? 'gi' : 'i');
+export function matcher(text: string, matchCase: boolean, every = false) {
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), (every ? 'g' : '') + (matchCase ? '' : 'i'));
 }
 
-export function* searching(sheet: Searched, rows: readonly number[], { text, column }: Query): Generator<undefined, Found> {
+export function* searching(sheet: Searched, rows: readonly number[], { text, columns, matchCase }: Query): Generator<undefined, Found> {
   const width = sheet.columns.length;
   const codes: number[] = [];
   if (text === '') return { codes, width };
-  const sought = matcher(text);
-  const first = column ?? 0;
-  const end = column === undefined ? width : column + 1;
+  const sought = matcher(text, matchCase);
+  const looked = [...new Set(columns)].filter((column) => column >= 0 && column < width).sort((one, other) => one - other);
   const lists = sheet.columns.map(({ list }) => list);
   for (let position = 0; position < rows.length; position++) {
     const cells = sheet.cells(rows[position] as number);
-    for (let at = first; at < end; at++) {
+    for (const at of looked) {
       const cell = cells[at];
       if (cell !== null && cell !== undefined && (lists[at] ? readList(cell).some((item) => item !== null && sought.test(item)) : sought.test(cell))) codes.push(position * width + at);
     }
@@ -77,6 +76,12 @@ export function beside(found: Found, { position, column }: Match, direction: 1 |
   return (found.codes[at] === code ? at + 1 : at) % count;
 }
 
+export function columnsOf({ codes, width }: Found): ReadonlySet<number> {
+  const columns = new Set<number>();
+  for (const code of codes) columns.add(code % width);
+  return columns;
+}
+
 export function foundIn(found: Found, start: number, end: number): ReadonlySet<number> {
   const lit = new Set<number>();
   const last = end * found.width;
@@ -89,8 +94,8 @@ function replaced(column: Column, held: string, sought: RegExp, replacement: str
   return formatList(readList(held).map((item) => (item === null ? null : item.replace(sought, () => replacement))));
 }
 
-export function replace(sheet: Sheet, rows: readonly number[], found: Found, indexes: Iterable<number>, text: string, replacement: string): Replaced {
-  const sought = matcher(text, true);
+export function replace(sheet: Sheet, rows: readonly number[], found: Found, indexes: Iterable<number>, { text, matchCase }: Pick<Query, 'text' | 'matchCase'>, replacement: string): Replaced {
+  const sought = matcher(text, matchCase, true);
   const edits: CellEdit[] = [];
   for (const index of indexes) {
     const match = matchAt(found, index);

@@ -15,9 +15,9 @@ Rule: Find counts the cells that hold what she looks for, and lights them
 
         Given she has added Park
 
-    Scenario: Every cell that holds the text is a match, whatever its case
+    Scenario: Every cell that holds the text is a match
 
-        When she looks for road
+        When she looks for Road
         Then the find bar reads 0 of 5
         And the address of CT is lit as a match
         And the address of PV is lit as a match
@@ -29,15 +29,103 @@ Rule: Find counts the cells that hold what she looks for, and lights them
         Then the find bar reads 0 of 0
         And no cell is lit
 
-    Scenario: She can look in the column she is on and nowhere else
+Rule: Find matches the case she types, until she says that case does not matter
 
-        Given she has selected the name of RI
-        When she looks for Skegness
-        Then the find bar reads 1 of 2
-        And the town of RI is lit as a match
-        When she looks in the column she is on
-        Then the find bar reads 1 of 1
-        And the town of RI is not lit
+    Background:
+
+        Given she has added Park
+
+    Scenario: Text in another case is not a match
+
+        When she looks for road
+        Then the find bar reads 0 of 0
+        And no cell is lit
+
+    Scenario: With case set aside, text in any case is a match
+
+        When she looks for road
+        And she stops matching case
+        Then the find bar reads 0 of 5
+        And the address of CT is lit as a match
+
+    Scenario: Replace follows the same rule
+
+        When she looks for skegness
+        And she enters Skeggy as the replacement
+        Then she cannot replace
+        When she stops matching case
+        And she replaces every match
+        Then the name of RI reads Skeggy
+        And the town of RI reads Skeggy
+
+Rule: She chooses the columns to look in, and to begin with they are the columns she can see
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: Every column she can see is looked in
+
+        When she looks for Primrose
+        Then she is looking in 9 of 9 columns
+        And the find bar reads 0 of 2
+        And the name of PV is lit as a match
+        And the address of PV is lit as a match
+
+    Scenario: One column and no other
+
+        When she looks for Primrose
+        And she looks only in the name column
+        Then she is looking in 1 of 9 columns
+        And the find bar reads 0 of 1
+        And the name of PV is lit as a match
+        But the address of PV is not lit
+
+    Scenario: Several columns at once
+
+        When she looks for Sandy Bay
+        Then the find bar reads 0 of 2
+        When she looks only in the name and address columns
+        Then she is looking in 2 of 9 columns
+        And the find bar reads 0 of 1
+        And the address of DC is lit as a match
+        But the also_known_as of DC is not lit
+
+    Scenario: A hidden column is left out
+
+        Given she has hidden the address column
+        When she looks for Primrose
+        Then she is looking in 8 of 9 columns
+        And the find bar reads 0 of 1
+
+    Scenario: Replace all changes nothing in a hidden column
+
+        Given she has hidden the address column
+        When she looks for Primrose
+        And she enters Cowslip as the replacement
+        And she replaces every match
+        And she shows the hidden columns
+        Then the name of PV reads Cowslip Valley
+        And the address of PV reads Primrose Valley Road
+
+    Scenario: A hidden column she chooses is shown as soon as it holds a match
+
+        Given she has hidden the address column
+        When she looks for Primrose
+        And she looks in the address column as well
+        Then the find bar reads 0 of 2
+        And the address of PV is lit as a match
+
+    Scenario: She opens the list of columns and chooses from it without the mouse
+
+        When she looks for Primrose
+        And she presses Option with the down arrow
+        And she presses the down arrow
+        And she presses Space
+        Then she is looking in 8 of 9 columns
+        When she presses Escape
+        Then she is looking in 8 of 9 columns
+        And the find bar reads 0 of 2
 
 Rule: Return goes to the next match, and Shift with Return to the one before
 
@@ -75,15 +163,6 @@ Rule: A match she cannot see is brought into view
         When she presses Shift with Return
         Then she sees row 51
         And the cell she is on is in row 51
-
-    Scenario: A match in a hidden column brings the column back
-
-        Given she has added Park
-        And she has hidden the address column
-        When she looks for Quebec
-        Then the find bar reads 0 of 1
-        When she presses Return
-        Then she is on the address of GS
 
 Rule: Replace changes the match she is on and goes to the next
 
@@ -134,6 +213,7 @@ Rule: A cell that cannot change is left alone, and the sheet says how many cells
     Scenario: The key of a row in force
 
         When she looks for ss
+        And she stops matching case
         And she enters ss-on-Sea as the replacement
         And she replaces every match
         Then the name of RI reads Skegness-on-Sea

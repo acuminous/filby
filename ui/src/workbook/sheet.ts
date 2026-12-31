@@ -45,7 +45,6 @@ export class Sheet {
   readonly entity: Reference | undefined;
 
   #base: Cell[][] = [];
-  #empty = new Map<number, number[]>();
   #order: number[] = [];
   #edits = new Map<number, Map<number, Cell>>();
   #added = new Map<number, Cell[]>();
@@ -124,8 +123,6 @@ export class Sheet {
       for (const record of records) {
         const cells = this.columns.map((column) => toCell(column, record[column.name]));
         const row = this.#base.length;
-        const empty = cells.flatMap((cell, column) => (cell === null && (record[this.columns[column]?.name ?? ''] ?? null) !== null ? [column] : []));
-        if (empty.length > 0) this.#empty.set(row, empty);
         this.#base.push(cells);
         this.#order.push(row);
         this.#index(row, cells);
@@ -254,23 +251,17 @@ export class Sheet {
   written(): Written {
     const written: Written = { set: [], deleted: [] };
     for (const row of this.changedRows()) {
-      const cells = this.#withEmpty(row, this.cells(row), this.#edits.get(row));
-      if (this.#deleted.has(row)) written.deleted.push({ row, key: cells.slice(0, this.keyCount) });
-      else written.set.push({ row, cells });
+      if (this.#deleted.has(row)) written.deleted.push({ row, key: this.cells(row).slice(0, this.keyCount) });
+      else written.set.push({ row, cells: this.cells(row) });
     }
     return written;
-  }
-
-  #withEmpty(row: number, cells: readonly Cell[], typed?: ReadonlyMap<number, Cell>): readonly Cell[] {
-    const empty = this.#empty.get(row);
-    return empty ? cells.map((cell, column) => (empty.includes(column) && !typed?.has(column) ? '' : cell)) : cells;
   }
 
   reversed(): Written {
     const reversed: Written = { set: [], deleted: [] };
     for (const row of this.changedRows()) {
       if (row < 0) reversed.deleted.push({ row, key: this.cells(row).slice(0, this.keyCount) });
-      else reversed.set.push({ row, cells: this.#withEmpty(row, this.#base[row] ?? []) });
+      else reversed.set.push({ row, cells: this.#base[row] ?? [] });
     }
     return reversed;
   }

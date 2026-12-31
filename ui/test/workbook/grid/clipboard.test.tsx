@@ -33,6 +33,7 @@ const select = (row: number, column: number, held: MouseEventInit = {}) => fireE
 const invalid = (row: number, column: number) => cell(row, column).getAttribute('aria-invalid') === 'true';
 const changedOnly = () => fireEvent.click(screen.getByRole('switch', { name: 'Changed rows only' }));
 const status = () => screen.queryByRole('status', { name: 'Pasted' })?.textContent;
+const refused = () => screen.queryByRole('status', { name: 'Refused' })?.textContent;
 const box = () => screen.queryByRole('dialog', { name: 'Unwanted characters' });
 const lines = () => within(box() as HTMLElement).getAllByRole('row').slice(1).map((row) => [...row.children].map((part) => part.textContent));
 const handle = () => grid().querySelector('.sheet-fill') as HTMLElement;
@@ -115,12 +116,22 @@ describe('Copy', () => {
     expect(copy()).toBe('Devon Cliffs\nGolden Sands\n\n');
   });
 
-  it('copies a hidden column that lies between the first and last selected, so that a paste puts every value back in its column', () => {
+  it('leaves out a hidden column that lies between the first and last selected', () => {
     shown();
     hide(DC, GRADE);
     select(DC, NAME);
     select(DC, PRICE - 1, { shiftKey: true });
-    expect(copy()).toBe('Devon Cliffs\tA\t10.50');
+    expect(copy()).toBe('Devon Cliffs\t10.50');
+    expect(refused()).toBeUndefined();
+  });
+
+  it('leaves the hidden columns out of whole rows', () => {
+    shown();
+    hide(DC, GRADE);
+    hide(DC, DETAILS - 1);
+    hide(DC, TAGS - 2);
+    fireEvent.mouseDown(number(DC));
+    expect(copy()).toBe('DC\t2026\tDevon Cliffs\t10.50\ttrue');
   });
 
   it('copies the rows shown when only changed rows are shown', () => {
@@ -160,15 +171,79 @@ describe('Cut', () => {
     expect(sheet.cells(DC).slice(0, 3)).toEqual(['DC', '2026', null]);
   });
 
-  it('clears a hidden column that it copied, and shows it', () => {
+  it('is refused across a hidden column: nothing is copied or cleared, and the sheet counts the column', () => {
+    const sheet = shown();
+    hide(DC, GRADE);
+    select(DC, NAME);
+    select(GS, PRICE - 1, { shiftKey: true });
+    expect(clipboardEvent('cut')).toEqual({ text: undefined, taken: true });
+    expect(sheet.counts.changed).toBe(0);
+    expect(headings()).not.toContain('Grade');
+    expect(refused()).toBe('0 of 4 cells cut · 1 hidden column');
+  });
+});
+
+describe('Clear', () => {
+  it('is refused across a hidden column, from the key and from the toolbar, and the sheet counts the column', () => {
     const sheet = shown();
     hide(DC, GRADE);
     select(DC, NAME);
     select(DC, PRICE - 1, { shiftKey: true });
-    expect(cut()).toBe('Devon Cliffs\tA\t10.50');
-    expect(sheet.cells(DC).slice(NAME, PRICE + 1)).toEqual([null, null, null]);
-    expect(headings()).toContain('Grade');
-    expect(selected()).toEqual([`0:${NAME}`, `0:${GRADE}`, `0:${PRICE}`]);
+    press('Delete');
+    expect(sheet.counts.changed).toBe(0);
+    expect(refused()).toBe('0 of 2 cells cleared · 1 hidden column');
+    select(GS, NAME);
+    expect(refused()).toBeUndefined();
+    select(GS, PRICE - 1, { shiftKey: true });
+    fireEvent.click(tool('Clear'));
+    expect(sheet.counts.changed).toBe(0);
+    expect(refused()).toBe('0 of 2 cells cleared · 1 hidden column');
+  });
+
+  it('is refused for whole rows while any column is hidden', () => {
+    const sheet = shown();
+    hide(DC, GRADE);
+    hide(DC, PRICE - 1);
+    fireEvent.mouseDown(number(GS));
+    press('Backspace');
+    expect(sheet.counts.changed).toBe(0);
+    expect(refused()).toBe('0 of 6 cells cleared · 2 hidden columns');
+  });
+
+  it('goes ahead beside a hidden column, and once the column is shown', () => {
+    const sheet = shown();
+    hide(DC, GRADE);
+    select(DC, NAME);
+    press('Delete');
+    expect(sheet.value(DC, NAME)).toBeNull();
+    select(GS, NAME);
+    select(GS, PRICE - 1, { shiftKey: true });
+    press('Delete');
+    expect(refused()).toBe('0 of 2 cells cleared · 1 hidden column');
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 hidden' }));
+    expect(refused()).toBeUndefined();
+    select(GS, NAME);
+    select(GS, PRICE, { shiftKey: true });
+    press('Delete');
+    expect(sheet.cells(GS).slice(NAME, PRICE + 1)).toEqual([null, null, null]);
+  });
+});
+
+describe('Revert and deleting rows', () => {
+  it('go ahead across a hidden column', () => {
+    const sheet = shown();
+    sheet.edit([
+      { row: DC, column: NAME, value: 'Devon' },
+      { row: DC, column: PRICE, value: '1.00' },
+    ]);
+    hide(DC, GRADE);
+    select(DC, NAME);
+    select(DC, PRICE - 1, { shiftKey: true });
+    fireEvent.click(tool('Revert'));
+    expect([sheet.value(DC, NAME), sheet.value(DC, PRICE), refused()]).toEqual(['Devon Cliffs', '10.50', undefined]);
+    fireEvent.mouseDown(number(GS));
+    fireEvent.click(tool('Delete row'));
+    expect([sheet.status(GS), refused()]).toEqual(['deleted', undefined]);
   });
 });
 
@@ -206,43 +281,47 @@ describe('Paste', () => {
     expect(sheet.size).toBe(3);
   });
 
-  it('writes to a hidden column and shows it', () => {
+  it('is refused when the cells would reach a hidden column: nothing is written, the column stays hidden, and the sheet counts it', () => {
     const sheet = shown();
     hide(DC, GRADE);
     select(DC, NAME);
-    paste('Devon\tC\t11.00');
-    expect(sheet.cells(DC).slice(NAME, PRICE + 1)).toEqual(['Devon', 'C', '11.00']);
-    expect(headings()).toEqual(['Code', 'Season', 'Name', 'Grade', 'Price', 'Open', 'Details', 'Tags']);
-    expect(selected()).toEqual([`0:${NAME}`, `0:${GRADE}`, `0:${PRICE}`]);
+    expect(paste('Devon\tC\t11.00\nGolden\tC\t9.00').taken).toBe(true);
+    expect(sheet.counts.changed).toBe(0);
+    expect(headings()).toEqual(['Code', 'Season', 'Name', 'Price', 'Open', 'Details', 'Tags']);
+    expect(refused()).toBe('0 of 6 cells pasted · 1 hidden column');
+    expect(selected()).toEqual([`0:${NAME}`]);
   });
 
-  it('shows a hidden column that it covers, whether or not the value there changes', () => {
+  it('is refused before it warns of unwanted characters', () => {
     shown();
     hide(DC, GRADE);
     select(DC, NAME);
-    paste('Devon\tA\t11.00');
-    expect(headings()).toContain('Grade');
-    expect(selected()).toEqual([`0:${NAME}`, `0:${GRADE}`, `0:${PRICE}`]);
+    paste(' Devon \tC');
+    expect(box()).toBeNull();
+    expect(refused()).toBe('0 of 2 cells pasted · 1 hidden column');
   });
 
-  it('leaves a hidden column hidden when the pasted cells do not reach it', () => {
-    shown();
+  it('goes in when the pasted cells do not reach the hidden column, and the count of a refusal goes with the next change', () => {
+    const sheet = shown();
     hide(DC, PRICE);
     select(DC, NAME);
+    paste('Devon\tA\t1.00');
+    expect(refused()).toBe('0 of 3 cells pasted · 1 hidden column');
     paste('Devon\tA');
+    expect(sheet.value(DC, NAME)).toBe('Devon');
     expect(headings()).not.toContain('Price');
+    expect(refused()).toBeUndefined();
   });
 
-  it('repeats one copied cell into a hidden column between the first and last selected, and shows it', () => {
+  it('does not repeat one copied cell across a hidden column between the first and last selected', () => {
     const sheet = shown();
     hide(DC, GRADE);
     select(DC, NAME);
     select(GS, PRICE - 1, { shiftKey: true });
     paste('C');
-    expect(sheet.cells(DC).slice(NAME, PRICE + 1)).toEqual(['C', 'C', 'C']);
-    expect(sheet.cells(GS).slice(NAME, PRICE + 1)).toEqual(['C', 'C', 'C']);
-    expect(headings()).toContain('Grade');
-    expect(selected()).toHaveLength(6);
+    expect(sheet.counts.changed).toBe(0);
+    expect(headings()).not.toContain('Grade');
+    expect(refused()).toBe('0 of 4 cells pasted · 1 hidden column');
   });
 
   it('does not write to a key of a row in force or to a deleted row, puts the rest in and counts what went in', () => {
@@ -455,6 +534,18 @@ describe('Fill down', () => {
     ]);
   });
 
+  it('is refused across a hidden column, and the sheet counts the cells it would have filled', () => {
+    const sheet = shown();
+    hide(DC, GRADE);
+    select(DC, NAME);
+    select(PR, PRICE - 1, { shiftKey: true });
+    fireEvent.click(tool('Fill down'));
+    expect(sheet.counts.changed).toBe(0);
+    expect(refused()).toBe('0 of 4 cells filled · 1 hidden column');
+    press('d', { ctrlKey: true });
+    expect(sheet.counts.changed).toBe(0);
+  });
+
   it('fills a whole column from its first row', () => {
     const sheet = shown();
     fireEvent.mouseDown(heading('Price'));
@@ -515,6 +606,16 @@ describe('The fill handle', () => {
     drag(DC, NAME);
     expect(sheet.cells(DC).slice(NAME, PRICE + 1)).toEqual(['10.50', '10.50', '10.50']);
     expect(invalid(DC, GRADE)).toBe(true);
+  });
+
+  it('is refused when it is dragged across a hidden column, and leaves her selection as it was', () => {
+    const sheet = shown();
+    hide(DC, GRADE);
+    select(DC, NAME);
+    drag(DC, PRICE - 1);
+    expect(sheet.counts.changed).toBe(0);
+    expect(selected()).toEqual([`0:${NAME}`]);
+    expect(refused()).toBe('0 of 1 cell filled · 1 hidden column');
   });
 
   it('does not write to a key of a row in force', () => {

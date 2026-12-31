@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import { compileTemplate } from './compile-template.js';
 import { canonicalise } from '../naming.js';
 import { nestPath } from './template-helpers.js';
-import { validateFieldTypes, validateMigration } from './validate-migration.js';
+import { validateFieldTypes, validateMigration, validateTimeZones } from './validate-migration.js';
 
 const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
 const NUMBER_PRECISION = 15;
@@ -14,6 +14,7 @@ export function renderMigration(migration) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
   if (fileType === 'sql') return migration.script;
   const document = parseMigration(migration);
+  validateTimeZones(migration.filename, document);
   validateFieldTypes(migration.filename, document);
   return renderSql(migration, document.map(normalise));
 }

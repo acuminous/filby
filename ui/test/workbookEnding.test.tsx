@@ -270,7 +270,7 @@ describe('a change that ends', () => {
   });
 
   describe('a row that holds JSON or an empty string in force', () => {
-    it('is put back by the second change set as it was', async () => {
+    it('is put back by the second change set, with the JSON as it was and NULL for the empty string', async () => {
       const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('notes'), field('details', 'JSONB')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', notes: '', details: { hookup: true } }, { code: 'B', name: 'Hill', notes: '', details: null }, { code: 'C', name: 'Orchard', notes: null, details: [1, 2] }] };
       const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
       add('Pitch');
@@ -285,7 +285,7 @@ describe('a change that ends', () => {
       expect(refusal()).toBeUndefined();
       const files = drafts(opened)[0]?.files ?? {};
       expect(files['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,Faces west,"{""hookup"":true}"\nSET,C,Old orchard,,"[1,2]"\nDELETE,B,,,\n');
-      expect(files['migrations/0001.2027-prices.pitch.ends.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,"","{""hookup"":true}"\nSET,B,Hill,"",\nSET,C,Orchard,,"[1,2]"\n');
+      expect(files['migrations/0001.2027-prices.pitch.ends.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,,"{""hookup"":true}"\nSET,B,Hill,,\nSET,C,Orchard,,"[1,2]"\n');
     });
   });
 

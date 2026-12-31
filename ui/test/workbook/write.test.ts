@@ -239,46 +239,22 @@ describe('a row that holds JSON', () => {
 
 describe('an empty string in force', () => {
   const nicknamed = () => sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('nickname', 'TEXT'), field('tags', 'TEXT[]')], [
-    { code: 'PR', name: 'Primrose', nickname: '', tags: ['coastal'] },
+    { code: 'PR', name: 'Primrose', nickname: '', tags: ['coastal', ''] },
     { code: 'KP', name: 'Kiln Park', nickname: null, tags: [] },
-    { code: 'DC', name: 'Devon Cliffs', nickname: '', tags: [] },
   ]);
 
-  it('is written as a quoted empty value in a changed row, and NULL as nothing', () => {
+  it('is written as NULL in a changed row, as a blank is, and is kept inside a list', () => {
     const sheet = nicknamed();
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
     sheet.edit([{ row: 1, column: 1, value: 'Kiln' }]);
-    expect(frame(sheet).set).toEqual([['PR', 'Primrose Valley', '', '{coastal}'], ['KP', 'Kiln', null, '{}']]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,"",{coastal}\nSET,KP,Kiln,,{}\n');
+    expect(frame(sheet).set).toEqual([['PR', 'Primrose Valley', null, '{coastal,""}'], ['KP', 'Kiln', null, '{}']]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,"{coastal,""""}"\nSET,KP,Kiln,,{}\n');
   });
 
-  it('is written as the value she typed over it', () => {
-    const sheet = nicknamed();
-    sheet.edit([{ row: 2, column: 1, value: 'Devon' }, { row: 2, column: 2, value: 'The Cliffs' }, { row: 2, column: 3, value: '{coastal}' }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,DC,Devon,The Cliffs,{coastal}\n');
-  });
-
-  it('is written as it was once she reverts what she typed over it', () => {
-    const sheet = nicknamed();
-    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }, { row: 0, column: 2, value: 'Prim' }]);
-    sheet.edit([{ row: 0, column: 2, value: null }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,"",{coastal}\n');
-  });
-
-  it('is written in the key of a row she deletes or changes', () => {
-    const sheet = sheetOf('Zone', [field('park', 'TEXT', true), field('zone', 'TEXT', true), field('name', 'TEXT')], [
-      { park: 'DC', zone: '', name: 'Whole park' },
-      { park: '', zone: '', name: 'Everywhere' },
-    ]);
-    sheet.edit([{ row: 0, column: 2, value: 'All of Devon Cliffs' }]);
-    sheet.deleteRows([1]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,park,zone,name\nSET,DC,"",All of Devon Cliffs\nDELETE,"","",\n');
-  });
-
-  it('is sent to be checked as an empty string', () => {
+  it('is sent to be checked as NULL', () => {
     const sheet = nicknamed();
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
-    expect(requestOf(sheet, { zone: 'Europe/London', effective: new Date('2027-06-01T00:00:00Z') }).body.rows).toEqual([['PR', 'Primrose Valley', '', '{coastal}']]);
+    expect(requestOf(sheet, { zone: 'Europe/London', effective: new Date('2027-06-01T00:00:00Z') }).body.rows).toEqual([['PR', 'Primrose Valley', null, '{coastal,""}']]);
   });
 });
 
@@ -306,7 +282,7 @@ describe('the frame that reverses a frame', () => {
     expect(reversed(reversed(frame(sheet)))).toEqual(frame(sheet));
   });
 
-  it('puts back the JSON and the empty strings in force, even one she has typed over or deleted', () => {
+  it('puts back the JSON in force, and NULL for an empty string in force', () => {
     const sheet = sheetOf('Pitch', [field('code', 'TEXT', true), field('name', 'TEXT'), field('notes', 'TEXT'), field('details', 'JSONB')], [
       { code: 'A1', name: 'Sea view', notes: '', details: { hookup: true } },
       { code: 'B2', name: 'Hill', notes: '', details: null },
@@ -318,7 +294,7 @@ describe('the frame that reverses a frame', () => {
     added(sheet, 2, { 0: 'D4' });
     const [starts, ends] = writeChangeSet({ ...JUNE, endDate: '2027-09-01', endTime: '00:00' }, [frame(sheet)]).files.map(({ content }) => content);
     expect(starts).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,Faces west,\nSET,C3,Old orchard,,"[1,2]"\nSET,D4,,,\nDELETE,B2,,,\n');
-    expect(ends).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,"","{""hookup"":true}"\nSET,B2,Hill,"",\nSET,C3,Orchard,,"[1,2]"\nDELETE,D4,,,\n');
+    expect(ends).toBe('fby_action,code,name,notes,details\nSET,A1,Sea view,,"{""hookup"":true}"\nSET,B2,Hill,,\nSET,C3,Orchard,,"[1,2]"\nDELETE,D4,,,\n');
   });
 });
 

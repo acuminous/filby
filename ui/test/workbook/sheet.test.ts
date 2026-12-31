@@ -727,7 +727,7 @@ describe('what puts back the rows in force', () => {
     expect(sheet.reversed()).toEqual({
       set: [
         { row: GS, cells: ['GS', '2026', 'Golden Sands', 'B', '8.00', 'false', null, '{}'] },
-        { row: PR, cells: ['PR', '2026', '', null, null, null, null, null] },
+        { row: PR, cells: ['PR', '2026', null, null, null, null, null, null] },
       ],
       deleted: [{ row, key: ['NQ', '2026'] }],
     });
@@ -735,14 +735,6 @@ describe('what puts back the rows in force', () => {
 
   it('gives nothing for a sheet with no changes', () => {
     expect(loadedSheet().reversed()).toEqual({ set: [], deleted: [] });
-  });
-
-  it('gives each empty string in force in a changed or deleted row, whether or not she typed over it', () => {
-    const sheet = loadedSheet();
-    sheet.edit([{ row: PR, column: NAME, value: 'Primrose' }]);
-    expect(sheet.reversed().set.map(({ cells }) => cells[NAME])).toEqual(['']);
-    sheet.deleteRows([PR]);
-    expect(sheet.reversed().set.map(({ cells }) => cells[NAME])).toEqual(['']);
   });
 });
 
