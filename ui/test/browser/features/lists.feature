@@ -166,6 +166,29 @@ Rule: The keyboard alone edits a list
         Rocky
         -------
 
+    Scenario: Option with the up arrow moves the value she is on
+
+        Given she has opened the list of the surfaces of HEADS_OF_AYR
+        And she has gone to the second value
+        When she presses Option with the up arrow
+        And she presses the keys for done
+        Then the surfaces of HEADS_OF_AYR lists
+        -------
+        Pebbles
+        Sandy
+        -------
+
+    Scenario: Delete removes the value she is on
+
+        Given she has opened the list of the surfaces of HEADS_OF_AYR
+        And she has gone to the first value
+        When she presses Delete
+        And she presses the keys for done
+        Then the surfaces of HEADS_OF_AYR lists
+        -------
+        Pebbles
+        -------
+
 Rule: An empty list and NULL are different values
 
     Background:

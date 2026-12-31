@@ -2,7 +2,7 @@
   --sheet-line: var(--color-base-300);
   --sheet-grey: color-mix(in oklab, var(--color-base-content) 42%, var(--color-base-100));
   --sheet-tint: color-mix(in oklab, var(--color-primary) 10%, var(--color-base-100));
-  --sheet-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3'/%3E%3Cpath d='M8 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3'/%3E%3C/svg%3E");
+  --sheet-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858b93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3'/%3E%3Cpath d='M8 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3'/%3E%3C/svg%3E");
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -287,10 +287,7 @@
   height: 12px;
   margin-right: 5px;
   vertical-align: -1.5px;
-  background: currentColor;
-  opacity: 0.55;
-  mask: var(--sheet-list) center / contain no-repeat;
-  -webkit-mask: var(--sheet-list) center / contain no-repeat;
+  background: var(--sheet-list) center / contain no-repeat;
 }
 
 .sheet-canvas tr.spacer td {

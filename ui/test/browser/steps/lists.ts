@@ -45,6 +45,9 @@ export default library()
   .when('she changes the $Position value to $EnumValue', async ({ page }, position: number, value: string) => {
     await box(page).getByLabel(`Value ${position + 1}`, { exact: true }).selectOption(value);
   })
+  .given('she has gone to the $Position value', async ({ page }, position: number) => {
+    await box(page).getByLabel(`Value ${position + 1}`, { exact: true }).focus();
+  })
   .given('she has moved the $Position value $Direction', move)
   .when('she moves the $Position value $Direction', move)
   .given('she has removed the $Position value', remove)
