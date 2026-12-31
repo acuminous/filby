@@ -2,6 +2,7 @@ Feature: Creating a change set
 
 When her workbook is ready she turns it into a change set, which takes effect on the date of the workbook.
 It is made as a draft for the environment, proposed at once unless she says otherwise, and the workbook is then finished with.
+A change that she says will end is made as two change sets in the one draft.
 
 Background:
 
@@ -77,6 +78,71 @@ Rule: She is shown what the change set will change before it is created
         Greenacres sold                           | 1 Jul 2026, 01:00
         Park opening dates                        | 1 Feb 2027, 00:00
         --------------------------------------------------------------
+
+Rule: A change that ends is made as two change sets, and the second puts back what the first changed
+
+    Background:
+
+        Given she has added Beach
+        And she has changed the name of HEADS_OF_AYR to Ayr Heads
+        And she has deleted the row of ROCKLEY_POINT
+
+    Scenario: A change with no end is one change set
+
+        When she asks for a change set
+        Then the first change set is Summer names, from 1 June 2027 at 00:00
+        ---------------------------------
+        Entity | Added | Changed | Deleted
+        Beach  | 0     | 1       | 1
+        ---------------------------------
+        And it is the only change set
+
+    Scenario: The second change set takes effect when the change ends, and adds the row the first deletes
+
+        Given she has said that the change ends on 1 September 2027 at 09:30
+        When she asks for a change set
+        Then the first change set is Summer names, from 1 June 2027 at 00:00
+        ---------------------------------
+        Entity | Added | Changed | Deleted
+        Beach  | 0     | 1       | 1
+        ---------------------------------
+        And the second change set is Summer names ends, from 1 September 2027 at 09:30
+        ---------------------------------
+        Entity | Added | Changed | Deleted
+        Beach  | 1     | 1       | 0
+        ---------------------------------
+
+    Scenario: A change that no longer ends goes back to one change set
+
+        Given she has said that the change ends on 1 September 2027
+        When she says that the change does not end
+        And she asks for a change set
+        Then the first change set is Summer names, from 1 June 2027 at 00:00
+        ---------------------------------
+        Entity | Added | Changed | Deleted
+        Beach  | 0     | 1       | 1
+        ---------------------------------
+        And it is the only change set
+
+    Scenario: The two change sets are created as one draft, with one migration
+
+        Given she has said that the change ends on 1 September 2027
+        And she has asked for a change set
+        When she creates it
+        Then she sees that Summer names has the status Awaiting approval
+        And it adds the migration 0014.summer-names.yaml
+
+    Scenario: A change cannot end on [Day], which is not later than it takes effect
+
+        Given she has said that the change ends on [Day]
+        When she asks for a change set
+        Then she is told that the change does not end later than it takes effect
+        But she is not shown what it will change
+
+        Where:
+            Day
+            1 June 2027
+            31 May 2027
 
 Rule: The change set is created as a draft, which is proposed at once unless she says otherwise
 
@@ -168,6 +234,14 @@ Rule: A change set waits for a merged migration that would change the rows in fo
     Scenario: A change set for one of her entities, which takes effect before hers
 
         Given 0014.beach-flags.yaml has been merged but not deployed, with a change set for Beach that takes effect on 1 May 2027
+        When she asks for a change set
+        Then she is told that 0014.beach-flags.yaml is awaiting deployment and changes Beach
+        But she is not shown what it will change
+
+    Scenario: A change set for one of her entities, which takes effect before hers ends
+
+        Given she has said that the change ends on 1 September 2027
+        And 0014.beach-flags.yaml has been merged but not deployed, with a change set for Beach that takes effect on 1 July 2027
         When she asks for a change set
         Then she is told that 0014.beach-flags.yaml is awaiting deployment and changes Beach
         But she is not shown what it will change

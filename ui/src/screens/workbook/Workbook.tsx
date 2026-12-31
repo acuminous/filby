@@ -101,13 +101,15 @@ function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities
     </button>
   );
 
-  const heading = (
+  const titled = (acts?: ComponentChildren) => (
     <header class="page-header compact">
       <div class="title">
         <h1>Workbook</h1>
       </div>
+      {acts}
     </header>
   );
+  const heading = titled();
   const active = state.tabs.find(({ key }) => key === state.active);
   const offered = entities.filter((entity) => !state.tabs.some(({ key }) => key === keyOf(entity)));
   const ready = workbook.effective !== undefined && state.description.trim() !== '';
@@ -135,12 +137,18 @@ function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities
 
   return (
     <div class={maxed.value ? 'workbook maxed' : 'workbook'}>
-      {heading}
+      {titled(
+        <span class="acts">
+          {creator}
+          <button type="button" class="btn btn-sm" disabled={!workbook.started} onClick={discard}>
+            <Trash2 size={14} aria-hidden="true" />
+            Discard
+          </button>
+        </span>,
+      )}
       {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
-      {creating.value && <Create summary={creating.value.summary} properties={state} proposeNow={proposeNow} opener={creating.value.opener} onCreate={create} onCancel={() => (creating.value = undefined)} />}
-      <Properties workbook={workbook} onDiscard={discard}>
-        {creator}
-      </Properties>
+      {creating.value && <Create summary={creating.value.summary} proposeNow={proposeNow} opener={creating.value.opener} onCreate={create} onCancel={() => (creating.value = undefined)} />}
+      <Properties workbook={workbook} />
       {state.refusal && (
         <p class="workbook-refusal">
           <Notice kind="error" role="alert">
@@ -182,11 +190,12 @@ function Page({ workbook, entities, proposeNow }: { workbook: Workbook; entities
   );
 }
 
-function Properties({ workbook, onDiscard, children }: { workbook: Workbook; onDiscard: () => void; children: ComponentChildren }) {
+function Properties({ workbook }: { workbook: Workbook }) {
   const state = workbook.state.value;
   const zones = useMemo(() => zoneNames(timeZone(), workbook.zone), [workbook.zone]);
   const list = useId();
   const locked = workbook.zoneLocked;
+  const late = workbook.endsTooSoon;
   const typed = useSignal<Partial<Draft>>({});
   const shown = { date: state.date, time: state.time, zone: state.zone, ...typed.value };
   const schedule = async (change: Partial<Draft>) => {
@@ -211,6 +220,14 @@ function Properties({ workbook, onDiscard, children }: { workbook: Workbook; onD
         <input type="time" class="input input-sm" required disabled={state.checking} value={shown.time} onChange={(event) => schedule({ time: event.currentTarget.value || MIDNIGHT })} />
       </label>
       <label>
+        Effective until
+        <input type="date" class={late ? 'input input-sm input-error' : 'input input-sm'} aria-invalid={late} value={state.endDate} onChange={(event) => workbook.end({ endDate: event.currentTarget.value })} />
+      </label>
+      <span class="field">
+        <span aria-hidden="true">Time</span>
+        <input type="time" class={late ? 'input input-sm input-error' : 'input input-sm'} aria-label="Effective until time" aria-invalid={late} value={state.endTime} onChange={(event) => workbook.end({ endTime: event.currentTarget.value || MIDNIGHT })} />
+      </span>
+      <label>
         Time zone
         <input type="text" class="input input-sm zone" readOnly={locked} size={locked ? shown.zone.length : undefined} list={locked ? undefined : list} autocomplete="off" spellcheck={false} disabled={state.checking} value={shown.zone} onInput={(event) => rezone(event.currentTarget.value, false)} onChange={(event) => rezone(event.currentTarget.value, true)} />
         {!locked && (
@@ -225,13 +242,6 @@ function Properties({ workbook, onDiscard, children }: { workbook: Workbook; onD
         Description
         <input type="text" class="input input-sm" required value={state.description} onInput={(event) => workbook.describe(event.currentTarget.value)} />
       </label>
-      <span class="acts">
-        {children}
-        <button type="button" class="btn btn-sm" disabled={!workbook.started} onClick={onDiscard}>
-          <Trash2 size={14} aria-hidden="true" />
-          Discard
-        </button>
-      </span>
     </div>
   );
 }
@@ -392,6 +402,7 @@ function refusalText(refusal: Refusal) {
   if (refusal.kind === 'stale') return `${listed(refusal.entities)} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force since the workbook loaded them`;
   if (refusal.kind === 'json') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} JSON.`;
   if (refusal.kind === 'empty') return `${refusal.entity} cannot be written. ${listed(refusal.fields)} ${refusal.fields.length === 1 ? 'holds' : 'hold'} an empty value.`;
+  if (refusal.kind === 'ends') return 'Effective until is not later than Effective from';
   if (refusal.kind === 'undeployed') return refusal.migrations.map(({ name, entities }) => (entities ? `${name} is awaiting deployment and changes ${listed(entities)}.` : `${name} is awaiting deployment, and Filby cannot tell what it changes.`)).join(' ');
   return `${refusal.entities.join(', ')} ${refusal.entities.length === 1 ? 'has' : 'have'} different rows in force on that date`;
 }

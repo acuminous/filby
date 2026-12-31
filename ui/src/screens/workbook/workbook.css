@@ -49,7 +49,8 @@
   gap: 0.75rem;
 }
 
-.workbook-properties label {
+.workbook-properties label,
+.workbook-properties .field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -84,10 +85,9 @@
   min-width: 6.5rem;
 }
 
-.workbook-properties > .acts {
+.workbook > .page-header > .acts {
   display: flex;
   gap: 0.5rem;
-  margin-left: auto;
 }
 
 .workbook-tabs > .create {
@@ -97,6 +97,12 @@
 
 dialog.workbook-create {
   width: min(32rem, calc(100vw - 2rem));
+}
+
+dialog.workbook-create .branches {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
 }
 
 dialog.workbook-create table {

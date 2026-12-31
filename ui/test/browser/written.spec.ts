@@ -13,7 +13,7 @@ import { checkSheet } from '../../src/workbook/check.js';
 import { createQueue, loadSheet } from '../../src/workbook/load.js';
 import { Sheet } from '../../src/workbook/sheet.js';
 import type { Cell } from '../../src/workbook/values.js';
-import { type Frame, type Properties, effectiveOf, frameOf, unwritable, writeChangeSet } from '../../src/workbook/write.js';
+import { type Frame, type Properties, effectiveOf, endOf, frameOf, reversed, unwritable, writeChangeSet } from '../../src/workbook/write.js';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
 const DATABASE_SERVER = { host: '127.0.0.1', port: 5433, user: 'fby_example', password: 'fby_example' };
@@ -178,6 +178,104 @@ test('a blank in a field that must hold a value fails the check, so it is never 
   const [parks] = await opened(properties, ['Park']);
   set(parks, ['DC'], { town: null });
   expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([1]);
+});
+
+test('a workbook that ends puts back the rows that were in force before it, from the moment it ends', async () => {
+  const properties = { description: 'Spring offer', date: '2028-03-01', time: '00:00', zone: 'Europe/London', endDate: '2028-04-01', endTime: '09:30' };
+  const names = ['Park', 'Beach', 'Park Season', 'Pitch'];
+  const starts = effectiveOf(properties).instant;
+  const end = endOf(properties);
+  if (!end) throw new Error('The workbook has no end');
+  const ends = effectiveOf(end).instant;
+  expect([starts.toISOString(), ends.toISOString()], 'The moments at which the workbook takes effect and ends').toEqual(['2028-03-01T00:00:00.000Z', '2028-04-01T08:30:00.000Z']);
+  const [parks, beaches, seasons, pitches] = (await opened(properties, names)) as unknown as [Tab, Tab, Tab, Tab];
+  const before = await inForce(names, new Date(starts.getTime() - 1));
+
+  const [renamed, closed] = keysOf(parks);
+  set(parks, renamed, { name: 'Spring, the "offer"\nPark', opened: null });
+  remove(parks, closed);
+  add(parks, { code: 'YY', name: 'Filey Brigg', address: 'Brigg Road', town: 'Filey', county: 'North Yorkshire', postcode: 'YO14 9ET', region: 'North East', opened: '2028-03-01' });
+  const [beach, lost] = keysOf(beaches);
+  set(beaches, beach, { surfaces: 'Sandy' });
+  remove(beaches, lost);
+  const [season, ending] = keysOf(seasons);
+  set(seasons, season, { next_season_start: null, next_season_end: null });
+  remove(seasons, ending);
+  set(pitches, ['B2'], { name: 'Spring hill', opens: null, notes: null });
+  add(pitches, { code: 'D4', name: 'Meadow', opens: '2028-03-05 09:00', notes: 'New for spring' });
+
+  remove(pitches, ['C3']);
+  expect([unwritable(framed(pitches)), unwritable(reversed(framed(pitches)))], 'The JSON fields that stop the pitches being written, and being put back, once the pitch that holds JSON is deleted').toEqual([[], ['details']]);
+  pitches.sheet.undo();
+
+  const tabs = [parks, beaches, seasons, pitches];
+  expect(await failing(tabs, properties), 'The failures of each tab when it is checked').toEqual([0, 0, 0, 0]);
+  const frames = tabs.map(framed);
+  expect(frames.flatMap((frame) => [unwritable(frame), unwritable(reversed(frame)), frame.emptied, reversed(frame).emptied]), 'The JSON fields and empty values that stop either change set being written').toEqual(frames.flatMap(() => [[], [], [], []]));
+  const written = writeChangeSet(properties, frames);
+  expect(await create(written), 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
+  const committed = await deploy(properties.description);
+  expect(committed, 'The files the driver committed').toEqual([
+    '0018.spring-offer.beach.csv',
+    '0018.spring-offer.beach.ends.csv',
+    '0018.spring-offer.park-season.csv',
+    '0018.spring-offer.park-season.ends.csv',
+    '0018.spring-offer.park.csv',
+    '0018.spring-offer.park.ends.csv',
+    '0018.spring-offer.pitch.csv',
+    '0018.spring-offer.pitch.ends.csv',
+    '0018.spring-offer.yaml',
+  ]);
+  const migration = await readFile(path.join(migrations, '0018.spring-offer.yaml'), 'utf8');
+  expect([...migration.matchAll(/source: "\.\/(.+)"/g)].map(([, name]) => name).sort(), 'The files the migration the driver committed reads, which are the files it committed').toEqual(committed.filter((name) => name.endsWith('.csv')));
+
+  const changeSets = await read<EntityChangeSet[]>('/entities/Park/v1/change-sets');
+  expect(changeSets.filter(({ description }) => description.startsWith(properties.description)).map(({ description, effective }) => [description, effective]), 'The two change sets and when each takes effect').toEqual([
+    ['Spring offer', '2028-03-01T00:00:00.000Z'],
+    ['Spring offer ends', '2028-04-01T08:30:00.000Z'],
+  ]);
+
+  expect(await inForce(names, new Date(starts.getTime() - 1)), 'The rows in force just before the workbook takes effect').toEqual(before);
+
+  const [parksBefore, beachesBefore, seasonsBefore, pitchesBefore] = before as [Cell[][], Cell[][], Cell[][], Cell[][]];
+  const between = [
+    sorted([...parksBefore.filter((row) => !matches(row, renamed) && !matches(row, closed)), [...(rowOf(parksBefore, renamed).slice(0, 1) as Cell[]), 'Spring, the "offer"\nPark', ...rowOf(parksBefore, renamed).slice(2, 7), null], ['YY', 'Filey Brigg', 'Brigg Road', 'Filey', 'North Yorkshire', 'YO14 9ET', 'North East', '2028-03-01']]),
+    beachesBefore.filter((row) => !matches(row, lost)).map((row) => (matches(row, beach) ? [row[0], row[1], 'Sandy'] : row)),
+    seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)),
+    sorted([...pitchesBefore.filter((row) => !matches(row, ['B2'])), ['B2', 'Spring hill', null, null, null], ['D4', 'Meadow', '2028-03-05T09:00:00.000Z', 'New for spring', null]]),
+  ];
+  expect(rowOf(pitchesBefore, ['B2']), 'The pitch before the workbook, which holds a moment and notes that run over two lines').toEqual(['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Line one\nLine two, with a comma', null]);
+  expect(await inForce(names, starts), 'The rows in force from the moment the workbook takes effect').toEqual(between);
+  expect(await inForce(names, new Date(ends.getTime() - 1)), 'The rows in force just before the workbook ends').toEqual(between);
+  expect(between, 'The rows in force between the two moments, which differ from those before').not.toEqual(before);
+
+  expect(await inForce(names, ends), 'The rows in force from the moment the workbook ends').toEqual(before);
+  expect(await inForce(names, new Date('2030-01-01T00:00:00.000Z')), 'The rows in force long after the workbook ends').toEqual(before);
+});
+
+test('a workbook that starts and ends before later change sets leaves the rows they put in force as they were', async () => {
+  const properties = { description: 'Winter pop-up', date: '2026-01-10', time: '00:00', zone: 'Europe/London', endDate: '2026-02-01', endTime: '00:00' };
+  const later = ['2026-03-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', '2027-06-01T00:00:00.000Z', '2028-03-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z'].map((moment) => new Date(moment));
+  const starts = effectiveOf(properties).instant;
+  const [parks] = (await opened(properties, ['Park'])) as unknown as [Tab];
+  const before = await Promise.all([new Date(starts.getTime() - 1), ...later].map((moment) => inForce(['Park'], moment)));
+  const reissued = (await read<EntityChangeSet[]>('/entities/Park/v1/change-sets')).filter(({ effective }) => Date.parse(effective) > starts.getTime());
+  expect(reissued.length, 'The change sets for parks that take effect after the workbook, which Filby re-issues').toBeGreaterThan(2);
+
+  const [renamed, closed] = keysOf(parks);
+  set(parks, renamed, { town: 'Pop-up town' });
+  remove(parks, closed);
+  add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', opened: '2026-01-10' });
+  expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  expect(await create(writeChangeSet(properties, [framed(parks)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0019.winter-pop-up.park.csv', '0019.winter-pop-up.park.ends.csv', '0019.winter-pop-up.yaml']);
+
+  const between = (await inForce(['Park'], starts))[0] as Cell[][];
+  expect([between.some((row) => matches(row, ['XX'])), between.some((row) => matches(row, closed)), rowOf(between, renamed)[3]], 'Whether the added park and the deleted park are in force between the two moments, and the town of the changed park').toEqual([true, false, 'Pop-up town']);
+  const after = await Promise.all([new Date(starts.getTime() - 1), ...later].map((moment) => inForce(['Park'], moment)));
+  expect(after, 'The parks in force just before the workbook, and at each later moment once it has ended').toEqual(before);
+  const still = (await read<EntityChangeSet[]>('/entities/Park/v1/change-sets')).filter(({ effective, description }) => Date.parse(effective) > starts.getTime() && !description.startsWith(properties.description));
+  expect(still.map(({ description, effective }) => [description, effective]), 'The later change sets, which still take effect when they did').toEqual(reissued.map(({ description, effective }) => [description, effective]));
 });
 
 async function applied() {

@@ -4,11 +4,11 @@ import { useEffect, useRef } from 'preact/hooks';
 
 import { Notice } from '../../components/Notice';
 import { STATUS_LABELS } from '../../releases';
-import type { Properties, Summary } from './store';
+import type { Summary } from './store';
 
-type Props = { summary: Summary; properties: Properties; proposeNow: boolean; opener: HTMLElement | undefined; onCreate: (proposed: boolean) => Promise<string | undefined>; onCancel: () => void };
+type Props = { summary: Summary; proposeNow: boolean; opener: HTMLElement | undefined; onCreate: (proposed: boolean) => Promise<string | undefined>; onCancel: () => void };
 
-export function Create({ summary, properties, proposeNow, opener, onCreate, onCancel }: Props) {
+export function Create({ summary, proposeNow, opener, onCreate, onCancel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const left = useRef(false);
   const proposed = useSignal(proposeNow && summary.mayPropose);
@@ -35,36 +35,42 @@ export function Create({ summary, properties, proposeNow, opener, onCreate, onCa
     busy.value = false;
     error.value = refusal;
   };
-  const moment = new Intl.DateTimeFormat(navigator.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: properties.zone });
+  const moment = new Intl.DateTimeFormat(navigator.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: summary.zone });
   return (
     <dialog ref={dialog} class="confirm workbook-create" aria-labelledby="workbook-create-heading" onCancel={cancel} onClose={() => !left.current && onCancel()}>
       <h2 id="workbook-create-heading">Create change set</h2>
-      <p class="branches">
-        <span class="name">{properties.description.trim()}</span>
-        <span>
-          {properties.date} {properties.time} {properties.zone}
-        </span>
-      </p>
-      <table class="counts">
-        <thead>
-          <tr>
-            <th scope="col">Entity</th>
-            <th scope="col">Added</th>
-            <th scope="col">Changed</th>
-            <th scope="col">Deleted</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.entities.map(({ key, title, counts }) => (
-            <tr key={key}>
-              <th scope="row">{title}</th>
-              <td>{count(counts.added)}</td>
-              <td>{count(counts.changed)}</td>
-              <td>{count(counts.deleted)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {summary.changeSets.map(({ description, date, time, entities }, index) => (
+        <section key={description} aria-labelledby={`workbook-create-change-set-${index}`}>
+          <p class="branches">
+            <span class="name" id={`workbook-create-change-set-${index}`}>
+              {description}
+            </span>
+            <span>
+              {date} {time} {summary.zone}
+            </span>
+          </p>
+          <table class="counts">
+            <thead>
+              <tr>
+                <th scope="col">Entity</th>
+                <th scope="col">Added</th>
+                <th scope="col">Changed</th>
+                <th scope="col">Deleted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entities.map(({ key, title, counts }) => (
+                <tr key={key}>
+                  <th scope="row">{title}</th>
+                  <td>{count(counts.added)}</td>
+                  <td>{count(counts.changed)}</td>
+                  <td>{count(counts.deleted)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
       {summary.later.length > 0 && (
         <table class="later" aria-labelledby="workbook-create-later">
           <caption id="workbook-create-later">
