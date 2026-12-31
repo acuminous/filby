@@ -1,0 +1,5 @@
+- operation: ADD_PROJECTION
+  name: Park Names
+  dependencies:
+    - entity: park@1
+  query: SELECT name FROM get_park_v1_aggregate(fby_change_set_id); DELETE FROM park_v1

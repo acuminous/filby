@@ -76,6 +76,8 @@ describe('API', () => {
         description: 'High and low tides at each beach, with the height of each in metres',
         root: { name: 'Beach Tide', version: 1 },
         dependencies: [{ name: 'Beach Tide', version: 1 }],
+        query: null,
+        columns: null,
         fields: null,
         order: [{ field: 'beach_code', direction: 'ASC', nulls: null }, { field: 'at', direction: 'ASC', nulls: null }],
         parameters: [

@@ -4,6 +4,7 @@ import YAML from 'yaml';
 
 import { compileTemplate } from './compile-template.js';
 import { canonicalise } from '../naming.js';
+import { toFunctionBody } from './projection-query.js';
 import { nestPath } from './template-helpers.js';
 import { validateFieldTypes, validateMigration, validateTimeZones } from './validate-migration.js';
 
@@ -152,15 +153,16 @@ function toIntegerRange({ type, json }) {
   return served.array ? 'elements' : 'value';
 }
 
-function normaliseProjection({ version = 1, root, fields, dependencies, parameters, order, paging, nest, lookup, ...instruction }) {
+function normaliseProjection({ version = 1, root, fields, dependencies, query, parameters, order, paging, nest, lookup, ...instruction }) {
   const subject = `Projection '${instruction.name}'`;
   exclusive(subject, { root, dependencies });
+  exclusive(subject, { root, query });
   const projection = `Projection '${instruction.name} v${version}'`;
   if (root === undefined) {
     const [unsupported] = Object.entries({ fields, parameters, order, nest, lookup }).find(([, value]) => value !== undefined) ?? [];
     if (unsupported) throw new Error(`${subject} must specify 'root' to use '${unsupported}'`);
     checkPaging(projection, paging);
-    return { ...instruction, version, dependencies: dependencies.map((dependency) => normaliseReference('entity', dependency)), paging };
+    return { ...instruction, version, dependencies: dependencies.map((dependency) => normaliseReference('entity', dependency)), query, body: toFunctionBody(projection, query), paging };
   }
   const rootReference = normaliseReference('entity', { entity: root });
   const fieldList = toSelection(fields);

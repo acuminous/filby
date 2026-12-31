@@ -3,9 +3,10 @@ DO $$
 DECLARE
   v_projection_id INTEGER;
   v_root_id INTEGER;
+  v_query TEXT;
   v_dropped_at TIMESTAMP WITH TIME ZONE;
 BEGIN
-  SELECT id, root_entity_id, dropped_at INTO v_projection_id, v_root_id, v_dropped_at
+  SELECT id, root_entity_id, query, dropped_at INTO v_projection_id, v_root_id, v_query, v_dropped_at
   FROM fby_projection
   WHERE name = {{literal name}}
     AND version = {{literal version}};
@@ -22,12 +23,14 @@ BEGIN
   DELETE FROM fby_projection_parameter WHERE projection_id = v_projection_id;
   DELETE FROM fby_projection_order WHERE projection_id = v_projection_id;
   DELETE FROM fby_projection_nest WHERE projection_id = v_projection_id;
+  DELETE FROM fby_projection_column WHERE projection_id = v_projection_id;
   DELETE FROM fby_hook WHERE projection_id = v_projection_id;
 
   UPDATE fby_projection
   SET root_entity_id = NULL,
       fields = NULL,
       aliases = NULL,
+      query = NULL,
       page_size = NULL,
       page_max = NULL,
       fields_since = NULL,
@@ -38,7 +41,7 @@ BEGIN
   WHERE projection_name = {{literal name}}
     AND projection_version = {{literal version}};
 
-  IF v_root_id IS NOT NULL THEN
+  IF v_root_id IS NOT NULL OR v_query IS NOT NULL THEN
     EXECUTE format('DROP FUNCTION %I', {{literal (projectionFunction name version)}});
   END IF;
 

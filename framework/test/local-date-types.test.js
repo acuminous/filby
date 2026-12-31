@@ -62,6 +62,7 @@ const ADD_OPENINGS = `
   dependencies:
     - entity: Opening
       version: 1
+  query: SELECT code, opens, starts, closures, visits, recorded FROM get_opening_v1_aggregate(fby_change_set_id) ORDER BY code
 - operation: ADD_CHANGE_SET
   description: 2026 Openings
   effective: 2026-01-01T00:00:00.000Z
@@ -81,13 +82,6 @@ const ADD_OPENINGS = `
           closures: '{infinity,"0100-01-01 BC"}'
           visits: '{"0100-01-01 10:00:00 BC",infinity}'
           recorded: '2026-07-01T10:00:00.000Z'
-`;
-
-const OPENING_ROWS = `
-  CREATE FUNCTION get_opening_rows_v1(p_change_set_id INTEGER)
-  RETURNS TABLE (code TEXT, opens DATE, starts TIMESTAMP, closures DATE[], visits TIMESTAMP[], recorded TIMESTAMP WITH TIME ZONE) AS $$
-    SELECT code, opens, starts, closures, visits, recorded FROM get_opening_v1_aggregate(p_change_set_id) ORDER BY code;
-  $$ LANGUAGE sql STABLE;
 `;
 
 const EXPECTED = [
@@ -114,7 +108,6 @@ describe('Local date types', () => {
     await filby.reset();
     await Promise.all([pg.init(), pgWithTypes.init(), stringWithTypes.init()]);
     await filby.applyYaml('local date types', ADD_OPENINGS);
-    await filby.withTransaction((tx) => tx.query(OPENING_ROWS));
     const projection = await filby.getProjection('Openings', 1);
     ({ id: changeSetId } = await filby.getCurrentChangeSet(projection));
   });

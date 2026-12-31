@@ -72,6 +72,7 @@
   dependencies:
     - entity: park
       version: 1
+  query: SELECT code, opened FROM get_park_v1_aggregate(fby_change_set_id) ORDER BY code
   paging:
     page_size: 2
     page_max: 2

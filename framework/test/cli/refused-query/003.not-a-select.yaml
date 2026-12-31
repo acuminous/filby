@@ -1,0 +1,5 @@
+- operation: ADD_PROJECTION
+  name: Park Counts
+  dependencies:
+    - entity: park@1
+  query: UPDATE park_v1 SET name = 'wombat' RETURNING name

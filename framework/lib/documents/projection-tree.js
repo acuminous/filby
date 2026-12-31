@@ -5,6 +5,7 @@ async function loadProjections(tx, projectionId = null) {
   const { rows: dependencies } = await tx.query(sql.tree.listDependencies, [projectionId]);
   const { rows: parameters } = await tx.query(sql.tree.listParameters, [projectionId]);
   const { rows: order } = await tx.query(sql.tree.listOrder, [projectionId]);
+  const { rows: columns } = await tx.query(sql.tree.listColumns, [projectionId]);
   const { rows: nests } = await tx.query(sql.tree.listNests, [projectionId]);
   const { rows: on } = await tx.query(sql.tree.listNestJoins, [projectionId]);
   const { rows: nestOrder } = await tx.query(sql.tree.listNestOrder, [projectionId]);
@@ -24,6 +25,7 @@ async function loadProjections(tx, projectionId = null) {
     fields: fields.filter(({ entity_id }) => entity_id === projection.root_entity_id),
     parameters: parameters.filter(({ projection_id }) => projection_id === projection.id),
     order: order.filter(({ projection_id }) => projection_id === projection.id),
+    columns: columns.filter(({ projection_id }) => projection_id === projection.id),
     nests: nestTree(projection.id, null),
   }));
 }

@@ -343,6 +343,10 @@
             }
           }
         },
+        "query": {
+          "type": "string",
+          "minLength": 1
+        },
         "parameters": {
           "$ref": "#/definitions/ProjectionParameterMapType"
         },
@@ -390,7 +394,8 @@
       },
       "else": {
         "required": [
-          "dependencies"
+          "dependencies",
+          "query"
         ]
       }
     },

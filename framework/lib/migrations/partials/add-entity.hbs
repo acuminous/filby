@@ -24,7 +24,7 @@ BEGIN
     UNION ALL
     SELECT 'projection', p.name || ' v' || p.version, ARRAY[]::name[], ARRAY[p.function_name]::name[]
     FROM fby_projection p
-    WHERE p.root_entity_id IS NOT NULL
+    WHERE (p.root_entity_id IS NOT NULL OR p.query IS NOT NULL)
       AND p.dropped_at IS NULL
   ) d
   WHERE d.relations && ARRAY[{{literal (table name version)}}, {{literal (uniqueName this)}}]::name[]

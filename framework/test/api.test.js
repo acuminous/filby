@@ -5,6 +5,7 @@ import TestFilby from './TestFilby.js';
 
 const config = {
   nukeCustomObjects: async (tx) => {
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
     await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
     await tx.query('DROP TYPE IF EXISTS tax_rate_type');
@@ -349,7 +350,8 @@ describe('API', () => {
   version: 1
   dependencies:
     - entity: VAT Rate
-      version: 1`, vatRate('2020', 0.1), vatRate('2023', 0.25), vatRate('2022', 0.2), vatRate('2021', 0.15));
+      version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type`, vatRate('2020', 0.1), vatRate('2023', 0.25), vatRate('2022', 0.2), vatRate('2021', 0.15));
 
       const { rows } = await filby.withTransaction((tx) => tx.query('SELECT id FROM fby_change_set WHERE superseded_by IS NOT NULL'));
       const supersededIds = rows.map(({ id }) => id);
@@ -432,7 +434,8 @@ describe('API', () => {
   version: 1
   dependencies:
     - entity: VAT Rate
-      version: 1`, vatRate('2020', 0.1), vatRate('2022', 0.2), vatRate('2021', 0.15));
+      version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type`, vatRate('2020', 0.1), vatRate('2022', 0.2), vatRate('2021', 0.15));
 
       const { rows } = await filby.withTransaction((tx) => tx.query('SELECT id FROM fby_change_set WHERE superseded_by IS NOT NULL'));
       const supersededIds = rows.map(({ id }) => id);
