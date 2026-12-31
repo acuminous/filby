@@ -564,8 +564,8 @@ span.versions {
   background: none;
 }
 
-.versions a,
-.versions span {
+.versions > a,
+.versions > span {
   padding: 0.1875rem 0.625rem;
   border-radius: 0.25rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
@@ -576,7 +576,7 @@ span.versions {
 }
 
 .versions a[aria-current='page'],
-.versions span {
+.versions > span {
   background: var(--color-base-100);
   box-shadow: 0 0 0 1px var(--color-base-300);
   color: var(--color-base-content);
