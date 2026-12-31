@@ -34,7 +34,7 @@ export function ProjectionsIndex() {
                 <td class="whitespace-nowrap">
                   {root ? (
                     <a class="ref" href={entityPath(server.id, root.name, root.version)}>
-                      {root.name} <span class="version">v{root.version}</span>
+                      {root.name} v{root.version}
                     </a>
                   ) : (
                     <span class="muted">Custom SQL</span>
