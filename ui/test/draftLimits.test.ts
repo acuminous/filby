@@ -1,3 +1,5 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { renderMigrationFile } from '@filby/framework';
 import { createControlledDriver } from '@filby/in-memory-driver';
@@ -16,7 +18,7 @@ vi.mock('@filby/framework', async (importOriginal) => {
 const DRIVER = '@filby/in-memory-driver';
 const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
 const MIGRATION = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"', '  effective: 2027-06-01', '  timezone: Europe/London', '  changes:', '    - entity: "Park@1"', '      source: "./2027-prices.park.csv"', ''].join('\n');
-const DRAFT = { title: '2027 prices', comment: '', migrations: [{ migration: { name: '2027-prices.yaml', content: MIGRATION }, files: [{ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC,Devon Cliffs\n' }] }], proposed: false };
+const DRAFT = { title: '2027 prices', comment: '', migrations: [{ migration: { name: '2027-prices.yaml', content: MIGRATION }, files: [{ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC,Devon Cliffs\nSET,GA,Greenacres\n' }] }], proposed: false };
 
 function started() {
   const { driver } = createControlledDriver({
@@ -37,12 +39,40 @@ async function create(body: unknown) {
   return [response.status, await response.json()];
 }
 
+type Limits = { [key: string]: number | Limits };
+
+function lowered(limits: Limits, lowest: number): Limits[] {
+  return Object.entries(limits).flatMap(([key, value]) => (typeof value === 'number' ? [{ ...limits, [key]: lowest }] : lowered(value, lowest).map((each) => ({ ...limits, [key]: each }))));
+}
+
+async function refusals(limits: Limits[]) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'filby-ui-limits-'));
+  try {
+    for (const { name, content } of DRAFT.migrations.flatMap(({ migration, files }) => [migration, ...files])) await writeFile(path.join(directory, name), content);
+    return limits.map((each) => {
+      try {
+        renderMigrationFile(directory, '2027-prices.yaml', each as never);
+        return undefined;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 describe('the limits on a CSV file of a draft', () => {
   it('are the limit on the body, which no file in a body can pass', () => {
-    expect(CSV_LIMITS).toEqual({ csvRowLimit: BODY_LIMIT, csvByteLimit: BODY_LIMIT });
+    expect(CSV_LIMITS).toEqual({ csv: { rowLimit: BODY_LIMIT, byteLimit: BODY_LIMIT } });
+  });
+
+  it('are each a limit the framework keeps to, so a file past either one is refused', async () => {
+    expect(await refusals([CSV_LIMITS, ...lowered(CSV_LIMITS, 1)])).toEqual([undefined, expect.stringMatching(/has 2 rows\. The limit is 1 /), expect.stringMatching(/is 59 bytes\. The limit is 1 /)]);
   });
 
   it('are the limits each migration of a draft is read with', async () => {
+    vi.mocked(renderMigrationFile).mockClear();
     expect(await create(DRAFT)).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
     expect(vi.mocked(renderMigrationFile).mock.calls).toEqual([[expect.any(String), '2027-prices.yaml', CSV_LIMITS]]);
   });

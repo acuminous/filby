@@ -31,7 +31,7 @@ export function isDriverRoute(pathname) {
   return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname) || CREATE_PATH.test(pathname);
 }
 
-export const CSV_LIMITS = { csvRowLimit: BODY_LIMIT, csvByteLimit: BODY_LIMIT };
+export const CSV_LIMITS = { csv: { rowLimit: BODY_LIMIT, byteLimit: BODY_LIMIT } };
 
 export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
