@@ -22,6 +22,9 @@ export default library()
   .when('she cuts what she has selected', async ({ page, world }) => {
     world.clipboard = await take(page, 'cut');
   })
+  .given('she has pasted', async ({ page, world }) => {
+    await paste(page, clipboardOf(world));
+  })
   .when('she pastes', async ({ page, world }) => {
     await paste(page, clipboardOf(world));
   })

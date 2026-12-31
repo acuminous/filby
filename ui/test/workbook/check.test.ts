@@ -65,19 +65,20 @@ describe('what a cell sends', () => {
     expect(sent(column('TIMETZ'), text, LONDON)).toBe(text);
   });
 
-  it.each(['TIMESTAMP WITH TIME ZONE[]', 'TSTZRANGE', 'TSTZMULTIRANGE'])('leaves a list or a range of %s for the server to refuse', (type) => {
+  it.each(['TSTZRANGE', 'TSTZMULTIRANGE'])('leaves a range of %s for the server to refuse', (type) => {
     expect(sent(column('TSTZRANGE'), '[2027-06-01 09:00,2027-06-02 09:00)', LONDON)).toBe('[2027-06-01 09:00,2027-06-02 09:00)');
     expect(sent(column(type), '2027-06-01 09:00', LONDON)).not.toContain('Europe/London');
   });
 
-  it.each([
-    ['sea, cliff', '{"sea","cliff"}'],
-    ['sea', '{"sea"}'],
-    ['a "quoted" value, back\\slash', '{"a \\"quoted\\" value","back\\\\slash"}'],
-    ['NULL, null', '{"NULL","null"}'],
-  ])('is a list written as PostgreSQL writes an array: %j', (text, expected) => {
-    expect(sent(column('TEXT[]'), text, LONDON)).toBe(expected);
-    expect(sent(column('grade[]'), text, LONDON)).toBe(expected);
+  it('gives each value of a list of timestamps or times of day the zone it lacks', () => {
+    expect(sent(column('TIMESTAMP WITH TIME ZONE[]'), '{"2027-06-01 09:00","2027-06-01 09:00+02",NULL,infinity}', LONDON)).toBe('{"2027-06-01 09:00 Europe/London","2027-06-01 09:00+02",NULL,infinity}');
+    expect(sent(column('TIMETZ[]'), '{09:00,10:00Z}', LONDON)).toBe('{"09:00 +01:00",10:00Z}');
+    expect(sent(column('TIMESTAMPTZ[]'), '{}', LONDON)).toBe('{}');
+  });
+
+  it.each(['{sea,cliff}', '{"a \\"quoted\\" value","back\\\\slash","a,b"}', '{"NULL",NULL,""}', '{}'])('is a list as the sheet holds it, which is how PostgreSQL writes an array: %j', (text) => {
+    expect(sent(column('TEXT[]'), text, LONDON)).toBe(text);
+    expect(sent(column('grade[]'), text, LONDON)).toBe(text);
   });
 });
 
@@ -85,7 +86,7 @@ describe('the rows that Check sends', () => {
   it('are the added and changed rows, whole, under the names of their fields, with nothing compared', () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
-    const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027', [TAGS]: 'sea, surf' });
+    const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027', [TAGS]: '{sea,"surf, wind"}' });
     expect(requestOf(sheet, LONDON)).toEqual({
       rows: [GS, row],
       body: {
@@ -93,8 +94,8 @@ describe('the rows that Check sends', () => {
         compare: false,
         fields: ['Code', 'Season', 'Name', 'Grade', 'Price', 'Open', 'Details', 'Tags'],
         rows: [
-          ['GS', '2026', 'Sands', 'B', '8.00', 'false', null, null],
-          ['NQ', '2027', null, null, null, null, null, '{"sea","surf"}'],
+          ['GS', '2026', 'Sands', 'B', '8.00', 'false', null, '{}'],
+          ['NQ', '2027', null, null, null, null, null, '{sea,"surf, wind"}'],
         ],
       },
     });

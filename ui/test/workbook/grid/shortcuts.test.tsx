@@ -93,7 +93,7 @@ describe('the keyboard shortcuts', () => {
   it('are listed under headings, each with its keys in caps', () => {
     shown();
     fireEvent.click(opener());
-    expect(within(list() as HTMLElement).getAllByRole('table').map((table) => table.querySelector('caption')?.textContent)).toEqual(['Moving', 'Selecting', 'Editing', 'Typing in a cell', 'Find and replace', 'JSON box', 'Help']);
+    expect(within(list() as HTMLElement).getAllByRole('table').map((table) => table.querySelector('caption')?.textContent)).toEqual(['Moving', 'Selecting', 'Editing', 'Typing in a cell', 'Find and replace', 'JSON box', 'List box', 'Help']);
     expect(keysFor('Editing', 'Undo')).toEqual(['Ctrl', 'Z']);
     expect(keysFor('Editing', 'Revert')).toEqual(['Alt', 'Del', 'Alt', 'Backspace']);
     expect(keysFor('Moving', 'Edge of the data')).toEqual(['Ctrl', '↑', '↓', '←', '→']);

@@ -12,7 +12,7 @@ import type { Document, EntityChangeSet, EntityDeclaration, EnumDeclaration } fr
 import { checkSheet } from '../../src/workbook/check.js';
 import { createQueue, loadSheet } from '../../src/workbook/load.js';
 import { Sheet } from '../../src/workbook/sheet.js';
-import type { Cell } from '../../src/workbook/values.js';
+import { type Cell, formatList } from '../../src/workbook/values.js';
 import { type Frame, type Properties, effectiveOf, endOf, frameOf, reversed, unwritable, writeChangeSet } from '../../src/workbook/write.js';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -55,7 +55,72 @@ const PITCHES = `- operation: ADD_ENTITY
           Name: Orchard
           Details:
             hookup: false
+
+- operation: ADD_ENUM
+  name: Plot Feature
+  values:
+    - Hook-up
+    - "Sea view, west"
+    - 'Says "quiet"'
+    - " padded "
+    - 'back\\slash'
+    - "{curly}"
+    - "NULL"
+
+- operation: ADD_ENUM
+  name: Plot Grade
+  values:
+    - A
+    - B
+
+- operation: ADD_ENTITY
+  name: Plot
+  fields:
+    Code: TEXT
+    Name: TEXT
+    Tags: TEXT[]
+    Features: Plot Feature[]
+    Sizes:
+      type: NUMERIC(6,2)[]
+      json: number
+    Opens: TIMESTAMP WITH TIME ZONE[]
+  key:
+    - Code
+
+- operation: ADD_CHANGE_SET
+  description: Plots
+  effective: 2026-01-01T00:00:00Z
+  changes:
+    - entity: Plot@1
+      action: SET
+      data:
+        - Code: P1
+          Name: One
+          Tags: [sea]
+          Features: [Hook-up]
+          Sizes: [1.50]
+        - Code: P2
+          Name: Two
+          Tags: [sea]
+          Features: [Hook-up]
+        - Code: P3
+          Name: Three
+          Tags: [sea]
+          Features: [Hook-up]
+        - Code: P4
+          Name: Four
+          Tags: ["a,b", 'say "hi"', " padded ", "", null, "NULL", "{curly}"]
+          Features: ["Sea view, west", 'Says "quiet"', null, " padded "]
+          Sizes: [10.00, null, 2.5]
+        - Code: P5
+          Name: Five
+          Tags: []
+          Features: []
+          Sizes: []
 `;
+
+const TAGS = ['a,b', 'say "hi"', ' padded ', 'back\\slash', '', null, 'NULL', 'null', '{curly}', 'two\nlines', 'tab\there', "it's", 'plain', 'plain'];
+const FEATURES = ['Sea view, west', 'Says "quiet"', ' padded ', 'back\\slash', '{curly}', 'NULL', null, 'Hook-up', 'Hook-up'];
 
 type Tab = { name: string; sheet: Sheet };
 
@@ -103,7 +168,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   remove(parks, ['SS']);
   add(parks, { code: 'ZZ', name: '  Saltwick Bay', address: 'Cliff Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO22 4JX', region: 'North East', opened: '2027-06-01' });
   const [beach] = keysOf(beaches);
-  set(beaches, beach, { surfaces: 'Shingle, Rocky' });
+  set(beaches, beach, { surfaces: '{Shingle,Rocky}' });
   const [model] = keysOf(models);
   set(models, model, { berths: '12', length: '39.5', double_glazed: 'false' });
   const [season, ending] = keysOf(seasons);
@@ -139,7 +204,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
       ['ZZ', '  Saltwick Bay', 'Cliff Road', 'Whitby', 'North Yorkshire', 'YO22 4JX', 'North East', '2027-06-01'],
     ]),
   );
-  expect(after[1], 'The beaches in force').toEqual(beachesBefore.map((row) => (row[0] === beach[0] ? [row[0], row[1], 'Shingle, Rocky'] : row)));
+  expect(after[1], 'The beaches in force').toEqual(beachesBefore.map((row) => (row[0] === beach[0] ? [row[0], row[1], '{Shingle,Rocky}'] : row)));
   expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
@@ -162,13 +227,53 @@ test('a time of day in the workbook is the moment the change set takes effect, e
   expect((await inForce(['Pitch'], instant))[0]?.[0], 'The pitch in force').toEqual(['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Line one\nLine two, with a comma', null]);
 });
 
+test('a list in a workbook is in force as the same values in the same order, and an empty list apart from NULL', async () => {
+  const properties = { description: 'Plots 2027', date: '2027-11-15', time: '09:30', zone: 'Europe/London' };
+  const { instant } = effectiveOf(properties);
+  const [plots] = await opened(properties, ['Plot']);
+  expect(await plotsAt(instant), 'The lists in force before the workbook, as Filby serves them').toMatchObject({
+    P4: { tags: ['a,b', 'say "hi"', ' padded ', '', null, 'NULL', '{curly}'], features: ['Sea view, west', 'Says "quiet"', null, ' padded '], sizes: [10, null, 2.5] },
+    P5: { tags: [], features: [], sizes: [] },
+  });
+
+  set(plots, ['P1'], { tags: formatList(TAGS), features: formatList(FEATURES), sizes: '{1.50, NULL ,"-0.25"}', opens: '{"2027-07-01 09:00",2027-07-01T09:00:00Z,NULL}' });
+  set(plots, ['P2'], { tags: '{}', features: '{}', sizes: '{}', opens: '{}' });
+  set(plots, ['P3'], { tags: null, features: null });
+  set(plots, ['P4'], { name: 'Fourth' });
+  set(plots, ['P5'], { name: 'Fifth' });
+  add(plots, { code: 'P6', name: 'Six', tags: '{"one, two",three}', features: '{"Sea view, west"}' });
+  expect(plots.sheet.counts, 'The rows the workbook changes').toEqual({ added: 1, changed: 5, deleted: 0 });
+
+  expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  const frame = framed(plots);
+  expect([unwritable(frame), frame.emptied], 'What stops the tab being written').toEqual([[], []]);
+  expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0017.plots-2027.plot.csv', '0017.plots-2027.yaml']);
+
+  expect(await plotsAt(instant), 'The plots in force, as Filby serves them').toEqual({
+    P1: { name: 'One', tags: TAGS, features: FEATURES, sizes: [1.5, null, -0.25], opens: ['2027-07-01T08:00:00.000Z', '2027-07-01T09:00:00.000Z', null] },
+    P2: { name: 'Two', tags: [], features: [], sizes: [], opens: [] },
+    P3: { name: 'Three', tags: null, features: null, sizes: null, opens: null },
+    P4: { name: 'Fourth', tags: ['a,b', 'say "hi"', ' padded ', '', null, 'NULL', '{curly}'], features: ['Sea view, west', 'Says "quiet"', null, ' padded '], sizes: [10, null, 2.5], opens: null },
+    P5: { name: 'Fifth', tags: [], features: [], sizes: [], opens: null },
+    P6: { name: 'Six', tags: ['one, two', 'three'], features: ['Sea view, west'], sizes: null, opens: null },
+  });
+
+  const [again] = await opened({ ...properties, date: '2027-11-16' }, ['Plot']);
+  set(again, ['P1'], { tags: formatList(TAGS.toReversed()) });
+  expect(again.sheet.counts.changed, 'A list in another order is a changed row').toBe(1);
+  set(again, ['P1'], { tags: `{ ${TAGS.map((tag) => (tag === null ? 'null' : `"${tag.replace(/(["\\])/g, '\\$1')}"`)).join(' , ')} }` });
+  set(again, ['P2'], { tags: '{ }' });
+  expect(again.sheet.counts.changed, 'The same values in the same order, however they are written, are no change').toBe(0);
+});
+
 test('a JSON value in a CSV file is stored as text, which is why a row that holds one is not written', async () => {
   const properties = { description: 'Orchard', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
   const [pitches] = await opened(properties, ['Pitch']);
   set(pitches, ['C3'], { name: 'Old orchard' });
   expect(unwritable(framed(pitches)), 'The JSON fields that stop the tab being written').toEqual(['details']);
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0017.orchard.pitch.csv', '0017.orchard.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0018.orchard.pitch.csv', '0018.orchard.yaml']);
   const [{ records }] = await pages('Pitch', new Date('2027-12-01T00:00:00.000Z'));
   expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toBe('{"hookup":false}');
 });
@@ -196,7 +301,7 @@ test('a workbook that ends puts back the rows that were in force before it, from
   remove(parks, closed);
   add(parks, { code: 'YY', name: 'Filey Brigg', address: 'Brigg Road', town: 'Filey', county: 'North Yorkshire', postcode: 'YO14 9ET', region: 'North East', opened: '2028-03-01' });
   const [beach, lost] = keysOf(beaches);
-  set(beaches, beach, { surfaces: 'Sandy' });
+  set(beaches, beach, { surfaces: '{Sandy}' });
   remove(beaches, lost);
   const [season, ending] = keysOf(seasons);
   set(seasons, season, { next_season_start: null, next_season_end: null });
@@ -216,17 +321,17 @@ test('a workbook that ends puts back the rows that were in force before it, from
   expect(await create(written), 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
   const committed = await deploy(properties.description);
   expect(committed, 'The files the driver committed').toEqual([
-    '0018.spring-offer.beach.csv',
-    '0018.spring-offer.beach.ends.csv',
-    '0018.spring-offer.park-season.csv',
-    '0018.spring-offer.park-season.ends.csv',
-    '0018.spring-offer.park.csv',
-    '0018.spring-offer.park.ends.csv',
-    '0018.spring-offer.pitch.csv',
-    '0018.spring-offer.pitch.ends.csv',
-    '0018.spring-offer.yaml',
+    '0019.spring-offer.beach.csv',
+    '0019.spring-offer.beach.ends.csv',
+    '0019.spring-offer.park-season.csv',
+    '0019.spring-offer.park-season.ends.csv',
+    '0019.spring-offer.park.csv',
+    '0019.spring-offer.park.ends.csv',
+    '0019.spring-offer.pitch.csv',
+    '0019.spring-offer.pitch.ends.csv',
+    '0019.spring-offer.yaml',
   ]);
-  const migration = await readFile(path.join(migrations, '0018.spring-offer.yaml'), 'utf8');
+  const migration = await readFile(path.join(migrations, '0019.spring-offer.yaml'), 'utf8');
   expect([...migration.matchAll(/source: "\.\/(.+)"/g)].map(([, name]) => name).sort(), 'The files the migration the driver committed reads, which are the files it committed').toEqual(committed.filter((name) => name.endsWith('.csv')));
 
   const changeSets = await read<EntityChangeSet[]>('/entities/Park/v1/change-sets');
@@ -240,7 +345,7 @@ test('a workbook that ends puts back the rows that were in force before it, from
   const [parksBefore, beachesBefore, seasonsBefore, pitchesBefore] = before as [Cell[][], Cell[][], Cell[][], Cell[][]];
   const between = [
     sorted([...parksBefore.filter((row) => !matches(row, renamed) && !matches(row, closed)), [...(rowOf(parksBefore, renamed).slice(0, 1) as Cell[]), 'Spring, the "offer"\nPark', ...rowOf(parksBefore, renamed).slice(2, 7), null], ['YY', 'Filey Brigg', 'Brigg Road', 'Filey', 'North Yorkshire', 'YO14 9ET', 'North East', '2028-03-01']]),
-    beachesBefore.filter((row) => !matches(row, lost)).map((row) => (matches(row, beach) ? [row[0], row[1], 'Sandy'] : row)),
+    beachesBefore.filter((row) => !matches(row, lost)).map((row) => (matches(row, beach) ? [row[0], row[1], '{Sandy}'] : row)),
     seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)),
     sorted([...pitchesBefore.filter((row) => !matches(row, ['B2'])), ['B2', 'Spring hill', null, null, null], ['D4', 'Meadow', '2028-03-05T09:00:00.000Z', 'New for spring', null]]),
   ];
@@ -268,7 +373,7 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', opened: '2026-01-10' });
   expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(parks)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0019.winter-pop-up.park.csv', '0019.winter-pop-up.park.ends.csv', '0019.winter-pop-up.yaml']);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0020.winter-pop-up.park.csv', '0020.winter-pop-up.park.ends.csv', '0020.winter-pop-up.yaml']);
 
   const between = (await inForce(['Park'], starts))[0] as Cell[][];
   expect([between.some((row) => matches(row, ['XX'])), between.some((row) => matches(row, closed)), rowOf(between, renamed)[3]], 'Whether the added park and the deleted park are in force between the two moments, and the town of the changed park').toEqual([true, false, 'Pop-up town']);
@@ -276,6 +381,47 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   expect(after, 'The parks in force just before the workbook, and at each later moment once it has ended').toEqual(before);
   const still = (await read<EntityChangeSet[]>('/entities/Park/v1/change-sets')).filter(({ effective, description }) => Date.parse(effective) > starts.getTime() && !description.startsWith(properties.description));
   expect(still.map(({ description, effective }) => [description, effective]), 'The later change sets, which still take effect when they did').toEqual(reissued.map(({ description, effective }) => [description, effective]));
+});
+
+test('a workbook that ends puts back every list as it was, with an empty list apart from NULL', async () => {
+  const properties = { description: 'Plot trial', date: '2028-06-01', time: '00:00', zone: 'Europe/London', endDate: '2028-07-01', endTime: '00:00' };
+  const starts = effectiveOf(properties).instant;
+  const end = endOf(properties);
+  if (!end) throw new Error('The workbook has no end');
+  const ends = effectiveOf(end).instant;
+  const [plots] = await opened(properties, ['Plot']);
+  const [before] = await inForce(['Plot'], new Date(starts.getTime() - 1));
+  const served = await plotsAt(new Date(starts.getTime() - 1));
+  expect(served, 'The lists in force before the workbook, as Filby serves them').toMatchObject({
+    P1: { tags: TAGS, features: FEATURES, sizes: [1.5, null, -0.25], opens: ['2027-07-01T08:00:00.000Z', '2027-07-01T09:00:00.000Z', null] },
+    P2: { tags: [], features: [], sizes: [], opens: [] },
+    P3: { tags: null, features: null, sizes: null, opens: null },
+    P4: { tags: ['a,b', 'say "hi"', ' padded ', '', null, 'NULL', '{curly}'], features: ['Sea view, west', 'Says "quiet"', null, ' padded '] },
+    P5: { tags: [], features: [], sizes: [] },
+  });
+
+  set(plots, ['P1'], { tags: '{plain}', features: '{Hook-up}', sizes: '{}', opens: null });
+  set(plots, ['P2'], { tags: '{"now, with values"}', features: null, sizes: '{3}', opens: '{"2028-06-02 10:00"}' });
+  set(plots, ['P3'], { tags: '{}', features: '{"Sea view, west"}', sizes: '{}', opens: '{}' });
+  remove(plots, ['P4']);
+  remove(plots, ['P5']);
+  expect(plots.sheet.counts, 'The rows the workbook changes').toEqual({ added: 0, changed: 3, deleted: 2 });
+
+  expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
+  const frame = framed(plots);
+  expect([unwritable(frame), unwritable(reversed(frame)), frame.emptied, reversed(frame).emptied], 'The JSON fields and empty values that stop either change set being written').toEqual([[], [], [], []]);
+  expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0021.plot-trial.plot.csv', '0021.plot-trial.plot.ends.csv', '0021.plot-trial.yaml']);
+
+  expect(await plotsAt(starts), 'The plots in force between the two moments, as Filby serves them').toMatchObject({
+    P1: { tags: ['plain'], features: ['Hook-up'], sizes: [], opens: null },
+    P2: { tags: ['now, with values'], features: null, sizes: [3], opens: ['2028-06-02T09:00:00.000Z'] },
+    P3: { tags: [], features: ['Sea view, west'], sizes: [], opens: [] },
+  });
+  expect(Object.keys(await plotsAt(starts)).sort(), 'The plots in force between the two moments').toEqual(['P1', 'P2', 'P3', 'P6']);
+
+  expect(await inForce(['Plot'], ends), 'The plots in force from the moment the workbook ends, as a workbook shows them').toEqual([before]);
+  expect(await plotsAt(ends), 'The plots in force from the moment the workbook ends, as Filby serves them').toEqual(served);
 });
 
 async function applied() {
@@ -328,6 +474,11 @@ async function pages(name: string, effective: Date) {
     return { records: (await response.json()) as Document[], total: Number(response.headers.get('X-Total-Count')) };
   };
   return [{ base, page, records: base === null ? [] : (await page(base, 1, 1000)).records }] as const;
+}
+
+async function plotsAt(effective: Date) {
+  const [{ records }] = await pages('Plot', effective);
+  return Object.fromEntries(records.map(({ code, ...rest }) => [code, rest]));
 }
 
 async function notesOf(code: string, effective: Date) {

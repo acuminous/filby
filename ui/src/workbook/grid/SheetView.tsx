@@ -1,5 +1,5 @@
 import { type Signal, useSignal } from '@preact/signals';
-import { ArrowDownAZ, ArrowDownToLine, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Keyboard, ListChecks, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
+import { ArrowDownAZ, ArrowDownToLine, Brackets, ChevronLeft, ChevronRight, Copy, Eraser, Eye, EyeOff, Keyboard, ListChecks, Maximize2, Plus, Redo2, RotateCcw, Search, Undo2, X, ZoomIn, ZoomOut } from 'lucide-preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { Notice } from '../../components/Notice';
@@ -8,7 +8,7 @@ import { formatClipboard, parseClipboard } from '../clipboard';
 import type { Change, Failed, Sheet } from '../sheet';
 import { suggestionsFor } from '../suggestions';
 import { type UnwantedClass, fixUnwanted, unwantedIn } from '../unwanted';
-import { type Cell, completed, formatJson, spelled } from '../values';
+import { type Cell, formatJson, readList, shownItem, shownList, spelled } from '../values';
 import { WIDTH, NARROWEST, boxOf, fitted, offScreen, revealed, shapeOf, turned, widestLine } from './columns';
 import { Editor, offeredBy, stretch, takesArrow } from './Editor';
 import { type Mode, actionFor, findingFor, historyFor, isClearing, isEditing, isFillDown, isReverting, isTyping } from './editing';
@@ -19,6 +19,7 @@ import { type Asked, FindBar } from './FindBar';
 import { type Match, NOTHING, type Replaced, foundIn } from './finding';
 import './grid.css';
 import { landing } from './landing';
+import { ListBox } from './ListBox';
 import { columnsIn, copied, hiddenOutside, landed, moved as remapped, paste as pasteInto } from './pasting';
 import { HEAD, LINE, RowLines, drawnAt, linesIn, linesOf, pageFrom } from './rows';
 import { ShortcutsBox } from './ShortcutsBox';
@@ -31,6 +32,8 @@ import { type View, ZOOMS, readView, writeView, zoomFrom } from './view';
 
 type Boxed = { row: number; column: number; text: string; edit: boolean };
 
+type Listed = { row: number; column: number; typed?: string; edit: boolean };
+
 type Warned = { block: string[][]; found: Record<UnwantedClass, number> };
 
 export type Check = { run: () => void; state?: { status: 'checking' } | { status: 'passed'; version: number } | { status: 'failed'; error: Error; version: number } };
@@ -40,6 +43,7 @@ type Hit = { type: 'all' } | { type: 'cell'; row: number; column: number } | { t
 const ICON = 14;
 const CELL_FONT = 13;
 const KEY_ROOM = 34;
+const LIST_ROOM = 18;
 const MARKS = { added: 'Added', changed: 'Changed', deleted: 'Deleted' };
 
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
@@ -89,6 +93,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const [size, setSize] = useState({ width: 0, height: 0, bar: 0 });
   const [resizing, setResizing] = useState<{ name: string; width: number } | null>(null);
   const [boxed, setBoxed] = useState<Boxed | null>(null);
+  const [itemised, setItemised] = useState<Listed | null>(null);
   const [layout, setLayout] = useState(0);
   const [editing, setEditing] = useState(false);
   const [filling, setFilling] = useState<Point | null>(null);
@@ -108,7 +113,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const mac = isMac(navigator.platform);
   const scale = view.zoom / 100;
   const visible = useMemo(() => sheet.columns.flatMap(({ name }, index) => (view.hidden.includes(name) ? [] : [index])), [sheet, view.hidden]);
-  const tall = useMemo(() => visible.filter((index) => sheet.columns[index]?.kind !== 'json' || sheet.columns[index]?.list), [sheet, visible]);
+  const tall = useMemo(() => visible.filter((index) => sheet.columns[index]?.kind !== 'json' && !sheet.columns[index]?.list), [sheet, visible]);
   const lines = useMemo(() => new RowLines(), [tall]);
   const rows = changedOnly ? sheet.changedRows() : sheet.rows;
   const tops = useMemo(() => lines.tops(rows, (row) => linesOf(sheet.cells(row), tall)), [lines, rows, layout]);
@@ -315,7 +320,11 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const element = area.current;
     if (row === undefined || column === undefined || !field || !element || sheet.isReadOnly(row, column)) return false;
     const held = sheet.value(row, column) ?? '';
-    if (field.kind === 'json' && !field.list) {
+    if (field.list) {
+      setItemised({ row, column, typed, edit: true });
+      return true;
+    }
+    if (field.kind === 'json') {
       setBoxed({ row, column, text: typed ?? formatJson(held), edit: true });
       return true;
     }
@@ -353,9 +362,8 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const offered = offeredBy(field, element.value, pick.peek(), suggesting());
     const option = offered?.options[offered.picked];
     if (option === undefined) return false;
-    const before = spelled(field, element.value);
-    write(completed(field, element.value, option));
-    return field.list && element.value !== before;
+    write(option);
+    return false;
   };
 
   const store = () => {
@@ -417,8 +425,8 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const element = area.current;
     const field = held ? sheet.columns[held.column] : undefined;
     if (!held || !element || !field) return;
-    write(completed(field, element.value, option));
-    if (!field.list && store()) go(held.row, { rows: 1, columns: 0 });
+    write(option);
+    if (store()) go(held.row, { rows: 1, columns: 0 });
   };
 
   const clear = () => {
@@ -639,6 +647,12 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     return refusal ? (refusal.message ?? '') : undefined;
   };
 
+  const saveList = (value: Cell) => {
+    if (!itemised) return undefined;
+    const [refusal] = sheet.edit([{ row: itemised.row, column: itemised.column, value }]).refused;
+    return refusal ? (refusal.message ?? '') : undefined;
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (seek(event, 'sheet')) return;
     const history = historyFor(event, mac);
@@ -664,7 +678,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     if (starting || clearing || isTyping(event)) {
       const { row, column } = here();
       const field = column === undefined ? undefined : sheet.columns[column];
-      const boxing = field?.kind === 'json' && !field.list;
+      const boxing = field?.list || field?.kind === 'json';
       if (starting) begin('edit');
       else if (clearing) clear();
       else if (boxing) begin('enter', event.key.length === 1 ? event.key : '');
@@ -745,9 +759,12 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
       const least = context.measureText(field.name).width + (field.key ? KEY_ROOM : 0);
       context.font = `500 ${CELL_FONT}px ${body}`;
       const texts = (function* () {
-        for (const row of sheet.rows) yield sheet.value(row, index);
+        for (const row of sheet.rows) {
+          const held = sheet.value(row, index);
+          yield field.list && held !== null ? shownList(held) : held;
+        }
       })();
-      next[field.name] = fitted(widestLine(texts, (line) => context.measureText(line).width, least));
+      next[field.name] = fitted(widestLine(texts, (line) => context.measureText(line).width + (field.list ? LIST_ROOM : 0), least));
     }
     update({ widths: next });
   };
@@ -835,10 +852,10 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
           {declared?.key && <span class="sheet-key">KEY</span>}
           <span class="sheet-type">{declared?.field.type}</span>
         </span>
-        <Shown editing={editing} draft={draft} value={value} mono={json} />
+        <Shown editing={editing} draft={draft} value={value} mono={json} list={declared?.list ?? false} />
         {was !== null && was !== undefined && (
           <span class={`sheet-was${json ? ' mono' : ''}`} role="status" aria-label="Value in force">
-            {was}
+            {declared?.list ? <Blocks value={was} /> : was}
           </span>
         )}
         <button
@@ -847,8 +864,12 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
           class="btn btn-xs btn-square btn-ghost"
           aria-label="Show in a larger box"
           title="Show in a larger box"
-          disabled={editing || activeRow === undefined || activeColumn === undefined || value === null}
-          onClick={() => activeRow !== undefined && activeColumn !== undefined && setBoxed({ row: activeRow, column: activeColumn, text: json ? formatJson(value ?? '') : (value ?? ''), edit: false })}
+          disabled={editing || activeRow === undefined || activeColumn === undefined || (value === null && (fixed || !declared?.list))}
+          onClick={() => {
+            if (activeRow === undefined || activeColumn === undefined) return;
+            if (declared?.list) setItemised({ row: activeRow, column: activeColumn, edit: !fixed });
+            else setBoxed({ row: activeRow, column: activeColumn, text: json ? formatJson(value ?? '') : (value ?? ''), edit: false });
+          }}
         >
           <Maximize2 size={12} aria-hidden="true" />
         </button>
@@ -916,7 +937,9 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
                       {visible.map((index, column) => {
                         const chosen = within && holds(range, position, column);
                         const active = position === focus.row && column === focus.column;
-                        const kind = sheet.columns[index]?.kind === 'json' && !sheet.columns[index]?.list ? ' json' : '';
+                        const held = cells[index] ?? null;
+                        const list = sheet.columns[index]?.list === true;
+                        const kind = list ? (held === null ? '' : ' array') : sheet.columns[index]?.kind === 'json' ? ' json' : '';
                         const state = sheet.isChanged(row, index) ? 'typed' : 'grey';
                         const failing = sheet.failure(row, index) !== undefined;
                         const corner = handled && position === range.bottom && column === range.right;
@@ -934,7 +957,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
                             class={state + kind + (failing ? ' failing' : '') + (stuck[column] ? ' frozen' : '') + (chosen ? ` selected${edges(position, column)}` : '') + (active ? ' active' : '') + (corner ? ' corner' : '') + (ahead ? ' filling' : '') + (lit.has(position * found.width + index) ? ' found' : '')}
                             style={stuck[column]}
                           >
-                            {cells[index]}
+                            {list && held !== null ? shownList(held) : held}
                             {corner && <button type="button" class="sheet-fill" tabIndex={-1} aria-label="Fill" />}
                           </td>
                         );
@@ -1041,16 +1064,31 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
         </span>
       </div>
       {boxed && declared && <ValueBox heading={declared.name} type={declared.field.type} text={boxed.text} mono={json} mac={mac} onSave={boxed.edit ? saveBox : undefined} onClose={() => setBoxed(null)} />}
+      {itemised && declared && <ListBox heading={declared.name} type={declared.field.type} value={sheet.value(itemised.row, itemised.column)} typed={itemised.typed} allowed={declared.allowed} mac={mac} onSave={itemised.edit ? saveList : undefined} onClose={() => setItemised(null)} />}
       {listing && <ShortcutsBox mac={mac} onClose={closeList} />}
       {warned && <UnwantedBox found={warned.found} onPaste={settleUnwanted} onCancel={() => settleUnwanted()} />}
     </div>
   );
 }
 
-function Shown({ editing, draft, value, mono }: { editing: boolean; draft: Signal<string>; value: Cell; mono: boolean }) {
+function Shown({ editing, draft, value, mono, list }: { editing: boolean; draft: Signal<string>; value: Cell; mono: boolean; list: boolean }) {
   return (
     <span class={`sheet-value${mono ? ' mono' : ''}`} role="status" aria-label="Selected cell">
-      {editing ? draft.value : (value ?? '')}
+      {editing ? draft.value : list ? <Blocks value={value} /> : (value ?? '')}
+    </span>
+  );
+}
+
+function Blocks({ value }: { value: Cell }) {
+  if (value === null) return null;
+  return (
+    <span class="sheet-blocks">
+      <Brackets size={12} aria-hidden="true" />
+      {readList(value).map((item, index) => (
+        <span key={index} class={item === null ? 'sheet-block null' : item === '' ? 'sheet-block blank' : 'sheet-block'}>
+          {shownItem(item)}
+        </span>
+      ))}
     </span>
   );
 }

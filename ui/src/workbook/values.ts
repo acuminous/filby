@@ -35,7 +35,8 @@ function kindOf(type: string): Kind {
 export function toCell(column: Column, value: unknown): Cell {
   if (value === null || value === undefined) return null;
   if (column.kind === 'json' && !column.list) return JSON.stringify(value);
-  if (Array.isArray(value)) return value.map(itemText).join(', ') || null;
+  if (Array.isArray(value)) return formatList(value.map((item) => (item === null || item === undefined ? null : itemText(item))));
+  if (column.list) return formatList([itemText(value)]);
   return itemText(value) || null;
 }
 
@@ -43,11 +44,77 @@ function itemText(value: unknown) {
   return value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-export function splitList(text: string) {
-  return text
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item !== '');
+export type Item = string | null;
+
+const PLAIN_LIST = /^\{[^\s"\\{},]+(?:,[^\s"\\{},]+)*\}$/;
+const QUOTED_ITEM = /^$|[\s"\\{},]|^null$/i;
+const SPACE = /\s/;
+
+export function formatList(items: readonly Item[]) {
+  return `{${items.map((item) => (item === null ? 'NULL' : QUOTED_ITEM.test(item) ? `"${item.replace(/(["\\])/g, '\\$1')}"` : item)).join(',')}}`;
+}
+
+export function parseList(text: string): Item[] | undefined {
+  if (PLAIN_LIST.test(text)) return text.slice(1, -1).split(',').map((item) => (item.toUpperCase() === 'NULL' ? null : item));
+  const body = text.trim();
+  if (!body.startsWith('{') || !body.endsWith('}')) return undefined;
+  const end = body.length - 1;
+  const items: Item[] = [];
+  let at = 1;
+  const skip = () => {
+    while (at < end && SPACE.test(body.charAt(at))) at++;
+  };
+  skip();
+  if (at === end) return items;
+  for (;;) {
+    let item = '';
+    if (body.charAt(at) === '"') {
+      for (at++; at < end && body.charAt(at) !== '"'; at++) {
+        if (body.charAt(at) === '\\') at++;
+        if (at === end) return undefined;
+        item += body.charAt(at);
+      }
+      if (at === end) return undefined;
+      at++;
+      items.push(item);
+      skip();
+    } else {
+      for (; at < end && body.charAt(at) !== ','; at++) {
+        const character = body.charAt(at);
+        if (character === '"' || character === '{' || character === '}') return undefined;
+        if (character === '\\' && ++at === end) return undefined;
+        item += body.charAt(at);
+      }
+      const bare = item.trim();
+      if (bare === '') return undefined;
+      items.push(bare.toUpperCase() === 'NULL' ? null : bare);
+    }
+    if (at === end) return items;
+    if (body.charAt(at) !== ',') return undefined;
+    at++;
+    skip();
+    if (at === end) return undefined;
+  }
+}
+
+export function readList(text: string): Item[] {
+  return parseList(text) ?? [text];
+}
+
+const SHOWN_HELD = 4096;
+const shown = new Map<string, string>();
+
+export function shownItem(item: Item) {
+  return item === null ? 'NULL' : item === '' ? '""' : item;
+}
+
+export function shownList(text: string) {
+  const held = shown.get(text);
+  if (held !== undefined) return held;
+  const made = readList(text).map(shownItem).join(' · ');
+  if (shown.size >= SHOWN_HELD) shown.clear();
+  shown.set(text, made);
+  return made;
 }
 
 export function parseJson(text: string): { value: unknown } | { error: string } {
@@ -65,7 +132,7 @@ export function formatJson(text: string) {
 
 export function normalise(column: Column, text: string | null): Cell {
   if (text === null || text === '') return null;
-  if (column.list) return splitList(text).join(', ') || null;
+  if (column.list) return formatList(readList(text));
   if (column.kind !== 'json') return text;
   const read = parseJson(text);
   return 'value' in read ? JSON.stringify(read.value) : text;
@@ -78,7 +145,11 @@ export function same(column: Column, a: Cell, b: Cell) {
 }
 
 export function comparable(column: Column, text: string) {
-  if (column.list) return text;
+  if (column.list) return column.kind === 'text' ? text : formatList(readList(text).map((item) => (item === null ? null : comparableItem(column, item))));
+  return comparableItem(column, text);
+}
+
+function comparableItem(column: Column, text: string) {
   if (column.kind === 'json') return canonicalJson(text);
   if (column.kind === 'number') return canonicalNumber(text);
   if (column.kind === 'boolean') return canonicalBoolean(text);
@@ -120,42 +191,33 @@ export function failureOf(column: Column, value: Cell): Failure | undefined {
   if (value === null) return undefined;
   if (column.allowed) {
     const { allowed } = column;
-    const unlisted = (column.list ? splitList(value) : [value]).find((item) => !allowed.has(item));
-    return unlisted === undefined ? undefined : { kind: 'enum', message: `"${unlisted}" is not one of ${[...allowed].join(', ')}` };
+    const unlisted = (column.list ? readList(value) : [value]).find((item) => item !== null && !allowed.has(item));
+    return unlisted === undefined || unlisted === null ? undefined : { kind: 'enum', message: `"${unlisted}" is not one of ${[...allowed].join(', ')}` };
   }
-  if (column.kind !== 'json' || column.list) return undefined;
-  const read = parseJson(value);
-  return 'error' in read ? { kind: 'json', message: read.error } : undefined;
-}
-
-function lastItem(text: string) {
-  return text.slice(text.lastIndexOf(',') + 1).trim();
+  if (column.kind !== 'json') return undefined;
+  for (const item of column.list ? readList(value) : [value]) {
+    const read = item === null ? undefined : parseJson(item);
+    if (read && 'error' in read) return { kind: 'json', message: read.error };
+  }
+  return undefined;
 }
 
 export function choicesFor(column: Column, text: string): { options: string[]; picked: number } | undefined {
-  if (!column.allowed) return undefined;
+  if (!column.allowed || column.list) return undefined;
   const every = [...column.allowed];
-  const typed = (column.list ? lastItem(text) : text.trim()).toLowerCase();
+  const typed = text.trim().toLowerCase();
   const exact = every.findIndex((option) => option.toLowerCase() === typed);
   if (exact !== -1) return { options: every, picked: exact };
   const narrowed = typed === '' ? [] : every.filter((option) => option.toLowerCase().startsWith(typed));
   return narrowed.length > 0 ? { options: narrowed, picked: 0 } : { options: every, picked: -1 };
 }
 
-export function completed(column: Column, text: string, option: string) {
-  if (!column.list) return option;
-  const before = splitList(text.slice(0, text.lastIndexOf(',') + 1));
-  return [...before, option].join(', ');
-}
-
 export function spelled(column: Column, text: string) {
   const { allowed } = column;
   if (!allowed) return text;
   const declared = (item: string) => [...allowed].find((option) => option.toLowerCase() === item.trim().toLowerCase());
-  if (!column.list) return declared(text) ?? text;
-  return splitList(text)
-    .map((item) => declared(item) ?? item)
-    .join(', ');
+  if (!column.list || text === '') return declared(text) ?? text;
+  return formatList(readList(text).map((item) => (item === null ? null : (declared(item) ?? item))));
 }
 
 export function compareCells(column: Column, a: string, b: string) {

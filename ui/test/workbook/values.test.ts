@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { choicesFor, columnsOf, compareCells, failureOf, formatJson, normalise, same, spelled, toCell, completed } from '../../src/workbook/values';
+import { choicesFor, columnsOf, compareCells, failureOf, formatJson, formatList, normalise, parseList, readList, same, shownList, spelled, toCell } from '../../src/workbook/values';
 import { DETAILS, ENUMS, FIELDS, GRADE, NAME, OPEN, PRICE, TAGS } from './fixtures';
 
 const columns = columnsOf({ fields: FIELDS }, ENUMS);
@@ -39,9 +39,11 @@ describe('toCell', () => {
     expect(toCell(column(DETAILS), 'text')).toBe('"text"');
   });
 
-  it('holds an array as a list separated by commas', () => {
-    expect(toCell(column(TAGS), ['sea', 'cliff'])).toBe('sea, cliff');
-    expect(toCell(column(TAGS), [])).toBeNull();
+  it('holds an array as PostgreSQL writes one, and an empty list apart from NULL', () => {
+    expect(toCell(column(TAGS), ['sea', 'cliff'])).toBe('{sea,cliff}');
+    expect(toCell(column(TAGS), ['sea view', 'a,b', '', null, 'null', 7, true])).toBe('{"sea view","a,b","",NULL,"null",7,true}');
+    expect(toCell(column(TAGS), [])).toBe('{}');
+    expect(toCell(column(TAGS), null)).toBeNull();
   });
 });
 
@@ -56,9 +58,18 @@ describe('normalise', () => {
     expect(normalise(column(DETAILS), '{ pool }')).toBe('{ pool }');
   });
 
-  it('tidies a list', () => {
-    expect(normalise(column(TAGS), 'sea,cliff ,, sand')).toBe('sea, cliff, sand');
-    expect(normalise(column(TAGS), ' , ')).toBeNull();
+  it('writes a list as PostgreSQL would, whatever its spacing and quoting', () => {
+    expect(normalise(column(TAGS), '{ sea , "cliff" , "a,b" }')).toBe('{sea,cliff,"a,b"}');
+    expect(normalise(column(TAGS), '{}')).toBe('{}');
+    expect(normalise(column(TAGS), '{ }')).toBe('{}');
+    expect(normalise(column(TAGS), '')).toBeNull();
+  });
+
+  it('reads text that is not written as an array as a list of one value', () => {
+    expect(normalise(column(TAGS), 'sea')).toBe('{sea}');
+    expect(normalise(column(TAGS), 'sea, cliff')).toBe('{"sea, cliff"}');
+    expect(normalise(column(TAGS), '{sea')).toBe('{"{sea"}');
+    expect(normalise(column(TAGS), ' , ')).toBe('{" , "}');
   });
 
   it('leaves other text alone', () => {
@@ -90,11 +101,63 @@ describe('same', () => {
     expect(same(column(PRICE), 'ten', '10')).toBe(false);
   });
 
+  it('compares lists by their values in order', () => {
+    const [prices] = columnsOf({ fields: [{ name: 'Prices', type: 'NUMERIC[]', key: false, nullable: true, since: null }] }, ENUMS);
+    if (!prices) throw new Error('No column');
+    expect(same(column(TAGS), '{sea,cliff}', '{sea,cliff}')).toBe(true);
+    expect(same(column(TAGS), '{sea,cliff}', '{cliff,sea}')).toBe(false);
+    expect(same(column(TAGS), '{}', null)).toBe(false);
+    expect(same(column(TAGS), '{1.0}', '{1}')).toBe(false);
+    expect(same(prices, '{1.0,2}', '{1,2.00}')).toBe(true);
+    expect(same(prices, '{1,NULL}', '{1,NULL}')).toBe(true);
+    expect(same(prices, '{1,2}', '{2,1}')).toBe(false);
+  });
+
   it('compares booleans by the spellings PostgreSQL reads', () => {
     expect(same(column(OPEN), 'true', 'T')).toBe(true);
     expect(same(column(OPEN), 'false', 'no')).toBe(true);
     expect(same(column(OPEN), 'true', 'false')).toBe(false);
     expect(same(column(OPEN), 'true', 'maybe')).toBe(false);
+  });
+});
+
+describe('a list', () => {
+  const VALUES = [['sea', 'cliff'], ['a,b', 'say "hi"', ' padded ', 'back\\slash', '{curly}', 'two\nlines', 'tab\there'], ['', null, 'NULL', 'null', 'Null'], [], [''], [null], ['a', 'a']];
+
+  it.each(VALUES)('is read back as it was written: %j', (...items) => {
+    expect(parseList(formatList(items))).toEqual(items);
+  });
+
+  it.each([
+    [['sea', 'cliff'], '{sea,cliff}'],
+    [['a,b', 'c'], '{"a,b",c}'],
+    [['say "hi"', 'back\\slash'], '{"say \\"hi\\"","back\\\\slash"}'],
+    [['sea view', '{x}'], '{"sea view","{x}"}'],
+    [['', null, 'NULL', 'null'], '{"",NULL,"NULL","null"}'],
+    [[], '{}'],
+  ])('is written as PostgreSQL writes an array: %j', (items, written) => {
+    expect(formatList(items)).toBe(written);
+  });
+
+  it.each([
+    ['{a,b}', ['a', 'b']],
+    [' { a , b c } ', ['a', 'b c']],
+    ['{"a" , "b"}', ['a', 'b']],
+    ['{a\\,b,c}', ['a,b', 'c']],
+    ['{null,Null,"null"}', [null, null, 'null']],
+    ['{}', []],
+  ])('is read from any spelling PostgreSQL reads: %j', (text, items) => {
+    expect(parseList(text)).toEqual(items);
+  });
+
+  it.each(['', 'a', 'a,b', '{a', 'a}', '{a,}', '{,a}', '{a,,b}', '{"a}', '{"a"b}', '{a"b}', '{{a},{b}}', '{a}}', '{a\\}'])('is not read from %j', (text) => {
+    expect(parseList(text)).toBeUndefined();
+    expect(readList(text)).toEqual([text]);
+  });
+
+  it('is shown on one line, with NULL and an empty value marked', () => {
+    expect(shownList('{sea,"a,b","",NULL}')).toBe('sea · a,b · "" · NULL');
+    expect(shownList('{}')).toBe('');
   });
 });
 
@@ -118,8 +181,19 @@ describe('failureOf', () => {
   it('tests each item of a list of an enum', () => {
     const [grades] = columnsOf({ fields: [{ name: 'Grades', type: 'grade[]', key: false, nullable: true, since: null }] }, ENUMS);
     if (!grades) throw new Error('No column');
-    expect(failureOf(grades, 'A, C')).toBeUndefined();
-    expect(failureOf(grades, 'A, D')?.message).toBe('"D" is not one of A, B, C');
+    expect(failureOf(grades, '{A,C}')).toBeUndefined();
+    expect(failureOf(grades, '{A,A,NULL}')).toBeUndefined();
+    expect(failureOf(grades, '{}')).toBeUndefined();
+    expect(failureOf(grades, '{A,D}')?.message).toBe('"D" is not one of A, B, C');
+    expect(failureOf(grades, '{"A, C"}')?.message).toBe('"A, C" is not one of A, B, C');
+    expect(failureOf(grades, '{""}')?.message).toBe('"" is not one of A, B, C');
+  });
+
+  it('tests each item of a list of JSON values', () => {
+    const [facts] = columnsOf({ fields: [{ name: 'Facts', type: 'JSONB[]', key: false, nullable: true, since: null }] }, ENUMS);
+    if (!facts) throw new Error('No column');
+    expect(failureOf(facts, '{"{\\"a\\":1}",NULL,2}')).toBeUndefined();
+    expect(failureOf(facts, '{1,"{ a }"}')?.kind).toBe('json');
   });
 });
 
@@ -174,24 +248,8 @@ describe('the values an enum cell offers', () => {
     expect(choicesFor(regions, 'Cornwall')).toEqual({ options: ['North East', 'North West', 'South West', 'Wales'], picked: -1 });
   });
 
-  it('narrow by the last item of a list', () => {
-    expect(choicesFor(surfaces, 'Sand, sh')).toEqual({ options: ['Shingle'], picked: 0 });
-    expect(choicesFor(surfaces, 'Sand, ')).toEqual({ options: ['Sand', 'Shingle', 'Rock'], picked: -1 });
-    expect(choicesFor(surfaces, 's')).toEqual({ options: ['Sand', 'Shingle'], picked: 0 });
-  });
-});
-
-describe('choosing an offered value', () => {
-  const surfaces = columnsOf({ fields: [{ name: 'Surfaces', type: 'surface[]', key: false, nullable: true, since: null }] }, [{ name: 'surface', values: ['Sand', 'Shingle', 'Rock'].map((value) => ({ value, since: null })) }])[0] as (typeof columns)[number];
-
-  it('replaces the whole text of a single value', () => {
-    expect(completed(column(GRADE), 'b', 'B')).toBe('B');
-  });
-
-  it('replaces the last item of a list and keeps the others', () => {
-    expect(completed(surfaces, 'Sand, sh', 'Shingle')).toBe('Sand, Shingle');
-    expect(completed(surfaces, 'ro', 'Rock')).toBe('Rock');
-    expect(completed(surfaces, 'Sand,', 'Rock')).toBe('Sand, Rock');
+  it('are none for a list of an enum, whose box offers them', () => {
+    expect(choicesFor(surfaces, 's')).toBeUndefined();
   });
 });
 
@@ -201,12 +259,14 @@ describe('the spelling of a typed enum value', () => {
   it('is the declared one when the text differs only in case or in the spaces around it', () => {
     expect(spelled(column(GRADE), 'b')).toBe('B');
     expect(spelled(column(GRADE), ' c ')).toBe('C');
-    expect(spelled(surfaces, 'sand,ROCK')).toBe('Sand, Rock');
+    expect(spelled(surfaces, '{sand,ROCK,NULL}')).toBe('{Sand,Rock,NULL}');
+    expect(spelled(surfaces, 'sand')).toBe('{Sand}');
   });
 
   it('is the text as typed when it is no value of the enum, or the field is not an enum', () => {
     expect(spelled(column(GRADE), 'D')).toBe('D');
-    expect(spelled(surfaces, 'sand, mud')).toBe('Sand, mud');
+    expect(spelled(surfaces, '{sand,mud}')).toBe('{Sand,mud}');
+    expect(spelled(surfaces, '')).toBe('');
     expect(spelled(column(NAME), 'devon cliffs')).toBe('devon cliffs');
     expect(spelled(column(GRADE), '')).toBe('');
   });

@@ -21,7 +21,7 @@ describe('a sheet', () => {
   it('holds each row in force as text, in field order', () => {
     const sheet = loadedSheet();
     expect(sheet.size).toBe(3);
-    expect(sheet.cells(DC)).toEqual(['DC', '2026', 'Devon Cliffs', 'A', '10.50', 'true', '{"pool":true,"pitches":3}', 'sea, cliff']);
+    expect(sheet.cells(DC)).toEqual(['DC', '2026', 'Devon Cliffs', 'A', '10.50', 'true', '{"pool":true,"pitches":3}', '{sea,cliff}']);
     expect(sheet.cells(PR)).toEqual(['PR', '2026', null, null, null, null, null, null]);
   });
 
@@ -99,7 +99,7 @@ describe('cells', () => {
       { row: DC, column: PRICE, value: '10.5' },
       { row: DC, column: OPEN, value: 't' },
       { row: DC, column: DETAILS, value: '{ "pitches": 3,\n "pool": true }' },
-      { row: DC, column: TAGS, value: 'sea,cliff' },
+      { row: DC, column: TAGS, value: '{ sea, "cliff" }' },
     ]);
     expect(sheet.status(DC)).toBe('inForce');
     sheet.edit([{ row: DC, column: PRICE, value: '10.51' }]);
@@ -223,7 +223,7 @@ describe('rows', () => {
     sheet.edit([{ row: DC, column: NAME, value: 'Devon' }]);
     const [copy] = sheet.copyRows([DC]).added;
     expect(sheet.rows).toEqual([DC, copy, GS, PR]);
-    expect(sheet.cells(copy ?? 0)).toEqual(['DC', '2026', 'Devon', 'A', '10.50', 'true', '{"pool":true,"pitches":3}', 'sea, cliff']);
+    expect(sheet.cells(copy ?? 0)).toEqual(['DC', '2026', 'Devon', 'A', '10.50', 'true', '{"pool":true,"pitches":3}', '{sea,cliff}']);
     expect(sheet.isDuplicate(DC)).toBe(true);
     expect(sheet.isDuplicate(copy ?? 0)).toBe(true);
   });
@@ -694,7 +694,7 @@ describe('paste', () => {
   it('drops what falls beyond the last column', () => {
     const sheet = loadedSheet();
     sheet.paste({ rows: [DC], column: TAGS }, [['sand', 'beyond']]);
-    expect(sheet.value(DC, TAGS)).toBe('sand');
+    expect(sheet.value(DC, TAGS)).toBe('{sand}');
   });
 });
 
@@ -707,7 +707,7 @@ describe('what is written', () => {
     expect(sheet.written()).toEqual({
       set: [
         { row, cells: ['NQ', '2026', 'Newquay', null, null, null, null, null] },
-        { row: GS, cells: ['GS', '2026', 'Golden Sands', 'C', '8.00', 'false', null, null] },
+        { row: GS, cells: ['GS', '2026', 'Golden Sands', 'C', '8.00', 'false', null, '{}'] },
       ],
       deleted: [{ row: PR, key: ['PR', '2026'] }],
     });
@@ -726,7 +726,7 @@ describe('what puts back the rows in force', () => {
     sheet.deleteRows([PR]);
     expect(sheet.reversed()).toEqual({
       set: [
-        { row: GS, cells: ['GS', '2026', 'Golden Sands', 'B', '8.00', 'false', null, null] },
+        { row: GS, cells: ['GS', '2026', 'Golden Sands', 'B', '8.00', 'false', null, '{}'] },
         { row: PR, cells: ['PR', '2026', null, null, null, null, null, null] },
       ],
       deleted: [{ row, key: ['NQ', '2026'] }],
@@ -743,15 +743,9 @@ describe('what puts back the rows in force', () => {
     expect(sheet.emptyInForce()).toEqual([]);
     sheet.edit([{ row: PR, column: NAME, value: 'Primrose' }]);
     sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);
-    expect(sheet.emptyInForce()).toEqual([
-      { row: GS, column: TAGS },
-      { row: PR, column: NAME },
-    ]);
+    expect(sheet.emptyInForce()).toEqual([{ row: PR, column: NAME }]);
     sheet.deleteRows([PR]);
-    expect(sheet.emptyInForce()).toEqual([
-      { row: GS, column: TAGS },
-      { row: PR, column: NAME },
-    ]);
+    expect(sheet.emptyInForce()).toEqual([{ row: PR, column: NAME }]);
   });
 });
 

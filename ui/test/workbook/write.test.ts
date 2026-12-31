@@ -195,8 +195,15 @@ describe('the files written for a change set', () => {
 
   it('writes a list as a PostgreSQL array, a number and a boolean as typed, and a value with a time zone completed', () => {
     const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('price', 'NUMERIC(7,2)'), field('open', 'BOOLEAN'), field('from', 'TIMESTAMPTZ'), field('at', 'TIMETZ'), field('tags', 'TEXT[]')], []);
-    added(sheet, null, { 0: 'A', 1: 'A, C', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '09:00', 6: 'sea view, "quiet"' });
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,at,tags\nSET,A,"{""A"",""C""}",1.50,yes,2027-06-01 09:00 Europe/London,09:00 +01:00,"{""sea view"",""\\""quiet\\""""}"\n');
+    added(sheet, null, { 0: 'A', 1: '{A,C}', 2: '1.50', 3: 'yes', 4: '2027-06-01 09:00', 5: '09:00', 6: '{"sea view, \\"quiet\\"",b,"",NULL}' });
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,price,open,from,at,tags\nSET,A,"{A,C}",1.50,yes,2027-06-01 09:00 Europe/London,09:00 +01:00,"{""sea view, \\""quiet\\"""",b,"""",NULL}"\n');
+  });
+
+  it('writes an empty list apart from NULL', () => {
+    const sheet = sheetOf('Stay', [field('code', 'TEXT', true), field('grades', 'grade[]'), field('tags', 'TEXT[]')], [{ code: 'A', grades: ['A'], tags: [] }]);
+    sheet.edit([{ row: 0, column: 1, value: '{}' }]);
+    added(sheet, 0, { 0: 'B' });
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,grades,tags\nSET,A,{},{}\nSET,B,,\n');
   });
 
   it('writes every key field of a deleted row and nothing else', () => {
@@ -248,19 +255,20 @@ describe('the empty values a row written whole would turn into NULL', () => {
     { code: 'DC', name: 'Devon Cliffs', nickname: '', tags: [] },
   ]);
 
-  it('are the empty text and the empty list in force in a changed row, which she has not changed', () => {
+  it('are the empty text in force in a changed row, which she has not changed, and never an empty list', () => {
     const sheet = nicknamed();
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
     expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }], ['nickname']]);
     sheet.edit([{ row: 1, column: 1, value: 'Kiln' }]);
-    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }, { row: 1, column: 3 }], ['nickname', 'tags']]);
+    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }], ['nickname']]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,PR,Primrose Valley,,{coastal}\nSET,KP,Kiln,,{}\n');
   });
 
   it('are none once she has typed a value over each', () => {
     const sheet = nicknamed();
-    sheet.edit([{ row: 2, column: 1, value: 'Devon' }, { row: 2, column: 2, value: 'The Cliffs' }, { row: 2, column: 3, value: 'coastal' }]);
+    sheet.edit([{ row: 2, column: 1, value: 'Devon' }, { row: 2, column: 2, value: 'The Cliffs' }, { row: 2, column: 3, value: '{coastal}' }]);
     expect(frame(sheet).emptied).toEqual([]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,DC,Devon,The Cliffs,"{""coastal""}"\n');
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,DC,Devon,The Cliffs,{coastal}\n');
   });
 
   it('are none in a row that is deleted, added or left alone, or whose value in force is NULL', () => {
@@ -270,8 +278,6 @@ describe('the empty values a row written whole would turn into NULL', () => {
     expect(frame(sheet).emptied).toEqual([]);
     const other = nicknamed();
     other.edit([{ row: 1, column: 2, value: 'Kiln' }]);
-    expect(frame(other).emptied).toEqual(['tags']);
-    other.edit([{ row: 1, column: 3, value: 'inland' }]);
     expect(frame(other).emptied).toEqual([]);
   });
 
@@ -330,7 +336,7 @@ describe('the frame that reverses a frame', () => {
     sheet.edit([{ row: 2, column: 1, value: 'Old orchard' }]);
     added(sheet, 2, { 0: 'D4' });
     expect(frame(sheet).emptied).toEqual([]);
-    expect(reversed(frame(sheet)).emptied).toEqual(['notes', 'tags']);
+    expect(reversed(frame(sheet)).emptied).toEqual(['notes']);
   });
 });
 

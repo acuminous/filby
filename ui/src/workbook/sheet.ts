@@ -72,7 +72,7 @@ export class Sheet {
     this.columns = columnsOf(entity, enums);
     this.keyCount = this.columns.filter(({ key }) => key).length;
     this.entity = entity.name !== undefined && entity.version !== undefined ? { name: entity.name, version: entity.version } : undefined;
-    this.#judged = this.columns.flatMap((column, index) => (column.allowed || (column.kind === 'json' && !column.list) ? [index] : []));
+    this.#judged = this.columns.flatMap((column, index) => (column.allowed || column.kind === 'json' ? [index] : []));
   }
 
   get loading() {

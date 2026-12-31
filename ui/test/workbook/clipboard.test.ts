@@ -64,8 +64,14 @@ describe('formatClipboard', () => {
     ).toBe('DC\t\tDevon\nGS\t2\t');
   });
 
-  it('quotes a cell that holds a tab, a line break or a quote', () => {
-    expect(formatClipboard([['a\tb', 'line one\nline two', 'say "hello"', 'plain']])).toBe('"a\tb"\t"line one\nline two"\t"say ""hello"""\tplain');
+  it('quotes a cell that holds a tab or a line break, or that starts with a quote', () => {
+    expect(formatClipboard([['a\tb', 'line one\nline two', '"hello" she said', 'plain']])).toBe('"a\tb"\t"line one\nline two"\t"""hello"" she said"\tplain');
+    expect(parseClipboard('"a\tb"\t"line one\nline two"\t"""hello"" she said"\tplain')).toEqual([['a\tb', 'line one\nline two', '"hello" she said', 'plain']]);
+  });
+
+  it('leaves a quote inside a cell as it is, so that a list is written as PostgreSQL writes an array', () => {
+    expect(formatClipboard([['say "hello"', '{sea,"a,b"}', '6" pitch']])).toBe('say "hello"\t{sea,"a,b"}\t6" pitch');
+    expect(parseClipboard('say "hello"\t{sea,"a,b"}\t6" pitch')).toEqual([['say "hello"', '{sea,"a,b"}', '6" pitch']]);
   });
 
   it('ends with a line break when the last row is one blank cell, so that the row is read back', () => {

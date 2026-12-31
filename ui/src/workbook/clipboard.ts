@@ -10,7 +10,7 @@ export function formatClipboard(rows: readonly (readonly Cell[])[]) {
 
 function formatCell(cell: Cell) {
   if (cell === null) return '';
-  return /["\t\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  return /^"|[\t\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 export function parseClipboard(text: string): string[][] {

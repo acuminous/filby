@@ -42,10 +42,20 @@ describe('a search', () => {
     expect(matches(sheet, 'beach')).toEqual([`${GS}:${NAME}`]);
   });
 
-  it('finds text inside JSON and lists as the sheet shows them', () => {
+  it('finds text inside JSON as the sheet shows it', () => {
     const sheet = loadedSheet(PARKS);
     expect(matches(sheet, '"pool":true')).toEqual([`${DC}:${DETAILS}`]);
-    expect(matches(sheet, 'sea, cliff')).toEqual([`${DC}:${TAGS}`]);
+  });
+
+  it('finds text inside a value of a list, and never across two values or in what is written round them', () => {
+    const sheet = loadedSheet(PARKS);
+    sheet.edit([{ row: GS, column: TAGS, value: '{"sea, cliff",NULL,"say \\"hi\\""}' }]);
+    expect(matches(sheet, 'cliff')).toEqual([`${DC}:${NAME}`, `${DC}:${TAGS}`, `${GS}:${TAGS}`]);
+    expect(matches(sheet, 'sea, cliff')).toEqual([`${GS}:${TAGS}`]);
+    expect(matches(sheet, 'sea,cliff')).toEqual([]);
+    expect(matches(sheet, 'say "hi"')).toEqual([`${GS}:${TAGS}`]);
+    expect(matches(sheet, 'null')).toEqual([]);
+    expect(matches(sheet, '{', TAGS)).toEqual([]);
   });
 
   it('finds nothing in a blank cell, and nothing for no text', () => {
@@ -141,7 +151,16 @@ describe('a replacement', () => {
     const found = search(sheet, sheet.rows, { text: 's' });
     const done = replace(sheet, sheet.rows, found, found.codes.keys(), 's', 'z');
     expect(done).toEqual({ cells: 6, written: 4, columns: [NAME, TAGS] });
-    expect([sheet.value(GS, CODE), sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(DC, TAGS)]).toEqual(['GS', 'Golden zandz', 'Primrose Valley (Sands)', 'zea, cliff']);
+    expect([sheet.value(GS, CODE), sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(DC, TAGS)]).toEqual(['GS', 'Golden zandz', 'Primrose Valley (Sands)', '{zea,cliff}']);
+  });
+
+  it('replaces inside each value of a list and writes the list again', () => {
+    const sheet = loadedSheet(PARKS);
+    sheet.edit([{ row: GS, column: TAGS, value: '{"sea view",NULL,sea}' }]);
+    const found = search(sheet, sheet.rows, { text: 'sea', column: TAGS });
+    const done = replace(sheet, sheet.rows, found, found.codes.keys(), 'sea', 'a, b');
+    expect(done).toMatchObject({ cells: 2, written: 2 });
+    expect([sheet.value(DC, TAGS), sheet.value(GS, TAGS)]).toEqual(['{"a, b",cliff}', '{"a, b view",NULL,"a, b"}']);
   });
 
   it('changes the key of a row she added', () => {

@@ -307,7 +307,7 @@ describe('a change that ends', () => {
       fireEvent.click((await asked()).getByRole('button', { name: 'Cancel' }));
       end('2027-03-01');
       fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes and tags hold an empty value.'));
+      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes holds an empty value.'));
       expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
       expect(dialogue()).toBeNull();
     });
@@ -354,7 +354,7 @@ describe('a change that ends', () => {
       const opened = await worked();
       end('2027-03-01', '09:30');
       await opened.workbook().flush();
-      expect((await store.entries()).map(({ value }) => value)).toMatchObject([{ shape: 1, date: '2027-01-01', time: '00:00', endDate: '2027-03-01', endTime: '09:30' }]);
+      expect((await store.entries()).map(({ value }) => value)).toMatchObject([{ shape: 2, date: '2027-01-01', time: '00:00', endDate: '2027-03-01', endTime: '09:30' }]);
       const { workbook } = await again(store);
       await waitFor(() => expect(tabs()).toEqual(['Park', 'Beach']));
       expect([until().value, untilTime().value]).toEqual(['2027-03-01', '09:30']);

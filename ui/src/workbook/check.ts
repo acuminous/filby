@@ -1,5 +1,5 @@
 import type { Failed, Sheet } from './sheet';
-import { type Cell, type Column, splitList } from './values';
+import { type Cell, type Column, formatList, readList } from './values';
 import { offsetAt } from './zones';
 
 export type Workbook = { zone: string; effective: Date };
@@ -21,16 +21,15 @@ const MINUTE = 60000;
 
 export function sent(column: Column, value: Cell, workbook: Workbook): Cell {
   if (value === null) return null;
-  if (column.list) return `{${splitList(value).map(quoted).join(',')}}`;
-  const type = column.field.type.trim();
+  const type = (column.list ? column.field.type.slice(0, -2) : column.field.type).trim();
   const [stamp, time] = [STAMP.test(type), TIME.test(type)];
-  const text = value.trim();
-  if ((!stamp && !time) || UNZONED.test(text) || [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(text))) return value;
-  return stamp ? `${text} ${workbook.zone}` : `${text} ${offsetOf(workbook)}`;
-}
-
-function quoted(item: string) {
-  return `"${item.replace(/(["\\])/g, '\\$1')}"`;
+  if (!stamp && !time) return value;
+  const zoned = (item: string) => {
+    const text = item.trim();
+    if (UNZONED.test(text) || [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(text))) return item;
+    return stamp ? `${text} ${workbook.zone}` : `${text} ${offsetOf(workbook)}`;
+  };
+  return column.list ? formatList(readList(value).map((item) => (item === null ? null : zoned(item)))) : zoned(value);
 }
 
 function offsetOf({ zone, effective }: Workbook) {

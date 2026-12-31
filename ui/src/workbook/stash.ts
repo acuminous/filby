@@ -1,7 +1,7 @@
 import type { Reference } from '../types';
 import type { StoredSheet } from './sheet';
 
-export const SHAPE = 1;
+export const SHAPE = 2;
 export const DAYS_KEPT = 5;
 
 const DATABASE = 'filby-ui';

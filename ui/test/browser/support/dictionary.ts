@@ -16,12 +16,13 @@ export type Shade = 'grey' | 'dark';
 export type RowMark = 'added' | 'changed' | 'deleted';
 export type Cells = string[][];
 export type Computer = { platform: string };
+export type Direction = 'up' | 'down';
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Update|Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
+const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'the keys for done': 'ControlOrMeta+Enter', 'Option with the up arrow': 'Alt+ArrowUp', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
 const UNWANTED = {
   'with a space at the end': (text: string) => `${text} `,
   'with non-breaking spaces': (text: string) => text.replaceAll(' ', '\u00A0'),
@@ -29,6 +30,7 @@ const UNWANTED = {
 };
 const UNWANTED_CLASSES = ['spaces at the start or end', 'invisible characters', 'typographic characters'];
 const COMPUTERS = { 'a Mac': { platform: 'MacIntel' }, 'a Windows PC': { platform: 'Win32' } };
+const POSITIONS = ['first', 'second', 'third'];
 const BARS = { 'one bar': 1, 'two bars': 2 };
 const ORDINALS = ['first', 'second'];
 const COLUMNS = { name: 'Projection', description: 'Description', 'number of change sets': 'Change sets' };
@@ -79,6 +81,9 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Key: [oneOf(Object.keys(KEYS)), async (text: string) => KEYS[text as keyof typeof KEYS]],
   EnumValue: [/([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*)/],
   EnumValues: [BLOCK, converters.list],
+  ListValues: [BLOCK, converters.list],
+  Position: [oneOf(POSITIONS), async (text: string) => POSITIONS.indexOf(text)],
+  Direction: [/(up|down)/],
   Suggestion: [/(.+)/],
   Suggestions: [BLOCK, converters.list],
   LeftOver: [/(\d+ more)/],
