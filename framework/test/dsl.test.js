@@ -20,6 +20,11 @@ const config = {
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_parks_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_parks_v2');
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v2');
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v3');
+    await tx.query('DROP FUNCTION IF EXISTS get_rates_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_override_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_holiday_park_accommodation_grade_attribute_value_override_reason_v1');
     await tx.query('DROP TABLE IF EXISTS park_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_park_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS season_v1');
@@ -1916,14 +1921,8 @@ describe('DSL', () => {
     });
 
     it('should leave custom SQL projections working', async (t) => {
-      const customProjection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }] });
+      const customProjection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }], query: 'SELECT code, name FROM get_park_v1_aggregate(fby_change_set_id) ORDER BY code' });
       await filby.applyYaml('custom', ADD_PARK_ENTITIES, customProjection, ADD_PARK_CHANGE_SET);
-      await filby.withTransaction((tx) => tx.query(`
-        CREATE FUNCTION get_parks_v1(p_change_set_id INTEGER)
-        RETURNS TABLE (code TEXT, name TEXT)
-        AS $$
-          SELECT code, name FROM get_park_v1_aggregate(p_change_set_id) ORDER BY code
-        $$ LANGUAGE sql STABLE`));
       await fs.promises.unlink(path.join(path.resolve(filby.config.migrations[0]), '001.custom.yaml'));
       await filby.applyYaml(t.name, ALTER_PARK);
 
@@ -1935,6 +1934,20 @@ describe('DSL', () => {
         { code: 'DC', name: 'Devon Cliffs' },
         { code: 'GA', name: 'Greenacres' },
         { code: 'PV', name: 'Primrose Valley' },
+      ]);
+    });
+
+    it('should leave a custom SQL projection that selects every column with the columns it was added with', async (t) => {
+      const customProjection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }], query: 'SELECT * FROM get_park_v1_aggregate(fby_change_set_id) ORDER BY name DESC' });
+      await filby.applyYaml('custom', ADD_PARK_ENTITIES, customProjection, ADD_PARK_CHANGE_SET);
+      await fs.promises.unlink(path.join(path.resolve(filby.config.migrations[0]), '001.custom.yaml'));
+      await filby.applyYaml(t.name, ALTER_PARK);
+
+      const documents = await getDocuments('2019 Parks');
+      deq(documents, [
+        { code: 'PV', name: 'Primrose Valley' },
+        { code: 'GA', name: 'Greenacres' },
+        { code: 'DC', name: 'Devon Cliffs' },
       ]);
     });
 
@@ -2321,34 +2334,38 @@ describe('DSL', () => {
   name: Holiday Park Accommodation Grade Attribute Value Override Reason
   dependencies:
     - entity: VAT Rate
-      version: 1`);
+      version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type`);
       await rejects(() => filby.applyYaml(t.name, `
 - operation: ADD_PROJECTION
   name: holiday park accommodation grade attribute value override reason
   dependencies:
     - entity: VAT Rate
-      version: 1`), (err) => {
+      version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type`), (err) => {
         eq(err.message, "Projection 'holiday park accommodation grade attribute value override reason v1' cannot be added because projection 'Holiday Park Accommodation Grade Attribute Value Override Reason v1' already exists, and both become 'holiday_park_accommodation_grade_attribute_value_override_reason_v1'");
         return true;
       });
     });
 
-    it('should add versions of a custom SQL projection whose function names PostgreSQL would truncate to the same name', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENTITY, `
+    it('should reject versions of a custom SQL projection whose function names PostgreSQL would truncate to the same name', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, `
 - operation: ADD_PROJECTION
   name: Holiday Park Accommodation Grade Attribute Value Override Reason
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type
 - operation: ADD_PROJECTION
   name: Holiday Park Accommodation Grade Attribute Value Override Reason
   version: 2
   dependencies:
     - entity: VAT Rate
-      version: 1`);
-
-      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT version FROM fby_projection ORDER BY version'));
-      deq(rows, [{ version: 1 }, { version: 2 }]);
+      version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type`), (err) => {
+        eq(err.message, "Projection 'Holiday Park Accommodation Grade Attribute Value Override Reason v2' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of projection 'Holiday Park Accommodation Grade Attribute Value Override Reason v1'. Use a name that is unique when truncated to 63 characters.");
+        return true;
+      });
     });
 
     it('should name both projections when PostgreSQL truncates their function names to the same name', async (t) => {
@@ -2479,7 +2496,7 @@ describe('DSL', () => {
       await filby.applyYaml(
         t.name,
         transform(ADD_ENTITY).set('0.name', "pwned', 1);RAISE EXCEPTION $💀$You have been pwned!$💀$;"),
-        transform(ADD_PROJECTION).set('0.dependencies.0.entity', "pwned', 1);RAISE EXCEPTION $💀$You have been pwned!$💀$;"),
+        transform(transform(ADD_PROJECTION).set('0.dependencies.0.entity', "pwned', 1);RAISE EXCEPTION $💀$You have been pwned!$💀$;")).set('0.query', 'SELECT 1 AS one'),
       );
 
       const { rows: entities } = await filby.withTransaction((tx) => tx.query(`
@@ -2575,6 +2592,14 @@ describe('DSL', () => {
       deq(projections[0], { description: injection });
     });
 
+    it('should escape a description that holds two dollar signs together', async (t) => {
+      const injection = "pwned $$; RAISE EXCEPTION 'You have been pwned!'; END; $$; DO $$ BEGIN PERFORM '";
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).set('0.description', injection));
+
+      const { rows: projections } = await filby.withTransaction((tx) => tx.query('SELECT description FROM fby_projection'));
+      deq(projections, [{ description: injection }]);
+    });
+
     it('should forbid additional properties', async (t) => {
       await rejects(() => filby.applyYaml(t.name, transform(ADD_PROJECTION).merge('0', { wombat: 1 })), (err) => {
         eq(err.message, "001.should-forbid-additional-properties.yaml: /0 must NOT have additional property 'wombat'");
@@ -2625,6 +2650,209 @@ describe('DSL', () => {
           eq(err.message, `Projection 'VAT Rates' must specify 'root' to use '${key}'`);
           return true;
         });
+      }
+    });
+
+    describe('Query', () => {
+
+      const ADD_CHANGE_SET_2 = loadYaml('ADD_CHANGE_SET_2');
+
+      it('should require a query with dependencies', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).del('0.query')), (err) => {
+          eq(err.message, "001.should-require-a-query-with-dependencies.yaml: /1 must have required property 'query'");
+          return true;
+        });
+      });
+
+      it('should require dependencies with a query', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).del('0.dependencies')), (err) => {
+          eq(err.message, "001.should-require-dependencies-with-a-query.yaml: /1 must have required property 'dependencies'");
+          return true;
+        });
+      });
+
+      it('should require the query to be a string', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_PROJECTION).set('0.query', 1)), (err) => {
+          eq(err.message, "001.should-require-the-query-to-be-a-string.yaml: /0/query must be of type 'string'");
+          return true;
+        });
+
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_PROJECTION).set('0.query', '')), (err) => {
+          eq(err.message, '001.should-require-the-query-to-be-a-string.yaml: /0/query must NOT be empty');
+          return true;
+        });
+      });
+
+      it('should reject a query together with a root', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_ROOT_PROJECTION).set('0.query', 'SELECT 1 AS one')), (err) => {
+          eq(err.message, "Projection 'VAT Rates' must specify either 'root' or 'query', not both");
+          return true;
+        });
+      });
+
+      it('should reject a query that contains a semicolon', async (t) => {
+        const queries = ['SELECT 1 AS one;', 'SELECT 1 AS one; DELETE FROM fby_hook', "SELECT ';' AS separator", 'SELECT 1 AS one -- a; b'];
+        for (const query of queries) {
+          await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery(query)), (err) => {
+            eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it cannot contain a semicolon");
+            return true;
+          });
+        }
+      });
+
+      it('should reject a query that does not begin with SELECT or WITH', async (t) => {
+        const queries = ['DELETE FROM fby_hook RETURNING id', 'VALUES (1)', 'TABLE fby_hook', '(SELECT 1 AS one)', '-- rates\nSELECT 1 AS one', 'selection'];
+        for (const query of queries) {
+          await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery(query)), (err) => {
+            eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it must begin with SELECT or WITH");
+            return true;
+          });
+        }
+      });
+
+      it('should create the projection function from the query', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
+
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+        const { rows } = await filby.withTransaction((tx) => tx.query('SELECT * FROM get_vat_rates_v1($1)', [changeSetId]));
+        deq(rows, [{ type: 'reduced', rate: '0.05' }, { type: 'standard', rate: '0.10' }, { type: 'zero', rate: '0' }]);
+      });
+
+      it('should accept a query that begins with WITH', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery('with rates AS (SELECT type FROM get_vat_rate_v1_aggregate(fby_change_set_id)) SELECT type FROM rates ORDER BY type DESC'), ADD_CHANGE_SET_1);
+
+        deq(await getRows('2020 VAT Rates'), [{ type: 'zero' }, { type: 'standard' }, { type: 'reduced' }]);
+      });
+
+      it('should accept a query written over several lines that ends with a comment', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT type\nFROM get_vat_rate_v1_aggregate(fby_change_set_id)\nORDER BY type -- by name'), ADD_CHANGE_SET_1);
+
+        deq(await getRows('2020 VAT Rates'), [{ type: 'reduced' }, { type: 'standard' }, { type: 'zero' }]);
+      });
+
+      it('should read fby_change_set_id as the change set requested even when a column has the same name', async (t) => {
+        const query = 'SELECT v.type, v.fby_change_set_id = FBY_CHANGE_SET_ID AS added FROM vat_rate_v1 v WHERE v.fby_change_set_id <= fby_change_set_id ORDER BY v.fby_change_set_id, v.type';
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery(query), ADD_CHANGE_SET_1, ADD_CHANGE_SET_2);
+
+        deq(await getRows('2020 VAT Rates'), [{ type: 'reduced', added: true }, { type: 'standard', added: true }, { type: 'zero', added: true }]);
+        deq(await getRows('2021 VAT Rates'), [{ type: 'reduced', added: false }, { type: 'standard', added: false }, { type: 'zero', added: false }, { type: 'reduced', added: true }, { type: 'standard', added: true }]);
+      });
+
+      it('should leave fby_change_set_id alone in a string, a quoted name, a comment and a longer name', async (t) => {
+        const query = `SELECT 'fby_change_set_id' AS a, E'it\\'s fby_change_set_id' AS b, $$fby_change_set_id$$ AS c, $q$ fby_change_set_id $q$ AS d, v."fby_change_set_id" = fby_change_set_id AS e, 1 AS xfby_change_set_id /* fby_change_set_id */\nFROM vat_rate_v1 v -- fby_change_set_id\nWHERE v.type = 'zero'`;
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery(query), ADD_CHANGE_SET_1);
+
+        deq(await getRows('2020 VAT Rates'), [{ a: 'fby_change_set_id', b: "it's fby_change_set_id", c: 'fby_change_set_id', d: ' fby_change_set_id ', e: true, xfby_change_set_id: 1 }]);
+      });
+
+      it('should accept dollar quotes, single quotes and brackets in strings in a query', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT $$it's$$ AS a, 'O''Reilly' AS b, $tag$ $$ $tag$ AS c, ')' AS d, (1 + 2) AS e -- )"), ADD_CHANGE_SET_1);
+
+        deq(await getRows('2020 VAT Rates'), [{ a: "it's", b: "O'Reilly", c: ' $$ ', d: ')', e: 3 }]);
+      });
+
+      it('should name the file and the projection when PostgreSQL refuses the query', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT wombat FROM get_vat_rate_v1_aggregate(fby_change_set_id)')), (err) => {
+          eq(err.message, `001.should-name-the-file-and-the-projection-when-postgresql-refuses-the-query.yaml: Projection 'VAT Rates v1' query was refused by PostgreSQL: column "wombat" does not exist`);
+          return true;
+        });
+      });
+
+      it('should reject a query that changes data in a WITH clause', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('WITH gone AS (DELETE FROM fby_hook RETURNING id) SELECT id FROM gone')), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-changes-data-in-a-with-clause.yaml: Projection 'VAT Rates v1' query was refused by PostgreSQL: WITH clause containing a data-modifying statement must be at the top level`);
+          return true;
+        });
+      });
+
+      it('should reject a query that creates a table', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT 1 AS one INTO wombat')), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-creates-a-table.yaml: Projection 'VAT Rates v1' query was refused by PostgreSQL: SELECT ... INTO is not allowed here`);
+          return true;
+        });
+      });
+
+      it('should reject a query with unbalanced brackets', async (t) => {
+        for (const query of ['SELECT 1 AS a) x, LATERAL (SELECT 2 AS b', "SELECT ')' AS a) x, LATERAL (SELECT '(' AS b"]) {
+          await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery(query)), (err) => {
+            eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it cannot close a bracket it did not open");
+            return true;
+          });
+        }
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT (1 AS one')), (err) => {
+          eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it cannot leave a bracket open");
+          return true;
+        });
+      });
+
+      it('should reject a query that returns two columns of the same name', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT type, type FROM get_vat_rate_v1_aggregate(fby_change_set_id)')), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-returns-two-columns-of-the-same-name.yaml: Projection 'VAT Rates v1' query was refused by PostgreSQL: column "type" specified more than once`);
+          return true;
+        });
+      });
+
+      it('should reject a query that returns a column with a reserved name', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT type, 1 AS fby_total FROM get_vat_rate_v1_aggregate(fby_change_set_id)')), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-returns-a-column-with-a-reserved-name.yaml: Projection 'VAT Rates v1' query column 'fby_total' uses a reserved name`);
+          return true;
+        });
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT type, fby_change_set_id FROM get_vat_rate_v1_aggregate(fby_change_set_id)')), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-returns-a-column-with-a-reserved-name.yaml: Projection 'VAT Rates v1' query column 'fby_change_set_id' uses a reserved name`);
+          return true;
+        });
+      });
+
+      it('should reject a query that returns a TIME WITH TIME ZONE column', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT type, '10:00+01'::TIMETZ AS opens FROM get_vat_rate_v1_aggregate(fby_change_set_id)")), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-returns-a-time-with-time-zone-column.yaml: Projection 'VAT Rates v1' query column 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE`);
+          return true;
+        });
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT type, ARRAY['10:00+01'::TIME(3) WITH TIME ZONE] AS opens FROM get_vat_rate_v1_aggregate(fby_change_set_id)")), (err) => {
+          eq(err.message, `001.should-reject-a-query-that-returns-a-time-with-time-zone-column.yaml: Projection 'VAT Rates v1' query column 'opens' cannot be 'TIME(3) WITH TIME ZONE[]'. Use TIME or TIMESTAMP WITH TIME ZONE`);
+          return true;
+        });
+      });
+
+      it('should accept a query that returns a TIMESTAMP WITH TIME ZONE column', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT '2020-04-05T00:00:00Z'::TIMESTAMP WITH TIME ZONE AS starts"), ADD_CHANGE_SET_1);
+
+        deq(await getRows('2020 VAT Rates'), [{ starts: new Date('2020-04-05T00:00:00Z') }]);
+      });
+
+      it('should reject a query whose function PostgreSQL would name the same as an entity aggregate function', async (t) => {
+        await rejects(() => filby.applyYaml(t.name, LONG_ENTITY, transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Holiday Park Accommodation Grade Attribute Value Override', dependencies: [{ entity: 'Holiday Park Accommodation Grade Attribute Value Override@1' }], query: 'SELECT 1 AS one' })), (err) => {
+          eq(err.message, "Projection 'Holiday Park Accommodation Grade Attribute Value Override v1' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of entity 'Holiday Park Accommodation Grade Attribute Value Override v1'. Use a name that is unique when truncated to 63 characters.");
+          return true;
+        });
+      });
+
+      it('should reject an entity whose aggregate function PostgreSQL would name the same as the function of a query', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).set('0.name', 'Holiday Park Accommodation Grade Attribute Value Override'));
+        await rejects(() => filby.applyYaml(t.name, LONG_ENTITY), (err) => {
+          eq(err.message, "Entity 'Holiday Park Accommodation Grade Attribute Value Override v1' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of projection 'Holiday Park Accommodation Grade Attribute Value Override v1'. Use a name that is unique when truncated to 63 characters.");
+          return true;
+        });
+      });
+
+      const LONG_ENTITY = `
+- operation: ADD_ENTITY
+  name: Holiday Park Accommodation Grade Attribute Value Override
+  fields:
+    Code: TEXT
+  key:
+    - Code`;
+
+      function withQuery(query) {
+        return transform(ADD_PROJECTION).set('0.query', query);
+      }
+
+      async function getRows(description) {
+        const { documents } = await filby.getDocuments(await filby.getProjection('VAT Rates', 1), await getChangeSetId(description));
+        return documents;
       }
     });
 
@@ -3235,7 +3463,6 @@ describe('DSL', () => {
 
     it('should return the rows and total of a projection declared with dependencies', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createCustomProjection();
 
       const { documents, total } = await getCustomDocuments();
       eq(total, 3);
@@ -3244,7 +3471,6 @@ describe('DSL', () => {
 
     it('should page the rows of a projection declared with dependencies without a default or maximum when it has no paging', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
-      await createCustomProjection();
 
       const offsetOnly = await getCustomDocuments({ pageOffset: 3 });
       eq(offsetOnly.total, 5);
@@ -3265,7 +3491,6 @@ describe('DSL', () => {
 
     it('should page the rows of a projection declared with dependencies by its page size and maximum', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).set('0.paging', { page_size: 2, page_max: 3 }), setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
-      await createCustomProjection();
 
       const defaulted = await getCustomDocuments();
       eq(defaulted.total, 5);
@@ -3281,7 +3506,6 @@ describe('DSL', () => {
 
     it('should reject parameters for a projection declared with dependencies', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createCustomProjection();
 
       await rejects(() => getCustomDocuments({ parameters: { type: 'standard' } }), (err) => {
         eq(err.message, "Projection 'VAT Rates v1' has no parameter 'type'; it has no parameters");
@@ -3291,6 +3515,7 @@ describe('DSL', () => {
 
     it('should reject documents for a projection declared with dependencies when its function does not exist', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
+      await filby.withTransaction((tx) => tx.query('DROP FUNCTION get_vat_rates_v1'));
 
       await rejects(() => getCustomDocuments(), (err) => {
         eq(err.message, "Function 'get_vat_rates_v1' does not exist");
@@ -4478,14 +4703,9 @@ describe('DSL', () => {
     });
 
     it('should serve what the function of a custom SQL projection returns', async (t) => {
-      const projection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }] });
+      const query = "SELECT code, rating, rating::DOUBLE PRECISION AS stars, scores FROM get_park_v1_aggregate(fby_change_set_id) WHERE code = 'DC'";
+      const projection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }], query });
       await filby.applyYaml(t.name, ADD_JSON_ENTITIES, projection, ADD_JSON_CHANGE_SET);
-      await filby.withTransaction((tx) => tx.query(`
-        CREATE FUNCTION get_parks_v1(p_change_set_id INTEGER)
-        RETURNS TABLE (code TEXT, rating NUMERIC(3,1), stars DOUBLE PRECISION, scores NUMERIC(4,2)[])
-        AS $$
-          SELECT code, rating, rating::DOUBLE PRECISION, scores FROM get_park_v1_aggregate(p_change_set_id) WHERE code = 'DC'
-        $$ LANGUAGE sql STABLE`));
 
       const { documents } = await filby.getDocuments(await filby.getProjection('Parks', 1), await getChangeSetId('2020 Parks'));
       deepStrictEqual(documents, [{ code: 'DC', rating: '4.5', stars: 4.5, scores: [1.5, null, 20] }]);
@@ -4659,15 +4879,6 @@ describe('DSL', () => {
       const projection = await filby.getProjection('Parks', 1);
       const changeSetId = await getChangeSetId(description);
       return filby.getDocuments(projection, changeSetId, options);
-    }
-
-    async function createCustomProjection() {
-      await filby.withTransaction((tx) => tx.query(`
-        CREATE FUNCTION get_vat_rates_v1(p_change_set_id INTEGER)
-        RETURNS TABLE (type TEXT, rate NUMERIC)
-        AS $$
-          SELECT type, rate FROM get_vat_rate_v1_aggregate(p_change_set_id) ORDER BY type
-        $$ LANGUAGE sql STABLE`));
     }
 
     async function getCustomDocuments(options) {
@@ -5171,9 +5382,16 @@ describe('DSL', () => {
     });
 
     it('should reject a custom SQL projection', async (t) => {
-      const customProjection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }] });
+      const customProjection = transform(ADD_PROJECTION).set('0', { operation: 'ADD_PROJECTION', name: 'Parks', version: 1, dependencies: [{ entity: 'park', version: 1 }], query: 'SELECT code FROM get_park_v1_aggregate(fby_change_set_id)' });
       await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, customProjection, transform(ALTER_PARKS).set('0.add', { parameters: { name: { field: 'name' } } })), (err) => {
         eq(err.message, "Projection 'Parks v1' is a custom SQL projection and cannot be altered");
+        return true;
+      });
+    });
+
+    it('should reject a query', async (t) => {
+      await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_NESTED_PROJECTION, transform(ALTER_PARKS).set('0.query', 'SELECT code FROM get_park_v1_aggregate(fby_change_set_id)')), (err) => {
+        ok(/^001\.should-reject-a-query\.yaml: \/\d+ must NOT have additional property 'query'$/.test(err.message), err.message);
         return true;
       });
     });
@@ -5205,9 +5423,17 @@ describe('DSL', () => {
       ok(await hasFunction('get_parks_v2'));
     });
 
+    it('should drop the function of a custom SQL projection', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION);
+      ok(await hasFunction('get_vat_rates_v1'));
+
+      await filby.applyYaml(t.name, DROP_PROJECTION);
+      ok(!await hasFunction('get_vat_rates_v1'));
+    });
+
     it('should leave a hand written function with the same name in place', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION);
-      await filby.withTransaction((tx) => tx.query('CREATE FUNCTION get_vat_rates_v1(p_change_set_id INTEGER) RETURNS INTEGER AS $$ SELECT 1 $$ LANGUAGE sql STABLE'));
+      await filby.withTransaction((tx) => tx.query('UPDATE fby_projection SET query = NULL'));
 
       await filby.applyYaml(t.name, DROP_PROJECTION);
       ok(await hasFunction('get_vat_rates_v1'));
@@ -5388,6 +5614,7 @@ describe('DSL', () => {
   dependencies:
   - entity: VAT Rate
     version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type
 `;
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_ANOTHER_PROJETION, DROP_PROJECTION);
       deq((await filby.getProjections()).map(({ version }) => version), [2]);
@@ -6930,7 +7157,8 @@ describe('DSL', () => {
             "operation": "ADD_PROJECTION",
             "name": "VAT Rates",
             "version": 2,
-            "dependencies": [{ "entity": "VAT Rate", "version": 2 }]
+            "dependencies": [{ "entity": "VAT Rate", "version": 2 }],
+            "query": "SELECT type, rate FROM get_vat_rate_v2_aggregate(fby_change_set_id) ORDER BY type"
           },
           {
             "operation": "ADD_CHANGE_SET",
@@ -8391,7 +8619,7 @@ describe('DSL', () => {
       await filby.applyYaml(
         t.name,
         transform(ADD_ENTITY).set('0.name', injection),
-        transform(ADD_PROJECTION).set('0.dependencies.0.entity', injection),
+        transform(transform(ADD_PROJECTION).set('0.dependencies.0.entity', injection)).set('0.query', 'SELECT 1 AS one'),
         transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: injection, version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.10 }] }]),
       );
       const changeSetId = await getChangeSetId('2020 VAT Rates');

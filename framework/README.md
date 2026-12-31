@@ -687,6 +687,7 @@ For a shape the DSL cannot express, declare the projection’s `dependencies` in
 ```yaml
 # yaml-language-server: $schema=https://acuminous.github.io/filby/lib/schema.json
 # migrations/0007.define-price-list.yaml
+# filby:skip-validation
 - operation: ADD_PROJECTION
   name: Price List
   dependencies: # replaces root; you write get_price_list_v1

@@ -14,6 +14,7 @@ import { until } from './until.js';
 const config = {
   nukeCustomObjects: async (tx) => {
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v2');
     await tx.query('DROP FUNCTION IF EXISTS get_parks_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_seasons_v1');
     await tx.query('DROP TABLE IF EXISTS park_v1');
@@ -1159,7 +1160,6 @@ describe('HTTP', () => {
 
     it('should serve the rows of the projection function', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
       const changeSet = await filby.getChangeSet(changeSetId);
 
@@ -1179,7 +1179,6 @@ describe('HTTP', () => {
 
     it('should redirect to the current change set', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get('/projections/VAT%20Rates/v1');
@@ -1189,7 +1188,6 @@ describe('HTTP', () => {
 
     it('should page rows with link headers', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const page1 = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page_size=2`);
@@ -1205,7 +1203,6 @@ describe('HTTP', () => {
 
     it('should report the total when rows are paged past the end', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_page=5&fby_page_size=1`);
@@ -1217,7 +1214,6 @@ describe('HTTP', () => {
 
     it('should page rows without paging by the parameters sent, with no default and no maximum', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       await assertPages(changeSetId, [
@@ -1232,7 +1228,6 @@ describe('HTTP', () => {
 
     it('should page rows with paging by its page size and maximum', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_PROJECTION).set('0.paging', { page_size: 2, page_max: 3 }), setRates({ a: 0.1, b: 0.2, c: 0.3, d: 0.4, e: 0.5 }));
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       await assertPages(changeSetId, [
@@ -1247,7 +1242,6 @@ describe('HTTP', () => {
 
     it('should respond with 400 for any other query parameter', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&type=standard`);
@@ -1257,21 +1251,13 @@ describe('HTTP', () => {
 
     it('should respond with 500 when the projection function does not exist', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
+      await filby.withTransaction((tx) => tx.query('DROP FUNCTION get_vat_rates_v1'));
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}`);
       eq(response.status, 500);
       deq(await response.json(), { error: "Function 'get_vat_rates_v1' does not exist" });
     });
-
-    async function createRawProjection() {
-      await filby.withTransaction((tx) => tx.query(`
-        CREATE FUNCTION get_vat_rates_v1(p_change_set_id INTEGER)
-        RETURNS TABLE (type TEXT, rate NUMERIC)
-        AS $$
-          SELECT type, rate FROM get_vat_rate_v1_aggregate(p_change_set_id) ORDER BY type
-        $$ LANGUAGE sql STABLE`));
-    }
   });
 
   describe('CSV', () => {
@@ -1504,7 +1490,6 @@ describe('HTTP', () => {
 
     it('should serve the rows of a custom SQL projection, with the columns of the first row', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv`);
@@ -1516,7 +1501,6 @@ describe('HTTP', () => {
 
     it('should serve an empty body when a custom SQL projection has no rows', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1);
-      await createRawProjection();
       const changeSetId = await getChangeSetId('2020 VAT Rates');
 
       const response = await get(`/projections/VAT%20Rates/v1?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page=2`);
@@ -1563,15 +1547,6 @@ describe('HTTP', () => {
 
     function columnNames(document) {
       return Object.entries(document).flatMap(([name, value]) => (value !== null && typeof value === 'object' ? Object.keys(value).map((field) => `${name}.${field}`) : [name])).join(',');
-    }
-
-    async function createRawProjection() {
-      await filby.withTransaction((tx) => tx.query(`
-        CREATE FUNCTION get_vat_rates_v1(p_change_set_id INTEGER)
-        RETURNS TABLE (type TEXT, rate NUMERIC)
-        AS $$
-          SELECT type, rate FROM get_vat_rate_v1_aggregate(p_change_set_id) ORDER BY type
-        $$ LANGUAGE sql STABLE`));
     }
   });
 
@@ -2211,7 +2186,61 @@ describe('HTTP', () => {
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
-      deq(operation.responses['200'].content['application/json'].schema, { type: 'array', items: { type: 'object' } });
+      deq(operation.responses['200'].content['application/json'].schema, {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { type: { type: ['string', 'null'] }, rate: { type: ['string', 'null'] } },
+          required: ['type', 'rate'],
+          additionalProperties: false,
+        },
+      });
+    });
+
+    it('should describe the rows a custom SQL projection serves', async (t) => {
+      const query = `
+        SELECT p.code, p.rating, p.rating::DOUBLE PRECISION AS stars, p.visitors, p.ledger, p.counts, s.type, s.capacity, s.turnover, 'standard'::vat_tax_rate AS vat, ARRAY['zero']::vat_tax_rate[] AS vats, DATE '2020-01-01' AS opens
+        FROM get_park_v1_aggregate(fby_change_set_id) p
+        INNER JOIN get_season_v1_aggregate(fby_change_set_id) s ON s.park_code = p.code
+        ORDER BY p.code`;
+      const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', dependencies: [{ entity: 'park@1' }, { entity: 'season@1' }], query }]);
+      await filby.applyYaml(t.name, ADD_ENUM, ADD_JSON_ENTITIES, projection, ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const { paths } = await getDocument();
+      const schema = paths['/projections/Parks/v1'].get.responses['200'].content['application/json'].schema;
+      deq(schema.items.properties, {
+        code: { type: ['string', 'null'] },
+        rating: { type: ['string', 'null'] },
+        stars: { type: ['number', 'null'] },
+        visitors: { type: ['string', 'null'] },
+        ledger: { type: ['array', 'null'], items: { type: 'number' } },
+        counts: { type: ['array', 'null'], items: { type: 'string' } },
+        type: { type: ['string', 'null'] },
+        capacity: { type: ['string', 'null'] },
+        turnover: { type: ['string', 'null'] },
+        vat: { anyOf: [{ type: 'string', enum: ['standard', 'reduced', 'zero'] }, { type: 'null' }] },
+        vats: { type: ['array', 'null'], items: { type: 'string', enum: ['standard', 'reduced', 'zero'] } },
+        opens: { type: ['string', 'null'], format: 'date' },
+      });
+
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}`)).json();
+      deq(documents, [{ code: 'DC', rating: '4.5', stars: 4.5, visitors: '9007199254740993', ledger: [12345678901234567000, 0.5], counts: ['1', '9007199254740991'], type: 'Guests', capacity: '250', turnover: '12345678901234567890.10', vat: 'standard', vats: ['zero'], opens: '2020-01-01' }]);
+      const validate = ajv.compile(schema);
+      eq(validate(documents), true, JSON.stringify(validate.errors));
+      eq(validate([{ ...documents[0], rating: 4.5 }]), false);
+      eq(validate([{ ...documents[0], wombat: 1 }]), false);
+    });
+
+    it('should describe a custom SQL projection added before its query was declared as an object', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION);
+      await filby.withTransaction(async (tx) => {
+        await tx.query('UPDATE fby_projection SET query = NULL');
+        await tx.query('DELETE FROM fby_projection_column');
+      });
+
+      const { paths } = await getDocument();
+      deq(paths['/projections/VAT%20Rates/v1'].get.responses['200'].content['application/json'].schema, { type: 'array', items: { type: 'object' } });
     });
 
     it('should describe the CSV response of a projection without nests', async (t) => {

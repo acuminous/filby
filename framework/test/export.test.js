@@ -96,7 +96,12 @@ describe('Export', () => {
     const filby = new Filby({ database, migrations });
     try {
       validateBundle(bundle);
-      deq(bundle.schema, { type: 'object' });
+      deq(bundle.schema, {
+        type: 'object',
+        properties: { code: { type: ['string', 'null'] }, opened: { type: ['string', 'null'], format: 'date-time' } },
+        required: ['code', 'opened'],
+        additionalProperties: false,
+      });
       for (const changeSet of bundle.changeSets) {
         deq(bundle.documents[changeSet.id], await fetchAll(filby, '/projections/Park%20Codes/v1', changeSet.id));
       }

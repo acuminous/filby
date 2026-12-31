@@ -48,6 +48,8 @@ const NUMBER_TYPES = {
   decimal: NUMBER,
 };
 
+const NUMBER_ARRAY = /^(numeric|decimal)\b.*\[\]$/;
+
 const PROJECTION = object({
   name: STRING,
   version: INTEGER,
@@ -154,7 +156,7 @@ function changeSetPath() {
 
 function projectionPath(projection, enums) {
   const key = `${projection.name} v${projection.version}`;
-  const schema = projection.root_entity_id ? documentSchema(projection, enums) : { type: 'object' };
+  const schema = projection.root_entity_id ? documentSchema(projection, enums) : rowSchema(projection, enums);
   const properties = projection.root_entity_id ? propertyPaths(projection) : [];
   const documents = response(`The documents of ${key} at the change set`, { type: 'array', items: schema }, {
     ETag: ETAG,
@@ -217,6 +219,16 @@ function documentSchema(level, enums) {
     if (nest.since === null) schema.required.push(nest.name);
   }
   return schema;
+}
+
+function rowSchema({ columns }, enums) {
+  if (!columns.length) return { type: 'object' };
+  return {
+    type: 'object',
+    properties: Object.fromEntries(columns.map(({ name, type }) => [name, nullableSchema(typeSchema(type, enums, NUMBER_ARRAY.test(type) ? 'number' : undefined), true)])),
+    required: columns.map(({ name }) => name),
+    additionalProperties: false,
+  };
 }
 
 function objectSchema(fields, enums) {

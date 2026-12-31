@@ -13,6 +13,7 @@ import TestFilby from './TestFilby.js';
 const config = {
   nukeCustomObjects: async (tx) => {
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v2');
     await tx.query('DROP FUNCTION IF EXISTS get_parks_v1');
     await tx.query('DROP TABLE IF EXISTS park_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_park_v1_aggregate');
@@ -144,6 +145,8 @@ describe('Declarations', () => {
         description: 'Parks with their seasons',
         root: { name: 'park', version: 1 },
         dependencies: [{ name: 'park', version: 1 }, { name: 'rate', version: 1 }, { name: 'season', version: 1 }],
+        query: null,
+        columns: null,
         fields: null,
         order: [{ field: 'name', direction: 'ASC', nulls: null }],
         parameters: [{ name: 'code', field: 'code', match: 'equals', property: ['code'], since: null }],
@@ -335,7 +338,7 @@ describe('Declarations', () => {
       deq(declaration.parameters.find(({ name }) => name === 'code'), { name: 'code', field: 'code', match: 'equals', property: ['park'], since: null });
     });
 
-    it('should describe a custom SQL projection by its dependencies and paging', async (t) => {
+    it('should describe a custom SQL projection by its dependencies, query, columns and paging', async (t) => {
       const dependencies = [{ entity: 'season', version: 1 }, { entity: 'park', version: 1 }];
       const projection = transform(transform(transform(ADD_PROJECTION).set('0.dependencies', dependencies)).set('0.paging', { page_size: 10, page_max: 50 })).set('0.description', 'Rates of VAT');
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PARK_ENTITIES, projection);
@@ -348,12 +351,25 @@ describe('Declarations', () => {
         description: 'Rates of VAT',
         root: null,
         dependencies: [{ name: 'park', version: 1 }, { name: 'season', version: 1 }],
+        query: 'SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type',
+        columns: [{ name: 'type', type: 'text' }, { name: 'rate', type: 'numeric' }],
         fields: null,
         order: [],
         parameters: [],
         paging: { pageSize: 10, pageMax: 50 },
         nests: [],
       });
+    });
+
+    it('should describe a custom SQL projection added before its query was declared without a query or columns', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION);
+      await filby.withTransaction(async (tx) => {
+        await tx.query('UPDATE fby_projection SET query = NULL');
+        await tx.query('DELETE FROM fby_projection_column');
+      });
+
+      const { query, columns } = await (await get('/projections/VAT%20Rates/v1')).json();
+      deq({ query, columns }, { query: null, columns: null });
     });
 
     it('should respond with 404 for a projection that does not exist', async () => {

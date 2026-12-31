@@ -15,6 +15,7 @@ const config = {
     maxRescheduleDelay: '100ms',
   },
   nukeCustomObjects: async (tx) => {
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
     await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
   },
@@ -38,6 +39,7 @@ const VAT_RATES = `
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type
 `;
 
 const ADD_VAT_RATES = `

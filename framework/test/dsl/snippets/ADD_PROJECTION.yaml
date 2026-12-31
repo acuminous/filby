@@ -4,3 +4,4 @@
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type

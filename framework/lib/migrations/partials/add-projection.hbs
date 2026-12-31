@@ -23,7 +23,6 @@ BEGIN
   IF v_existing IS NOT NULL THEN
     RAISE EXCEPTION 'Projection ''%'' cannot be added because projection ''%'' already exists, and both become ''%''', {{literal name (v version)}}, v_existing, {{literal (table name version)}};
   END IF;
-  {{#if root}}
 
   SELECT d.kind, d.name INTO v_kind, v_existing
   FROM (
@@ -32,7 +31,7 @@ BEGIN
     UNION ALL
     SELECT 'projection', p.name || ' v' || p.version, p.function_name::name
     FROM fby_projection p
-    WHERE p.root_entity_id IS NOT NULL
+    WHERE (p.root_entity_id IS NOT NULL OR p.query IS NOT NULL)
       AND p.dropped_at IS NULL
       AND NOT (p.name = {{literal name}} AND p.version = {{literal version}})
   ) d
@@ -42,7 +41,6 @@ BEGIN
   IF v_existing IS NOT NULL THEN
     RAISE EXCEPTION 'Projection ''%'' cannot be added because PostgreSQL truncates its object names to 63 characters, which makes them the same as those of % ''%''. Use a name that is unique when truncated to 63 characters.', {{literal name (v version)}}, v_kind, v_existing;
   END IF;
-  {{/if}}
 
   BEGIN
     INSERT INTO fby_projection (name, version, description, function_name) VALUES
@@ -109,6 +107,12 @@ BEGIN
   {{/each}}
 
   PERFORM fby_create_projection_function(v_projection_id);
+  {{else}}
+  UPDATE fby_projection
+  SET query = {{literal query}}
+  WHERE id = v_projection_id;
+
+  PERFORM fby_create_query_projection_function(v_projection_id, {{literal @filename}}, {{literal body}});
   {{/if}}
 
   PERFORM fby_schedule_notification(h.id, {{literal name}}, {{literal version}})

@@ -11,7 +11,8 @@ function escapeIdentifier(value) {
 }
 
 function escapeLiteral(value) {
-  return new SafeString(pg.escapeLiteral(value));
+  const parts = value.split(/(?<=\$)(?=\$)/);
+  return new SafeString(parts.length === 1 ? pg.escapeLiteral(value) : `(${parts.map((part) => pg.escapeLiteral(part)).join(' || ')})`);
 }
 
 function and(...args) {

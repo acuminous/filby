@@ -14,6 +14,7 @@ const config = {
     listen: true,
   },
   nukeCustomObjects: async (tx) => {
+    await tx.query('DROP FUNCTION IF EXISTS get_vat_rates_v1');
     await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
   },
@@ -37,6 +38,7 @@ const VAT_RATES = `
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type
 - operation: ADD_HOOK
   name: VAT Rates Changed
   event: ADD_CHANGE_SET

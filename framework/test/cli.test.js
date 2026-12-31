@@ -16,6 +16,14 @@ const REFUSED_TIME_ZONES = [
 ].join('\n');
 const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
 
+const REFUSED_QUERIES = [
+  "test/cli/refused-query/001.no-query.yaml: /0 must have required property 'query'",
+  "test/cli/refused-query/002.two-statements.yaml: Projection 'Park Names v1' query must be a single SELECT, so it cannot contain a semicolon",
+  "test/cli/refused-query/003.not-a-select.yaml: Projection 'Park Counts v1' query must be a single SELECT, so it must begin with SELECT or WITH",
+  "test/cli/refused-query/004.unbalanced-brackets.yaml: Projection 'Park Pairs v1' query must be a single SELECT, so it cannot close a bracket it did not open",
+  '',
+].join('\n');
+
 describe('CLI', () => {
 
   describe('validate', () => {
@@ -46,6 +54,13 @@ describe('CLI', () => {
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
+    });
+
+    it('reports a custom SQL projection without a query, and a query that is not a single SELECT', async () => {
+      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-query']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, REFUSED_QUERIES);
     });
 
     it('reports a directory that cannot be scanned', async () => {
@@ -96,6 +111,13 @@ describe('CLI', () => {
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, `${REFUSED_TIME_ZONES}\n`);
+    });
+
+    it('exits 1 and prints no SQL for a custom SQL projection without a query, and a query that is not a single SELECT', async () => {
+      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-query']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, REFUSED_QUERIES);
     });
 
     it('exits 1 and prints no SQL for a field of a type Filby refuses', async () => {

@@ -185,6 +185,7 @@ describe('Upgrade', () => {
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT type, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY type
 `;
     await rejects(() => applyYaml(projection), (err) => {
       eq(err.message, "Projection 'vat rates v1' cannot be added because projection 'VAT Rates v1' already exists, and both become 'vat_rates_v1'");
@@ -621,6 +622,7 @@ describe('Upgrade', () => {
   dependencies:
     - entity: VAT Rate
       version: 1
+  query: SELECT tax_rate, region, rate FROM get_vat_rate_v1_aggregate(fby_change_set_id) ORDER BY tax_rate, region
 - operation: ADD_HOOK
   name: sns/add-change-set/vat-rates-v1
   event: ADD_CHANGE_SET
