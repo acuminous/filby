@@ -10,6 +10,10 @@ import { renderMigration as render } from '../lib/migrations/render-migration.js
 
 const run = promisify(execFile);
 const filby = path.resolve('bin/filby.js');
+const REFUSED_TIME_ZONES = [
+  "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
+  "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
+].join('\n');
 const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
 
 describe('CLI', () => {
@@ -49,6 +53,13 @@ describe('CLI', () => {
       eq(code, 1);
       match(stderr, /^test\/cli\/missing: ENOENT/m);
     });
+
+    it('exits 1 and reports a change set timezone that is an offset or an abbreviation', async () => {
+      const { code, stdout, stderr } = await fails(['validate', 'test/cli/time-zones']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, `${REFUSED_TIME_ZONES}\n`);
+    });
   });
 
   describe('preview', () => {
@@ -78,6 +89,13 @@ describe('CLI', () => {
       eq(stdout, '');
       match(stderr, /^test\/cli\/002\.broken-schema\.yaml: \/0 must have required property 'name'$/m);
       match(stderr, /^test\/cli\/003\.broken-yaml\.yaml: /m);
+    });
+
+    it('exits 1 and prints no SQL when a change set timezone is an offset or an abbreviation', async () => {
+      const { code, stdout, stderr } = await fails(['preview', 'test/cli/time-zones']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, `${REFUSED_TIME_ZONES}\n`);
     });
 
     it('exits 1 and prints no SQL for a field of a type Filby refuses', async () => {
