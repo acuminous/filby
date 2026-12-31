@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SheetView } from '../../../src/workbook/grid';
 import { Sheet } from '../../../src/workbook/sheet';
@@ -495,6 +495,19 @@ describe('A regular expression', () => {
     asPattern();
     fireEvent.input(findBox(), { target: { value: '^' } });
     expect([count(), lit(), button('Replace all').disabled, findBox().hasAttribute('aria-invalid')]).toEqual(['0 of 0', [], true, false]);
+  });
+
+  it('marks the find box when the pattern has taken too long over the sheet, and finds nothing', () => {
+    shown();
+    open();
+    asPattern();
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 3000));
+    fireEvent.input(findBox(), { target: { value: 'sands' } });
+    clock.mockRestore();
+    expect([findBox().getAttribute('aria-invalid'), count(), lit(), button('Replace all').disabled]).toEqual(['true', '0 of 0', [], true]);
+    fireEvent.input(findBox(), { target: { value: 'sand' } });
+    expect([findBox().hasAttribute('aria-invalid'), count()]).toEqual([false, '0 of 1']);
   });
 
   it('replaces the match she is on with what the pattern captured, and goes to the next', () => {
