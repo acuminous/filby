@@ -5,23 +5,25 @@ import { object } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { fieldReader } from '../../database/type-parsers.js';
 import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
-import { PAGE_PARAMETERS, pageResponses, getPageRequest, loadPage, pageHeaders } from './pages.js';
+import { pageParameters, pageResponses, getPageRequest, loadPage, pageHeaders } from './pages.js';
 
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/delta$/, getDelta],
 ];
 
-const paths = {
-  '/entities/{name}/v{version}/delta': {
-    get: {
-      operationId: 'getEntityDelta',
-      summary: 'Entity delta',
-      description: 'One entry for each frame the change set holds for the entity, ordered by key',
-      parameters: [...ENTITY_PARAMETERS, ...PAGE_PARAMETERS],
-      responses: pageResponses('What the change set changed in the entity', { $ref: '#/components/schemas/EntityDelta' }),
+function paths({ entityPaging }) {
+  return {
+    '/entities/{name}/v{version}/delta': {
+      get: {
+        operationId: 'getEntityDelta',
+        summary: 'Entity delta',
+        description: 'One entry for each frame the change set holds for the entity, ordered by key',
+        parameters: [...ENTITY_PARAMETERS, ...pageParameters(entityPaging)],
+        responses: pageResponses('What the change set changed in the entity', { $ref: '#/components/schemas/EntityDelta' }),
+      },
     },
-  },
-};
+  };
+}
 
 const schemas = {
   EntityDelta: object({
@@ -31,10 +33,10 @@ const schemas = {
   }),
 };
 
-async function getDelta(filby, match, _, url) {
-  return filby.withTransaction(async (tx) => {
+async function getDelta(_, match, { entityPaging, withSnapshot }, url) {
+  return withSnapshot(async (tx) => {
     const entity = await loadEntity(tx, match);
-    const request = await getPageRequest(tx, url, entity);
+    const request = await getPageRequest(tx, url, entity, entityPaging);
     const { rows: [{ change_set_id: previousId }] } = await tx.query(sql.changeSets.getPreviousLive, [request.changeSetId]);
     const fields = fieldsAt(entity, request.changeSetId);
     const previousFields = previousId === null ? [] : fieldsAt(entity, previousId);

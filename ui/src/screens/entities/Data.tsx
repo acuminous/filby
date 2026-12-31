@@ -3,7 +3,7 @@ import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
 import { PARTS, VIEWS, arrange, keyQuery, partIn, recordsQuery, viewIn, withPart, withView } from '../../address';
-import { getEntityChangeSets, getRecords, recordsUrl } from '../../api/entities';
+import { getEntityChangeSets, getEntityPaging, getRecords, recordsUrl } from '../../api/entities';
 import { ApiError, parseRows } from '../../api/http';
 import { getOrigin } from '../../api/releases';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
@@ -80,6 +80,7 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
     const read = await getRecords(url);
     return { ...read, rows: view === 'csv' ? [] : parseRows<never>(read.body) };
   }, url);
+  const limits = useResource(async () => (await getEntityPaging(server.id).catch(() => undefined)) ?? PAGING, server.id);
   const matching = useMatchingChangeSets(server.id, entity, changeSets, keyQuery(query, parameters));
 
   const at = (next: URLSearchParams, id = changeSetId) => entityDataPath(server.id, name, version, id, arrange(next, parameters));
@@ -175,14 +176,14 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
           Re-issued as <a href={at(without('fby_page'), reissue.id)}>change set {reissue.id}</a>
         </p>
       )}
-      {page.status === 'loading' && <Loading />}
+      {(page.status === 'loading' || limits.status === 'loading') && <Loading />}
       {page.status === 'error' && <ErrorMessage error={page.error} />}
-      {page.status === 'ready' && (
+      {page.status === 'ready' && limits.status === 'ready' && (
         <>
           {part === 'delta' && <Delta fields={fields} entries={page.data.rows} />}
           {part === 'aggregate' && view === 'table' && <Aggregate fields={fields} records={page.data.rows} />}
           {view !== 'table' && <ResponseBody body={page.data.body} rows={page.data.rows} format={view} filename={`${name} v${version} change set ${changeSetId} aggregate.${view}`} />}
-          <Paging paging={PAGING} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : PAGING.pageSize, PAGING.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
+          <Paging paging={limits.data} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : limits.data.pageSize, limits.data.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
         </>
       )}
     </>

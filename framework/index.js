@@ -10,6 +10,8 @@ import { getTouchedEntities } from './lib/migrations/touched-entities.js';
  * @property {'string' | 'pg'} [localDateTypes]
  * @property {string} [version]
  * @property {(string | { path: string, url: string })[]} [migrations]
+ * @property {object} [admin]
+ * @property {number} [admin.entityPageMax]
  * @property {object} [notifications]
  * @property {string} [notifications.interval]
  * @property {string} [notifications.initialDelay]

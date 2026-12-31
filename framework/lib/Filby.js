@@ -10,6 +10,7 @@ import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } f
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
 import { fetchAdmin } from './http/admin/fetch-admin.js';
+import { pagingOf } from './http/entity-data/pages.js';
 import { exportBundle } from './export/export-bundle.js';
 import { toChangeSet, toProjection } from './mappers.js';
 import { aggregate } from './naming.js';
@@ -26,6 +27,8 @@ import { sql } from './database/sql.js';
  */
 
 const UNRECORDED = Symbol('unrecorded');
+const SERIALIZATION_FAILURE = '40001';
+const SNAPSHOT_ATTEMPTS = 3;
 
 class Filby {
 
@@ -184,11 +187,24 @@ class Filby {
    * @returns {Promise<T>}
    */
   async withTransaction(callback) {
+    return this.#transact(sql.transactions.begin, callback);
+  }
+
+  async #withSnapshot(callback, attempts = SNAPSHOT_ATTEMPTS) {
+    try {
+      return await this.#transact(sql.transactions.beginSnapshot, callback);
+    } catch (err) {
+      if (err.code !== SERIALIZATION_FAILURE || attempts === 1) throw err;
+      return this.#withSnapshot(callback, attempts - 1);
+    }
+  }
+
+  async #transact(begin, callback) {
     const client = await this.#pool.connect();
     client.on('error', noop);
     let releaseError;
     try {
-      await this.#begin(client);
+      await this.#begin(client, begin);
       const result = await callback(client);
       await client.query(sql.transactions.commit);
       return result;
@@ -313,7 +329,7 @@ class Filby {
    * @returns {Promise<Response>}
    */
   async fetchAdmin(request, options) {
-    return fetchAdmin(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null, migrationFile: this.#migrationFile });
+    return fetchAdmin(this, request, options, { entityPaging: pagingOf(this.#config.admin?.entityPageMax), withSnapshot: (callback) => this.#withSnapshot(callback), maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null, migrationFile: this.#migrationFile });
   }
 
   /**
@@ -330,9 +346,9 @@ class Filby {
     return this.#config.notifications?.maxAttempts ?? 10;
   }
 
-  async #begin(client) {
-    if (!this.#initialised) return client.query(sql.transactions.begin);
-    const [, { rows }] = await client.query(`${sql.transactions.begin}; ${sql.types.listEnumArrayTypes}`);
+  async #begin(client, begin) {
+    if (!this.#initialised) return client.query(begin);
+    const [, { rows }] = await client.query(`${begin}; ${sql.types.listEnumArrayTypes}`);
     registerEnumArrayParsers(this.#types, rows);
   }
 

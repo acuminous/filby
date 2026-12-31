@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { strictEqual as eq, deepEqual as deq, deepStrictEqual, match } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
+import pg from 'pg';
 import YAML from 'yaml';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import Ajv from 'ajv/dist/2020.js';
@@ -427,6 +428,55 @@ describe('Entity data', () => {
     });
   });
 
+  describe('Changes made while a page is read', () => {
+
+    it('should count the records there were when a page past the end of the aggregate was read', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
+      const route = `${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=5`;
+      interrupt(t, { after: 'fby_total' }, () => deleteRate('r3'));
+
+      const response = await get(`${route}&fby_page=2`);
+      deq(await response.json(), []);
+      eq(response.headers.get('X-Total-Count'), '5');
+
+      eq((await get(route)).headers.get('X-Total-Count'), '4');
+    });
+
+    for (const view of VIEWS) {
+      it(`should serve the ${view} when the entity is changed as the request starts`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1']));
+        const route = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+        interrupt(t, { before: 'FOR SHARE' }, () => filby.withTransaction((tx) => tx.query("UPDATE fby_entity SET description = 'Changed' WHERE name = 'VAT Rate'")));
+
+        const response = await get(route);
+        eq(response.status, 200);
+        deq(await getTypes(response), ['r0', 'r1']);
+      });
+    }
+
+    function deleteRate(type) {
+      return filby.withTransaction((tx) => tx.query('DELETE FROM fby_data_frame WHERE id = (SELECT fby_frame_id FROM vat_rate_v1 WHERE type = $1)', [type]));
+    }
+
+    function interrupt(t, { before, after }, act) {
+      const { query } = pg.Client.prototype;
+      let pending = true;
+      t.mock.method(pg.Client.prototype, 'query', async function intercept(...args) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '';
+        const due = (pattern) => pending && pattern !== undefined && text.includes(pattern);
+        if (due(before)) {
+          pending = false;
+          await act();
+        }
+        const waiting = due(after);
+        if (waiting) pending = false;
+        const result = await query.apply(this, args);
+        if (waiting) await act();
+        return result;
+      });
+    }
+  });
+
   describe('Paging', () => {
 
     for (const view of VIEWS) {
@@ -497,6 +547,27 @@ describe('Entity data', () => {
 
         const last = await get(`${base}&fby_page_size=1001&fby_page=2`);
         deq(await getTypes(last), ['r1000']);
+      });
+
+      it(`should return at most the configured number of entries of the ${view}`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        await withFilby({ admin: { entityPageMax: 2 } }, async (capped) => {
+          const byDefault = await capped.fetchAdmin(new Request(`http://localhost${base}`));
+          deq(await getTypes(byDefault), ['r0', 'r1']);
+          eq(byDefault.headers.get('X-Total-Count'), '5');
+          eq(byDefault.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+
+          const reduced = await capped.fetchAdmin(new Request(`http://localhost${base}&fby_page_size=4&fby_page=3`));
+          deq(await getTypes(reduced), ['r4']);
+          eq(reduced.headers.get('Link'), `<${base}&fby_page=2&fby_page_size=4>; rel="prev"`);
+        });
+
+        await withFilby({ admin: { entityPageMax: 1500 } }, async (raised) => {
+          const response = await raised.fetchAdmin(new Request(`http://localhost${base}&fby_page_size=1500`));
+          eq((await getTypes(response)).length, 5);
+        });
       });
 
       it(`should respond with 400 for a page or page size of the ${view} that is not a positive integer`, async (t) => {
@@ -818,6 +889,20 @@ describe('Entity data', () => {
       deq(Object.keys(delta.responses['200'].content), ['application/json']);
     });
 
+    it('should describe the configured page cap of the aggregate and the delta', async () => {
+      const pageSize = async (config, route) => {
+        const document = await withFilby(config, async (configured) => (await configured.fetchAdmin(new Request('http://localhost/openapi.json'))).json());
+        return document.paths[route].get.parameters.find(({ name }) => name === 'fby_page_size').schema;
+      };
+
+      for (const view of VIEWS) {
+        deq(await pageSize({ admin: { entityPageMax: 25000 } }, `/entities/{name}/v{version}/${view}`), { type: 'integer', minimum: 1, default: 100, maximum: 25000 }, view);
+        deq(await pageSize({ admin: { entityPageMax: 40 } }, `/entities/{name}/v{version}/${view}`), { type: 'integer', minimum: 1, default: 40, maximum: 40 }, view);
+        deq(await pageSize({ admin: {} }, `/entities/{name}/v{version}/${view}`), { type: 'integer', minimum: 1, default: 100, maximum: 1000 }, view);
+      }
+      deq(await pageSize({ admin: { entityPageMax: 40 } }, '/migrations'), { type: 'integer', minimum: 1, default: 100, maximum: 1000 });
+    });
+
     it('should describe the responses of the three routes', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
       await applyLater(t.name, [ADD_CHANGE_SET_1, ADD_CHANGE_SET_2022].join('\n'));
@@ -868,6 +953,15 @@ describe('Entity data', () => {
 
   async function get(route, options) {
     return filby.fetchAdmin(new Request(`http://localhost${route}`), options);
+  }
+
+  async function withFilby(settings, use) {
+    const configured = new TestFilby({ ...config, ...settings });
+    try {
+      return await use(configured);
+    } finally {
+      await configured.stop();
+    }
   }
 
   async function getTypes(response) {
