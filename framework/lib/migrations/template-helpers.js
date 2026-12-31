@@ -12,7 +12,12 @@ function escapeIdentifier(value) {
 
 function escapeLiteral(value) {
   const parts = value.split(/(?<=\$)(?=\$)/);
-  return new SafeString(parts.length === 1 ? pg.escapeLiteral(value) : `(${parts.map((part) => pg.escapeLiteral(part)).join(' || ')})`);
+  return new SafeString(parts.length === 1 ? quoteLiteral(value) : `(${parts.map(quoteLiteral).join(' || ')})`);
+}
+
+function quoteLiteral(value) {
+  const quoted = `'${value.replaceAll("'", "''")}'`;
+  return quoted.includes('\\') ? ` E${quoted.replaceAll('\\', '\\\\')}` : quoted;
 }
 
 function and(...args) {
