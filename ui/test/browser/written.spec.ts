@@ -267,7 +267,7 @@ test('a list in a workbook is in force as the same values in the same order, and
   expect(again.sheet.counts.changed, 'The same values in the same order, however they are written, are no change').toBe(0);
 });
 
-test('a JSON value in a CSV file is stored as text, which is why a row that holds one is not written', async () => {
+test('a JSON value in a CSV file is stored as the value it spells, though a row that holds one is still not written', async () => {
   const properties = { description: 'Orchard', date: '2027-12-01', time: '00:00', zone: 'Europe/London' };
   const [pitches] = await opened(properties, ['Pitch']);
   set(pitches, ['C3'], { name: 'Old orchard' });
@@ -275,7 +275,7 @@ test('a JSON value in a CSV file is stored as text, which is why a row that hold
   expect(await create(writeChangeSet(properties, [framed(pitches)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0018.orchard.pitch.csv', '0018.orchard.yaml']);
   const [{ records }] = await pages('Pitch', new Date('2027-12-01T00:00:00.000Z'));
-  expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toBe('{"hookup":false}');
+  expect(records.find(({ code }) => code === 'C3')?.details, 'The details of the pitch, which were { hookup: false }').toEqual({ hookup: false });
 });
 
 test('a blank in a field that must hold a value fails the check, so it is never written', async () => {

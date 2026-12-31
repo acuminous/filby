@@ -13,6 +13,9 @@ END IF;
 
 DECLARE
   v_rows CONSTANT json := {{literal rows}};
+{{#if csv}}
+  v_json_fields CONSTANT TEXT[] := fby_json_fields(v_entity_id);
+{{/if}}
   v_field TEXT;
   v_row RECORD;
   v_fault RECORD;
@@ -31,7 +34,7 @@ BEGIN
 
   BEGIN
     WITH r AS (
-      SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id')) AS frame_id, (e.value->>'action')::fby_action_type AS action, e.value->'data' AS data
+      SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id')) AS frame_id, (e.value->>'action')::fby_action_type AS action, {{#if csv}}fby_parse_json_cells(e.value->'data', v_json_fields){{else}}e.value->'data'{{/if}} AS data
       FROM json_array_elements(v_rows) WITH ORDINALITY e ORDER BY e.ordinality
     ), frames AS (
       INSERT INTO fby_data_frame (id, change_set_id, entity_id, action)
@@ -50,7 +53,7 @@ BEGIN
 
           INSERT INTO {{identifier (table ../entity ../version)}} (fby_frame_id, fby_change_set_id, fby_action, {{#each fields}}{{identifier this}}{{#unless @last}}, {{/unless}}{{/each}})
           SELECT v_frame_id, v_change_set_id, (v_row.value->>'action')::fby_action_type, {{#each fields}}{{identifier this}}{{#unless @last}}, {{/unless}}{{/each}}
-          FROM json_populate_record(null::{{identifier (table ../entity ../version)}}, v_row.value->'data');
+          FROM json_populate_record(null::{{identifier (table ../entity ../version)}}, {{#if csv}}fby_parse_json_cells(v_row.value->'data', v_json_fields){{else}}v_row.value->'data'{{/if}});
         EXCEPTION
           WHEN unique_violation
           THEN RAISE EXCEPTION 'Entity ''%'' has more than one frame with key (%) in change set ''%''',
@@ -65,7 +68,7 @@ BEGIN
   END;
 
   SELECT c.row_number, c.field, c.value, c.fault INTO v_fault
-  FROM fby_check_values(v_entity_id, (SELECT json_agg(e.value->'data' ORDER BY e.ordinality) FROM json_array_elements(v_rows) WITH ORDINALITY e)) WITH ORDINALITY c (row_number, field, value, fault, position)
+  FROM fby_check_values(v_entity_id, (SELECT json_agg({{#if csv}}fby_parse_json_cells(e.value->'data', v_json_fields){{else}}e.value->'data'{{/if}} ORDER BY e.ordinality) FROM json_array_elements(v_rows) WITH ORDINALITY e)) WITH ORDINALITY c (row_number, field, value, fault, position)
   ORDER BY c.row_number, c.position
   LIMIT 1;
 

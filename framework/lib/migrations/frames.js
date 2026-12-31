@@ -18,7 +18,7 @@ function toChunk(frame, rows) {
   const fields = new Map();
   for (const key of rows.flatMap(({ data }) => Object.keys(data))) if (!fields.has(canonicalise(key))) fields.set(canonicalise(key), key);
   const prefix = frame.source ? `${frame.source}:` : `${frame.pointer}/data/`;
-  return { fields: [...fields.keys()], given: [...fields.values()], rows: rows.map(({ action, data, location }) => ({ action: frameAction(action), data: canonicalKeys(frame, data), location })), prefix };
+  return { fields: [...fields.keys()], given: [...fields.values()], rows: rows.map(({ action, data, location }) => ({ action: frameAction(action), data: canonicalKeys(frame, data), location })), prefix, csv: Boolean(frame.source) };
 }
 
 function canonicalKeys(frame, data) {

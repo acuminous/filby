@@ -6611,6 +6611,42 @@ describe('DSL', () => {
       deq(frames[0].tags, ['food', 'drink']);
     });
 
+    for (const type of ['JSONB', 'JSON']) {
+      it(`should store a csv cell for a ${type} field as the value it spells`, async (t) => {
+        const cells = ['"{""pool"":true,""region"":""south west""}"', '"[""food"",""drink""]"', '1.5', '"""south west"""', 'false', 'null', ''];
+        const source = await writeCsvText(t.name, ['fby_action,type,rate,metadata', ...cells.map((cell, index) => `SET,type ${index},0.${index},${cell}`)].join('\n'));
+        await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
+
+        const frames = await getDataFrames('2020 VAT Rates');
+        deq(frames.map((frame) => frame.metadata), [{ pool: true, region: 'south west' }, ['food', 'drink'], 1.5, 'south west', false, null, null]);
+      });
+    }
+
+    it('should store a csv cell that looks like JSON as text for a field that is not JSON', async (t) => {
+      const source = await writeCsvText(t.name, ['fby_action,type,rate,label', 'SET,standard,0.2,"{""pool"":true}"'].join('\n'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      eq(frames[0].label, '{"pool":true}');
+    });
+
+    it('should reject a csv cell for a JSONB field that is not JSON', async (t) => {
+      const source = await writeCsvText(t.name, ['fby_action,type,rate,metadata', 'SET,standard,0.2,"{""pool"":true}"', 'SET,reduced,0.1,south west'].join('\n'));
+
+      await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+        eq(err.code, INVALID_TEXT_REPRESENTATION);
+        ok(err.message.startsWith('001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.yaml: ./001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.csv:3 - invalid input syntax for type json'), err.message);
+        return true;
+      });
+    });
+
+    it('should store a string for a JSONB field written inline as a string', async (t) => {
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: "{ pool: true }"'));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      eq(frames[0].metadata, '{ pool: true }');
+    });
+
     it('should store a quoted string that looks like a map as text', async (t) => {
       await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), vatRateWith('label: "{ pool: true }"'));
 
