@@ -152,7 +152,7 @@ Rule: An entity with a field of a type the Workbook cannot edit is not opened
     Scenario: An entity she can edit still opens afterwards
 
         Given the opened of Park is declared as TIME WITH TIME ZONE
-        And she has tried to add Park
+        And she has been told that Park cannot be opened
         When she adds Beach
         Then the workbook has the tabs
         ------

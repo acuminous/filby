@@ -28,7 +28,7 @@ describe('what a cell sends', () => {
   });
 
   it('is nothing for a blank cell of any type', () => {
-    for (const type of ['TEXT', 'TEXT[]', 'TIMESTAMP WITH TIME ZONE', 'TIMETZ']) expect(sent(column(type), null, LONDON)).toBeNull();
+    for (const type of ['TEXT', 'TEXT[]', 'TIMESTAMP WITH TIME ZONE']) expect(sent(column(type), null, LONDON)).toBeNull();
   });
 
   it.each([

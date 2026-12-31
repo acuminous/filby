@@ -78,7 +78,10 @@ export default library()
   .when('she adds $EntityName', async ({ page }, name: string) => {
     await add(page, name);
   })
-  .given('she has tried to add $EntityName', tryToAdd)
+  .given('she has been told that $EntityName cannot be opened', async ({ page }, entity: string) => {
+    await adder(page).selectOption({ label: entity });
+    await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toContainText(`${entity} cannot be opened.`);
+  })
   .when('she tries to add $EntityName', tryToAdd)
   .given(['she has added $EntityNames', 'she has added $EntityName'], async ({ page }, names: string | string[]) => {
     for (const name of [names].flat()) await add(page, name);
