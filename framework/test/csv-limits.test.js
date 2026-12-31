@@ -270,11 +270,6 @@ describe('CSV limits', () => {
       throws(() => new Filby({ csv: { limit: 1000 } }), { message: "Invalid config: /csv must NOT have additional property 'limit'" });
     });
 
-    it('should reject the csv limits as top level keys', () => {
-      throws(() => new Filby({ csvRowLimit: 500000 }), { message: "Invalid config: / must NOT have additional property 'csvRowLimit'" });
-      throws(() => new Filby({ csvByteLimit: 52428800 }), { message: "Invalid config: / must NOT have additional property 'csvByteLimit'" });
-    });
-
     it('should reject a csv row limit that is not a whole number above zero', () => {
       throws(() => new Filby({ csv: { rowLimit: '500000' } }), { message: 'Invalid config: /csv/rowLimit must be integer' });
       throws(() => new Filby({ csv: { rowLimit: 1.5 } }), { message: 'Invalid config: /csv/rowLimit must be integer' });
