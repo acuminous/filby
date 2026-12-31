@@ -2745,10 +2745,10 @@ describe('DSL', () => {
         deq(await getRows('2020 VAT Rates'), [{ a: 'fby_change_set_id', b: "it's fby_change_set_id", c: 'fby_change_set_id', d: ' fby_change_set_id ', e: true, xfby_change_set_id: 1 }]);
       });
 
-      it('should accept dollar quotes and single quotes in a query', async (t) => {
-        await filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT $$it's$$ AS a, 'O''Reilly' AS b, $tag$ $$ $tag$ AS c"), ADD_CHANGE_SET_1);
+      it('should accept dollar quotes, single quotes and brackets in strings in a query', async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, withQuery("SELECT $$it's$$ AS a, 'O''Reilly' AS b, $tag$ $$ $tag$ AS c, ')' AS d, (1 + 2) AS e -- )"), ADD_CHANGE_SET_1);
 
-        deq(await getRows('2020 VAT Rates'), [{ a: "it's", b: "O'Reilly", c: ' $$ ' }]);
+        deq(await getRows('2020 VAT Rates'), [{ a: "it's", b: "O'Reilly", c: ' $$ ', d: ')', e: 3 }]);
       });
 
       it('should name the file and the projection when PostgreSQL refuses the query', async (t) => {
@@ -2773,8 +2773,15 @@ describe('DSL', () => {
       });
 
       it('should reject a query with unbalanced brackets', async (t) => {
-        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT type) FROM get_vat_rate_v1_aggregate(fby_change_set_id)')), (err) => {
-          eq(err.message, `001.should-reject-a-query-with-unbalanced-brackets.yaml: Projection 'VAT Rates v1' query was refused by PostgreSQL: syntax error at or near "FROM"`);
+        for (const query of ['SELECT 1 AS a) x, LATERAL (SELECT 2 AS b', "SELECT ')' AS a) x, LATERAL (SELECT '(' AS b"]) {
+          await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery(query)), (err) => {
+            eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it cannot close a bracket it did not open");
+            return true;
+          });
+        }
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, withQuery('SELECT (1 AS one')), (err) => {
+          eq(err.message, "Projection 'VAT Rates v1' query must be a single SELECT, so it cannot leave a bracket open");
           return true;
         });
       });

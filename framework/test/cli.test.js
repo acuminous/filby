@@ -20,6 +20,7 @@ const REFUSED_QUERIES = [
   "test/cli/refused-query/001.no-query.yaml: /0 must have required property 'query'",
   "test/cli/refused-query/002.two-statements.yaml: Projection 'Park Names v1' query must be a single SELECT, so it cannot contain a semicolon",
   "test/cli/refused-query/003.not-a-select.yaml: Projection 'Park Counts v1' query must be a single SELECT, so it must begin with SELECT or WITH",
+  "test/cli/refused-query/004.unbalanced-brackets.yaml: Projection 'Park Pairs v1' query must be a single SELECT, so it cannot close a bracket it did not open",
   '',
 ].join('\n');
 

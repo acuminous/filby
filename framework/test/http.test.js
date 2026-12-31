@@ -2197,6 +2197,41 @@ describe('HTTP', () => {
       });
     });
 
+    it('should describe the rows a custom SQL projection serves', async (t) => {
+      const query = `
+        SELECT p.code, p.rating, p.rating::DOUBLE PRECISION AS stars, p.visitors, p.ledger, p.counts, s.type, s.capacity, s.turnover, 'standard'::vat_tax_rate AS vat, ARRAY['zero']::vat_tax_rate[] AS vats, DATE '2020-01-01' AS opens
+        FROM get_park_v1_aggregate(fby_change_set_id) p
+        INNER JOIN get_season_v1_aggregate(fby_change_set_id) s ON s.park_code = p.code
+        ORDER BY p.code`;
+      const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', dependencies: [{ entity: 'park@1' }, { entity: 'season@1' }], query }]);
+      await filby.applyYaml(t.name, ADD_ENUM, ADD_JSON_ENTITIES, projection, ADD_JSON_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2020 Parks');
+
+      const { paths } = await getDocument();
+      const schema = paths['/projections/Parks/v1'].get.responses['200'].content['application/json'].schema;
+      deq(schema.items.properties, {
+        code: { type: ['string', 'null'] },
+        rating: { type: ['string', 'null'] },
+        stars: { type: ['number', 'null'] },
+        visitors: { type: ['string', 'null'] },
+        ledger: { type: ['array', 'null'], items: { type: 'number' } },
+        counts: { type: ['array', 'null'], items: { type: 'string' } },
+        type: { type: ['string', 'null'] },
+        capacity: { type: ['string', 'null'] },
+        turnover: { type: ['string', 'null'] },
+        vat: { anyOf: [{ type: 'string', enum: ['standard', 'reduced', 'zero'] }, { type: 'null' }] },
+        vats: { type: ['array', 'null'], items: { type: 'string', enum: ['standard', 'reduced', 'zero'] } },
+        opens: { type: ['string', 'null'], format: 'date' },
+      });
+
+      const documents = await (await get(`/projections/Parks/v1?fby_change_set_id=${changeSetId}`)).json();
+      deq(documents, [{ code: 'DC', rating: '4.5', stars: 4.5, visitors: '9007199254740993', ledger: [12345678901234567000, 0.5], counts: ['1', '9007199254740991'], type: 'Guests', capacity: '250', turnover: '12345678901234567890.10', vat: 'standard', vats: ['zero'], opens: '2020-01-01' }]);
+      const validate = ajv.compile(schema);
+      eq(validate(documents), true, JSON.stringify(validate.errors));
+      eq(validate([{ ...documents[0], rating: 4.5 }]), false);
+      eq(validate([{ ...documents[0], wombat: 1 }]), false);
+    });
+
     it('should describe a custom SQL projection added before its query was declared as an object', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION);
       await filby.withTransaction(async (tx) => {

@@ -1,16 +1,5 @@
 START TRANSACTION;
 
-ALTER TABLE fby_projection ADD COLUMN query TEXT;
-
-CREATE TABLE fby_projection_column (
-  projection_id INTEGER REFERENCES fby_projection (id) ON DELETE CASCADE NOT NULL,
-  position INTEGER NOT NULL,
-  name TEXT NOT NULL,
-  type TEXT NOT NULL,
-  PRIMARY KEY (projection_id, position),
-  CONSTRAINT uniq_fby_projection_column_projection_id_name UNIQUE (projection_id, name)
-);
-
 CREATE FUNCTION fby_create_query_projection_function(p_projection_id INTEGER, p_filename TEXT, p_body TEXT) RETURNS VOID
 AS $$
 DECLARE
