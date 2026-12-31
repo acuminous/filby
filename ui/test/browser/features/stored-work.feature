@@ -36,6 +36,17 @@ Rule: A workbook is as she left it when she opens the page again
         And the row of ROCKLEY_POINT is marked as deleted
         And the row of SALTWICK_BAY is beneath the row of HEADS_OF_AYR
 
+    Scenario: The end of her change survives opening the page again
+
+        Given she has said that the change ends on 1 September 2027 at 09:30
+        When she opens the page again
+        Then the change ends on 1 September 2027 at 09:30
+
+    Scenario: A change with no end still has none when she opens the page again
+
+        When she opens the page again
+        Then the change does not end
+
     Scenario: Each tab that held changes is still marked
 
         When she opens the page again
