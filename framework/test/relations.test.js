@@ -655,11 +655,11 @@ describe('Relations', () => {
         deq(parameters.filter(({ name }) => ['fby_include', 'fby_exclude'].includes(name)).map(({ name, schema }) => [name, schema.items.enum]), [['fby_include', ['code', 'fby_shallow']]]);
       });
 
-      it('should list fby_shallow for a relation without fields', async (t) => {
+      it('should not list fby_shallow for a relation without fields', async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_EMPTY_SEASONS_PROJECTION);
 
         const { parameters } = await getOperation('/projections/Parks/v1');
-        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'name', 'seasons', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'seasons.park', 'seasons.park.name', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow', 'seasons.park.fby_shallow']);
+        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'name', 'seasons', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'seasons.park', 'seasons.park.name', 'fby_shallow', 'seasons.rates.fby_shallow', 'seasons.park.fby_shallow']);
       });
 
       it('should keep describing the default response, with every relation that was required still required', async (t) => {
