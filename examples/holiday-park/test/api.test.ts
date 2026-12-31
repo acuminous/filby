@@ -13,8 +13,7 @@ import { startWebhookReceiver } from './webhooks';
 
 const earlierThan = (date: string) => Date.now() < Date.parse(date);
 const CURRENT_CATALOGUE_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 7 : 12;
-const CURRENT_PARKS_DETAILED_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 10 : earlierThan('2027-02-01T00:00:00Z') ? 12 : 13;
-const CURRENT_PARKS_MINIMAL_CHANGE_SET = earlierThan('2027-02-01T00:00:00Z') ? 10 : 13;
+const CURRENT_PARKS_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 10 : earlierThan('2027-02-01T00:00:00Z') ? 12 : 13;
 
 describe('API', () => {
 
@@ -69,28 +68,27 @@ describe('API', () => {
 
   describe('GET /admin/projections/:name/v:version', () => {
     it('should describe how the migrations declared the projection', async () => {
-      const response = await get('/admin/projections/Parks%20(Minimal)/v1');
+      const response = await get('/admin/projections/Tides/v1');
       eq(response.status, 200);
       deq(await response.json(), {
-        name: 'Parks (Minimal)',
+        name: 'Tides',
         version: 1,
-        description: 'Parks alone, for a list or a picker',
-        root: { name: 'Park', version: 1 },
-        dependencies: [{ name: 'Park', version: 1 }],
+        description: 'High and low tides at each beach, with the height of each in metres',
+        root: { name: 'Beach Tide', version: 1 },
+        dependencies: [{ name: 'Beach Tide', version: 1 }],
         fields: null,
-        order: [{ field: 'name', direction: 'ASC', nulls: null }],
+        order: [{ field: 'beach_code', direction: 'ASC', nulls: null }, { field: 'at', direction: 'ASC', nulls: null }],
         parameters: [
-          { name: 'code', field: 'code', match: 'equals', property: ['code'], since: null },
-          { name: 'name', field: 'name', match: 'prefix', property: ['name'], since: null },
-          { name: 'region', field: 'region', match: 'in', property: ['region'], since: null },
+          { name: 'beach', field: 'beach_code', match: 'equals', property: ['beach_code'], since: null },
+          { name: 'at', field: 'at', match: 'range', property: ['at'], since: null },
         ],
-        paging: { pageSize: 10, pageMax: 50 },
+        paging: { pageSize: 50, pageMax: 500 },
         nests: [],
       });
     });
 
     it('should describe a parameter on a field the documents leave out by the lookup field it joins', async () => {
-      const response = await get('/admin/projections/Parks%20(Detailed)/v1');
+      const response = await get('/admin/projections/Parks/v1');
       eq(response.status, 200);
       const { parameters } = await response.json();
       deq(parameters.find((parameter: any) => parameter.name === 'amenity'), { name: 'amenity', field: 'amenities.amenity_code', match: 'in', property: ['amenities', 'amenity', 'code'], since: null });
@@ -110,7 +108,7 @@ describe('API', () => {
 
   describe('GET /admin/projections/:name/v:version/change-sets', () => {
     it('should link each change set to its migration file on GitHub', async () => {
-      const response = await get('/admin/projections/Parks%20(Minimal)/v1/change-sets');
+      const response = await get('/admin/projections/Parks/v1/change-sets');
       eq(response.status, 200);
       const [{ migration }] = await response.json();
       deq(migration, { name: '0002.parks.yaml', url: 'https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml' });
@@ -154,7 +152,7 @@ describe('API', () => {
       const { hooks } = await response.json();
       deq(hooks.map(({ name, event, projection, subscribers }: any) => ({ name, event, projection, subscribers })), [
         { name: 'httpbin/add-change-set/*', event: 'ADD_CHANGE_SET', projection: null, subscribers: 1 },
-        { name: 'httpbin/add-change-set/parks-minimal-v1', event: 'ADD_CHANGE_SET', projection: { name: 'Parks (Minimal)', version: 1 }, subscribers: 1 },
+        { name: 'httpbin/add-change-set/parks-v1', event: 'ADD_CHANGE_SET', projection: { name: 'Parks', version: 1 }, subscribers: 1 },
         { name: 'httpbin/add-projection', event: 'ADD_PROJECTION', projection: null, subscribers: 1 },
       ]);
       ok(hooks.every(({ deliveries }: any) => Array.isArray(deliveries)));
@@ -166,7 +164,7 @@ describe('API', () => {
       const response = await get('/api/projections');
       eq(response.status, 200);
       const projections = await response.json();
-      deq(projections.map(({ name, version }: any) => `${name} v${version}`), ['Amenities v1', 'Beaches v1', 'Catalogue v1', 'Grades v1', 'Models v1', 'Parks (Detailed) v1', 'Parks (Detailed) v2', 'Parks (Minimal) v1', 'VAT Rates v1']);
+      deq(projections.map(({ name, version }: any) => `${name} v${version}`), ['Amenities v1', 'Beaches v1', 'Catalogue v1', 'Grades v1', 'Models v1', 'Parks v1', 'Parks v2', 'Tides v1', 'VAT Rates v1']);
       ok(projections.every(({ description }: any) => typeof description === 'string' && description.length > 0));
     });
   });
@@ -180,16 +178,17 @@ describe('API', () => {
       county: 'Devon',
       postcode: 'EX8 5BT',
       region: 'South West',
+      also_known_as: ['Sandy Bay'],
     };
 
     it('should redirect to the current change set', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?code=DC');
+      const response = await get('/api/projections/Parks/v1?code=DC');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), `/api/projections/Parks%20(Detailed)/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_DETAILED_CHANGE_SET}`);
+      eq(response.headers.get('Location'), `/api/projections/Parks/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_CHANGE_SET}`);
     });
 
     it('should respond with the park, its amenities and beach routes in full, seasons, and models with their offers', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC');
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '1');
       const [park] = await response.json();
@@ -229,38 +228,33 @@ describe('API', () => {
             ],
           },
         ],
+        map_pin: { marker: { icon: 'beach', zoom: 14 } },
       });
-    });
-
-    it('should respond with the park alone from the minimal projection', async () => {
-      const redirect = await get('/api/projections/Parks%20(Minimal)/v1?code=DC');
-      eq(redirect.status, 307);
-      eq(redirect.headers.get('Location'), `/api/projections/Parks%20(Minimal)/v1?code=DC&fby_change_set_id=${CURRENT_PARKS_MINIMAL_CHANGE_SET}`);
-
-      const response = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=10&code=DC');
-      eq(response.status, 200);
-      eq(response.headers.get('X-Total-Count'), '1');
-      const [park] = await response.json();
-      deq(park, devonCliffs);
     });
   });
 
   describe('The parts of a park a client asks for', () => {
-    it('should respond with the park alone from the detailed projection for fby_root_only', async () => {
-      const [detailed] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&fby_include=fby_root_only')).json();
-      const [minimal] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=10&code=DC')).json();
-      deq(detailed, minimal);
+    it('should respond with the park alone for fby_root_only', async () => {
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=fby_root_only')).json();
+      deq(park, { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', also_known_as: ['Sandy Bay'] });
+    });
+
+    it('should leave the map pin out when it is excluded', async () => {
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=HC&fby_include=Map%20Pin')).json();
+      deq(park.map_pin, { marker: { icon: 'castle', zoom: 12 } });
+      const [without] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=HC&fby_exclude=Map%20Pin')).json();
+      eq('map_pin' in without, false);
     });
 
     it('should respond with the beach routes and their beaches alone when they are named by their path', async () => {
-      const [park] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&fby_include=Beach%20Routes.Beach')).json();
-      deq(Object.keys(park), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'beach_routes']);
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC&fby_include=Beach%20Routes.Beach')).json();
+      deq(Object.keys(park), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'also_known_as', 'beach_routes']);
       deq(Object.keys(park.beach_routes[0]), ['name', 'distance_metres', 'accessibility', 'beach']);
     });
 
     it('should refuse a request that leaves the amenities with nothing in them', async () => {
       for (const query of ['fby_include=Amenities', 'fby_exclude=Amenities.Amenity']) {
-        const response = await get(`/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC&${query}`);
+        const response = await get(`/api/projections/Parks/v1?fby_change_set_id=10&code=DC&${query}`);
         eq(response.status, 400, query);
         deq(await response.json(), { error: "Relation 'amenities' has no fields, so it must keep at least one of 'amenities.amenity'" }, query);
       }
@@ -269,8 +263,8 @@ describe('API', () => {
 
   describe('What a park offers on each model year', () => {
     it('should deepen the offer on a 2025 Rio and add one on the 2026 Rio for the 2026 season', async () => {
-      const [summer2025] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=6&code=DC')).json();
-      const [season2026] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=8&code=DC')).json();
+      const [summer2025] = await (await get('/api/projections/Parks/v1?fby_change_set_id=6&code=DC')).json();
+      const [season2026] = await (await get('/api/projections/Parks/v1?fby_change_set_id=8&code=DC')).json();
       deq(summer2025.models.find((model: any) => model.model.code === 'RIO').offers, [
         { year: 2025, offer_type: 'Percent Off', offer_price: null, discount_percent: 10, discount_amount: null },
       ]);
@@ -325,7 +319,7 @@ describe('API', () => {
     });
 
     it('should list two beaches for Kiln Park, one route to each', async () => {
-      const [kilnPark] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=KP')).json();
+      const [kilnPark] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=KP')).json();
       deq(kilnPark.beach_routes, [
         { name: 'Into town past the harbour', distance_metres: 1800, accessibility: 'Steps', beach: { code: 'TENBY_CASTLE', name: 'Tenby Castle Beach', surfaces: ['Sandy', 'Rocky'] } },
         { name: 'Through the dunes', distance_metres: 300, accessibility: 'Step Free', beach: { code: 'TENBY_SOUTH', name: 'Tenby South Beach', surfaces: ['Sandy'] } },
@@ -333,13 +327,13 @@ describe('API', () => {
     });
 
     it('should list two routes to Sandy Bay for Devon Cliffs, each with the same beach', async () => {
-      const [devonCliffs] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&code=DC')).json();
+      const [devonCliffs] = await (await get('/api/projections/Parks/v1?fby_change_set_id=10&code=DC')).json();
       deq(devonCliffs.beach_routes.map(({ name, accessibility }: any) => `${name} (${accessibility})`), ['Along the beach road (Step Free)', 'Via the cliff path (Steep Steps)']);
       deq(devonCliffs.beach_routes.map((route: any) => route.beach), [{ code: 'SANDY_BAY', name: 'Sandy Bay', surfaces: ['Sandy', 'Rocky'] }, { code: 'SANDY_BAY', name: 'Sandy Bay', surfaces: ['Sandy', 'Rocky'] }]);
     });
 
     it('should keep the beach when the park that reached it is sold', async () => {
-      const [greenacres] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=9&code=GA')).json();
+      const [greenacres] = await (await get('/api/projections/Parks/v1?fby_change_set_id=9&code=GA')).json();
       deq(greenacres.beach_routes, [{ name: 'Across the dunes', distance_metres: 300, accessibility: 'Step Free', beach: { code: 'BLACK_ROCK_SANDS', name: 'Black Rock Sands', surfaces: ['Sandy'] } }]);
       deq(await (await get('/api/projections/Beaches/v1?fby_change_set_id=10&code=BLACK_ROCK_SANDS')).json(), [{ code: 'BLACK_ROCK_SANDS', name: 'Black Rock Sands', surfaces: ['Sandy'] }]);
     });
@@ -353,14 +347,14 @@ describe('API', () => {
     });
 
     it('should list the parks with a route to a sandy beach', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=3&beach_surface=Sandy');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=3&beach_surface=Sandy');
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '7');
       deq((await response.json()).map((park: any) => park.name), ['Craig Tara', 'Devon Cliffs', 'Golden Sands', 'Greenacres', 'Kiln Park', 'Primrose Valley', 'Seashore']);
     });
 
     it('should return each matching park with all its beach routes', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=3&beach_surface=Rocky');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=3&beach_surface=Rocky');
       eq(response.status, 200);
       const parks = await response.json();
       deq(parks.map((park: any) => park.name), ['Devon Cliffs', 'Kiln Park']);
@@ -368,7 +362,7 @@ describe('API', () => {
     });
 
     it('should page the parks that offer any of a list of amenities', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=3&amenity=NATURE_TRAIL&amenity=SPORTS_COURTS&fby_page=2&fby_page_size=2');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=3&amenity=NATURE_TRAIL&amenity=SPORTS_COURTS&fby_page=2&fby_page_size=2');
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '4');
       const parks = await response.json();
@@ -529,14 +523,14 @@ describe('API', () => {
 
   describe('The rename and the sale', () => {
     it('should rename Richmond and delete Greenacres', async () => {
-      const [richmond] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=7&code=RI')).json();
+      const [richmond] = await (await get('/api/projections/Parks/v1?fby_change_set_id=7&code=RI&fby_include=fby_root_only')).json();
       eq(richmond.name, 'Richmond');
-      const [skegness] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=8&code=RI')).json();
+      const [skegness] = await (await get('/api/projections/Parks/v1?fby_change_set_id=8&code=RI&fby_include=fby_root_only')).json();
       deq(skegness, { ...richmond, name: 'Skegness' });
 
-      const before = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=9');
+      const before = await get('/api/projections/Parks/v1?fby_change_set_id=9');
       eq(before.headers.get('X-Total-Count'), '10');
-      const after = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=10');
+      const after = await get('/api/projections/Parks/v1?fby_change_set_id=10');
       eq(after.headers.get('X-Total-Count'), '9');
       deq((await after.json()).map((park: any) => park.name), ['Craig Tara', 'Devon Cliffs', 'Golden Sands', 'Haggerston Castle', 'Kiln Park', 'Primrose Valley', 'Rockley Park', 'Seashore', 'Skegness']);
     });
@@ -544,15 +538,15 @@ describe('API', () => {
 
   describe('The opening dates', () => {
     it('should leave the opening date out of documents before the change set that follows ALTER_ENTITY', async () => {
-      const [park] = await (await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=12&code=DC')).json();
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=12&code=DC')).json();
       eq('opened' in park, false);
     });
 
     it('should carry the opening date from that change set, as null where none was given', async () => {
-      const response = await get('/api/projections/Parks%20(Minimal)/v1?fby_change_set_id=13');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=13&fby_include=fby_root_only');
       eq(response.status, 200);
       const parks = await response.json();
-      deq(parks.find((park: any) => park.code === 'DC'), { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', opened: '1955-05-28' });
+      deq(parks.find((park: any) => park.code === 'DC'), { code: 'DC', name: 'Devon Cliffs', address: 'Sandy Bay', town: 'Exmouth', county: 'Devon', postcode: 'EX8 5BT', region: 'South West', also_known_as: ['Sandy Bay'], opened: '1955-05-28' });
       eq(parks.find((park: any) => park.code === 'HC').opened, null);
     });
 
@@ -562,23 +556,23 @@ describe('API', () => {
     });
 
     it('should carry the fields that ALTER_PROJECTION added to a lookup from the same change set', async () => {
-      const [earlier] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=12&code=DC')).json();
+      const [earlier] = await (await get('/api/projections/Parks/v1?fby_change_set_id=12&code=DC')).json();
       deq(earlier.models[0].model, { code: 'AMB', name: 'ABI Ambleside' });
-      const [later] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=13&code=DC')).json();
+      const [later] = await (await get('/api/projections/Parks/v1?fby_change_set_id=13&code=DC')).json();
       deq(Object.keys(later.models[0].model), ['code', 'name', 'berths', 'bedrooms']);
     });
 
     it('should filter by the parameter that ALTER_PROJECTION added, at any change set', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=13&opened_since=1960-01-01');
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=13&opened_since=1960-01-01');
       eq(response.status, 200);
       deq((await response.json()).map((park: any) => park.name), ['Golden Sands', 'Kiln Park', 'Seashore']);
-      eq((await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=10&opened_since=1960-01-01')).status, 200);
+      eq((await get('/api/projections/Parks/v1?fby_change_set_id=10&opened_since=1960-01-01')).status, 200);
     });
   });
 
   describe('The seasons by year', () => {
     it('should serve a season for each year from version 2 of the projection', async () => {
-      const response = await get('/api/projections/Parks%20(Detailed)/v2?fby_change_set_id=14&code=DC');
+      const response = await get('/api/projections/Parks/v2?fby_change_set_id=14&code=DC');
       eq(response.status, 200);
       const [park] = await response.json();
       deq(park.seasons, [
@@ -591,13 +585,53 @@ describe('API', () => {
     });
 
     it('should keep serving the current and next season from version 1', async () => {
-      const [park] = await (await get('/api/projections/Parks%20(Detailed)/v1?fby_change_set_id=13&code=DC')).json();
+      const [park] = await (await get('/api/projections/Parks/v1?fby_change_set_id=13&code=DC')).json();
       deq(Object.keys(park.seasons[0]), ['customer_type', 'current_season_start', 'current_season_end', 'next_season_start', 'next_season_end']);
     });
 
     it('should list both versions of the entity', async () => {
       const entities = await (await get('/admin/entities')).json();
       deq(entities.filter(({ name }: any) => name === 'Park Season').map(({ version }: any) => version), [1, 2]);
+    });
+  });
+
+  describe('The tides at a beach', () => {
+    it('should load the tides of the 2027 season in one change set', async () => {
+      const changeLog = await (await get('/api/changelog?projection=Tides&version=1')).json();
+      deq(changeLog.map(({ id, effective, description }: any) => ({ id, effective, description })), [{ id: 15, effective: '2027-03-01T00:00:00.000Z', description: '2027 tide times' }]);
+      eq((await get('/api/projections/Tides/v1?fby_change_set_id=15')).headers.get('X-Total-Count'), '9565');
+    });
+
+    it('should serve the tides at a beach between two moments, each given with its offset', async () => {
+      const response = await get('/api/projections/Tides/v1?fby_change_set_id=15&beach=MABLETHORPE&at_from=2027-03-28T00:00:00Z&at_to=2027-03-28T23:59:59%2B01:00');
+      eq(response.status, 200);
+      deq(await response.json(), [
+        { beach_code: 'MABLETHORPE', at: '2027-03-28T01:48:00.000Z', tide: 'High', height: 6 },
+        { beach_code: 'MABLETHORPE', at: '2027-03-28T08:10:00.000Z', tide: 'Low', height: 1.3 },
+        { beach_code: 'MABLETHORPE', at: '2027-03-28T14:14:00.000Z', tide: 'High', height: 6.1 },
+        { beach_code: 'MABLETHORPE', at: '2027-03-28T20:35:00.000Z', tide: 'Low', height: 1.2 },
+      ]);
+    });
+
+    it('should tell apart the two hours that share a time on the day the clocks go back', async () => {
+      const first = await (await get('/api/projections/Tides/v1?fby_change_set_id=15&at_from=2027-10-31T01:00:00%2B01:00&at_to=2027-10-31T01:59:00%2B01:00')).json();
+      deq(first.map(({ beach_code, at }: any) => `${beach_code} ${at}`), ['HEADS_OF_AYR 2027-10-31T00:52:00.000Z', 'TENBY_CASTLE 2027-10-31T00:55:00.000Z', 'TENBY_SOUTH 2027-10-31T00:48:00.000Z']);
+      const second = await (await get('/api/projections/Tides/v1?fby_change_set_id=15&at_from=2027-10-31T01:00:00Z&at_to=2027-10-31T01:59:00Z')).json();
+      deq(second.map(({ beach_code, at }: any) => `${beach_code} ${at}`), ['SANDY_BAY 2027-10-31T01:52:00.000Z']);
+    });
+
+    it('should page the tides', async () => {
+      const response = await get('/api/projections/Tides/v1?fby_change_set_id=15&beach=SANDY_BAY&fby_page=2');
+      eq(response.status, 200);
+      eq((await response.json()).length, 50);
+      eq(response.headers.get('Link'), '</api/projections/Tides/v1?beach=SANDY_BAY&fby_change_set_id=15&fby_page=1>; rel="prev", </api/projections/Tides/v1?beach=SANDY_BAY&fby_change_set_id=15&fby_page=3>; rel="next"');
+    });
+  });
+
+  describe('The description of a model', () => {
+    it('should serve each line of the description', async () => {
+      const [victory] = await (await get('/api/projections/Catalogue/v1?fby_change_set_id=7&code=VIC')).json();
+      eq(victory.models[0].description, 'Entry level caravan with no fitted heating.\nTwo bedrooms and a shower room.');
     });
   });
 
@@ -634,29 +668,27 @@ describe('API', () => {
     });
   });
 
-  for (const projection of ['Parks (Minimal)', 'Parks (Detailed)']) {
-    describe(`GET /api/projections/${encodeURIComponent(projection)}/v1`, () => {
-      it('should filter the parks by the start of their name', async () => {
-        const response = await get(`/api/projections/${encodeURIComponent(projection)}/v1?fby_change_set_id=3&name=G`);
-        eq(response.status, 200);
-        deq((await response.json()).map((park: any) => park.name), ['Golden Sands', 'Greenacres']);
-      });
-
-      it('should filter the parks by a list of regions', async () => {
-        const response = await get(`/api/projections/${encodeURIComponent(projection)}/v1?fby_change_set_id=3&region=Scotland&region=Wales`);
-        eq(response.status, 200);
-        deq((await response.json()).map((park: any) => park.name), ['Craig Tara', 'Greenacres', 'Kiln Park']);
-      });
-
-      it('should page the parks', async () => {
-        const response = await get(`/api/projections/${encodeURIComponent(projection)}/v1?fby_change_set_id=10&fby_page=2&fby_page_size=4`);
-        eq(response.status, 200);
-        eq(response.headers.get('X-Total-Count'), '9');
-        eq(response.headers.get('Link'), `</api/projections/${encodeURIComponent(projection)}/v1?fby_change_set_id=10&fby_page=1&fby_page_size=4>; rel="prev", </api/projections/${encodeURIComponent(projection)}/v1?fby_change_set_id=10&fby_page=3&fby_page_size=4>; rel="next"`);
-        deq((await response.json()).map((park: any) => park.name), ['Kiln Park', 'Primrose Valley', 'Rockley Park', 'Seashore']);
-      });
+  describe('GET /api/projections/Parks/v1', () => {
+    it('should filter the parks by the start of their name', async () => {
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=3&name=G');
+      eq(response.status, 200);
+      deq((await response.json()).map((park: any) => park.name), ['Golden Sands', 'Greenacres']);
     });
-  }
+
+    it('should filter the parks by a list of regions', async () => {
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=3&region=Scotland&region=Wales');
+      eq(response.status, 200);
+      deq((await response.json()).map((park: any) => park.name), ['Craig Tara', 'Greenacres', 'Kiln Park']);
+    });
+
+    it('should page the parks', async () => {
+      const response = await get('/api/projections/Parks/v1?fby_change_set_id=10&fby_page=2&fby_page_size=4');
+      eq(response.status, 200);
+      eq(response.headers.get('X-Total-Count'), '9');
+      eq(response.headers.get('Link'), '</api/projections/Parks/v1?fby_change_set_id=10&fby_page=1&fby_page_size=4>; rel="prev", </api/projections/Parks/v1?fby_change_set_id=10&fby_page=3&fby_page_size=4>; rel="next"');
+      deq((await response.json()).map((park: any) => park.name), ['Kiln Park', 'Primrose Valley', 'Rockley Park', 'Seashore']);
+    });
+  });
 
   describe('GET /api/openapi.json', () => {
     it('should describe the projections', async () => {
@@ -664,18 +696,16 @@ describe('API', () => {
       eq(response.status, 200);
       const document = await response.json();
       eq(document.info.title, 'Holiday Park Data Service');
-      deq(Object.keys(document.paths), ['/projections', '/changelog', '/changeset', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks%20(Detailed)/v1', '/projections/Parks%20(Detailed)/v2', '/projections/Parks%20(Minimal)/v1', '/projections/VAT%20Rates/v1']);
+      deq(Object.keys(document.paths), ['/projections', '/changelog', '/changeset', '/projections/Amenities/v1', '/projections/Beaches/v1', '/projections/Catalogue/v1', '/projections/Grades/v1', '/projections/Models/v1', '/projections/Parks/v1', '/projections/Parks/v2', '/projections/Tides/v1', '/projections/VAT%20Rates/v1']);
 
-      const minimal = schema(document, 'Parks (Minimal)');
-      deq(document.paths['/projections/Parks%20(Minimal)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
-      deq(Object.keys(minimal.properties), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'opened']);
-      deq(minimal.properties.opened, { type: ['string', 'null'], format: 'date', 'x-filby-since': 13 });
-      deq(minimal.required, ['code', 'name', 'address', 'town', 'county', 'postcode', 'region']);
-      deq(minimal.properties.region, { type: 'string', enum: ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'Midlands', 'East', 'South East', 'South West'] });
-
-      const detailed = schema(document, 'Parks (Detailed)');
-      deq(document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_exclude', 'fby_include', 'fby_format', 'If-None-Match']);
-      const detailedParameters = document.paths['/projections/Parks%20(Detailed)/v1'].get.parameters;
+      const detailed = schema(document, 'Parks');
+      deq(Object.keys(detailed.properties), ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'also_known_as', 'opened', 'amenities', 'beach_routes', 'seasons', 'models', 'map_pin']);
+      deq(detailed.properties.opened, { type: ['string', 'null'], format: 'date', 'x-filby-since': 13 });
+      deq(detailed.required, ['code', 'name', 'address', 'town', 'county', 'postcode', 'region', 'also_known_as', 'amenities', 'beach_routes', 'seasons', 'models', 'map_pin']);
+      deq(detailed.properties.region, { type: 'string', enum: ['Scotland', 'North East', 'Yorkshire', 'North West', 'Wales', 'Midlands', 'East', 'South East', 'South West'] });
+      deq(detailed.properties.also_known_as, { type: 'array', items: { type: 'string' } });
+      deq(document.paths['/projections/Parks/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'name', 'region', 'beach_surface', 'amenity', 'opened_since', 'fby_page', 'fby_page_size', 'fby_exclude', 'fby_include', 'fby_format', 'If-None-Match']);
+      const detailedParameters = document.paths['/projections/Parks/v1'].get.parameters;
       deq(detailedParameters.find((parameter: any) => parameter.name === 'beach_surface').schema, { type: 'string', enum: ['Sandy', 'Shingle', 'Pebbles', 'Rocky'] });
       deq(detailedParameters.find((parameter: any) => parameter.name === 'amenity').schema, { type: 'array', items: { type: 'string' } });
       deq(detailed.properties.seasons.items.properties.current_season_start, { type: 'string', format: 'date' });
@@ -703,10 +733,10 @@ describe('API', () => {
       deq(offers.items.properties.offer_price, { type: ['string', 'null'] });
       deq(offers.items.properties.discount_percent, { type: ['number', 'null'] });
 
-      const seasons = schema(document, 'Parks (Detailed)', 2).properties.seasons.items;
+      const seasons = schema(document, 'Parks', 2).properties.seasons.items;
       deq(Object.keys(seasons.properties), ['customer_type', 'year', 'opens', 'closes']);
       deq(seasons.required, ['customer_type', 'year', 'opens', 'closes']);
-      deq(Object.keys(schema(document, 'Parks (Detailed)', 2).properties.models.items.properties.model.anyOf[0].properties.berths), ['type']);
+      deq(Object.keys(schema(document, 'Parks', 2).properties.models.items.properties.model.anyOf[0].properties.berths), ['type']);
 
       const beaches = schema(document, 'Beaches');
       deq(document.paths['/projections/Beaches/v1'].get.parameters.map((parameter: any) => parameter.name), ['fby_change_set_id', 'fby_at', 'code', 'surface', 'fby_page', 'fby_page_size', 'fby_format', 'If-None-Match']);
@@ -727,11 +757,11 @@ describe('API', () => {
       deq(models.properties.berths, { type: 'integer' });
       deq(models.properties.length, { type: 'number' });
       deq(models.properties.double_glazed, { type: 'boolean' });
-      deq(models.required, ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'prices', 'accessories', 'manufacturer']);
+      deq(models.required, ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'description', 'prices', 'accessories', 'manufacturer']);
       deq(Object.keys(models.properties.manufacturer.anyOf[0].properties), ['code', 'name']);
 
       const catalogue = schema(document, 'Catalogue');
-      deq(Object.keys(catalogue.properties.models.items.properties), ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'prices', 'accessories']);
+      deq(Object.keys(catalogue.properties.models.items.properties), ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'description', 'prices', 'accessories']);
       deq(Object.keys(catalogue.properties.models.items.properties.prices.items.properties), ['year', 'list_price']);
     });
   });

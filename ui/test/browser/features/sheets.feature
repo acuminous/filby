@@ -72,9 +72,9 @@ Rule: An arrow at each side counts the columns that are off screen
 
         Given her window is 1280 by 720
         And she has added Model
-        Then she is told that there are 4 more columns to the right
+        Then she is told that there are 5 more columns to the right
         When she follows the arrow to the right
-        Then she is told that there are 3 more columns to the right
+        Then she is told that there are 4 more columns to the right
         And she is told that there is 1 more column to the left
 
 Rule: An entity opens as she last left it

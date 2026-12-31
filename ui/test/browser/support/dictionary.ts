@@ -82,6 +82,8 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   EnumValue: [/([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*)/],
   EnumValues: [BLOCK, converters.list],
   ListValues: [BLOCK, converters.list],
+  KnownName: [/(.+)/],
+  Json: [BLOCK],
   Position: [oneOf(POSITIONS), async (text: string) => POSITIONS.indexOf(text)],
   Direction: [/(up|down)/],
   Suggestion: [/(.+)/],

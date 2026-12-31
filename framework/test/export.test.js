@@ -131,10 +131,10 @@ describe('Export', () => {
   });
 
   it('exports a bundle from the example migrations', async () => {
-    const bundle = await exportWithCli('Parks (Detailed)@1', { migrations: ['../examples/migrations'] });
+    const bundle = await exportWithCli('Parks@1', { migrations: ['../examples/migrations'] });
 
     validateBundle(bundle);
-    eq(bundle.name, 'Parks (Detailed)');
+    eq(bundle.name, 'Parks');
     ok(bundle.changeSets.length > 1);
     deq(Object.keys(bundle.documents).map(Number).toSorted((a, b) => a - b), bundle.changeSets.map(({ id }) => id).toSorted((a, b) => a - b));
   });
