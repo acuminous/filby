@@ -625,19 +625,6 @@ main {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.entity-design .guide {
-  max-width: 46rem;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid color-mix(in oklab, var(--color-warning) 35%, transparent);
-  border-radius: var(--radius-box);
-  background: color-mix(in oklab, var(--color-warning) 7%, transparent);
-}
-
-.entity-design .guide strong {
-  font-weight: 600;
-  color: var(--color-warning);
-}
-
 .entity-design th:first-child,
 .entity-design .fields th:nth-child(2) {
   width: 26%;
