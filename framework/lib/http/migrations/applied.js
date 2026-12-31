@@ -42,7 +42,7 @@ const schemas = {
 async function listApplied(_filby, _match, { migrationFile, withSnapshot }, url) {
   const paging = getPaging(url, PAGING);
   return withSnapshot(async (tx) => {
-    const { rows, total } = await loadPage(tx, (limit) => `${sql.migrations.listAppliedNewestFirst} ${limit}`, [], paging);
+    const { rows, total } = await loadPage(tx, sql.migrations.listAppliedNewestFirst, [], paging);
     const migrations = rows.map(({ namespace, level, comment, applied }) => ({ namespace, level, comment, applied, file: migrationFile(namespace, level) }));
     return json(200, migrations, pageHeaders(url, paging, migrations, total));
   });

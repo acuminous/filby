@@ -3,8 +3,9 @@ import { escapeIdentifier } from 'pg';
 import { json } from '../handler.js';
 import { object } from '../openapi.js';
 import { sql } from '../../database/sql.js';
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder, keyText, keyRange } from './entity.js';
-import { pageParameters, pageResponses, getPageRequest, loadKeyedPage, pageHeaders } from './pages.js';
+import { fieldReader } from '../../database/type-parsers.js';
+import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
+import { pageParameters, pageResponses, getPageRequest, loadPage, pageHeaders } from './pages.js';
 
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/delta$/, getDelta],
@@ -43,24 +44,14 @@ async function getDelta(_, match, { entityPaging, withSnapshot }, url) {
       ...fields.map((field, index) => `x.${escapeIdentifier(field)} AS r${index}`),
       ...previousFields.map((field, index) => `p.${escapeIdentifier(field)} AS p${index}`),
     ];
-    const held = ['x.fby_change_set_id = $1', ...predicates('x', request.filters, 1)];
-    const values = [request.changeSetId, ...request.filters.map(({ value }) => value)];
-    const previous = values.length + 2 * entity.key.length + 1;
-    const keys = (limit) => [
-      `SELECT ${keyText('x', entity)}, COUNT(*) OVER () AS fby_total`,
+    const text = [
+      `SELECT x.fby_action, ${columns.join(', ')}, p.${escapeIdentifier(entity.key[0])} IS NOT NULL AS fby_existed, COUNT(*) OVER () AS fby_total`,
       `FROM ${entity.table} x`,
-      `WHERE ${held.join(' AND ')}`,
-      `ORDER BY ${keyOrder('x', entity)}`,
-      limit,
-    ].join(' ');
-    const page = [
-      `SELECT x.fby_action, ${columns.join(', ')}, p.${escapeIdentifier(entity.key[0])} IS NOT NULL AS fby_existed`,
-      `FROM ${entity.table} x`,
-      `LEFT JOIN (SELECT a.* FROM ${entity.aggregate}($${previous}) a WHERE ${keyRange('a', entity, values.length).join(' AND ')}) p ON ${entity.key.map((field) => `p.${escapeIdentifier(field)} = x.${escapeIdentifier(field)}`).join(' AND ')}`,
-      `WHERE ${[...held, ...keyRange('x', entity, values.length)].join(' AND ')}`,
+      `LEFT JOIN ${entity.aggregate}($2) p ON ${entity.key.map((field) => `p.${escapeIdentifier(field)} = x.${escapeIdentifier(field)}`).join(' AND ')}`,
+      `WHERE ${['x.fby_change_set_id = $1', ...predicates('x', request.filters, 2)].join(' AND ')}`,
       `ORDER BY ${keyOrder('x', entity)}`,
     ].join(' ');
-    const { rows, total } = await loadKeyedPage(tx, entity, keys, values, request, (bounds) => ({ text: page, values: [...values, ...bounds, previousId] }));
+    const { rows, total } = await loadPage(fieldReader(tx), text, [request.changeSetId, previousId, ...request.filters.map(({ value }) => value)], request);
     const entries = rows.map((row) => toEntry(row, entity, fields, previousFields));
     return json(200, entries, pageHeaders(url, request, entries, total));
   });

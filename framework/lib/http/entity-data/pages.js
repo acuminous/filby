@@ -1,8 +1,7 @@
 import { getInteger } from '../handler.js';
 import { STRING, INTEGER, CACHE_CONTROL, response } from '../openapi.js';
 import { findChangeSet, getPaging, links } from '../projections/documents.js';
-import { fieldReader } from '../../database/type-parsers.js';
-import { KEY_PARAMETER, entityErrors, getFilters, keyBounds } from './entity.js';
+import { KEY_PARAMETER, entityErrors, getFilters } from './entity.js';
 
 const PAGING = { page_size: 100, page_max: 1000 };
 const OWN_PARAMETERS = ['fby_change_set_id', 'fby_page', 'fby_page_size'];
@@ -44,22 +43,14 @@ async function getPageRequest(tx, url, entity, paging, own = []) {
 }
 
 async function loadPage(tx, text, values, { page, size }) {
-  const query = async (offset, limit) => (await tx.query(text(`LIMIT $${values.length + 1} OFFSET $${values.length + 2}`), [...values, limit, offset])).rows;
+  const query = async (offset, limit) => (await tx.query(`${text} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, offset])).rows;
   const rows = await query((page - 1) * size, size);
   const [first] = rows.length === 0 && page > 1 ? await query(0, 1) : rows;
   return { rows, total: Number(first?.fby_total ?? 0) };
-}
-
-async function loadKeyedPage(tx, entity, keys, values, request, records) {
-  const { rows, total } = await loadPage(tx, keys, values, request);
-  if (rows.length === 0) return { rows, total };
-  const { text, values: bounded } = records(keyBounds(entity, rows));
-  const { rows: page } = await fieldReader(tx).query(text, bounded);
-  return { rows: page, total };
 }
 
 function pageHeaders(url, { page, size }, entries, total) {
   return { 'X-Total-Count': String(total), ...links(url, page, size, entries.length, total) };
 }
 
-export { PAGING, pagingOf, pagingParameters, pageParameters, pageResponses, getPageRequest, loadPage, loadKeyedPage, pageHeaders };
+export { PAGING, pagingOf, pagingParameters, pageParameters, pageResponses, getPageRequest, loadPage, pageHeaders };

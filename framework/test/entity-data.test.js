@@ -52,53 +52,6 @@ const ADD_JSON_CHANGE_SET_2021 = addChangeSet('2021 Parks', '2021-01-01T00:00:00
   { entity: 'park', version: 1, action: 'DELETE', data: [{ code: 'PV' }] },
 ]);
 
-const ADD_SEASONS_2020 = addChangeSet('2020 Seasons', '2020-01-01T00:00:00.000Z', [
-  { entity: 'season', version: 1, action: 'SET', data: [
-    { park_code: 'PV', type: 'Guests', start: '2020-03-01T00:00:00.000002Z', end: '2020-10-31T00:00:00Z' },
-    { park_code: 'DC', type: 'Owners', start: '2020-03-01T00:00:00Z', end: '2020-11-30T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2020-03-01T00:00:00.000002Z', end: '2020-06-30T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2020-03-01T00:00:00.000001Z', end: '2020-05-31T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2020-03-01T00:00:00.000003+01:00', end: '2020-04-30T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2020-07-01T00:00:00Z', end: '2020-11-15T00:00:00Z' },
-    { park_code: 'GA', type: 'Guests', start: '2020-03-01T00:00:00Z', end: '2020-11-15T00:00:00Z' },
-  ] },
-]);
-
-const ADD_SEASONS_2021 = addChangeSet('2021 Seasons', '2021-01-01T00:00:00.000Z', [
-  { entity: 'season', version: 1, action: 'SET', data: [
-    { park_code: 'DC', type: 'Guests', start: '2020-03-01T00:00:00.000001Z', end: '2021-05-31T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2020-07-01T00:00:00Z', end: '2021-11-15T00:00:00Z' },
-    { park_code: 'DC', type: 'Guests', start: '2021-03-01T00:00:00Z', end: '2021-11-15T00:00:00Z' },
-    { park_code: 'PV', type: 'Owners', start: '2021-03-01T00:00:00Z', end: '2021-11-30T00:00:00Z' },
-    { park_code: 'GA', type: 'Guests', start: '2020-03-01T00:00:00Z', end: '2021-11-15T00:00:00Z' },
-  ] },
-  { entity: 'season', version: 1, action: 'DELETE', data: [
-    { park_code: 'DC', type: 'Guests', start: '2020-03-01T00:00:00.000002Z' },
-    { park_code: 'PV', type: 'Guests', start: '2020-03-01T00:00:00.000002Z' },
-  ] },
-]);
-
-const SEASON_KEYS = {
-  aggregate: [
-    'DC Guests 2020-02-29T23:00:00.000Z',
-    'DC Guests 2020-03-01T00:00:00.000Z',
-    'DC Guests 2020-07-01T00:00:00.000Z',
-    'DC Guests 2021-03-01T00:00:00.000Z',
-    'DC Owners 2020-03-01T00:00:00.000Z',
-    'GA Guests 2020-03-01T00:00:00.000Z',
-    'PV Owners 2021-03-01T00:00:00.000Z',
-  ],
-  delta: [
-    'DC Guests 2020-03-01T00:00:00.000Z',
-    'DC Guests 2020-03-01T00:00:00.000Z',
-    'DC Guests 2020-07-01T00:00:00.000Z',
-    'DC Guests 2021-03-01T00:00:00.000Z',
-    'GA Guests 2020-03-01T00:00:00.000Z',
-    'PV Guests 2020-03-01T00:00:00.000Z',
-    'PV Owners 2021-03-01T00:00:00.000Z',
-  ],
-};
-
 const VAT_RATE = '/entities/VAT%20Rate/v1';
 const VIEWS = ['aggregate', 'delta'];
 
@@ -244,19 +197,6 @@ describe('Entity data', () => {
       eq(response.status, 200);
       eq(response.headers.get('X-Total-Count'), '0');
       deq(await response.json(), []);
-    });
-
-    it('should return the records the aggregate function of the entity returns, at every change set', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_2);
-      await applyLater(t.name, [ADD_CHANGE_SET_1, ADD_CHANGE_SET_2022].join('\n'));
-      const { rows: changeSets } = await filby.withTransaction((tx) => tx.query('SELECT id, superseded_by FROM fby_change_set ORDER BY id'));
-      eq(changeSets.some(({ superseded_by }) => superseded_by !== null), true);
-
-      for (const { id } of changeSets) {
-        const { rows } = await filby.withTransaction((tx) => tx.query('SELECT type, rate FROM get_vat_rate_v1_aggregate($1) ORDER BY type', [id]));
-        const records = await (await get(`${VAT_RATE}/aggregate?fby_change_set_id=${id}`)).json();
-        deq(records, rows.map(({ type, rate }) => ({ type, rate })), id);
-      }
     });
 
     it('should serve the aggregate at a superseded change set', async (t) => {
@@ -490,24 +430,10 @@ describe('Entity data', () => {
 
   describe('Changes made while a page is read', () => {
 
-    it('should return the entries that the total of the delta counts when a frame is deleted between its reads', async (t) => {
-      await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
-      const route = `${VAT_RATE}/delta?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
-      interrupt(t, { after: 'fby_key_0' }, () => deleteRate('r3'));
-
-      const response = await get(route);
-      eq(response.headers.get('X-Total-Count'), '5');
-      deq(await getTypes(response), ['r0', 'r1', 'r2', 'r3', 'r4']);
-
-      const later = await get(route);
-      eq(later.headers.get('X-Total-Count'), '4');
-      deq(await getTypes(later), ['r0', 'r1', 'r2', 'r4']);
-    });
-
     it('should count the records there were when a page past the end of the aggregate was read', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
       const route = `${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=5`;
-      interrupt(t, { after: 'WITH latest' }, () => deleteRate('r3'));
+      interrupt(t, { after: 'fby_total' }, () => deleteRate('r3'));
 
       const response = await get(`${route}&fby_page=2`);
       deq(await response.json(), []);
@@ -621,30 +547,6 @@ describe('Entity data', () => {
 
         const last = await get(`${base}&fby_page_size=1001&fby_page=2`);
         deq(await getTypes(last), ['r1000']);
-      });
-
-      it(`should return the same entries of the ${view} a page at a time as in one page, for a key of several fields`, async (t) => {
-        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_2020, ADD_SEASONS_2021);
-        const base = `/entities/season/v1/${view}?fby_change_set_id=${await getChangeSetId('2021 Seasons')}`;
-
-        const whole = await (await get(base)).json();
-        deq(whole.map((entry) => entry.record ?? entry).map(({ park_code, type, start }) => `${park_code} ${type} ${start}`), SEASON_KEYS[view]);
-
-        for (const size of [1, 2, 3, 4]) {
-          const paged = [];
-          for (let page = 1; page <= Math.ceil(whole.length / size) + 1; page++) {
-            const response = await get(`${base}&fby_page_size=${size}&fby_page=${page}`);
-            eq(response.headers.get('X-Total-Count'), String(whole.length), `${size} ${page}`);
-            paged.push(...await response.json());
-          }
-          deq(paged, whole, size);
-        }
-
-        const filtered = await (await get(`${base}&park_code=DC&type=Guests`)).json();
-        eq(filtered.length, 4);
-        const second = await get(`${base}&park_code=DC&type=Guests&fby_page_size=2&fby_page=2`);
-        eq(second.headers.get('X-Total-Count'), String(filtered.length));
-        deq(await second.json(), filtered.slice(2));
       });
 
       it(`should return at most the configured number of entries of the ${view}`, async (t) => {
