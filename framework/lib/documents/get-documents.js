@@ -4,7 +4,8 @@ import { canonicalise, aggregate, projectionFunction, projectionArguments, param
 import { MissingFunctionError, RelationError } from '../errors.js';
 import { fieldReader, toNumber } from '../database/type-parsers.js';
 import { sql } from '../database/sql.js';
-import { omittedRelations } from './relations.js';
+import { chooseProperties } from './relations.js';
+import { loadProjections } from './projection-tree.js';
 
 export async function getDocuments(tx, projection, changeSetId, { parameters = {}, pageOffset, pageSize, include, exclude } = {}) {
   const { rows: [declaration] } = await tx.query(sql.projections.getSelection, [projection.name, projection.version]);
@@ -21,34 +22,39 @@ export async function getDocuments(tx, projection, changeSetId, { parameters = {
   const root = `${escapeIdentifier(projectionFunction(projection.name, projection.version))}(${['fby_change_set_id', ...names, 'fby_page_offset', 'fby_page_size'].map((name, index) => `${escapeIdentifier(`p_${name}`)} => $${index + 1}`).join(', ')})`;
 
   const { rows: relations } = await tx.query(sql.nests.list, [declaration.id]);
-  const omitted = omittedRelations(projection, relations, { include, exclude });
-
-  const reader = fieldReader(tx);
-  const query = async (offset, size) => (await reader.query(`SELECT * FROM ${root}`, [...values.slice(0, -2), offset, size])).rows;
-  const { documents, total } = await queryPage(query, values.at(-2), values.at(-1));
+  const chosen = include !== undefined || exclude !== undefined;
+  const choice = chooseProperties(projection, chosen ? (await loadProjections(tx, declaration.id))[0] : undefined, { include, exclude });
+  const kept = (levelId) => ({ as }) => !choice.fields.get(levelId)?.has(as);
 
   const known = await knownFields(tx, changeSetId);
-  const declared = relations.filter(({ id, since }) => !omitted.has(id) && (since === null || since <= changeSetId));
+  const declared = relations.filter(({ id, since }) => !choice.relations.has(id) && (since === null || since <= changeSetId));
   const nests = [];
   for (const nest of declared) {
     const { rows: on } = await tx.query(sql.nests.listJoins, [nest.id]);
     const { rows: order } = await tx.query(sql.nests.listOrder, [nest.id]);
     const { rows: key } = await tx.query(sql.entities.listKeyFields, [nest.entity_id]);
-    nests.push({ ...nest, fields: selection(nest, changeSetId), known: known(nest.entity_id), on, order: [...order, ...key.map(({ field }) => ({ field, direction: 'ASC' }))], source: `${escapeIdentifier(aggregate(nest.entity, nest.version))}($1)` });
+    nests.push({ ...nest, fields: carried(selection(nest, changeSetId), on, known(nest.entity_id)).filter(kept(nest.id)), known: known(nest.entity_id), on, order: [...order, ...key.map(({ field }) => ({ field, direction: 'ASC' }))], source: `${escapeIdentifier(aggregate(nest.entity, nest.version))}($1)` });
   }
 
-  const childNames = (parentNestId) => nests.filter((candidate) => candidate.parent_nest_id === parentNestId).map(({ name }) => name);
+  const children = (parentNestId) => nests.filter((candidate) => candidate.parent_nest_id === parentNestId);
+  const childNames = (parentNestId) => children(parentNestId).map(({ name }) => name);
+  const columns = (alias, level, levelId) => (chosen ? unique([...level.fields.map(({ column }) => column), ...level.on.map(({ field }) => field), ...children(levelId).flatMap((child) => child.on.map(({ parent_field }) => parent_field))]).map((column) => `${alias}.${escapeIdentifier(column)}`) : [`${alias}.*`]);
+
+  const level = { fields: carried(selection(declaration, changeSetId, declaration.aliases), [], known(declaration.root_entity_id)).filter(kept(null)), on: [], known: known(declaration.root_entity_id) };
+  const reader = fieldReader(tx);
+  const query = async (offset, size) => (await reader.query(`SELECT ${[...columns('a', level, null), ...(chosen ? ['a.fby_total'] : [])].join(', ')} FROM ${root} a`, [...values.slice(0, -2), offset, size])).rows;
+  const { documents, total } = await queryPage(query, values.at(-2), values.at(-1));
+
   const attachNests = async (parents, parentNestId, lineage) => {
     for (const nest of nests.filter((candidate) => candidate.parent_nest_id === parentNestId)) {
       const alias = `c${lineage.length}`;
-      const { rows: children } = await reader.query(`SELECT ${alias}.* FROM ${nest.source} ${alias} WHERE ${semiJoin(lineage, alias, nest.on)} ORDER BY ${nestOrder(alias, nest.order)}`, values);
-      await attachNests(children, nest.id, [{ source: nest.source, alias, on: nest.on }, ...lineage]);
-      attachChildren(parents, nest, children, childNames(nest.id));
+      const { rows } = await reader.query(`SELECT ${columns(alias, nest, nest.id).join(', ')} FROM ${nest.source} ${alias} WHERE ${semiJoin(lineage, alias, nest.on)} ORDER BY ${nestOrder(alias, nest.order)}`, values);
+      await attachNests(rows, nest.id, [{ source: nest.source, alias, on: nest.on }, ...lineage]);
+      attachChildren(parents, nest, rows, childNames(nest.id));
     }
   };
   await attachNests(documents, null, [{ source: root, alias: 'a' }]);
 
-  const level = { fields: selection(declaration, changeSetId, declaration.aliases), on: [], known: known(declaration.root_entity_id) };
   return { documents: documents.map((document) => select(document, level, childNames(null))), total };
 }
 
@@ -74,7 +80,7 @@ function attachChildren(parents, { name, on, lookup, fields, known }, children, 
   }
   for (const child of children) {
     const key = JSON.stringify(on.map(({ field }) => child[field]));
-    const document = select(child, { fields, on, known }, childNames);
+    const document = select(child, { fields, known }, childNames);
     for (const parent of index.get(key) ?? []) {
       if (lookup) parent[name] = document;
       else parent[name].push(document);
@@ -86,10 +92,17 @@ function selection({ fields, aliases, fields_since }, changeSetId, columns = fie
   return fields?.map((field, index) => ({ field, column: columns[index], as: aliases[index], since: fields_since?.[index] ?? null })).filter(({ since }) => since === null || since <= changeSetId);
 }
 
-function select(row, { fields, on, known }, childNames) {
-  const carried = fields ?? known.names.filter((field) => !on.some((join) => join.field === field)).map((field) => ({ field, column: field, as: field }));
+function carried(fields, on, known) {
+  return fields ?? known.names.filter((field) => !on.some((join) => join.field === field)).map((field) => ({ field, column: field, as: field }));
+}
+
+function select(row, { fields, known }, childNames) {
   const value = ({ field, column }) => (known.numbers.has(field) ? toNumber(row[column]) : row[column]);
-  return Object.fromEntries([...carried.map((entry) => [entry.as, value(entry)]), ...childNames.map((name) => [name, row[name]])]);
+  return Object.fromEntries([...fields.map((entry) => [entry.as, value(entry)]), ...childNames.map((name) => [name, row[name]])]);
+}
+
+function unique(values) {
+  return [...new Set(values)];
 }
 
 async function knownFields(tx, changeSetId) {

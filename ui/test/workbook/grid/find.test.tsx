@@ -49,8 +49,24 @@ function open() {
   press('f', { ctrlKey: true });
 }
 
+const matchCase = () => inBar().getByRole('checkbox', { name: 'Match case' }) as HTMLInputElement;
+const columnsButton = () => inBar().getByRole('button', { name: /^Columns/ }) as HTMLButtonElement;
+const columnList = () => inBar().queryByRole('group', { name: 'Columns' });
+const column = (name: string) => within(columnList() as HTMLElement).getByRole('checkbox', { name }) as HTMLInputElement;
+const ticked = () => within(columnList() as HTMLElement).getAllByRole('checkbox').flatMap((box) => (box as HTMLInputElement).checked ? [box.closest('label')?.textContent] : []);
+
+function lookIn(...names: string[]) {
+  if (!columnList()) fireEvent.click(columnsButton());
+  if (column('All').checked || column('All').indeterminate) fireEvent.click(column('All'));
+  if (column('All').checked) fireEvent.click(column('All'));
+  for (const name of names) fireEvent.click(column(name));
+}
+
 function look(text: string, replacement?: string) {
-  if (!bar()) open();
+  if (!bar()) {
+    open();
+    fireEvent.click(matchCase());
+  }
   fireEvent.input(findBox(), { target: { value: text } });
   if (replacement !== undefined) fireEvent.input(replaceBox(), { target: { value: replacement } });
 }
@@ -183,15 +199,15 @@ describe('Finding', () => {
     expect(active()).toBe(`${PR}:${NAME}`);
   });
 
-  it('looks in the column she is on when she asks for the column', () => {
+  it('looks in the one column she ticks, wherever she is in the sheet', () => {
     shown();
     select(DC, NAME);
     look('sands');
-    fireEvent.change(inBar().getByRole('combobox', { name: 'Look in' }), { target: { value: 'column' } });
+    lookIn('Name');
     expect(count()).toBe('0 of 2');
     expect(lit()).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`]);
     select(DC, TAGS);
-    expect(count()).toBe('0 of 1');
+    expect(count()).toBe('0 of 2');
   });
 
   it('finds what she types into the sheet while find is open, and forgets what she types over', () => {
@@ -216,16 +232,40 @@ describe('Finding', () => {
     expect(lit()).toEqual([`${GS + 1}:${NAME}`, `${PR + 1}:${NAME}`, `${RP + 1}:${TAGS}`]);
   });
 
-  it('brings a hidden column back when she reaches a match in it', () => {
+  it('leaves a hidden column out, and leaves it hidden', () => {
     shown();
     select(DC, TAGS);
     fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
-    expect(heading('Tags')).toBeNull();
     look('sands');
-    expect(count()).toBe('0 of 3');
+    expect(count()).toBe('0 of 2');
     previous();
+    expect(heading('Tags')).toBeNull();
+    expect([active(), count()]).toEqual([`${PR}:${NAME}`, '2 of 2']);
+  });
+
+  it('shows a hidden column she ticks as soon as it holds a match, and keeps her on the cell she was on', () => {
+    shown();
+    select(DC, TAGS);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    select(GS, PRICE);
+    look('sands');
+    fireEvent.click(columnsButton());
+    fireEvent.click(column('Tags'));
     expect(heading('Tags')).not.toBeNull();
-    expect([active(), count()]).toEqual([`${RP}:${TAGS}`, '3 of 3']);
+    expect([count(), active()]).toEqual(['0 of 3', `${GS}:${PRICE}`]);
+    expect(lit()).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`, `${RP}:${TAGS}`]);
+  });
+
+  it('leaves a hidden column she ticks hidden while it holds no match', () => {
+    shown();
+    select(DC, TAGS);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    look('golden');
+    fireEvent.click(columnsButton());
+    fireEvent.click(column('Tags'));
+    expect([count(), heading('Tags')]).toEqual(['0 of 1', null]);
+    look('cliff');
+    expect(heading('Tags')).not.toBeNull();
   });
 
   it('looks in the rows shown when she sees changed rows only', () => {
@@ -257,6 +297,121 @@ describe('Finding', () => {
     fireEvent.click(button('Close find'));
     expect(bar()).toBeNull();
     expect(lit()).toEqual([]);
+  });
+});
+
+describe('The columns to look in', () => {
+  it('start with every column shown ticked and every hidden column unticked, and say how many are ticked', () => {
+    shown();
+    select(DC, GRADE);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    open();
+    expect(columnsButton().textContent).toBe('Columns7 of 8');
+    expect(columnList()).toBeNull();
+    fireEvent.click(columnsButton());
+    expect(ticked()).toEqual(['Code', 'Season', 'Name', 'Price', 'Open', 'Details', 'Tags']);
+    expect([column('All').checked, column('All').indeterminate]).toEqual([false, true]);
+  });
+
+  it('take several columns at once', () => {
+    shown();
+    look('a');
+    lookIn('Grade', 'Tags');
+    expect(columnsButton().textContent).toBe('Columns2 of 8');
+    expect(lit()).toEqual([`${DC}:${GRADE}`, `${DC}:${TAGS}`, `${PR}:${GRADE}`, `${RP}:${TAGS}`]);
+  });
+
+  it('tick every column, or none, from All', () => {
+    shown();
+    look('sands');
+    fireEvent.click(columnsButton());
+    fireEvent.click(column('All'));
+    expect([ticked(), count()]).toEqual([[], '0 of 0']);
+    expect(button('Replace all').disabled).toBe(true);
+    fireEvent.click(column('All'));
+    expect([ticked().length, count()]).toEqual([9, '0 of 3']);
+  });
+
+  it('untick a column when she hides it, and tick it when it is shown again', () => {
+    shown();
+    look('sands');
+    select(DC, TAGS);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    expect([heading('Tags'), count(), columnsButton().textContent]).toEqual([null, '0 of 2', 'Columns7 of 8']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 hidden' }));
+    expect([count(), columnsButton().textContent]).toEqual(['0 of 3', 'Columns8 of 8']);
+  });
+
+  it('open with Alt and the down arrow on her first tick box, move with the arrows, and close with Escape while find stays open', () => {
+    shown();
+    look('sands');
+    expect(fireEvent.keyDown(findBox(), { key: 'ArrowDown', altKey: true })).toBe(false);
+    expect(document.activeElement).toBe(column('All'));
+    fireEvent.keyDown(column('All'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(column('Code'));
+    fireEvent.keyDown(column('Code'), { key: 'ArrowUp' });
+    fireEvent.keyDown(column('All'), { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(column('Tags'));
+    fireEvent.keyDown(column('Tags'), { key: 'Escape' });
+    expect(columnList()).toBeNull();
+    expect(bar()).not.toBeNull();
+  });
+
+  it('start again from the columns shown each time find is opened', () => {
+    shown();
+    look('sands');
+    lookIn('Name');
+    fireEvent.click(button('Close find'));
+    open();
+    expect(columnsButton().textContent).toBe('Columns8 of 8');
+  });
+});
+
+describe('Match case', () => {
+  it('starts on, and finds only text in the case she typed', () => {
+    shown();
+    open();
+    expect(matchCase().checked).toBe(true);
+    fireEvent.input(findBox(), { target: { value: 'sands' } });
+    expect([count(), lit()]).toEqual(['0 of 1', [`${RP}:${TAGS}`]]);
+    fireEvent.input(findBox(), { target: { value: 'Sands' } });
+    expect(lit()).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`]);
+  });
+
+  it('finds text in any case when she turns it off', () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: 'sands' } });
+    fireEvent.click(matchCase());
+    expect(count()).toBe('0 of 3');
+  });
+
+  it('turns off and on with Alt and C from anywhere in the bar', () => {
+    shown();
+    open();
+    expect(fireEvent.keyDown(findBox(), { key: 'c', altKey: true })).toBe(false);
+    expect(matchCase().checked).toBe(false);
+    fireEvent.keyDown(replaceBox(), { key: 'c', altKey: true });
+    expect(matchCase().checked).toBe(true);
+  });
+
+  it('holds for an enum column as for any other', () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: 'b' } });
+    lookIn('Grade');
+    expect(count()).toBe('0 of 0');
+    fireEvent.click(matchCase());
+    expect(lit()).toEqual([`${GS}:${GRADE}`]);
+  });
+
+  it('replaces only the occurrences in the case she typed', () => {
+    const sheet = shown([...PARKS, { Code: 'SS', Season: 2026, Name: 'Sands by the sands', Grade: 'A' }]);
+    open();
+    fireEvent.input(findBox(), { target: { value: 'Sands' } });
+    fireEvent.input(replaceBox(), { target: { value: 'Bay' } });
+    fireEvent.click(button('Replace all'));
+    expect([sheet.value(GS, NAME), sheet.value(4, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Bay by the sands', '{sands}']);
   });
 });
 
@@ -350,7 +505,7 @@ describe('Replace all', () => {
     const sheet = shown();
     select(DC, GRADE);
     look('b', 'Z');
-    fireEvent.change(inBar().getByRole('combobox', { name: 'Look in' }), { target: { value: 'column' } });
+    lookIn('Grade');
     fireEvent.click(button('Replace all'));
     expect(sheet.value(GS, GRADE)).toBe('B');
     expect(replaced()).toBe('0 of 1 cell replaced');
@@ -364,15 +519,28 @@ describe('Replace all', () => {
     expect(cell(GS, PRICE).textContent).toBe('');
   });
 
-  it('changes matches in hidden columns and brings those columns back', () => {
+  it('leaves a hidden column alone', () => {
     const sheet = shown();
     select(DC, TAGS);
     fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
     select(GS, NAME);
     look('sands', 'Bay');
     fireEvent.click(button('Replace all'));
+    expect([sheet.value(GS, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', '{sands}']);
+    expect(heading('Tags')).toBeNull();
+  });
+
+  it('changes a hidden column she ticked, which is shown before it is changed', () => {
+    const sheet = shown();
+    select(DC, TAGS);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    select(GS, NAME);
+    look('sands', 'Bay');
+    fireEvent.click(columnsButton());
+    fireEvent.click(column('Tags'));
+    expect([heading('Tags') === null, sheet.value(RP, TAGS)]).toEqual([false, '{sands}']);
+    fireEvent.click(button('Replace all'));
     expect(sheet.value(RP, TAGS)).toBe('{Bay}');
-    expect(heading('Tags')).not.toBeNull();
     expect(active()).toBe(`${GS}:${NAME}`);
   });
 

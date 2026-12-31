@@ -10,8 +10,24 @@ const LIT = /(^| )found( |$)/;
 export default library()
   .given('she has looked for $Sought', lookFor)
   .when('she looks for $Sought', lookFor)
-  .when('she looks in the column she is on', async ({ page }) => {
-    await bar(page).getByRole('combobox', { name: 'Look in', exact: true }).selectOption('column');
+  .when('she stops matching case', async ({ page }) => {
+    await bar(page).getByRole('checkbox', { name: 'Match case', exact: true }).uncheck();
+  })
+  .when('she looks only in the $Field column', async ({ page }, field: string) => {
+    await lookOnlyIn(page, [field]);
+  })
+  .when('she looks only in the $Fields columns', async ({ page }, fields: string[]) => {
+    await lookOnlyIn(page, fields);
+  })
+  .when('she looks in the $Field column as well', async ({ page }, field: string) => {
+    await (await columns(page)).getByRole('checkbox', { name: field, exact: true }).check();
+  })
+  .then(['she is looking in $Count of $Count columns', 'she is looking in $Count of $Count column'], async ({ page }, looked: number, all: number) => {
+    await expect(bar(page).getByRole('button', { name: /^Columns/ }), 'How many of the columns she is looking in').toHaveText(`Columns${looked} of ${all}`);
+  })
+  .then('she cannot replace', async ({ page }) => {
+    await expect(bar(page).getByRole('button', { name: 'Replace', exact: true }), 'The way to replace the match she is on').toBeDisabled();
+    await expect(bar(page).getByRole('button', { name: 'Replace all', exact: true }), 'The way to replace every match').toBeDisabled();
   })
   .when('she enters $Replacement as the replacement', async ({ page }, replacement: string) => {
     await replacementBox(page).fill(replacement);
@@ -51,6 +67,19 @@ async function lookFor({ page }: Context, sought: string) {
   await page.keyboard.press('ControlOrMeta+F');
   await expect(findBox(page), 'The box for what she is looking for').toBeFocused();
   await findBox(page).fill(sought);
+}
+
+async function columns(page: Page) {
+  const list = bar(page).getByRole('group', { name: 'Columns', exact: true });
+  if ((await list.count()) === 0) await bar(page).getByRole('button', { name: /^Columns/ }).click();
+  return list;
+}
+
+async function lookOnlyIn(page: Page, fields: string[]) {
+  const list = await columns(page);
+  await list.getByRole('checkbox', { name: 'All', exact: true }).check();
+  await list.getByRole('checkbox', { name: 'All', exact: true }).uncheck();
+  for (const field of fields) await list.getByRole('checkbox', { name: field, exact: true }).check();
 }
 
 function bar(page: Page) {

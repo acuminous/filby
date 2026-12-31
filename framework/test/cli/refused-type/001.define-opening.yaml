@@ -1,0 +1,7 @@
+- operation: ADD_ENTITY
+  name: opening
+  fields:
+    code: TEXT
+    opens: TIME WITH TIME ZONE
+  key:
+    - code

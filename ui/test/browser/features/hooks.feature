@@ -11,12 +11,12 @@ Scenario: Each hook is listed with the event that fires it and the projections i
 
     When she lists the hooks
     Then she sees the hooks
-    --------------------------------------------------------------------------
-    Hook                                    | Event          | Projections
-    httpbin/add-change-set/*                | ADD_CHANGE_SET | *
-    httpbin/add-change-set/parks-minimal-v1 | ADD_CHANGE_SET | Parks (Minimal)
-    httpbin/add-projection                  | ADD_PROJECTION | *
-    --------------------------------------------------------------------------
+    -----------------------------------------------------------
+    Hook                             | Event          | Projections
+    httpbin/add-change-set/*         | ADD_CHANGE_SET | *
+    httpbin/add-change-set/parks-v1  | ADD_CHANGE_SET | Parks
+    httpbin/add-projection           | ADD_PROJECTION | *
+    -----------------------------------------------------------
 
 Scenario: A hook is opened by its name
 
@@ -26,14 +26,14 @@ Scenario: A hook is opened by its name
 
 Scenario: A hook that watches one projection notifies of that projection alone
 
-    When she looks at the httpbin/add-change-set/parks-minimal-v1 hook
-    Then she sees that it notifies of Parks (Minimal) v1 alone
+    When she looks at the httpbin/add-change-set/parks-v1 hook
+    Then she sees that it notifies of Parks v1 alone
 
 Scenario: A hook that watches every projection notifies of each version of each one
 
     When she looks at the httpbin/add-projection hook
     Then she sees that it notifies of 9 projections, including
-    -------------------
-    Parks (Detailed) v1
-    Parks (Detailed) v2
-    -------------------
+    --------
+    Parks v1
+    Parks v2
+    --------

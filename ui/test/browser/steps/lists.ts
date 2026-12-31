@@ -42,6 +42,11 @@ export default library()
   })
   .given('she has added $EnumValue to the list', add)
   .when('she adds $EnumValue to the list', add)
+  .given('she has added the name $KnownName to the list', addName)
+  .when('she adds the name $KnownName to the list', addName)
+  .when('she changes the $Position name to $KnownName', async ({ page }, position: number, name: string) => {
+    await box(page).getByLabel(`Value ${position + 1}`, { exact: true }).fill(name);
+  })
   .when('she changes the $Position value to $EnumValue', async ({ page }, position: number, value: string) => {
     await box(page).getByLabel(`Value ${position + 1}`, { exact: true }).selectOption(value);
   })
@@ -76,6 +81,11 @@ async function open({ page }: Context, cell: SheetCell) {
 
 async function add({ page }: Context, value: string) {
   await box(page).getByRole('group', { name: 'Add' }).getByRole('button', { name: value, exact: true }).click();
+}
+
+async function addName({ page }: Context, name: string) {
+  await box(page).getByLabel('New value', { exact: true }).fill(name);
+  await box(page).getByRole('button', { name: 'Add', exact: true }).click();
 }
 
 async function move({ page }: Context, position: number, direction: Direction) {

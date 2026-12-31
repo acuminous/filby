@@ -97,6 +97,12 @@
     - Percent Off
     - Amount Off
 
+- operation: ADD_ENUM
+  name: Tide
+  values:
+    - High
+    - Low
+
 - operation: ADD_ENTITY
   name: Park
   fields:
@@ -119,10 +125,23 @@
     Region:
       type: Park Region
       nullable: false
+    Also Known As:
+      type: TEXT[]
+      nullable: false
   key:
     - Code
   checks:
     park_code_len: (LENGTH(code) = 2)
+
+- operation: ADD_ENTITY
+  name: Park Map Pin
+  fields:
+    Park Code: TEXT
+    Marker:
+      type: JSONB
+      nullable: false
+  key:
+    - Park Code
 
 - operation: ADD_ENTITY
   name: Amenity
@@ -167,6 +186,22 @@
       nullable: false
   key:
     - Code
+
+- operation: ADD_ENTITY
+  name: Beach Tide
+  fields:
+    Beach Code: TEXT
+    At: TIMESTAMP WITH TIME ZONE
+    Tide:
+      type: Tide
+      nullable: false
+    Height:
+      type: NUMERIC(3,1)
+      json: number
+      nullable: false
+  key:
+    - Beach Code
+    - At
 
 - operation: ADD_ENTITY
   name: Beach Route
@@ -285,6 +320,9 @@
     VAT Code:
       type: VAT Code
       nullable: false
+    Description:
+      type: TEXT
+      nullable: false
   key:
     - Code
 
@@ -387,27 +425,8 @@
     - field: Name
 
 - operation: ADD_PROJECTION
-  name: Parks (Minimal)
-  description: Parks alone, for a list or a picker
-  root: Park@1
-  parameters:
-    code:
-      field: Code
-    name:
-      field: Name
-      match: prefix
-    region:
-      field: Region
-      match: in
-  order:
-    - field: Name
-  paging:
-    page_size: 10
-    page_max: 50
-
-- operation: ADD_PROJECTION
-  name: Parks (Detailed)
-  description: Parks with their amenities and beach routes in full, seasons, and the models they sell with each model's offers
+  name: Parks
+  description: Parks with their map pin, their amenities and beach routes in full, seasons, and the models they sell with each model's offers
   root: Park@1
   parameters:
     code:
@@ -429,6 +448,13 @@
   paging:
     page_size: 10
     page_max: 50
+  lookup:
+    Map Pin:
+      entity: Park Map Pin@1
+      on:
+        Park Code: Code
+      fields:
+        - Marker
   nest:
     Amenities:
       entity: Park Amenity@1
@@ -565,6 +591,7 @@
     - Heating
     - Double Glazed
     - VAT Code
+    - Description
   order:
     - field: Manufacturer Code
     - field: Name
@@ -628,6 +655,23 @@
         - field: Attribute
 
 - operation: ADD_PROJECTION
+  name: Tides
+  description: High and low tides at each beach, with the height of each in metres
+  root: Beach Tide@1
+  parameters:
+    beach:
+      field: Beach Code
+    at:
+      field: At
+      match: range
+  order:
+    - field: Beach Code
+    - field: At
+  paging:
+    page_size: 50
+    page_max: 500
+
+- operation: ADD_PROJECTION
   name: VAT Rates
   description: Standard, reduced and temporary family attraction VAT rates
   root: VAT Rate@1
@@ -639,9 +683,9 @@
   event: ADD_PROJECTION
 
 - operation: ADD_HOOK
-  name: httpbin/add-change-set/parks-minimal-v1
+  name: httpbin/add-change-set/parks-v1
   event: ADD_CHANGE_SET
-  projection: Parks (Minimal)@1
+  projection: Parks@1
 
 - operation: ADD_HOOK
   name: httpbin/add-change-set/*

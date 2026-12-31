@@ -671,6 +671,52 @@ describe('DSL', () => {
       ]);
     });
 
+    for (const type of ['TIME WITH TIME ZONE', 'time  with time zone', 'TIMETZ', 'TIME(3) WITH TIME ZONE', 'timetz(3)', 'pg_catalog.timetz', 'TIMETZ[]', 'TIME WITH TIME ZONE[]', 'TIMETZ[3][3]', 'TIMETZ ARRAY']) {
+      it(`should refuse a field of type ${type}`, async (t) => {
+        const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'opens', type }, 2);
+
+        await rejects(() => filby.applyYaml(t.name, entity), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: Entity 'VAT Rate v1' field 'opens' cannot be '${type}'. Use TIME or TIMESTAMP WITH TIME ZONE`);
+          return true;
+        });
+      });
+    }
+
+    it('should refuse a field of type TIME WITH TIME ZONE declared in a map of fields', async (t) => {
+      const entity = `
+- operation: ADD_ENTITY
+  name: Opening
+  fields:
+    code: TEXT
+    opens:
+      type: TIMETZ
+    closes: TIME WITH TIME ZONE
+  key:
+    - code
+`;
+
+      await rejects(() => filby.applyYaml(t.name, entity), (err) => {
+        eq(err.message, "001.should-refuse-a-field-of-type-time-with-time-zone-declared-in-a-map-of-fields.yaml: Entity 'Opening v1' field 'opens' cannot be 'TIMETZ'. Use TIME or TIMESTAMP WITH TIME ZONE");
+        return true;
+      });
+    });
+
+    it('should accept fields of the other time types', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [
+        { name: 'type', type: 'TEXT' },
+        { name: 'opens', type: 'TIME' },
+        { name: 'closes', type: 'TIME(3) WITHOUT TIME ZONE' },
+        { name: 'local', type: 'TIMESTAMP' },
+        { name: 'expires', type: 'TIMESTAMP WITH TIME ZONE' },
+        { name: 'reviews', type: 'TIMESTAMPTZ[]' },
+      ]);
+
+      await filby.applyYaml(t.name, entity);
+
+      const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/VAT%20Rate/v1'))).json();
+      deq(fields.map(({ type }) => type), ['TEXT', 'TIME', 'TIME(3) WITHOUT TIME ZONE', 'TIMESTAMP', 'TIMESTAMP WITH TIME ZONE', 'TIMESTAMPTZ[]']);
+    });
+
     it('should reject duplicate entity', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY);
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY), (err) => {
@@ -1757,6 +1803,24 @@ describe('DSL', () => {
           name: Devon Cliffs Holiday Park
           opened: 1954-05-01
 `;
+
+    it('should refuse an added field of type TIME WITH TIME ZONE', async (t) => {
+      const alter = transform(ALTER_PARK).set('0.add', { opened: 'DATE', opens: 'TIME WITH TIME ZONE' });
+
+      await rejects(() => filby.applyYaml(t.name, ADD_PARK_ENTITIES, alter), (err) => {
+        eq(err.message, "001.should-refuse-an-added-field-of-type-time-with-time-zone.yaml: Entity 'park v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE");
+        return true;
+      });
+    });
+
+    it('should refuse an added field of type TIME WITH TIME ZONE given in a list', async (t) => {
+      const alter = transform(ALTER_PARK).set('0.add', [{ name: 'opens', type: 'TIMETZ[]' }]);
+
+      await rejects(() => filby.applyYaml(t.name, ADD_PARK_ENTITIES, alter), (err) => {
+        eq(err.message, "001.should-refuse-an-added-field-of-type-time-with-time-zone-given-in-a-list.yaml: Entity 'park v1' field 'opens' cannot be 'TIMETZ[]'. Use TIME or TIMESTAMP WITH TIME ZONE");
+        return true;
+      });
+    });
 
     it('should add a field to an entity without data', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ALTER_PARK, BACKFILL_2019_PARKS);
@@ -2982,6 +3046,8 @@ describe('DSL', () => {
         { name: 'types', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1 } },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['rate'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['type', 'rate', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -4287,8 +4353,8 @@ describe('DSL', () => {
         { name: 'tags', in: 'query', schema: { type: 'array', items: { type: 'string' } }, style: 'form', explode: true },
         { name: 'fby_page', in: 'query', schema: { type: 'integer', minimum: 1 } },
         { name: 'fby_page_size', in: 'query', schema: { type: 'integer', minimum: 1, default: 2, maximum: 3 } },
-        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates'] } }, description: 'The nests and lookups to leave out. The property of each one named is removed from the documents, with every nest and lookup beneath it. Cannot be combined with fby_include', style: 'form', explode: true },
-        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['seasons', 'seasons.rates', 'fby_root_only'] } }, description: 'The only nests and lookups to return. The property of every other nest and lookup is removed from the documents, except for the parents of one that is named. fby_root_only removes them all. Cannot be combined with fby_exclude', style: 'form', explode: true },
+        { name: 'fby_exclude', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['name', 'seasons', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.amount'] } }, description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true },
+        { name: 'fby_include', in: 'query', schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.tags', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_root_only'] } }, description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude', style: 'form', explode: true },
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
@@ -6239,17 +6305,6 @@ describe('DSL', () => {
       });
     });
 
-    it('should reject a time with no offset for a field with a time zone', async (t) => {
-      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'opens', type: 'TIME WITH TIME ZONE' }, 2);
-      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { opens: '13:30:00' });
-
-      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-time-with-no-offset-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '13:30:00' for field 'opens' of entity 'VAT Rate v1' has no time zone or offset, which a TIME WITH TIME ZONE field needs");
-        return true;
-      });
-    });
-
     it('should reject an array element with no time zone for a field with a time zone', async (t) => {
       const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'reviews', type: 'TIMESTAMPTZ[]' }, 2);
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { reviews: ['2027-07-01T13:30:00Z', '2027-08-01 13:30:00'] });
@@ -6307,13 +6362,12 @@ describe('DSL', () => {
       const entity = transform(ADD_ENTITY).set('0.fields', [
         { name: 'type', type: 'TEXT' },
         { name: 'expires', type: 'TIMESTAMPTZ' },
-        { name: 'opens', type: 'TIMETZ' },
         { name: 'reviews', type: 'TIMESTAMPTZ[]' },
         { name: 'local', type: 'TIMESTAMP' },
       ]);
       const data = [
-        { type: 'utc', expires: '2027-07-01T13:30:00Z', opens: '13:30:00Z', reviews: ['2027-07-01T13:30:00Z', 'infinity', null], local: '2027-07-01 13:30:00' },
-        { type: 'offset', expires: '2027-07-01 13:30:00+01:00', opens: '13:30:00+01:00', reviews: '{2027-07-01 13:30:00+01,-infinity}' },
+        { type: 'utc', expires: '2027-07-01T13:30:00Z', reviews: ['2027-07-01T13:30:00Z', 'infinity', null], local: '2027-07-01 13:30:00' },
+        { type: 'offset', expires: '2027-07-01 13:30:00+01:00', reviews: '{2027-07-01 13:30:00+01,-infinity}' },
         { type: 'zone', expires: '2027-07-01 13:30:00 Europe/London', reviews: [] },
         { type: 'infinity', expires: 'infinity' },
         { type: '-infinity', expires: '-infinity' },
@@ -6325,7 +6379,6 @@ describe('DSL', () => {
 
       const frames = await getDataFrames('2020 VAT Rates');
       deq(frames.slice(0, 5).map(({ expires }) => (expires instanceof Date ? expires.toISOString() : expires)), ['2027-07-01T13:30:00.000Z', '2027-07-01T12:30:00.000Z', '2027-07-01T12:30:00.000Z', Infinity, -Infinity]);
-      deq(frames.slice(0, 2).map(({ opens }) => opens), ['13:30:00+00', '13:30:00+01']);
     });
 
     it('should leave the session time zone as it was after checking values', async (t) => {

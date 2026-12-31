@@ -1,2 +1,3 @@
-Code,Manufacturer Code,Name,Berths,Bedrooms,Length,Width,Heating,Double Glazed,VAT Code
-VER,VIC,Victory Vermont Classic,6,2,35.0,12.0,None,false,Holiday Caravan
+Code,Manufacturer Code,Name,Berths,Bedrooms,Length,Width,Heating,Double Glazed,VAT Code,Description
+VER,VIC,Victory Vermont Classic,6,2,35.0,12.0,None,false,Holiday Caravan,"Entry level caravan with no fitted heating.
+Two bedrooms and a shower room."

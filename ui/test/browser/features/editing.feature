@@ -119,6 +119,64 @@ Rule: Option with Return puts a line break in a cell
         ------
         And the row of DC is taller than the row of GS
 
+Rule: A value in force that runs over several lines is shown on its lines
+
+    Background:
+
+        Given she has added Model
+
+    Scenario: The row is as tall as the lines of its description
+
+        Then the description of VER has the lines
+        -------------------------------------------
+        Entry level caravan with no fitted heating.
+        Two bedrooms and a shower room.
+        -------------------------------------------
+        And the row of RIO is taller than the row of VER
+
+    Scenario: A line she adds goes beneath the others
+
+        When she selects the description of VER
+        And she presses F2
+        And she presses Option with Return
+        And she types Sold without furniture.
+        And she presses Return
+        Then the description of VER has the lines
+        -------------------------------------------
+        Entry level caravan with no fitted heating.
+        Two bedrooms and a shower room.
+        Sold without furniture.
+        -------------------------------------------
+        And the description of VER is dark
+
+    Scenario: The lines are copied as one cell
+
+        When she selects the description of VER
+        And she copies what she has selected
+        Then a spreadsheet receives one cell with the lines
+        -------------------------------------------
+        Entry level caravan with no fitted heating.
+        Two bedrooms and a shower room.
+        -------------------------------------------
+
+    Scenario: What she copies from one description can be pasted into another
+
+        When she selects the description of RIO
+        And she copies what she has selected
+        And she selects the description of VER
+        And she pastes
+        Then the description of VER has the lines
+        ----------------------------------------
+        Open plan lounge with a gas fire.
+        Galley kitchen and a family shower room.
+        A first caravan for a small family.
+        ----------------------------------------
+
+    Scenario: Typing over the description leaves one line, and the row shrinks to it
+
+        When she changes the description of RIO to A first caravan.
+        Then the row of VER is taller than the row of RIO
+
 Rule: Clearing leaves the selected cells blank
 
     Background:

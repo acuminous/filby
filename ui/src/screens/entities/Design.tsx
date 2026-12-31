@@ -11,9 +11,7 @@ export function Design({ server, entity }: { server: string; entity: EntityDecla
       <section aria-labelledby="used-by">
         <h2 id="used-by">Used by</h2>
         {entity.projections.length === 0 ? (
-          <p class="guide">
-            <strong>None.</strong> Clients cannot fetch this entity's data or be told when it changes until a projection reads it.
-          </p>
+          <p>None</p>
         ) : (
           <ul class="used-by">
             {entity.projections.map(({ name, version }) => (

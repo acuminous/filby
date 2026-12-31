@@ -6,7 +6,7 @@
     Opened: DATE
 
 - operation: ALTER_PROJECTION
-  name: Parks (Detailed)
+  name: Parks
   version: 1
   add:
     nest:

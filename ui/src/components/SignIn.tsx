@@ -60,9 +60,15 @@ export function useAccounts(servers: Server[]) {
 export function Account({ id, state, several }: { id: string; state: Ready & { user: NonNullable<Ready['user']> }; several: boolean }) {
   const { user, capabilities } = state;
   const asking = useSignal<Asking | undefined>(undefined);
+  const problem = useSignal<Problem | undefined>(undefined);
   const go = async () => {
-    await signingOut(id, user.id, () => signOut(id));
-    setUser(id, null);
+    problem.value = undefined;
+    try {
+      await signingOut(id, user.id, () => signOut(id));
+      setUser(id, null);
+    } catch (err) {
+      problem.value = { message: toApiError(err).message };
+    }
   };
   const leave = async () => {
     const rows = await rowsAtStake(id, user.id);
@@ -85,6 +91,7 @@ export function Account({ id, state, several }: { id: string; state: Ready & { u
           <LogOut size={14} aria-hidden="true" />
           {TEXT.signOut}
         </button>
+        {problem.value && <Trouble problem={problem.value} />}
       </div>
       {asking.value && <Ask asking={asking.value} onDone={() => (asking.value = undefined)} />}
     </fieldset>

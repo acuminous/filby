@@ -10,6 +10,10 @@ ajvFormats(ajv);
 const validate = ajv.compile(schema);
 const REGION = /^(?!etc\/)[^/]+\//i;
 const UTC = /^utc$/i;
+const ARRAY = /(?:\s+array)?(?:\s*\[\s*\d*\s*\])*\s*$/i;
+const REFUSED_TYPES = [
+  { pattern: /^\s*(?:time(?:\s*\(\s*\d+\s*\)\s*|\s+)with\s+time\s+zone|(?:pg_catalog\s*\.\s*)?timetz(?:\s*\(\s*\d+\s*\))?)$/i, instead: 'TIME or TIMESTAMP WITH TIME ZONE' },
+];
 
 export function validateMigration(filename, script) {
   if (!validate(script)) {
@@ -41,6 +45,21 @@ function isAcceptedTimeZone(timezone) {
   } catch {
     return false;
   }
+}
+
+export function validateFieldTypes(filename, script) {
+  for (const instruction of script) {
+    for (const { name, type } of declaredFields(instruction)) {
+      const refused = REFUSED_TYPES.find(({ pattern }) => pattern.test(type.replace(ARRAY, '')));
+      if (refused) throw new Error(`${filename}: Entity '${instruction.name} v${instruction.version ?? 1}' field '${name}' cannot be '${type}'. Use ${refused.instead}`);
+    }
+  }
+}
+
+function declaredFields({ operation, fields, add }) {
+  const declared = { ADD_ENTITY: fields, ALTER_ENTITY: add }[operation] ?? [];
+  if (Array.isArray(declared)) return declared;
+  return Object.entries(declared).map(([name, definition]) => ({ name, type: typeof definition === 'string' ? definition : definition.type }));
 }
 
 function humanise(filename, script, errors) {

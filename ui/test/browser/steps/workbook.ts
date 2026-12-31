@@ -1,4 +1,4 @@
-import { type Locator, type Page, expect } from '@playwright/test';
+import { type Locator, type Page, type Route, expect } from '@playwright/test';
 
 import type { Environment } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
@@ -78,8 +78,24 @@ export default library()
   .when('she adds $EntityName', async ({ page }, name: string) => {
     await add(page, name);
   })
+  .given('she has been told that $EntityName cannot be opened', async ({ page }, entity: string) => {
+    await adder(page).selectOption({ label: entity });
+    await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toContainText(`${entity} cannot be opened.`);
+  })
+  .when('she tries to add $EntityName', tryToAdd)
   .given(['she has added $EntityNames', 'she has added $EntityName'], async ({ page }, names: string | string[]) => {
     for (const name of [names].flat()) await add(page, name);
+  })
+  .given('the $Field of $EntityName is declared as $FieldType', async ({ page, world }, name: string, entity: string, type: string) => {
+    await page.route(declarationOf(environmentOf(world), entity), async (route: Route) => {
+      const response = await route.fetch();
+      const declaration: { fields: { name: string; type: string }[] } = await response.json();
+      if (!declaration.fields.some((field) => field.name === name)) throw new Error(`${entity} has no field named ${name}`);
+      await route.fulfill({ response, json: { ...declaration, fields: declaration.fields.map((field) => (field.name === name ? { ...field, type } : field)) } });
+    });
+  })
+  .then('she is told that $EntityName cannot be opened, because $Field is $FieldType', async ({ page }, entity: string, name: string, type: string) => {
+    await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toHaveText(`${entity} cannot be opened. ${name} is ${type}.`);
   })
   .then('she is offered $EntityName', async ({ page }, name: string) => {
     await expect.poll(() => offered(page), { message: 'The entities she can add' }).toContain(name);
@@ -254,6 +270,10 @@ async function add(page: Page, name: string) {
   await expect(tab(page, name).getByRole('progressbar'), `The loading of ${name}`).toHaveCount(0);
 }
 
+async function tryToAdd({ page }: Context, name: string) {
+  await adder(page).selectOption({ label: name });
+}
+
 async function offered(page: Page) {
   return (await adder(page).getByRole('option').allTextContents()).slice(1);
 }
@@ -289,4 +309,8 @@ function covered(page: Page) {
     const points = [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((across) => [0.02, 0.5, 0.98].map((down) => [innerWidth * across, innerHeight * down] as const));
     return points.filter(([x, y]) => !document.elementFromPoint(x, y)?.closest('.workbook')).map(([x, y]) => `${Math.round(x)},${Math.round(y)}`);
   });
+}
+
+function declarationOf(environment: Environment, name: string) {
+  return (url: URL) => url.pathname.endsWith(`/servers/${environment.id}/admin/entities/${encodeURIComponent(name)}/v1`);
 }

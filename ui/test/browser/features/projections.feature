@@ -13,11 +13,11 @@ Rule: A projection is found in the list of projections and opened from its row
 
         When she lists the projections
         Then she sees 8 projections, including
-        --------------------------------------------------------------------------------
-        Projection         | Description                                      | Root
-        Beaches v1         | The beaches the parks reach, with their surfaces | Beach v1
-        Parks (Minimal) v1 | Parks alone, for a list or a picker              | Park v1
-        --------------------------------------------------------------------------------
+        ----------------------------------------------------------------------------------------------
+        Projection | Description                                                         | Root
+        Beaches v1 | The beaches the parks reach, with their surfaces                    | Beach v1
+        Tides v1   | High and low tides at each beach, with the height of each in metres | Beach Tide v1
+        ----------------------------------------------------------------------------------------------
 
     Scenario: A projection is opened by its [Part]
 
@@ -41,15 +41,14 @@ Rule: A projection is read as it stood at a change set
 
     Scenario: The timeline lists the change sets that altered a projection, newest first
 
-        When she looks at the Parks (Minimal) v1 projection
+        When she looks at the Catalogue v1 projection
         Then she sees its timeline, newest first
-        --------------------------------------------------------------------------
-        Change set | Description                               | Effective from
-        13         | Park opening dates                        | 1 Feb 2027, 00:00
-        10         | Greenacres sold                           | 1 Jul 2026, 01:00
-        8          | 2026 season and Richmond becomes Skegness | 1 Mar 2026, 00:00
-        3          | Parks                                     | 1 Oct 2024, 01:00
-        --------------------------------------------------------------------------
+        --------------------------------------------------------------
+        Change set | Description                   | Effective from
+        12         | 2027 catalogue and price list | 1 Jan 2027, 00:00
+        7          | 2026 catalogue and price list | 1 Jan 2026, 00:00
+        4          | 2025 catalogue and price list | 1 Jan 2025, 00:00
+        --------------------------------------------------------------
 
     Scenario: A document is listed with the number of rows in each of its nests
 

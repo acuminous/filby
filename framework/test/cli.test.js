@@ -41,6 +41,13 @@ describe('CLI', () => {
       match(stderr, /^migrations\/001\.broken\.yaml: \/0\/operation must be equal to one of the allowed values/m);
     });
 
+    it('reports a field of a type Filby refuses', async () => {
+      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-type']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
+    });
+
     it('reports a directory that cannot be scanned', async () => {
       const { code, stderr } = await fails(['validate', '../examples/migrations', 'test/cli/missing']);
       eq(code, 1);
@@ -58,7 +65,7 @@ describe('CLI', () => {
   describe('preview', () => {
 
     it('prints the SQL the driver would run for every migration in order', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', '../examples/migrations']);
+      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', '../examples/migrations'], { maxBuffer: 16 * 1024 * 1024 });
       eq(stderr, '');
       const directory = path.resolve('../examples/migrations');
       const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
@@ -89,6 +96,13 @@ describe('CLI', () => {
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, `${REFUSED_TIME_ZONES}\n`);
+    });
+
+    it('exits 1 and prints no SQL for a field of a type Filby refuses', async () => {
+      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-type']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
     });
   });
 

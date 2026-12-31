@@ -116,10 +116,10 @@
                 "text": "An enum lists the values a field can take, in the order they sort. The second table lists the fields that use it."
               },
               {
-                "path": "/hooks/httpbin%2Fadd-change-set%2Fparks-minimal-v1",
+                "path": "/hooks/httpbin%2Fadd-change-set%2Fparks-v1",
                 "target": ".hook-page",
                 "title": "Hooks",
-                "text": "A hook tells another system that data has changed. This one sends a webhook when a change set that affects Parks (Minimal) v1 is loaded. The table shows the state of its notifications."
+                "text": "A hook tells another system that data has changed. This one sends a webhook when a change set that affects Parks v1 is loaded. The table shows the state of its notifications."
               },
               {
                 "path": "/releases",

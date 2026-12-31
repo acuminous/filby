@@ -79,6 +79,12 @@ export default library()
     await (await column(page, field)).first().click();
     await page.getByRole('button', { name: 'Hide column', exact: true }).click();
   })
+  .when('she shows the hidden columns', async ({ page }) => {
+    await page.getByRole('button', { name: /^Show \d+ hidden$/ }).click();
+  })
+  .then('the sheet has a $Field column', async ({ page }, field: string) => {
+    await expect(heading(page, field), `The heading ${field}`).toHaveCount(1);
+  })
   .then('the sheet has no $Field column', async ({ page }, field: string) => {
     await expect(grid(page).getByRole('columnheader').first(), 'The first heading of the sheet').toBeVisible();
     await expect(heading(page, field), `The heading ${field}`).toHaveCount(0);

@@ -435,6 +435,21 @@ describe('when the rows in force have changed', () => {
     await waitFor(() => expect(alert()).toBe('The workbook was not restored. Park has different rows in force.'));
   });
 
+  it('leaves out a tab whose entity has gained a field of a type the Workbook cannot edit, names the field, and keeps the other tabs', async () => {
+    const { again, held } = keeping();
+    await work(await open());
+    const widened = park();
+    widened.declaration.fields = [...widened.declaration.fields, field('daily', 'TIME WITH TIME ZONE', { nullable: true })];
+    const { workbook } = await again({ entities: [widened, park('Beach', 2)] });
+    await waitFor(() => expect(alert()).toBe('Park cannot be opened. daily is TIME WITH TIME ZONE.'));
+    await waitFor(() => expect(tabs()).toEqual(['Beach']));
+    await loaded('Beach');
+    expect(sheetOf(workbook(), 'Beach').counts).toEqual({ added: 1, changed: 0, deleted: 0 });
+    await workbook().flush();
+    expect(await held()).toMatchObject([{ tabs: [{ name: 'Beach' }] }]);
+    expect(JSON.stringify(await held())).not.toContain('Park');
+  });
+
   it('counts an entity whose key has another field', async () => {
     const { again } = keeping();
     await work(await open());
@@ -545,6 +560,23 @@ describe('signing out', () => {
     sheetOf(opened.workbook(), 'Park').edit([{ row: 1, column: 1, value: 'Later' }]);
     await opened.workbook().flush();
     expect(await held()).toMatchObject([{ tabs: [{ name: 'Park', kept: { work: { changed: [{ cells: { name: 'Typed' } }, { cells: { name: 'Later' } }] } } }, { name: 'Beach' }] }]);
+  });
+
+  it('says why she is still signed in when she had said yes and the server could not sign her out, and keeps the stored work', async () => {
+    const { held } = keeping();
+    const opened = await open();
+    await work(opened);
+    answering(/\/sign-out$/, async () => {
+      throw new TypeError('Load failed');
+    });
+    signOut();
+    await waitFor(() => expect(dialogue().heading).toBe('Sign out'));
+    dialogue().press('Sign out');
+    expect((await within(screen.getByRole('complementary')).findByRole('alert')).textContent).toBe('Load failed');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    expect(tabs()).toEqual(['Park', 'Beach']);
+    expect(await held()).toHaveLength(1);
   });
 
   it('says 1 row for one', async () => {

@@ -26,6 +26,11 @@
         "description": null
       },
       {
+        "name": "Beach Tide",
+        "version": 1,
+        "description": null
+      },
+      {
         "name": "Grade",
         "version": 1,
         "description": null
@@ -57,6 +62,11 @@
       },
       {
         "name": "Park Amenity",
+        "version": 1,
+        "description": null
+      },
+      {
+        "name": "Park Map Pin",
         "version": 1,
         "description": null
       },
@@ -214,11 +224,11 @@
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -278,12 +288,64 @@
       "checks": [],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Beach%20Tide/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Beach Tide",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "beach_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "at",
+          "type": "TIMESTAMP WITH TIME ZONE",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "tide",
+          "type": "tide",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "height",
+          "type": "NUMERIC(3,1)",
+          "json": "number",
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Tides",
+          "version": 1
         }
       ]
     }
@@ -330,11 +392,11 @@
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -577,6 +639,14 @@
           "key": false,
           "nullable": false,
           "since": null
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
         }
       ],
       "checks": [],
@@ -594,11 +664,11 @@
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -634,11 +704,51 @@
       "checks": [],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
+          "version": 2
+        }
+      ]
+    }
+  },
+  "/servers/example/admin/entities/Park%20Map%20Pin/v1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Park Map Pin",
+      "version": 1,
+      "description": null,
+      "fields": [
+        {
+          "name": "park_code",
+          "type": "TEXT",
+          "json": null,
+          "key": true,
+          "nullable": false,
+          "since": null
+        },
+        {
+          "name": "marker",
+          "type": "JSONB",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        }
+      ],
+      "checks": [],
+      "projections": [
+        {
+          "name": "Parks",
+          "version": 1
+        },
+        {
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -674,11 +784,11 @@
       "checks": [],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -759,11 +869,11 @@
       ],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -828,7 +938,7 @@
       ],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
         }
       ]
@@ -844,8 +954,8 @@
         "id": 14,
         "effective": "2027-03-01T00:00:00.000Z",
         "description": "Seasons by year",
-        "lastModified": "2026-12-01T20:55:09.350Z",
-        "entityTag": "41d30460192a4b7f9ba9",
+        "lastModified": "2026-12-31T09:17:25.003Z",
+        "entityTag": "021b144ccf154ac7b4cf",
         "migration": {
           "name": "0013.seasons-by-year.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0013.seasons-by-year.yaml"
@@ -922,6 +1032,14 @@
           "since": null
         },
         {
+          "name": "also_known_as",
+          "type": "TEXT[]",
+          "json": null,
+          "key": false,
+          "nullable": false,
+          "since": null
+        },
+        {
           "name": "opened",
           "type": "DATE",
           "json": null,
@@ -938,16 +1056,12 @@
       ],
       "projections": [
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 1
         },
         {
-          "name": "Parks (Detailed)",
+          "name": "Parks",
           "version": 2
-        },
-        {
-          "name": "Parks (Minimal)",
-          "version": 1
         }
       ]
     }
@@ -966,7 +1080,8 @@
         "town": "Skegness",
         "county": "Lincolnshire",
         "postcode": "PE25 2SE",
-        "region": "Midlands"
+        "region": "Midlands",
+        "also_known_as": []
       }
     ]
   },
@@ -980,8 +1095,8 @@
         "id": 3,
         "effective": "2024-10-01T00:00:00.000Z",
         "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38",
+        "lastModified": "2026-12-31T09:17:24.874Z",
+        "entityTag": "d459adb4682b4d1b82c0",
         "migration": {
           "name": "0002.parks.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml"
@@ -993,8 +1108,8 @@
         "id": 8,
         "effective": "2026-03-01T00:00:00.000Z",
         "description": "2026 season and Richmond becomes Skegness",
-        "lastModified": "2026-12-01T20:55:09.317Z",
-        "entityTag": "487e247f24ee457c88fb",
+        "lastModified": "2026-12-31T09:17:24.927Z",
+        "entityTag": "8cc842cb7e904f368fa5",
         "migration": {
           "name": "0007.season-2026.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0007.season-2026.yaml"
@@ -1006,8 +1121,8 @@
         "id": 10,
         "effective": "2026-07-01T00:00:00.000Z",
         "description": "Greenacres sold",
-        "lastModified": "2026-12-01T20:55:09.323Z",
-        "entityTag": "2a6e43b92cb54b238f78",
+        "lastModified": "2026-12-31T09:17:24.938Z",
+        "entityTag": "2054e627480248db9ce1",
         "migration": {
           "name": "0009.greenacres-sold.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0009.greenacres-sold.yaml"
@@ -1019,8 +1134,8 @@
         "id": 13,
         "effective": "2027-02-01T00:00:00.000Z",
         "description": "Park opening dates",
-        "lastModified": "2026-12-01T20:55:09.340Z",
-        "entityTag": "f8b4b4a6221b49d1b1eb",
+        "lastModified": "2026-12-31T09:17:24.962Z",
+        "entityTag": "a968bd737f704021b50e",
         "migration": {
           "name": "0012.park-opening-dates.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0012.park-opening-dates.yaml"
@@ -1040,8 +1155,8 @@
         "id": 3,
         "effective": "2024-10-01T00:00:00.000Z",
         "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38",
+        "lastModified": "2026-12-31T09:17:24.874Z",
+        "entityTag": "d459adb4682b4d1b82c0",
         "migration": {
           "name": "0002.parks.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0002.parks.yaml"
@@ -1053,8 +1168,8 @@
         "id": 8,
         "effective": "2026-03-01T00:00:00.000Z",
         "description": "2026 season and Richmond becomes Skegness",
-        "lastModified": "2026-12-01T20:55:09.317Z",
-        "entityTag": "487e247f24ee457c88fb",
+        "lastModified": "2026-12-31T09:17:24.927Z",
+        "entityTag": "8cc842cb7e904f368fa5",
         "migration": {
           "name": "0007.season-2026.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0007.season-2026.yaml"
@@ -1083,7 +1198,8 @@
           "town": "Porthmadog",
           "county": "Gwynedd",
           "postcode": "LL49 9YF",
-          "region": "Wales"
+          "region": "Wales",
+          "also_known_as": []
         }
       }
     ]
@@ -1104,7 +1220,8 @@
           "town": "Skegness",
           "county": "Lincolnshire",
           "postcode": "PE25 2SE",
-          "region": "Midlands"
+          "region": "Midlands",
+          "also_known_as": []
         },
         "previous": {
           "code": "RI",
@@ -1113,7 +1230,8 @@
           "town": "Skegness",
           "county": "Lincolnshire",
           "postcode": "PE25 2SE",
-          "region": "Midlands"
+          "region": "Midlands",
+          "also_known_as": []
         }
       }
     ]
@@ -1467,6 +1585,20 @@
         ]
       },
       {
+        "name": "tide",
+        "declaredName": "Tide",
+        "values": [
+          {
+            "value": "High",
+            "since": null
+          },
+          {
+            "value": "Low",
+            "since": null
+          }
+        ]
+      },
+      {
         "name": "vat_code",
         "declaredName": "VAT Code",
         "values": [
@@ -1523,11 +1655,11 @@
         "projection": null
       },
       {
-        "name": "httpbin/add-change-set/parks-minimal-v1",
+        "name": "httpbin/add-change-set/parks-v1",
         "description": null,
         "event": "ADD_CHANGE_SET",
         "projection": {
-          "name": "Parks (Minimal)",
+          "name": "Parks",
           "version": 1
         }
       },
@@ -1539,17 +1671,17 @@
       }
     ]
   },
-  "/servers/example/admin/hooks/httpbin%2Fadd-change-set%2Fparks-minimal-v1": {
+  "/servers/example/admin/hooks/httpbin%2Fadd-change-set%2Fparks-v1": {
     "status": 200,
     "headers": {
       "content-type": "application/json"
     },
     "body": {
-      "name": "httpbin/add-change-set/parks-minimal-v1",
+      "name": "httpbin/add-change-set/parks-v1",
       "description": null,
       "event": "ADD_CHANGE_SET",
       "projection": {
-        "name": "Parks (Minimal)",
+        "name": "Parks",
         "version": 1
       }
     }
@@ -1606,29 +1738,29 @@
         }
       },
       {
-        "name": "Parks (Detailed)",
+        "name": "Parks",
         "version": 1,
-        "description": "Parks with their amenities and beach routes in full, seasons, and the models they sell with each model's offers",
+        "description": "Parks with their map pin, their amenities and beach routes in full, seasons, and the models they sell with each model's offers",
         "root": {
           "name": "Park",
           "version": 1
         }
       },
       {
-        "name": "Parks (Detailed)",
+        "name": "Parks",
         "version": 2,
-        "description": "Parks with their amenities and beach routes in full, a season for each year, and the models they sell with each model's offers",
+        "description": "Parks with their map pin, their amenities and beach routes in full, a season for each year, and the models they sell with each model's offers",
         "root": {
           "name": "Park",
           "version": 1
         }
       },
       {
-        "name": "Parks (Minimal)",
+        "name": "Tides",
         "version": 1,
-        "description": "Parks alone, for a list or a picker",
+        "description": "High and low tides at each beach, with the height of each in metres",
         "root": {
-          "name": "Park",
+          "name": "Beach Tide",
           "version": 1
         }
       },
@@ -1781,8 +1913,8 @@
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2",
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf",
         "migration": {
           "name": "0003.catalogue-2025.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0003.catalogue-2025.yaml"
@@ -1792,8 +1924,8 @@
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32",
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821",
         "migration": {
           "name": "0006.catalogue-2026.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0006.catalogue-2026.yaml"
@@ -1803,8 +1935,8 @@
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d",
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58",
         "migration": {
           "name": "0011.catalogue-2027.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0011.catalogue-2027.yaml"
@@ -1966,8 +2098,8 @@
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2",
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf",
         "migration": {
           "name": "0003.catalogue-2025.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0003.catalogue-2025.yaml"
@@ -1977,8 +2109,8 @@
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32",
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821",
         "migration": {
           "name": "0006.catalogue-2026.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0006.catalogue-2026.yaml"
@@ -1988,8 +2120,8 @@
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d",
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58",
         "migration": {
           "name": "0011.catalogue-2027.yaml",
           "url": "https://github.com/acuminous/filby/blob/main/examples/migrations/0011.catalogue-2027.yaml"
@@ -2016,7 +2148,7 @@
                 "name": "Amenities",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:12.794Z",
+              "lastDelivered": "2026-12-31T09:17:26.432Z",
               "pending": []
             },
             {
@@ -2024,7 +2156,7 @@
                 "name": "Beaches",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.191Z",
+              "lastDelivered": "2026-12-31T09:17:26.452Z",
               "pending": []
             },
             {
@@ -2032,7 +2164,7 @@
                 "name": "Catalogue",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.598Z",
+              "lastDelivered": "2026-12-31T09:17:26.466Z",
               "pending": []
             },
             {
@@ -2040,7 +2172,7 @@
                 "name": "Grades",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.429Z",
+              "lastDelivered": "2026-12-31T09:17:26.462Z",
               "pending": []
             },
             {
@@ -2048,31 +2180,31 @@
                 "name": "Models",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.718Z",
+              "lastDelivered": "2026-12-31T09:17:26.470Z",
               "pending": []
             },
             {
               "projection": {
-                "name": "Parks (Detailed)",
+                "name": "Parks",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:14.139Z",
+              "lastDelivered": "2026-12-31T09:17:26.477Z",
               "pending": []
             },
             {
               "projection": {
-                "name": "Parks (Detailed)",
+                "name": "Parks",
                 "version": 2
               },
-              "lastDelivered": "2026-12-01T20:55:14.371Z",
+              "lastDelivered": "2026-12-31T09:17:26.484Z",
               "pending": []
             },
             {
               "projection": {
-                "name": "Parks (Minimal)",
+                "name": "Tides",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:14.022Z",
+              "lastDelivered": "2026-12-31T09:17:26.487Z",
               "pending": []
             },
             {
@@ -2080,16 +2212,16 @@
                 "name": "VAT Rates",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.310Z",
+              "lastDelivered": "2026-12-31T09:17:26.457Z",
               "pending": []
             }
           ]
         },
         {
-          "name": "httpbin/add-change-set/parks-minimal-v1",
+          "name": "httpbin/add-change-set/parks-v1",
           "event": "ADD_CHANGE_SET",
           "projection": {
-            "name": "Parks (Minimal)",
+            "name": "Parks",
             "version": 1
           },
           "subscribers": 1,
@@ -2097,10 +2229,10 @@
           "deliveries": [
             {
               "projection": {
-                "name": "Parks (Minimal)",
+                "name": "Parks",
                 "version": 1
               },
-              "lastDelivered": "2026-12-01T20:55:13.903Z",
+              "lastDelivered": "2026-12-31T09:19:01.360Z",
               "pending": []
             }
           ]
@@ -2114,10 +2246,10 @@
           "deliveries": [
             {
               "projection": {
-                "name": "Parks (Detailed)",
+                "name": "Parks",
                 "version": 2
               },
-              "lastDelivered": "2026-12-01T20:55:14.256Z",
+              "lastDelivered": "2026-12-31T09:17:26.480Z",
               "pending": []
             }
           ]
@@ -2133,12 +2265,9 @@
         "instance": {
           "started": true,
           "poller": "idle",
-          "lastSuccessfulPollAt": "2026-12-01T23:04:22.340Z",
+          "lastSuccessfulPollAt": "2026-12-31T09:20:53.341Z",
           "failuresSinceLastSuccess": 0,
-          "lastError": {
-            "at": "2026-12-01T20:55:07.793Z",
-            "message": "relation \"fby_enum\" does not exist"
-          }
+          "lastError": null
         }
       }
     }
@@ -2153,8 +2282,8 @@
         "id": 3,
         "effective": "2024-10-01T00:00:00.000Z",
         "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38"
+        "lastModified": "2026-12-31T09:17:24.874Z",
+        "entityTag": "d459adb4682b4d1b82c0"
       }
     ]
   },
@@ -2168,8 +2297,8 @@
         "id": 3,
         "effective": "2024-10-01T00:00:00.000Z",
         "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38"
+        "lastModified": "2026-12-31T09:17:24.874Z",
+        "entityTag": "d459adb4682b4d1b82c0"
       }
     ]
   },
@@ -2183,22 +2312,22 @@
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2"
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf"
       },
       {
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32"
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821"
       },
       {
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d"
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58"
       }
     ]
   },
@@ -2212,22 +2341,22 @@
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2"
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf"
       },
       {
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32"
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821"
       },
       {
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d"
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58"
       }
     ]
   },
@@ -2241,26 +2370,26 @@
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2"
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf"
       },
       {
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32"
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821"
       },
       {
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d"
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58"
       }
     ]
   },
-  "/servers/example/api/changelog?projection=Parks+%28Detailed%29&version=2": {
+  "/servers/example/api/changelog?projection=Parks&version=2": {
     "status": 200,
     "headers": {
       "content-type": "application/json"
@@ -2270,100 +2399,79 @@
         "id": 3,
         "effective": "2024-10-01T00:00:00.000Z",
         "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38"
+        "lastModified": "2026-12-31T09:17:24.874Z",
+        "entityTag": "d459adb4682b4d1b82c0"
       },
       {
         "id": 4,
         "effective": "2025-01-01T00:00:00.000Z",
         "description": "2025 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.296Z",
-        "entityTag": "4b7ceefb40b84d2286a2"
+        "lastModified": "2026-12-31T09:17:24.894Z",
+        "entityTag": "7a0f7c0326d34eac89bf"
       },
       {
         "id": 6,
         "effective": "2025-06-01T00:00:00.000Z",
         "description": "Summer offers",
-        "lastModified": "2026-12-01T20:55:09.309Z",
-        "entityTag": "42e04b9d515a4899a730"
+        "lastModified": "2026-12-31T09:17:24.914Z",
+        "entityTag": "54321e797775427082ae"
       },
       {
         "id": 7,
         "effective": "2026-01-01T00:00:00.000Z",
         "description": "2026 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.312Z",
-        "entityTag": "ae7961cd67994993ab32"
+        "lastModified": "2026-12-31T09:17:24.919Z",
+        "entityTag": "1252dd3938134284b821"
       },
       {
         "id": 8,
         "effective": "2026-03-01T00:00:00.000Z",
         "description": "2026 season and Richmond becomes Skegness",
-        "lastModified": "2026-12-01T20:55:09.317Z",
-        "entityTag": "487e247f24ee457c88fb"
+        "lastModified": "2026-12-31T09:17:24.927Z",
+        "entityTag": "8cc842cb7e904f368fa5"
       },
       {
         "id": 10,
         "effective": "2026-07-01T00:00:00.000Z",
         "description": "Greenacres sold",
-        "lastModified": "2026-12-01T20:55:09.323Z",
-        "entityTag": "2a6e43b92cb54b238f78"
+        "lastModified": "2026-12-31T09:17:24.938Z",
+        "entityTag": "2054e627480248db9ce1"
       },
       {
         "id": 12,
         "effective": "2027-01-01T00:00:00.000Z",
         "description": "2027 catalogue and price list",
-        "lastModified": "2026-12-01T20:55:09.330Z",
-        "entityTag": "1dba4385a0714fef8b7d"
+        "lastModified": "2026-12-31T09:17:24.949Z",
+        "entityTag": "64f732da3bea434c8d58"
       },
       {
         "id": 13,
         "effective": "2027-02-01T00:00:00.000Z",
         "description": "Park opening dates",
-        "lastModified": "2026-12-01T20:55:09.340Z",
-        "entityTag": "f8b4b4a6221b49d1b1eb"
+        "lastModified": "2026-12-31T09:17:24.962Z",
+        "entityTag": "a968bd737f704021b50e"
       },
       {
         "id": 14,
         "effective": "2027-03-01T00:00:00.000Z",
         "description": "Seasons by year",
-        "lastModified": "2026-12-01T20:55:09.350Z",
-        "entityTag": "41d30460192a4b7f9ba9"
+        "lastModified": "2026-12-31T09:17:25.003Z",
+        "entityTag": "021b144ccf154ac7b4cf"
       }
     ]
   },
-  "/servers/example/api/changelog?projection=Parks+%28Minimal%29&version=1": {
+  "/servers/example/api/changelog?projection=Tides&version=1": {
     "status": 200,
     "headers": {
       "content-type": "application/json"
     },
     "body": [
       {
-        "id": 3,
-        "effective": "2024-10-01T00:00:00.000Z",
-        "description": "Parks",
-        "lastModified": "2026-12-01T20:55:09.285Z",
-        "entityTag": "3fc97b8f33fc491e8d38"
-      },
-      {
-        "id": 8,
-        "effective": "2026-03-01T00:00:00.000Z",
-        "description": "2026 season and Richmond becomes Skegness",
-        "lastModified": "2026-12-01T20:55:09.317Z",
-        "entityTag": "487e247f24ee457c88fb"
-      },
-      {
-        "id": 10,
-        "effective": "2026-07-01T00:00:00.000Z",
-        "description": "Greenacres sold",
-        "lastModified": "2026-12-01T20:55:09.323Z",
-        "entityTag": "2a6e43b92cb54b238f78"
-      },
-      {
-        "id": 13,
-        "effective": "2027-02-01T00:00:00.000Z",
-        "description": "Park opening dates",
-        "lastModified": "2026-12-01T20:55:09.340Z",
-        "entityTag": "f8b4b4a6221b49d1b1eb"
+        "id": 15,
+        "effective": "2027-03-01T00:00:00.000Z",
+        "description": "2027 tide times",
+        "lastModified": "2026-12-31T09:17:25.003Z",
+        "entityTag": "ac71b113d04442de91d9"
       }
     ]
   },
@@ -2377,29 +2485,29 @@
         "id": 1,
         "effective": "2010-01-01T00:00:00.000Z",
         "description": "VAT rates at the start of 2010",
-        "lastModified": "2026-12-01T20:55:09.278Z",
-        "entityTag": "375122b5fd8648328d1d"
+        "lastModified": "2026-12-31T09:17:24.864Z",
+        "entityTag": "ed2c04d3a09f4082ace8"
       },
       {
         "id": 2,
         "effective": "2011-01-04T00:00:00.000Z",
         "description": "Standard rate rises to 20%",
-        "lastModified": "2026-12-01T20:55:09.278Z",
-        "entityTag": "8fea6386f87747a0b6b1"
+        "lastModified": "2026-12-31T09:17:24.864Z",
+        "entityTag": "ebf4988309384b4493d5"
       },
       {
         "id": 9,
         "effective": "2026-06-24T23:00:00.000Z",
         "description": "Add family attraction rate",
-        "lastModified": "2026-12-01T20:55:09.321Z",
-        "entityTag": "d038ae9b51e3422a9591"
+        "lastModified": "2026-12-31T09:17:24.933Z",
+        "entityTag": "8115e991a658448299b7"
       },
       {
         "id": 11,
         "effective": "2026-09-01T23:00:00.000Z",
         "description": "Temporary attraction rate ends",
-        "lastModified": "2026-12-01T20:55:09.327Z",
-        "entityTag": "d7dc891a7cf94387bedc"
+        "lastModified": "2026-12-31T09:17:24.946Z",
+        "entityTag": "9b989aca3cd044d7a1aa"
       }
     ]
   },

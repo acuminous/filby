@@ -72,23 +72,28 @@ Rule: An arrow at each side counts the columns that are off screen
 
         Given her window is 1280 by 720
         And she has added Model
-        Then she is told that there are 4 more columns to the right
+        Then she is told that there are 5 more columns to the right
         When she follows the arrow to the right
-        Then she is told that there are 3 more columns to the right
+        Then she is told that there are 4 more columns to the right
         And she is told that there is 1 more column to the left
 
-Rule: An entity opens as she last left it
+Rule: An entity opens with the widths and zoom she last left it with, and with every column shown
 
-    Scenario: Widths, hidden columns and zoom are kept when the page is opened again
+    Scenario: Widths and zoom are kept when the page is opened again
 
         Given she has added Park
         And she has dragged the edge of the name heading to the right
-        And she has hidden the region column
         And she has zoomed the sheet to 150%
         When she opens the page again
         Then the name column is wider than the address column
-        And the sheet has no region column
         And the sheet is zoomed to 150%
+
+    Scenario: A hidden column is shown when the page is opened again
+
+        Given she has added Park
+        And she has hidden the region column
+        When she opens the page again
+        Then the sheet has a region column
 
 Rule: Zoom keeps each heading over its column and each row number beside its row
 

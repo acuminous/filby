@@ -355,6 +355,81 @@ Rule: Copy writes a list in braces, as the database does, and paste reads the sa
         Rocky
         -----
 
+Rule: A list of text takes whatever she types, such as the other names a park is known by
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: The names are in the order of the list
+
+        Then the also_known_as of CT lists
+        ------------
+        Heads of Ayr
+        Dunure Shore
+        ------------
+
+    Scenario: A park with no other name has an empty list
+
+        Then the also_known_as of PV is an empty list
+
+    Scenario: A name she types goes to the end
+
+        Given she has opened the list of the also_known_as of CT
+        When she adds the name Ayr Bay to the list
+        And she finishes the list
+        Then the also_known_as of CT lists
+        ------------
+        Heads of Ayr
+        Dunure Shore
+        Ayr Bay
+        ------------
+        And the also_known_as of CT is dark
+
+    Scenario: A name with a comma in it is one value
+
+        Given she has opened the list of the also_known_as of PV
+        When she adds the name Primrose Valley, Filey to the list
+        And she finishes the list
+        And she selects the also_known_as of PV
+        Then the bar above the sheet lists
+        ----------------------
+        Primrose Valley, Filey
+        ----------------------
+
+    Scenario: A name she has typed but not added is kept when she finishes
+
+        Given she has opened the list of the also_known_as of PV
+        When she types Filey Bay
+        And she finishes the list
+        Then the also_known_as of PV lists
+        ---------
+        Filey Bay
+        ---------
+
+    Scenario: A name is changed where it stands
+
+        Given she has opened the list of the also_known_as of CT
+        When she changes the second name to Dunure
+        And she finishes the list
+        Then the also_known_as of CT lists
+        ------------
+        Heads of Ayr
+        Dunure
+        ------------
+
+    Scenario: A name with a comma in it is copied in quotes
+
+        Given she has opened the list of the also_known_as of PV
+        And she has added the name Primrose Valley, Filey to the list
+        And she has finished the list
+        When she selects the also_known_as of PV
+        And she copies what she has selected
+        Then a spreadsheet receives the cells
+        --------------------------
+        {"Primrose Valley, Filey"}
+        --------------------------
+
 Rule: A changed list is a changed row of the change set
 
     Background:

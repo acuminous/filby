@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { findingFor } from '../../../src/workbook/grid/editing';
-import { NOTHING, beside, foundIn, indexOf, matchAt, replace, search, searching } from '../../../src/workbook/grid/finding';
-import { CODE, DETAILS, GRADE, NAME, PRICE, TAGS, loadedSheet } from '../fixtures';
+import { NOTHING, beside, columnsOf, foundIn, indexOf, matchAt, replace, search, searching } from '../../../src/workbook/grid/finding';
+import { CODE, DETAILS, GRADE, NAME, OPEN, PRICE, SEASON, TAGS, loadedSheet } from '../fixtures';
 
 const [DC, GS, PR, RP] = [0, 1, 2, 3];
 const PARKS = [
@@ -14,8 +14,11 @@ const PARKS = [
 
 const pressed = (key: string, held: Partial<KeyboardEvent> = {}) => ({ key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...held });
 
+const EVERY = [CODE, SEASON, NAME, GRADE, PRICE, OPEN, DETAILS, TAGS];
+const anyCase = (text: string, column?: number) => ({ text, columns: column === undefined ? EVERY : [column], matchCase: false });
+
 function matches(sheet: ReturnType<typeof loadedSheet>, text: string, column?: number, rows = sheet.rows) {
-  const found = search(sheet, rows, { text, column });
+  const found = search(sheet, rows, anyCase(text, column));
   return found.codes.map((_, index) => matchAt(found, index)).map((match) => `${match?.position}:${match?.column}`);
 }
 
@@ -26,6 +29,27 @@ describe('a search', () => {
 
   it('looks in one column when it is given one', () => {
     expect(matches(loadedSheet(PARKS), 'sands', NAME)).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`]);
+  });
+
+  it('looks in the columns it is given and in no other, in the order of the sheet however they are listed', () => {
+    const sheet = loadedSheet(PARKS);
+    const found = search(sheet, sheet.rows, { text: 'a', columns: [TAGS, GRADE, TAGS], matchCase: false });
+    expect(found.codes.map((_, index) => matchAt(found, index)).map((match) => `${match?.position}:${match?.column}`)).toEqual([`${DC}:${GRADE}`, `${DC}:${TAGS}`, `${PR}:${GRADE}`, `${RP}:${TAGS}`]);
+    expect(search(sheet, sheet.rows, { text: 'a', columns: [], matchCase: false }).codes).toEqual([]);
+  });
+
+  it('finds only text in the case it is given when it must match case', () => {
+    const sheet = loadedSheet(PARKS);
+    const found = search(sheet, sheet.rows, { text: 'Sands', columns: EVERY, matchCase: true });
+    expect(found.codes.map((_, index) => matchAt(found, index)).map((match) => `${match?.position}:${match?.column}`)).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`]);
+    expect(search(sheet, sheet.rows, { text: 'sands', columns: [GRADE, NAME], matchCase: true }).codes).toEqual([]);
+    expect(search(sheet, sheet.rows, { text: 'a', columns: [GRADE], matchCase: true }).codes).toEqual([]);
+  });
+
+  it('says which columns hold a match', () => {
+    const sheet = loadedSheet(PARKS);
+    expect([...columnsOf(search(sheet, sheet.rows, anyCase('sands')))]).toEqual([NAME, TAGS]);
+    expect([...columnsOf(NOTHING)]).toEqual([]);
   });
 
   it('reads the text as it is written and not as a pattern', () => {
@@ -72,7 +96,7 @@ describe('a search', () => {
 
   it('pauses between runs of rows, and finds the same in the end', () => {
     const sheet = loadedSheet(Array.from({ length: 1000 }, (_, index) => ({ Code: `P${index}`, Season: 2026, Name: index % 2 ? 'Odd' : 'Even' })));
-    const run = searching(sheet, sheet.rows, { text: 'odd' });
+    const run = searching(sheet, sheet.rows, anyCase('odd'));
     let pauses = 0;
     let step = run.next();
     while (!step.done) {
@@ -81,13 +105,13 @@ describe('a search', () => {
     }
     expect(pauses).toBeGreaterThan(1);
     expect(step.value.codes).toHaveLength(500);
-    expect(step.value).toEqual(search(sheet, sheet.rows, { text: 'odd' }));
+    expect(step.value).toEqual(search(sheet, sheet.rows, anyCase('odd')));
   });
 });
 
 describe('the matches', () => {
   const sheet = loadedSheet(PARKS);
-  const found = search(sheet, sheet.rows, { text: 'sands' });
+  const found = search(sheet, sheet.rows, anyCase('sands'));
 
   it('number the cell she is on, or give -1 when it is not a match', () => {
     expect(indexOf(found, { position: PR, column: NAME })).toBe(1);
@@ -123,33 +147,41 @@ describe('the matches', () => {
 describe('a replacement', () => {
   it('changes each occurrence in the matched cells, in one step that one undo reverses', () => {
     const sheet = loadedSheet([...PARKS, { Code: 'SS', Season: 2026, Name: 'Sands by the sands' }]);
-    const found = search(sheet, sheet.rows, { text: 'sands', column: NAME });
-    expect(replace(sheet, sheet.rows, found, found.codes.keys(), 'sands', 'Bay')).toEqual({ cells: 3, written: 3, columns: [NAME] });
+    const found = search(sheet, sheet.rows, anyCase('sands', NAME));
+    expect(replace(sheet, sheet.rows, found, found.codes.keys(), { text: 'sands', matchCase: false }, 'Bay')).toEqual({ cells: 3, written: 3, columns: [NAME] });
     expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(4, NAME)]).toEqual(['Golden Bay', 'Primrose Valley (Bay)', 'Bay by the Bay']);
     sheet.undo();
     expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(4, NAME)]).toEqual(['Golden Sands', 'Primrose Valley (Sands)', 'Sands by the sands']);
     expect(sheet.canUndo).toBe(false);
   });
 
+  it('leaves an occurrence in another case alone when it must match case, in a cell it changes', () => {
+    const sheet = loadedSheet([...PARKS, { Code: 'SS', Season: 2026, Name: 'Sands by the sands' }]);
+    const query = { text: 'Sands', columns: EVERY, matchCase: true };
+    const found = search(sheet, sheet.rows, query);
+    expect(replace(sheet, sheet.rows, found, found.codes.keys(), query, 'Bay')).toMatchObject({ cells: 3, written: 3 });
+    expect([sheet.value(GS, NAME), sheet.value(4, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Bay by the sands', '{sands}']);
+  });
+
   it('changes only the matches it is asked to', () => {
     const sheet = loadedSheet(PARKS);
-    const found = search(sheet, sheet.rows, { text: 'sands' });
-    expect(replace(sheet, sheet.rows, found, [1], 'sands', 'Bay')).toEqual({ cells: 1, written: 1, columns: [NAME] });
+    const found = search(sheet, sheet.rows, anyCase('sands'));
+    expect(replace(sheet, sheet.rows, found, [1], { text: 'sands', matchCase: false }, 'Bay')).toEqual({ cells: 1, written: 1, columns: [NAME] });
     expect([sheet.value(GS, NAME), sheet.value(PR, NAME)]).toEqual(['Golden Sands', 'Primrose Valley (Bay)']);
   });
 
   it('writes the replacement as it is typed, whatever it holds', () => {
     const sheet = loadedSheet(PARKS);
-    const found = search(sheet, sheet.rows, { text: 'cliffs' });
-    replace(sheet, sheet.rows, found, found.codes.keys(), 'cliffs', '$& $1 Cliffs');
+    const found = search(sheet, sheet.rows, anyCase('cliffs'));
+    replace(sheet, sheet.rows, found, found.codes.keys(), { text: 'cliffs', matchCase: false }, '$& $1 Cliffs');
     expect(sheet.value(DC, NAME)).toBe('Devon $& $1 Cliffs');
   });
 
   it('leaves the key of a row in force and a deleted row alone, and counts them', () => {
     const sheet = loadedSheet(PARKS);
     sheet.deleteRows([PR]);
-    const found = search(sheet, sheet.rows, { text: 's' });
-    const done = replace(sheet, sheet.rows, found, found.codes.keys(), 's', 'z');
+    const found = search(sheet, sheet.rows, anyCase('s'));
+    const done = replace(sheet, sheet.rows, found, found.codes.keys(), { text: 's', matchCase: false }, 'z');
     expect(done).toEqual({ cells: 6, written: 4, columns: [NAME, TAGS] });
     expect([sheet.value(GS, CODE), sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(DC, TAGS)]).toEqual(['GS', 'Golden zandz', 'Primrose Valley (Sands)', '{zea,cliff}']);
   });
@@ -157,8 +189,8 @@ describe('a replacement', () => {
   it('replaces inside each value of a list and writes the list again', () => {
     const sheet = loadedSheet(PARKS);
     sheet.edit([{ row: GS, column: TAGS, value: '{"sea view",NULL,sea}' }]);
-    const found = search(sheet, sheet.rows, { text: 'sea', column: TAGS });
-    const done = replace(sheet, sheet.rows, found, found.codes.keys(), 'sea', 'a, b');
+    const found = search(sheet, sheet.rows, anyCase('sea', TAGS));
+    const done = replace(sheet, sheet.rows, found, found.codes.keys(), { text: 'sea', matchCase: false }, 'a, b');
     expect(done).toMatchObject({ cells: 2, written: 2 });
     expect([sheet.value(DC, TAGS), sheet.value(GS, TAGS)]).toEqual(['{"a, b",cliff}', '{"a, b view",NULL,"a, b"}']);
   });
@@ -167,32 +199,32 @@ describe('a replacement', () => {
     const sheet = loadedSheet(PARKS);
     const [row] = sheet.addRows(null).added as [number];
     sheet.edit([{ row, column: CODE, value: 'GS2' }]);
-    const found = search(sheet, sheet.rows, { text: 'gs', column: CODE });
-    expect(replace(sheet, sheet.rows, found, found.codes.keys(), 'gs', 'XX')).toMatchObject({ cells: 2, written: 1 });
+    const found = search(sheet, sheet.rows, anyCase('gs', CODE));
+    expect(replace(sheet, sheet.rows, found, found.codes.keys(), { text: 'gs', matchCase: false }, 'XX')).toMatchObject({ cells: 2, written: 1 });
     expect(sheet.value(row, CODE)).toBe('XX2');
   });
 
   it('is refused for a cell where it gives a value outside the list of an enum, and takes the spelling the enum declares', () => {
     const sheet = loadedSheet(PARKS);
-    const outside = search(sheet, sheet.rows, { text: 'a', column: GRADE });
-    expect(replace(sheet, sheet.rows, outside, outside.codes.keys(), 'a', 'Z')).toEqual({ cells: 2, written: 0, columns: [] });
+    const outside = search(sheet, sheet.rows, anyCase('a', GRADE));
+    expect(replace(sheet, sheet.rows, outside, outside.codes.keys(), { text: 'a', matchCase: false }, 'Z')).toEqual({ cells: 2, written: 0, columns: [] });
     expect(sheet.value(DC, GRADE)).toBe('A');
-    const inside = search(sheet, sheet.rows, { text: 'a', column: GRADE });
-    expect(replace(sheet, sheet.rows, inside, inside.codes.keys(), 'a', 'c')).toEqual({ cells: 2, written: 2, columns: [GRADE] });
+    const inside = search(sheet, sheet.rows, anyCase('a', GRADE));
+    expect(replace(sheet, sheet.rows, inside, inside.codes.keys(), { text: 'a', matchCase: false }, 'c')).toEqual({ cells: 2, written: 2, columns: [GRADE] });
     expect([sheet.value(DC, GRADE), sheet.value(PR, GRADE)]).toEqual(['C', 'C']);
   });
 
   it('is refused for a cell where it leaves JSON that cannot be read', () => {
     const sheet = loadedSheet(PARKS);
-    const found = search(sheet, sheet.rows, { text: 'true}' });
-    expect(replace(sheet, sheet.rows, found, found.codes.keys(), 'true}', 'true')).toEqual({ cells: 1, written: 0, columns: [] });
+    const found = search(sheet, sheet.rows, anyCase('true}'));
+    expect(replace(sheet, sheet.rows, found, found.codes.keys(), { text: 'true}', matchCase: false }, 'true')).toEqual({ cells: 1, written: 0, columns: [] });
     expect(sheet.value(DC, DETAILS)).toBe('{"pool":true}');
   });
 
   it('leaves a cell blank when nothing is left of its value', () => {
     const sheet = loadedSheet(PARKS);
-    const found = search(sheet, sheet.rows, { text: '8.00' });
-    replace(sheet, sheet.rows, found, found.codes.keys(), '8.00', '');
+    const found = search(sheet, sheet.rows, anyCase('8.00'));
+    replace(sheet, sheet.rows, found, found.codes.keys(), { text: '8.00', matchCase: false }, '');
     expect(sheet.value(GS, PRICE)).toBeNull();
   });
 });

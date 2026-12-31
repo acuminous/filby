@@ -5,7 +5,7 @@ import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
 import TestFilby from './TestFilby.js';
-import { until, once } from './until.js';
+import { until, once, reportNotifications } from './until.js';
 
 const config = {
   notifications: {
@@ -22,6 +22,7 @@ describe('Status', () => {
 
   before(async () => {
     filby = new TestFilby(config);
+    reportNotifications(filby);
     await filby.reset();
   });
 
@@ -531,9 +532,9 @@ describe('Status', () => {
 
   async function addNotifications(...notifications) {
     await filby.withTransaction(async (tx) => {
-      for (const { hook, projection: [name, version], status = 'PENDING', attempts = 0, scheduledFor = new Date(), lastAttempted = null, lastError = null } of notifications) {
+      for (const { hook, projection: [name, version], status = 'PENDING', attempts = 0, scheduledFor = null, lastAttempted = null, lastError = null } of notifications) {
         await tx.query(`INSERT INTO fby_notification (hook_id, projection_name, projection_version, status, attempts, scheduled_for, last_attempted, last_error)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [hook, name, version, status, attempts, scheduledFor, lastAttempted, lastError]);
+          VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()), $7, $8)`, [hook, name, version, status, attempts, scheduledFor, lastAttempted, lastError]);
       }
     });
   }
