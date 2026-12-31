@@ -20,7 +20,7 @@ const NAMED = /[a-z_]+(?:\/[a-z0-9_+-]+)+$/i;
 const MINUTE = 60000;
 
 export function sent(column: Column, value: Cell, workbook: Workbook): Cell {
-  if (value === null) return null;
+  if (value === null || value === '') return value;
   const type = (column.list ? column.field.type.slice(0, -2) : column.field.type).trim();
   const [stamp, time] = [STAMP.test(type), TIME.test(type)];
   if (!stamp && !time) return value;

@@ -126,9 +126,9 @@ Rule: Copy writes JSON on one line, and paste reads the same
         And she pastes
         Then the marker of HC is marked as failing
 
-Rule: A row that holds JSON cannot yet be written to a change set
+Rule: A row that holds JSON is written to a change set
 
-    Scenario: She is told which field holds the JSON
+    Background:
 
         Given she has opened the JSON of the marker of HC
         And she has written the JSON
@@ -137,5 +137,18 @@ Rule: A row that holds JSON cannot yet be written to a change set
         ------------------------------
         And she has finished the JSON
         And she has described the workbook as A closer look at the castle
+
+    Scenario: The row is counted as changed
+
         When she asks for a change set
-        Then she is told that Park Map Pin cannot be written, because marker holds JSON
+        Then she is shown what it will change
+        ---------------------------------------
+        Entity       | Added | Changed | Deleted
+        Park Map Pin | 0     | 1       | 0
+        ---------------------------------------
+
+    Scenario: The change set is created
+
+        Given she has asked for a change set
+        When she creates it
+        Then she sees that A closer look at the castle has the status Awaiting approval

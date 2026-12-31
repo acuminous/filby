@@ -45,6 +45,13 @@ describe('toCell', () => {
     expect(toCell(column(TAGS), [])).toBe('{}');
     expect(toCell(column(TAGS), null)).toBeNull();
   });
+
+  it('holds each item of a list of JSON values as JSON, so that a string keeps its quotes', () => {
+    const [facts] = columnsOf({ fields: [{ name: 'Facts', type: 'JSONB[]', key: false, nullable: true, since: null }] }, ENUMS);
+    if (!facts) throw new Error('No column');
+    expect(toCell(facts, [{ a: 1 }, 2, 'three', true, null])).toBe('{"{\\"a\\":1}",2,"\\"three\\"",true,NULL}');
+    expect(failureOf(facts, toCell(facts, [{ a: 1 }, 2, 'three', true, null]))).toBeUndefined();
+  });
 });
 
 describe('normalise', () => {

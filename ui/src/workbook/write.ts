@@ -6,7 +6,7 @@ import { instantOf, offsetAt } from './zones';
 
 export type Properties = { description: string; date: string; time: string; zone: string; endDate?: string; endTime?: string };
 
-export type Rows = { set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; emptied: readonly string[]; counts: Counts };
+export type Rows = { set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; counts: Counts };
 
 export type Frame = Rows & { entity: Reference; columns: readonly Column[]; reverse: Rows };
 
@@ -29,23 +29,18 @@ export function frameOf(sheet: Sheet): Frame | undefined {
   const { entity, columns, counts } = sheet;
   const { set, deleted } = sheet.written();
   if (!entity || set.length + deleted.length === 0) return undefined;
-  const named = (cells: { column: number }[]) => columns.flatMap(({ name }, column) => (cells.some((cell) => cell.column === column) ? [name] : []));
   const back = sheet.reversed();
-  const reverse = { set: back.set.map(({ cells }) => cells), deleted: back.deleted.map(({ key }) => key), emptied: named(sheet.emptyInForce()), counts: { added: counts.deleted, changed: counts.changed, deleted: counts.added } };
-  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), emptied: named(sheet.emptied()), counts, reverse };
+  const reverse = { set: back.set.map(({ cells }) => cells), deleted: back.deleted.map(({ key }) => key), counts: { added: counts.deleted, changed: counts.changed, deleted: counts.added } };
+  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), counts, reverse };
 }
 
 export function reversed(frame: Frame): Frame {
-  const { entity, columns, reverse, set, deleted, emptied, counts } = frame;
-  return { entity, columns, ...reverse, reverse: { set, deleted, emptied, counts } };
+  const { entity, columns, reverse, set, deleted, counts } = frame;
+  return { entity, columns, ...reverse, reverse: { set, deleted, counts } };
 }
 
 export function endOf({ endDate, endTime, zone }: Pick<Properties, 'endDate' | 'endTime' | 'zone'>) {
   return endDate ? { date: endDate, time: clockOf(endTime ?? MIDNIGHT), zone } : undefined;
-}
-
-export function unwritable({ columns, set }: Frame): string[] {
-  return columns.flatMap((column, index) => (column.kind === 'json' && set.some((cells) => (cells[index] ?? null) !== null) ? [column.name] : []));
 }
 
 export function slugOf(text: string, otherwise: string) {
@@ -119,6 +114,7 @@ function csvOf({ columns, set, deleted }: Frame, workbook: { zone: string; effec
 
 function csvValue(value: Cell) {
   if (value === null) return '';
+  if (value === '') return '""';
   return QUOTED.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 

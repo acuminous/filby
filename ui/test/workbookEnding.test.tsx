@@ -6,7 +6,7 @@ import { reset as resetSession } from '../src/session';
 import { reset as resetShared } from '../src/store';
 import { entity, field, touching } from './fixtures';
 import { memoryStore } from './workbook/memoryStore';
-import { FIRST, type Park, type Setup, add, box, describeWorkbook, loaded, open, park, sheetOf, tab, tabs } from './workbookScreen';
+import { FIRST, type Park, type Setup, add, box, describeWorkbook, loaded, open, park, sheetOf, tabs } from './workbookScreen';
 
 const AUTHOR = ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'PROPOSE_DRAFT'];
 const REFUSED = 'Effective until is not later than Effective from';
@@ -269,47 +269,23 @@ describe('a change that ends', () => {
     });
   });
 
-  describe('a row that the second change set cannot put back', () => {
-    const pitch = (fields: ReturnType<typeof field>[], rows: Record<string, unknown>[]): Park => ({ declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), ...fields] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => rows });
-
-    async function pitched(entities: Park) {
-      const opened = await worked({ entities: [park(), park('Beach', 2), entities] });
+  describe('a row that holds JSON or an empty string in force', () => {
+    it('is put back by the second change set as it was', async () => {
+      const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('notes'), field('details', 'JSONB')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', notes: '', details: { hookup: true } }, { code: 'B', name: 'Hill', notes: '', details: null }, { code: 'C', name: 'Orchard', notes: null, details: [1, 2] }] };
+      const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
       add('Pitch');
       await loaded('Pitch');
-      fireEvent.click(tab('Park'));
-      return sheetOf(opened.workbook(), 'Pitch');
-    }
-
-    it('is a deleted row that holds JSON in force, which a change with no end can delete', async () => {
-      const pitches = await pitched(pitch([field('details', 'JSONB')], [{ code: 'A', name: 'Sea view', details: { hookup: true } }, { code: 'B', name: 'Hill', details: null }]));
-      pitches.deleteRows([0]);
-      fireEvent.click((await asked()).getByRole('button', { name: 'Cancel' }));
-      end('2027-03-01');
-      fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. details holds JSON.'));
-      expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
-      expect(dialogue()).toBeNull();
-    });
-
-    it('is not a deleted or changed row whose JSON field is blank in force', async () => {
-      const pitches = await pitched(pitch([field('details', 'JSONB')], [{ code: 'A', name: 'Sea view', details: { hookup: true } }, { code: 'B', name: 'Hill', details: null }]));
-      pitches.deleteRows([1]);
-      end('2027-03-01');
-      expect(changeSets(await asked())[1]?.counts).toEqual([['Park', '1', '1', '1'], ['Beach', '1', '0', '0'], ['Pitch', '1', '0', '0']]);
-      expect(refusal()).toBeUndefined();
-    });
-
-    it('is a changed row with an empty value in force that she has typed over, and a deleted row with one', async () => {
-      const pitches = await pitched(pitch([field('notes'), field('tags', 'TEXT[]')], [{ code: 'A', name: 'Sea view', notes: '', tags: ['sea'] }, { code: 'B', name: 'Hill', notes: null, tags: [] }, { code: 'C', name: 'Orchard', notes: null, tags: null }]));
+      const pitches = sheetOf(opened.workbook(), 'Pitch');
       pitches.edit([{ row: 0, column: 2, value: 'Faces west' }]);
       pitches.deleteRows([1]);
       pitches.edit([{ row: 2, column: 1, value: 'Old orchard' }]);
-      fireEvent.click((await asked()).getByRole('button', { name: 'Cancel' }));
       end('2027-03-01');
-      fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes holds an empty value.'));
-      expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
-      expect(dialogue()).toBeNull();
+      fireEvent.click((await asked()).getByRole('button', { name: 'Create' }));
+      await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
+      expect(refusal()).toBeUndefined();
+      const files = drafts(opened)[0]?.files ?? {};
+      expect(files['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,Faces west,"{""hookup"":true}"\nSET,C,Old orchard,,"[1,2]"\nDELETE,B,,,\n');
+      expect(files['migrations/0001.2027-prices.pitch.ends.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,"","{""hookup"":true}"\nSET,B,Hill,"",\nSET,C,Orchard,,"[1,2]"\n');
     });
   });
 

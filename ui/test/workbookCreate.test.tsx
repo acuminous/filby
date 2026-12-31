@@ -216,43 +216,32 @@ describe('creating a change set from the workbook', () => {
       expect(sent.find(({ path }) => path.startsWith(`/servers/${FIRST}/undeployed`))?.path).toBe(`/servers/${FIRST}/undeployed?deployed=default%4013&deployed=filby%4031`);
     });
 
-    it('refuses a row that sets a JSON field and opens its tab', async () => {
+    it('writes a row that holds JSON', async () => {
       const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('details', 'JSONB')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', details: { hookup: true } }, { code: 'B', name: 'Hill', details: null }] };
       const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
       add('Pitch');
       await loaded('Pitch');
-      fireEvent.click(tab('Park'));
-      const pitches = sheetOf(opened.workbook(), 'Pitch');
-      pitches.edit([{ row: 1, column: 1, value: 'Hillside' }]);
+      sheetOf(opened.workbook(), 'Pitch').edit([{ row: 0, column: 1, value: 'Sea View' }]);
       fireEvent.click(creator());
-      await shown();
-      fireEvent.click((await shown()).getByRole('button', { name: 'Cancel' }));
-      pitches.edit([{ row: 0, column: 1, value: 'Sea View' }]);
-      fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. details holds JSON.'));
-      expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
-      expect(dialogue()).toBeNull();
+      confirm(await shown());
+      await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
+      expect(refusal()).toBeUndefined();
+      expect(drafts(opened)[0]?.files?.['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,details\nSET,A,Sea View,"{""hookup"":true}"\n');
     });
 
-    it('refuses a changed row that would turn an empty value in force into NULL, and opens its tab', async () => {
+    it('writes an empty string in force in a changed row as a quoted empty value', async () => {
       const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('notes'), field('tags', 'TEXT[]')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', notes: '', tags: [] }, { code: 'B', name: 'Hill', notes: null, tags: ['quiet'] }] };
       const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
       add('Pitch');
       await loaded('Pitch');
-      fireEvent.click(tab('Park'));
       const pitches = sheetOf(opened.workbook(), 'Pitch');
+      pitches.edit([{ row: 0, column: 1, value: 'Sea View' }]);
       pitches.edit([{ row: 1, column: 1, value: 'Hillside' }]);
       fireEvent.click(creator());
-      fireEvent.click((await shown()).getByRole('button', { name: 'Cancel' }));
-      pitches.edit([{ row: 0, column: 1, value: 'Sea View' }]);
-      fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes holds an empty value.'));
-      expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
-      expect(dialogue()).toBeNull();
-      pitches.edit([{ row: 0, column: 2, value: 'Faces west' }, { row: 0, column: 3, value: '{coastal}' }]);
-      fireEvent.click(creator());
-      await shown();
+      confirm(await shown());
+      await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       expect(refusal()).toBeUndefined();
+      expect(drafts(opened)[0]?.files?.['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,tags\nSET,A,Sea View,"",{}\nSET,B,Hillside,,{quiet}\n');
     });
 
     it('shows why when the undeployed migrations cannot be read', async () => {

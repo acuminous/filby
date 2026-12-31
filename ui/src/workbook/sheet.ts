@@ -254,27 +254,25 @@ export class Sheet {
   written(): Written {
     const written: Written = { set: [], deleted: [] };
     for (const row of this.changedRows()) {
-      if (this.#deleted.has(row)) written.deleted.push({ row, key: this.cells(row).slice(0, this.keyCount) });
-      else written.set.push({ row, cells: this.cells(row) });
+      const cells = this.#withEmpty(row, this.cells(row), this.#edits.get(row));
+      if (this.#deleted.has(row)) written.deleted.push({ row, key: cells.slice(0, this.keyCount) });
+      else written.set.push({ row, cells });
     }
     return written;
   }
 
-  emptied(): { row: number; column: number }[] {
-    return [...this.#edits].flatMap(([row, typed]) => (this.#deleted.has(row) ? [] : (this.#empty.get(row) ?? []).filter((column) => !typed.has(column)).map((column) => ({ row, column }))));
+  #withEmpty(row: number, cells: readonly Cell[], typed?: ReadonlyMap<number, Cell>): readonly Cell[] {
+    const empty = this.#empty.get(row);
+    return empty ? cells.map((cell, column) => (empty.includes(column) && !typed?.has(column) ? '' : cell)) : cells;
   }
 
   reversed(): Written {
     const reversed: Written = { set: [], deleted: [] };
     for (const row of this.changedRows()) {
       if (row < 0) reversed.deleted.push({ row, key: this.cells(row).slice(0, this.keyCount) });
-      else reversed.set.push({ row, cells: this.#base[row] ?? [] });
+      else reversed.set.push({ row, cells: this.#withEmpty(row, this.#base[row] ?? []) });
     }
     return reversed;
-  }
-
-  emptyInForce(): { row: number; column: number }[] {
-    return this.changedRows().flatMap((row) => (this.#empty.get(row) ?? []).map((column) => ({ row, column })));
   }
 
   transact(act: () => void): Change {

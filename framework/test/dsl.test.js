@@ -6640,6 +6640,47 @@ describe('DSL', () => {
       });
     });
 
+    it('should store a quoted empty csv cell as an empty string and a bare empty cell as NULL', async (t) => {
+      const source = await writeCsvText(t.name, ['fby_action,type,rate,label', 'SET,standard,0.2,""', 'SET,reduced,0.1,'].join('\n'));
+      await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT' }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.label), ['', null]);
+    });
+
+    it('should set and delete a row whose key is a quoted empty csv cell', async (t) => {
+      const changeSet = async (year, lines) => {
+        const source = await writeCsvText(`${t.name} ${year}`, ['fby_action,type,rate', ...lines].join('\n'));
+        return `\n- operation: ADD_CHANGE_SET\n  description: ${year} VAT Rates\n  effective: ${year}-04-05T00:00:00.000Z\n  frames:\n    - entity: VAT Rate\n      version: 1\n      source: ${source}`;
+      };
+      await filby.applyYaml(t.name, ADD_ENTITY, await changeSet(2020, ['SET,"",0.2', 'SET,standard,0.1']), await changeSet(2021, ['SET,"",0.3']), await changeSet(2022, ['DELETE,"",']));
+
+      const aggregates = async (description) => (await filby.getAggregates(await getChangeSetId(description), 'VAT Rate', 1)).map(({ type, rate }) => ({ type, rate }));
+      deq(await aggregates('2020 VAT Rates'), [{ type: '', rate: '0.2' }, { type: 'standard', rate: '0.1' }]);
+      deq(await aggregates('2021 VAT Rates'), [{ type: '', rate: '0.3' }, { type: 'standard', rate: '0.1' }]);
+      deq(await aggregates('2022 VAT Rates'), [{ type: 'standard', rate: '0.1' }]);
+    });
+
+    it('should load a row holding only a quoted empty cell from a csv with a single column', async (t) => {
+      const source = await writeCsvText(t.name, 'type\n""\n\nstandard\n');
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', source }]));
+
+      const frames = await getDataFrames('2020 VAT Rates');
+      deq(frames.map((frame) => frame.type), ['', 'standard']);
+    });
+
+    for (const type of ['INTEGER', 'BOOLEAN', 'DATE', 'TIMESTAMP WITH TIME ZONE', 'JSON', 'JSONB', 'TEXT[]', 'vat_tax_rate']) {
+      it(`should reject a quoted empty csv cell for a ${type} field`, async (t) => {
+        const name = t.name.replace('[]', ' list');
+        const source = await writeCsvText(name, ['fby_action,type,rate,extra', 'SET,standard,0.2,', 'SET,reduced,0.1,""'].join('\n'));
+
+        await rejects(() => filby.applyYaml(name, ADD_ENUM, transform(ADD_ENTITY).insert('0.fields', { name: 'extra', type }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+          ok(/^001\.[^:]+\.yaml: \.\/001\.[^:]+\.csv:3 - (invalid input (syntax|value) for|malformed array literal)/.test(err.message), err.message);
+          return true;
+        });
+      });
+    }
+
     it('should store a string for a JSONB field written inline as a string', async (t) => {
       await filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), vatRateWith('metadata: "{ pool: true }"'));
 
@@ -7793,6 +7834,15 @@ describe('DSL', () => {
       });
     });
 
+    it('should reject quoted empty csv action cells', async (t) => {
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\nSET,standard,0.2\n"",reduced,0.05\n');
+      const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
+        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:3 - Missing action`);
+        return true;
+      });
+    });
+
     it('should load a csv with an fby_action column into an entity that has a field named action', async (t) => {
       const source = await writeCsvText(t.name, 'action,type,fby_action\nreview,standard,SET\n,reduced,DELETE\n');
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
@@ -8010,12 +8060,12 @@ describe('DSL', () => {
       });
     });
 
-    it('should count a csv record holding only an empty quoted cell as a blank row', async (t) => {
-      const source = await writeCsvText(t.name, 'fby_action,type,rate\n""\nSET,standard,0.2\n\n""\n\nSET,reduced,five\n');
+    it('should count a csv record holding only an empty quoted cell as a row', async (t) => {
+      const source = await writeCsvText(t.name, 'fby_action,type,rate\n\n""\nSET,reduced,five\n');
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-count-a-csv-record-holding-only-an-empty-quoted-cell-as-a-blank-row.yaml: ${source}:7 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:3 - Too few fields: expected 3 fields but parsed 1`);
         return true;
       });
     });

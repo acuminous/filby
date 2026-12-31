@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import papaparse from 'papaparse';
+import { CsvError, parse } from 'csv-parse/sync';
 
 import { canonicalise, v } from '../naming.js';
 
@@ -46,7 +46,7 @@ function loadCsv(frame, options) {
   if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no fby_action column`);
   if (frame.action !== undefined) return rows.map(({ data, row }) => ({ action: frame.action, data, location: row }));
   return rows.map(({ data: { [actionColumn]: action, ...data }, row }) => {
-    if (action === null) throw new Error(`Error parsing ${csvPath}:${row} - Missing action`);
+    if (action === null || action === '') throw new Error(`Error parsing ${csvPath}:${row} - Missing action`);
     return { action, data, location: row };
   });
 }
@@ -58,18 +58,31 @@ function findActionColumn(frame, fields) {
 }
 
 function parseCsv(csvPath) {
-  const source = fs.readFileSync(csvPath, 'utf8');
-  const { data: records, errors } = papaparse.parse(source, {
-    delimiter: path.extname(csvPath).toLowerCase() === '.tsv' ? '\t' : ',',
-    dynamicTyping: false,
-  });
-  const [header = { values: [] }, ...body] = records.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== '');
+  const { records, errors } = readCsv(csvPath);
+  const [first = { values: [] }, ...body] = records.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== null);
+  const header = { ...first, values: first.values.map((field) => field ?? '') };
   const fields = header.values;
   return {
-    rows: body.map(({ values, row }) => ({ data: Object.fromEntries(fields.map((field, index) => [field, values[index] === '' ? null : values[index]])), row })),
+    rows: body.map(({ values, row }) => ({ data: Object.fromEntries(fields.map((field, index) => [field, values[index] ?? null])), row })),
     fields,
-    errors: errors.map(({ message, row }) => ({ message, row: row + 1 })).concat(csvShapeErrors(header, body)),
+    errors: errors.concat(csvShapeErrors(header, body)),
   };
+}
+
+function readCsv(csvPath) {
+  try {
+    const records = parse(fs.readFileSync(csvPath, 'utf8'), {
+      delimiter: path.extname(csvPath).toLowerCase() === '.tsv' ? '\t' : ',',
+      bom: true,
+      relax_column_count: true,
+      relax_quotes: true,
+      cast: (value, { quoting }) => (value === '' && !quoting ? null : value),
+    });
+    return { records, errors: [] };
+  } catch (err) {
+    if (!(err instanceof CsvError)) throw err;
+    return { records: [], errors: [{ message: err.code === 'CSV_QUOTE_NOT_CLOSED' ? 'Quoted field unterminated' : err.message, row: err.records + 1 }] };
+  }
 }
 
 function csvShapeErrors(header, body) {

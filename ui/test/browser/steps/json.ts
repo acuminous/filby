@@ -24,9 +24,6 @@ export default library()
   .then('the JSON is refused', async ({ page }) => {
     await expect(box(page).getByRole('alert'), 'Why the JSON was refused').toBeVisible();
     await expect(text(page), 'The JSON in the box').toHaveAttribute('aria-invalid', 'true');
-  })
-  .then('she is told that $EntityName cannot be written, because $Field holds JSON', async ({ page }, entity: string, field: string) => {
-    await expect(page.getByRole('main').getByRole('alert'), 'Why no change set was offered').toHaveText(`${entity} cannot be written. ${field} holds JSON.`);
   });
 
 async function open({ page }: Context, cell: SheetCell) {

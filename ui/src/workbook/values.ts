@@ -35,7 +35,7 @@ function kindOf(type: string): Kind {
 export function toCell(column: Column, value: unknown): Cell {
   if (value === null || value === undefined) return null;
   if (column.kind === 'json' && !column.list) return JSON.stringify(value);
-  if (Array.isArray(value)) return formatList(value.map((item) => (item === null || item === undefined ? null : itemText(item))));
+  if (Array.isArray(value)) return formatList(value.map((item) => (item === null || item === undefined ? null : column.kind === 'json' ? JSON.stringify(item) : itemText(item))));
   if (column.list) return formatList([itemText(value)]);
   return itemText(value) || null;
 }
