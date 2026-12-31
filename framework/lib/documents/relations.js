@@ -2,23 +2,28 @@ import { canonicalise } from '../naming.js';
 import { RelationError } from '../errors.js';
 import { carriedFields } from './carried-fields.js';
 
-const ROOT_ONLY = 'fby_root_only';
+const SHALLOW = 'fby_shallow';
 
 function chooseProperties(projection, tree, { include, exclude } = {}) {
   if (include === undefined && exclude === undefined) return { relations: new Set(), fields: new Map() };
   if (include !== undefined && exclude !== undefined) throw new RelationError("Option 'include' cannot be combined with 'exclude'");
   const names = propertyNames(include === undefined ? 'exclude' : 'include', include ?? exclude);
   const levels = flatten(tree);
-  if (names.includes(ROOT_ONLY)) return rootOnly(levels, names, include === undefined);
-
   const properties = new Map(listProperties(levels).map((property) => [property.path, property]));
-  const unknown = names.find((name) => !properties.has(name));
+  const shallows = new Map(levels.map((level) => [join(level.path, SHALLOW), { level, shallow: true }]));
+  const refused = include === undefined ? names.find((name) => shallows.has(name)) : undefined;
+  if (refused !== undefined) throw new RelationError(`'${refused}' can only be included`);
+  const unknown = names.find((name) => !properties.has(name) && !shallows.has(name));
   if (unknown !== undefined) throw new RelationError(`Projection '${projection.key}' has no field or relation '${unknown}'; existing fields and relations are ${quote([...properties.keys()])}`);
 
-  const named = names.map((name) => properties.get(name));
+  const named = names.map((name) => properties.get(name) ?? shallows.get(name));
   const choice = include === undefined ? excluded(projection, levels, named) : included(levels, named);
   refuseEmpty(projection, levels, choice);
   return choice;
+}
+
+function shallowPaths(tree) {
+  return flatten(tree).map(({ path }) => join(path, SHALLOW));
 }
 
 function propertyPaths(tree) {
@@ -26,24 +31,23 @@ function propertyPaths(tree) {
 }
 
 function included(levels, named) {
-  const whole = (level) => level !== undefined && (named.some((property) => property.field === undefined && property.level === level) || whole(level.parent));
+  const whole = (level) => level !== undefined && (named.some((property) => isRelation(property) && property.level === level) || whole(level.parent));
+  const shallow = (level) => named.some((property) => property.shallow && property.level === level);
   const reaches = (level, target) => target !== undefined && (target === level || reaches(level, target.parent));
   const kept = levels.filter((level) => level.parent === undefined || whole(level) || named.some((property) => reaches(level, property.level)));
-  const omitted = (level) => (whole(level) ? [] : level.fields.filter((field) => !field.identity && !named.some((property) => property.field === field)));
+  const omitted = (level) => (whole(level) || shallow(level) ? [] : level.fields.filter((field) => !field.identity && !named.some((property) => property.field === field)));
   return toChoice(levels.filter((level) => !kept.includes(level)), kept.map((level) => [level, omitted(level)]));
 }
 
 function excluded(projection, levels, named) {
   const key = named.find(({ field }) => field?.identity);
   if (key) throw new RelationError(`Projection '${projection.key}' always returns the key field '${key.path}', so it cannot be excluded`);
-  const gone = (level) => level.parent !== undefined && (named.some((property) => property.field === undefined && property.level === level) || gone(level.parent));
+  const gone = (level) => level.parent !== undefined && (named.some((property) => isRelation(property) && property.level === level) || gone(level.parent));
   return toChoice(levels.filter(gone), levels.map((level) => [level, level.fields.filter((field) => named.some((property) => property.field === field))]));
 }
 
-function rootOnly(levels, names, isExcluded) {
-  if (isExcluded) throw new RelationError(`'${ROOT_ONLY}' can only be included`);
-  if (names.some((name) => name !== ROOT_ONLY)) throw new RelationError(`'${ROOT_ONLY}' cannot be combined with other names`);
-  return toChoice(levels.filter(({ parent }) => parent !== undefined), []);
+function isRelation({ field, shallow }) {
+  return field === undefined && !shallow;
 }
 
 function toChoice(omittedLevels, omittedFields) {
@@ -81,4 +85,4 @@ function quote(names) {
   return names.map((name) => `'${name}'`).join(', ');
 }
 
-export { ROOT_ONLY, chooseProperties, propertyPaths };
+export { chooseProperties, propertyPaths, shallowPaths };

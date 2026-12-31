@@ -1,6 +1,10 @@
-const MINUTE = 60000;
+const SECOND = 1000;
+const DAY = 24 * 60 * 60 * SECOND;
+const OFFSETS_HELD = 8192;
 const REGION = /^(?!etc\/)[^/]+\//i;
 const UTC = /^utc$/i;
+const formats = new Map<string, Intl.DateTimeFormat>();
+const steadyOffsets = new Map<string, number | null>();
 
 export function zoneNames(...known: string[]): string[] {
   const supported = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
@@ -31,13 +35,39 @@ export function instantOf(date: string, time: string, zone: string): Date | unde
   if (!year || !hour || !isZone(zone)) return undefined;
   const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
   if (Number.isNaN(wall)) return undefined;
-  const first = wall - offsetAt(zone, wall);
-  return new Date(wall - offsetAt(zone, first));
+  const [offset] = offsetsOf(zone, wall);
+  return offset === undefined ? undefined : new Date(wall - offset);
 }
 
 export function offsetAt(zone: string, instant: number) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(instant);
+  const parts = formatOf(zone).formatToParts(instant);
   const part = (type: string) => Number(parts.find((each) => each.type === type)?.value);
-  const shown = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'));
-  return shown - Math.floor(instant / MINUTE) * MINUTE;
+  const shown = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return shown - Math.floor(instant / SECOND) * SECOND;
+}
+
+export function offsetIn(zone: string, instant: number) {
+  const day = Math.floor(instant / DAY);
+  const key = `${zone} ${day}`;
+  let steady = steadyOffsets.get(key);
+  if (steady === undefined) {
+    const [first, last] = [offsetAt(zone, day * DAY), offsetAt(zone, (day + 1) * DAY)];
+    steady = first === last ? first : null;
+    if (steadyOffsets.size >= OFFSETS_HELD) steadyOffsets.clear();
+    steadyOffsets.set(key, steady);
+  }
+  return steady ?? offsetAt(zone, instant);
+}
+
+export function offsetsOf(zone: string, wall: number): number[] {
+  const either = new Set([offsetIn(zone, wall - DAY), offsetIn(zone, wall + DAY)]);
+  return [...either].filter((offset) => offsetIn(zone, wall - offset) === offset).sort((a, b) => b - a);
+}
+
+function formatOf(zone: string) {
+  const held = formats.get(zone);
+  if (held) return held;
+  const made = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  formats.set(zone, made);
+  return made;
 }

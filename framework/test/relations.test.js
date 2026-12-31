@@ -34,6 +34,7 @@ const PARK = { entity: 'park@1', on: { code: 'park_code' } };
 const ADD_PARKS_PROJECTION = parks({ entity: 'season@1', on: { park_code: 'code' }, order: [{ field: 'start' }, { field: 'type' }], nest: { rates: RATES } });
 const ADD_SEASONS_PROJECTION = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: PARK }, nest: { 'Day Rates': RATES } }]);
 const ADD_EMPTY_SEASONS_PROJECTION = parks({ entity: 'season@1', on: { park_code: 'code' }, fields: [], nest: { rates: RATES }, lookup: { park: PARK } });
+const ADD_DEEP_PARKS_PROJECTION = parks({ entity: 'season@1', on: { park_code: 'code' }, order: [{ field: 'start' }, { field: 'type' }], nest: { rates: RATES }, lookup: { park: PARK } });
 const ADD_RESORT_LOOKUP = YAML.stringify([
   { operation: 'ALTER_PROJECTION', name: 'Seasons', version: 1, add: { lookup: { resort: PARK } } },
   { operation: 'ADD_CHANGE_SET', description: '2020 Parks', effective: '2020-01-01T00:00:00.000Z', changes: [{ entity: 'park@1', action: 'SET', data: [{ code: 'DC', name: 'Devon Cliffs Holiday Park' }] }] },
@@ -249,31 +250,31 @@ describe('Relations', () => {
       deq(await getDocuments(PARKS, 'fby_exclude=region&code=DC'), [{ code: 'DC', name: 'Devon Cliffs' }]);
     });
 
-    it('should serve the root records alone for fby_root_only', async (t) => {
+    it('should serve the root records alone for fby_shallow', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      deq(await getDocuments(PARKS, 'fby_include=fby_root_only'), [
+      deq(await getDocuments(PARKS, 'fby_include=fby_shallow'), [
         { code: 'DC', name: 'Devon Cliffs' },
         { code: 'GA', name: 'Greenacres' },
         { code: 'PV', name: 'Primrose Valley' },
       ]);
     });
 
-    it('should accept fby_root_only for a projection that declares no relations', async (t) => {
+    it('should accept fby_shallow for a projection that declares no relations', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, parks(undefined), ADD_PARK_CHANGE_SET);
 
-      deq(await getDocuments(PARKS, 'fby_include=fby_root_only'), await getDocuments(PARKS));
+      deq(await getDocuments(PARKS, 'fby_include=fby_shallow'), await getDocuments(PARKS));
     });
 
     it('should take several relations from a repeated parameter, in any order', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
 
       const all = await getDocuments(SEASONS);
-      const rootOnly = await getDocuments(SEASONS, 'fby_include=fby_root_only');
+      const shallow = await getDocuments(SEASONS, 'fby_include=fby_shallow');
       deq(await getDocuments(SEASONS, 'fby_include=park&fby_include=day_rates'), all.map(({ end, ...season }) => season));
       deq(await getDocuments(SEASONS, 'fby_include=day_rates&fby_include=park&fby_include=end'), all);
-      deq(await getDocuments(SEASONS, 'fby_exclude=park&fby_exclude=day_rates'), rootOnly);
-      deq(await getDocuments(SEASONS, 'fby_exclude=day_rates&fby_exclude=park'), rootOnly);
+      deq(await getDocuments(SEASONS, 'fby_exclude=park&fby_exclude=day_rates'), shallow);
+      deq(await getDocuments(SEASONS, 'fby_exclude=day_rates&fby_exclude=park'), shallow);
     });
 
     it('should match the names of a path in canonical form', async (t) => {
@@ -293,7 +294,7 @@ describe('Relations', () => {
       const [projection] = YAML.parse(ADD_PARKS_PROJECTION);
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, YAML.stringify([{ ...projection, parameters: { season_type: { field: 'seasons.type' } } }]), ADD_PARK_CHANGE_SET);
 
-      deq(await getDocuments(PARKS, 'season_type=Owners&fby_include=fby_root_only'), [{ code: 'DC', name: 'Devon Cliffs' }]);
+      deq(await getDocuments(PARKS, 'season_type=Owners&fby_include=fby_shallow'), [{ code: 'DC', name: 'Devon Cliffs' }]);
       deq(await getDocuments(PARKS, 'season_type=Owners&fby_exclude=seasons'), [{ code: 'DC', name: 'Devon Cliffs' }]);
     });
 
@@ -301,7 +302,7 @@ describe('Relations', () => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
       const changeSetId = await getChangeSetId('2019 Parks');
 
-      for (const [query, kept] of [['fby_include=park&fby_include=day_rates', 'fby_include=day_rates&fby_include=park'], ['fby_exclude=park&fby_exclude=day_rates', 'fby_exclude=day_rates&fby_exclude=park'], ['fby_include=fby_root_only', 'fby_include=fby_root_only'], ['fby_include=type&fby_include=park.name&fby_include=end', 'fby_include=end&fby_include=park.name&fby_include=type']]) {
+      for (const [query, kept] of [['fby_include=park&fby_include=day_rates', 'fby_include=day_rates&fby_include=park'], ['fby_exclude=park&fby_exclude=day_rates', 'fby_exclude=day_rates&fby_exclude=park'], ['fby_include=fby_shallow', 'fby_include=fby_shallow'], ['fby_include=type&fby_include=park.name&fby_include=end', 'fby_include=end&fby_include=park.name&fby_include=type']]) {
         const response = await get(`${SEASONS}?${query}`);
         eq(response.status, 307, query);
         eq(response.headers.get('Location'), `${SEASONS}?fby_change_set_id=${changeSetId}&${kept}`, query);
@@ -366,24 +367,109 @@ describe('Relations', () => {
       await assertRefused(SEASONS, 'fby_include=park,day_rates', "Projection 'Seasons v1' has no field or relation 'park,day_rates'; existing fields and relations are 'park_code', 'type', 'start', 'end', 'day_rates', 'day_rates.band', 'day_rates.amount', 'park', 'park.name'");
     });
 
-    it('should respond with 400 for fby_root_only in a list with other names', async (t) => {
+    it('should serve every field of the root beside the other names in a list with fby_shallow', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      await assertRefused(SEASONS, 'fby_include=fby_root_only&fby_include=park', "'fby_root_only' cannot be combined with other names");
-      await assertRefused(SEASONS, 'fby_include=park&fby_include=fby_root_only', "'fby_root_only' cannot be combined with other names");
+      const all = await getDocuments(SEASONS);
+      deq(await getDocuments(SEASONS, 'fby_include=fby_shallow&fby_include=park'), all.map(({ day_rates, ...season }) => season));
+      deq(await getDocuments(SEASONS, 'fby_include=park&fby_include=fby_shallow'), all.map(({ day_rates, ...season }) => season));
     });
 
-    it('should respond with 400 for fby_exclude=fby_root_only', async (t) => {
+    it('should serve every field of a relation and none of its relations for fby_shallow after its path', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', end: '2019-11-15T00:00:00.000Z' }] }]);
+    });
+
+    it('should serve the fields of each level named with fby_shallow, and no deeper', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      const expected = [{ code: 'PV', name: 'Primrose Valley', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', end: '2019-11-15T00:00:00.000Z' }] }];
+      deq(await getDocuments(PARKS, 'fby_include=fby_shallow&fby_include=seasons.fby_shallow&code=PV'), expected);
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&fby_include=fby_shallow&code=PV'), expected);
+    });
+
+    it('should serve a relation named beneath a level that is named with fby_shallow, and not its siblings', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&fby_include=seasons.rates&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', end: '2019-11-15T00:00:00.000Z', rates: [{ band: 'A', amount: '100.00' }] }] }]);
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&fby_include=name&code=PV'), [{ code: 'PV', name: 'Primrose Valley', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', end: '2019-11-15T00:00:00.000Z' }] }]);
+    });
+
+    it('should serve fby_shallow for a nest beneath a nest and for a lookup, with the key fields of their parents', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=seasons.rates.fby_shallow&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', rates: [{ band: 'A', amount: '100.00' }] }] }]);
+      deq(await getDocuments(PARKS, 'fby_include=seasons.park.fby_shallow&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', park: { name: 'Primrose Valley' } }] }]);
+    });
+
+    it('should serve a relation whole when it is included with its own fby_shallow', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      const whole = await getDocuments(PARKS, 'fby_include=seasons');
+      ok(whole.some((park) => park.seasons.some((season) => season.rates.length > 0 && season.park)));
+      deq(await getDocuments(PARKS, 'fby_include=seasons&fby_include=seasons.fby_shallow'), whole);
+      deq(await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&fby_include=seasons'), whole);
+    });
+
+    it('should match fby_shallow in canonical form', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=FBY_Shallow&code=PV'), [{ code: 'PV', name: 'Primrose Valley' }]);
+      deq(await getDocuments(PARKS, 'fby_include=Seasons.FBY%20Shallow&code=PV'), await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&code=PV'));
+    });
+
+    it('should not serve a request for fby_shallow a relation that ALTER_PROJECTION adds later', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET, ADD_RESORT_LOOKUP);
+
+      const [season] = await getDocuments(SEASONS, 'fby_include=fby_shallow', '2020 Parks');
+      deq(Object.keys(season), ['park_code', 'type', 'start', 'end']);
+    });
+
+    it('should respond with 400 for fby_shallow after a path that is not a relation', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+      const existing = "existing fields and relations are 'code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount'";
+
+      await assertRefused(PARKS, 'fby_include=name.fby_shallow', `Projection 'Parks v1' has no field or relation 'name.fby_shallow'; ${existing}`);
+      await assertRefused(PARKS, 'fby_include=seasons.park.fby_shallow', `Projection 'Parks v1' has no field or relation 'seasons.park.fby_shallow'; ${existing}`);
+      await assertRefused(PARKS, 'fby_exclude=rates.fby_shallow', `Projection 'Parks v1' has no field or relation 'rates.fby_shallow'; ${existing}`);
+    });
+
+    it('should respond with 400 for fby_shallow in fby_exclude, at any level', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      await assertRefused(SEASONS, 'fby_exclude=fby_root_only', "'fby_root_only' can only be included");
-      await assertRefused(SEASONS, 'fby_exclude=park&fby_exclude=fby_root_only', "'fby_root_only' can only be included");
+      await assertRefused(SEASONS, 'fby_exclude=fby_shallow', "'fby_shallow' can only be included");
+      await assertRefused(SEASONS, 'fby_exclude=park&fby_exclude=fby_shallow', "'fby_shallow' can only be included");
+      await assertRefused(SEASONS, 'fby_exclude=Day%20Rates.fby_shallow', "'day_rates.fby_shallow' can only be included");
+    });
+
+    it('should respond with 400 for fby_shallow at a relation without fields, which would be left with nothing in it', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_EMPTY_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      await assertRefused(PARKS, 'fby_include=seasons.fby_shallow', "Relation 'seasons' would be left with nothing in it, so it must keep at least one of 'seasons.rates', 'seasons.park'");
+      const [park] = await getDocuments(PARKS, 'fby_include=seasons.fby_shallow&fby_include=seasons.park&code=PV');
+      deq(park, { code: 'PV', seasons: [{ park: { name: 'Primrose Valley' } }] });
+    });
+
+    it('should give requests for the same levels one canonical query, on the redirect and on the links', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+      const changeSetId = await getChangeSetId('2019 Parks');
+      const canonical = 'fby_include=fby_shallow&fby_include=seasons.fby_shallow';
+
+      for (const query of ['fby_include=seasons.fby_shallow&fby_include=fby_shallow', 'fby_include=fby_shallow&fby_include=seasons.fby_shallow&fby_include=fby_shallow', canonical]) {
+        const redirect = await get(`${PARKS}?${query}`);
+        eq(redirect.status, 307, query);
+        eq(redirect.headers.get('Location'), `${PARKS}?fby_change_set_id=${changeSetId}&${canonical}`, query);
+        const response = await get(`${PARKS}?${query}&fby_page_size=2&fby_change_set_id=${changeSetId}`);
+        eq(response.status, 200, query);
+        eq(response.headers.get('Link'), `<${PARKS}?fby_change_set_id=${changeSetId}&${canonical}&fby_page=2&fby_page_size=2>; rel="next"`, query);
+      }
     });
 
     it('should respond with 400 for either parameter when the projection is declared with dependencies', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, vatRates());
 
-      for (const query of ['fby_include=fby_root_only', 'fby_include=rates', 'fby_exclude=rates', 'fby_include=fby_root_only&fby_format=csv']) {
+      for (const query of ['fby_include=fby_shallow', 'fby_include=rates', 'fby_exclude=rates', 'fby_include=fby_shallow&fby_format=csv']) {
         await assertRefused(VAT_RATES, query, "Projection 'VAT Rates v1' is declared with dependencies, so it has no relations to include or exclude", '2020 VAT Rates');
       }
     });
@@ -427,7 +513,7 @@ describe('Relations', () => {
         eq(await getHeader(SEASONS, ''), 'park_code,type,start,end,park.name,resort.name');
         eq(await getHeader(SEASONS, 'fby_exclude=park'), 'park_code,type,start,end,resort.name');
         eq(await getHeader(SEASONS, 'fby_include=park'), 'park_code,type,start,park.name');
-        eq(await getHeader(SEASONS, 'fby_include=fby_root_only'), 'park_code,type,start,end');
+        eq(await getHeader(SEASONS, 'fby_include=fby_shallow'), 'park_code,type,start,end');
       });
 
       it('should leave out the columns of a field that is left out', async (t) => {
@@ -465,14 +551,14 @@ describe('Relations', () => {
           '',
         ].join('\r\n'));
         eq(await getHeader(SEASONS, 'fby_include=park'), 'park_code,type,start,park.name');
-        eq(await getHeader(SEASONS, 'fby_include=fby_root_only'), 'park_code,type,start,end');
+        eq(await getHeader(SEASONS, 'fby_include=fby_shallow'), 'park_code,type,start,end');
       });
 
       it('should serve a projection with a nest beneath a nest to a request that leaves out the outer nest', async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
 
         eq(await getHeader(PARKS, 'fby_exclude=seasons'), 'code,name');
-        eq(await getHeader(PARKS, 'fby_include=fby_root_only'), 'code,name');
+        eq(await getHeader(PARKS, 'fby_include=fby_shallow'), 'code,name');
       });
 
       it('should respond with 400 for a request that leaves a nest in the response', async (t) => {
@@ -491,7 +577,16 @@ describe('Relations', () => {
 
         await assertRefused(SEASONS, 'fby_exclude=rates&fby_format=csv', "Projection 'Seasons v1' has no field or relation 'rates'; existing fields and relations are 'park_code', 'type', 'start', 'end', 'day_rates', 'day_rates.band', 'day_rates.amount', 'park', 'park.name'");
         await assertRefused(SEASONS, 'fby_exclude=day_rates&fby_exclude=type&fby_format=csv', "Projection 'Seasons v1' always returns the key field 'type', so it cannot be excluded");
-        await assertRefused(SEASONS, 'fby_exclude=fby_root_only&fby_format=csv', "'fby_root_only' can only be included");
+        await assertRefused(SEASONS, 'fby_exclude=fby_shallow&fby_format=csv', "'fby_shallow' can only be included");
+      });
+
+      it('should serve the columns of each level named with fby_shallow', async (t) => {
+        const projection = YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Seasons', version: 1, root: 'season@1', lookup: { park: { ...PARK, fields: ['code', 'name'] }, resort: PARK } }]);
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+        eq(await getHeader(SEASONS, 'fby_include=park.fby_shallow'), 'park_code,type,start,park.code,park.name');
+        eq(await getHeader(SEASONS, 'fby_include=fby_shallow&fby_include=park.fby_shallow'), 'park_code,type,start,end,park.code,park.name');
+        await assertRefused(PARKS, 'fby_include=seasons.fby_shallow&fby_format=csv', "Projection 'Parks v1' cannot be served as CSV because it has nests");
       });
 
       async function getHeader(projection, query) {
@@ -521,8 +616,8 @@ describe('Relations', () => {
         deq(parameters.find(({ name }) => name === 'fby_include'), {
           name: 'fby_include',
           in: 'query',
-          schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_root_only'] } },
-          description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_root_only returns every field of the root, and no nests or lookups. Cannot be combined with fby_exclude',
+          schema: { type: 'array', items: { type: 'string', enum: ['code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow'] } },
+          description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_shallow returns every field of the root, and none of its nests or lookups. After the path of a nest or lookup, it does the same for that nest or lookup. Cannot be combined with fby_exclude',
           style: 'form',
           explode: true,
         });
@@ -535,14 +630,14 @@ describe('Relations', () => {
 
         const { parameters } = await getOperation('/projections/Seasons/v1');
         deq(parameters.find(({ name }) => name === 'fby_exclude').schema.items.enum, ['closes', 'resort', 'resort.name']);
-        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['park', 'type', 'closes', 'resort', 'resort.name', 'fby_root_only']);
+        deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['park', 'type', 'closes', 'resort', 'resort.name', 'fby_shallow', 'resort.fby_shallow']);
       });
 
       it('should list fby_include alone for a projection that serves only key fields', async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', version: 1, root: 'park@1', fields: ['code'] }]));
 
         const { parameters } = await getOperation('/projections/Parks/v1');
-        deq(parameters.filter(({ name }) => ['fby_include', 'fby_exclude'].includes(name)).map(({ name, schema }) => [name, schema.items.enum]), [['fby_include', ['code', 'fby_root_only']]]);
+        deq(parameters.filter(({ name }) => ['fby_include', 'fby_exclude'].includes(name)).map(({ name, schema }) => [name, schema.items.enum]), [['fby_include', ['code', 'fby_shallow']]]);
       });
 
       it('should keep describing the default response, with every relation that was required still required', async (t) => {
@@ -559,7 +654,7 @@ describe('Relations', () => {
       it('should list both parameters for a projection without relations', async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_PARK_ENTITIES, parks(undefined));
 
-        for (const [path, excludable, includable] of [['/projections/VAT%20Rates/v1', ['rate'], ['type', 'rate', 'fby_root_only']], ['/projections/Parks/v1', ['name'], ['code', 'name', 'fby_root_only']]]) {
+        for (const [path, excludable, includable] of [['/projections/VAT%20Rates/v1', ['rate'], ['type', 'rate', 'fby_shallow']], ['/projections/Parks/v1', ['name'], ['code', 'name', 'fby_shallow']]]) {
           const { parameters, responses } = await getOperation(path);
           deq(parameters.find(({ name }) => name === 'fby_exclude').schema.items.enum, excludable, path);
           deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, includable, path);
@@ -659,17 +754,17 @@ describe('Relations', () => {
       deq(await getDocuments('Seasons', { exclude: ['park', 'DAY RATES'] }), all.map(({ park, day_rates, ...season }) => season));
     });
 
-    it('should serve the root records alone for fby_root_only', async (t) => {
+    it('should serve the root records alone for fby_shallow', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      deq(await getDocuments('Parks', { include: ['fby_root_only'], parameters: { code: 'DC' } }), [{ code: 'DC', name: 'Devon Cliffs' }]);
+      deq(await getDocuments('Parks', { include: ['fby_shallow'], parameters: { code: 'DC' } }), [{ code: 'DC', name: 'Devon Cliffs' }]);
     });
 
     it('should count the documents whatever relations are left out', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
       const projection = await filby.getProjection('Parks', 1);
 
-      const { documents, total } = await filby.getDocuments(projection, await getChangeSetId('2019 Parks'), { include: ['fby_root_only'], pageSize: 1 });
+      const { documents, total } = await filby.getDocuments(projection, await getChangeSetId('2019 Parks'), { include: ['fby_shallow'], pageSize: 1 });
       eq(documents.length, 1);
       eq(total, 3);
     });
@@ -697,23 +792,25 @@ describe('Relations', () => {
       await assertRejected('Parks', { exclude: ['seasons', 'seasons.park'] }, "Projection 'Parks v1' has no field or relation 'seasons.park'; existing fields and relations are 'code', 'name', 'seasons', 'seasons.type', 'seasons.start', 'seasons.end', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount'");
     });
 
-    it('should reject fby_root_only in a list with other names', async (t) => {
-      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
+    it('should serve every field of each level named with fby_shallow beside the other names', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      await assertRejected('Seasons', { include: ['fby_root_only', 'park'] }, "'fby_root_only' cannot be combined with other names");
+      deq(await getDocuments('Parks', { include: ['Seasons.FBY Shallow'], parameters: { code: 'PV' } }), [{ code: 'PV', seasons: [{ type: 'Guests', start: new Date('2019-03-15T00:00:00Z'), end: new Date('2019-11-15T00:00:00Z') }] }]);
+      deq(await getDocuments('Parks', { include: ['fby_shallow', 'seasons.park'], parameters: { code: 'PV' } }), [{ code: 'PV', name: 'Primrose Valley', seasons: [{ type: 'Guests', start: new Date('2019-03-15T00:00:00Z'), park: { name: 'Primrose Valley' } }] }]);
     });
 
-    it('should reject the exclusion of fby_root_only', async (t) => {
+    it('should reject the exclusion of fby_shallow', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
 
-      await assertRejected('Seasons', { exclude: ['fby_root_only'] }, "'fby_root_only' can only be included");
+      await assertRejected('Seasons', { exclude: ['fby_shallow'] }, "'fby_shallow' can only be included");
+      await assertRejected('Seasons', { exclude: ['park.fby_shallow'] }, "'park.fby_shallow' can only be included");
     });
 
     it('should reject either option when the projection is declared with dependencies', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_PROJECTION, vatRates());
       const message = "Projection 'VAT Rates v1' is declared with dependencies, so it has no relations to include or exclude";
 
-      await assertRejected('VAT Rates', { include: ['fby_root_only'] }, message, '2020 VAT Rates');
+      await assertRejected('VAT Rates', { include: ['fby_shallow'] }, message, '2020 VAT Rates');
       await assertRejected('VAT Rates', { exclude: ['rates'] }, message, '2020 VAT Rates');
     });
 
