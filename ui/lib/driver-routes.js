@@ -10,14 +10,15 @@ import { PAGE_SIZE_MAX } from './releases.js';
 import { BODY_LIMIT } from './servers.js';
 
 const DRIVER_PATH = /^\/drivers\/([^/]+)\/(capabilities|user|sign-in|sign-in\/continue|sign-out)$/;
-const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|unlinked|waiting|undeployed)$/;
-const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|merge-draft|withdraw-draft|propose-release|approve-release|merge-release|withdraw-release)$/;
+const SERVER_PATH = /^\/servers\/([^/]+)\/(access|branches|changes|package-versions|drafts|available|proposal|unlinked|waiting|undeployed|origin)$/;
+const ACTION_PATH = /^\/servers\/([^/]+)\/(propose-draft|approve-draft|merge-draft|withdraw-draft|update-draft|propose-release|approve-release|merge-release|withdraw-release)$/;
 const CREATE_PATH = /^\/servers\/([^/]+)\/create-draft$/;
-const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'merge-draft': ['mergeDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'merge-release': ['mergeRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
+const SUBJECTS = { 'propose-draft': ['proposeDraft', 'draft'], 'approve-draft': ['approveDraft', 'draft'], 'merge-draft': ['mergeDraft', 'draft'], 'withdraw-draft': ['withdrawDraft', 'draft'], 'update-draft': ['updateDraft', 'draft'], 'propose-release': ['proposeRelease', 'upTo'], 'approve-release': ['approveRelease', 'release'], 'merge-release': ['mergeRelease', 'release'], 'withdraw-release': ['withdrawRelease', 'release'] };
 const READ = ['GET', 'HEAD'];
 const POSTED = ['sign-in', 'sign-in/continue', 'sign-out'];
 const MAX_BODY = 16384;
 const DEPLOYED = /^(.*)@(0|[1-9]\d*)$/;
+const LEVEL = /^(0|[1-9]\d*)$/;
 const MEBIBYTE = 1024 * 1024;
 const NOT_OWN_PAGE = 'This request is accepted only from a page of this Filby UI';
 const NOT_SIGNED_IN = 'Sign in to send rows to this environment';
@@ -32,7 +33,7 @@ export function isDriverRoute(pathname) {
 
 export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
-  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting, undeployed };
+  const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting, undeployed, origin };
 
   async function respond(request, pathname) {
     const [served, serverId, reading] = pathname.match(SERVER_PATH) ?? [];
@@ -82,6 +83,7 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     const [operation, subject] = SUBJECTS[verb];
     if (typeof body[subject] !== 'string' || !body[subject]) return json(400, { error: `This request needs '${subject}', as text` });
     return placedAt(id, async (entry) => {
+      if (typeof entry.driver[operation] !== 'function') return json(404, { error: `Server '${id}' takes no drafts made in Filby UI` });
       const result = await entry.driver[operation]({ ...withSession(await current(request, entry)), server: id, [subject]: body[subject] });
       return json(200, result.ok ? { ok: true, value: {} } : refused(result));
     });
@@ -217,6 +219,16 @@ export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
     if (typeof driver.listUndeployed !== 'function') return json(404, { error: `Server '${request.server}' takes no drafts made in Filby UI` });
     const result = await driver.listUndeployed({ ...request, deployed: deployed.map(([, namespace, level]) => ({ namespace, level: Number(level) })) });
     return json(200, result.ok ? { ok: true, value: { items: result.value.map(({ namespace, level, name, link, touched }) => ({ namespace, level, name, ...(typeof link === 'string' && { link }), touched })) } } : refused(result));
+  }
+
+  async function origin(request, driver, _, query) {
+    const namespace = query.get('namespace');
+    const level = query.get('level') ?? '';
+    if (!namespace || !LEVEL.test(level)) return json(400, { error: "This request needs a 'namespace' and a 'level', which is a whole number" });
+    const result = await driver.getOrigin({ ...request, namespace, level: Number(level) });
+    if (!result.ok) return json(200, refused(result));
+    const { author, approver, link } = result.value;
+    return json(200, { ok: true, value: { author: { name: author.name }, ...(approver && { approver: { name: approver.name } }), ...(typeof link === 'string' && { link }) } });
   }
 
   async function waiting(request, driver) {

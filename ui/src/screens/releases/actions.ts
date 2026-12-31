@@ -2,7 +2,7 @@ import type { Access } from '@filby/driver-interface';
 
 import type { Arriving, Row } from '../../releases';
 
-export type Verb = 'propose' | 'approve' | 'merge' | 'withdraw';
+export type Verb = 'update' | 'propose' | 'approve' | 'merge' | 'withdraw';
 
 export type Target = { draft: string } | { upTo: string } | { release: string };
 
@@ -23,9 +23,11 @@ export function actionsOf(rows: Row[], { drafts, proposal }: Arriving, access: A
     if (row.key.startsWith(DRAFT)) {
       const target = { draft: row.change.id };
       const hints = drafts.find(({ id }) => id === row.change.id)?.hints;
-      if (row.status === 'DRAFT') offer(row, 'propose', target, 'PROPOSE_DRAFT');
-      if (row.status === 'PROPOSED') offer(row, 'approve', target, 'APPROVE_DRAFT', hints?.mayApprove !== false);
-      if (row.status === 'APPROVED') offer(row, 'merge', target, 'MERGE_DRAFT', hints?.mayMerge !== false);
+      const current = row.currency === undefined || row.currency === 'CURRENT';
+      if (row.currency === 'BEHIND') offer(row, 'update', target, 'UPDATE_DRAFT');
+      if (row.status === 'DRAFT' && row.currency !== 'OVERTAKEN') offer(row, 'propose', target, 'PROPOSE_DRAFT');
+      if (row.status === 'PROPOSED' && current) offer(row, 'approve', target, 'APPROVE_DRAFT', hints?.mayApprove !== false);
+      if (row.status === 'APPROVED' && current) offer(row, 'merge', target, 'MERGE_DRAFT', hints?.mayMerge !== false);
       if (isOpen(row)) offer(row, 'withdraw', target, 'WITHDRAW_DRAFT');
     } else if (row.key.startsWith(AVAILABLE) && row.status === 'AVAILABLE') {
       offer(row, 'propose', { upTo: row.change.id }, 'PROPOSE_RELEASE');

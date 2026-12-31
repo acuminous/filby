@@ -2178,6 +2178,10 @@ table.index.releases td.standing {
   white-space: nowrap;
 }
 
+table.index.releases .currency {
+  margin: 0.1875rem 0;
+}
+
 table.index.releases .acts {
   display: flex;
   gap: 0.375rem;

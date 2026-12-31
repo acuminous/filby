@@ -13,12 +13,16 @@ const ENVIRONMENT_IDS = ENVIRONMENTS.map(({ id }) => id);
 const AUTHOR = 'sarah';
 const NAMESPACE = 'default';
 const PACKAGE_VERSION = '1.0.0';
+const REFRESH_INTERVAL = '1s';
+const APPLIED = /^\/servers\/([^/]+)\/admin\/migrations$/;
 
 export type Drafting = { timezone?: string; lockTimezone?: boolean };
 
 export type Merged = { name: string; title: string; content: string };
 
-export type FilbyUi = { address: string; draft: (change: Drafting) => Promise<void>; merge: (environment: string, merged: Merged) => void; refuseDrafts: () => void };
+export type Deployed = { namespace: string; level: number; comment: string; applied: string; file: null };
+
+export type FilbyUi = { address: string; draft: (change: Drafting) => Promise<void>; merge: (environment: string, merged: Merged) => void; refuseDrafts: () => void; deploy: (environment: string) => void };
 
 type Servers = { id: string; upstream?: string; source: { branch?: string } }[];
 
@@ -30,7 +34,7 @@ function options(drafting: Drafting, control: (controller: Controller) => void) 
     control(controller);
     return driver;
   };
-  return { ...config, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory, options: config.drivers[DRIVER] } } };
+  return { ...config, releases: { ...config.releases, refreshInterval: REFRESH_INTERVAL }, drafting: { ...config.drafting, ...drafting }, spaces, drivers: { [DRIVER]: { factory, options: config.drivers[DRIVER] } } };
 }
 
 function withoutDriverWarning<T>(fn: () => T) {
@@ -54,12 +58,26 @@ async function start(drafting: Drafting) {
   return { ui, controller };
 }
 
+async function withDeployed(request: Request, answering: Response | Promise<Response>, deployed: Map<string, Deployed[]>) {
+  const response = await answering;
+  const url = new URL(request.url);
+  const since = deployed.get(url.pathname.match(APPLIED)?.[1] ?? '');
+  if (!since || !response.ok || (url.searchParams.get('fby_page') ?? '1') !== '1') return response;
+  const applied: Deployed[] = await response.json();
+  const added = since.filter(({ namespace, level }) => !applied.some((each) => each.namespace === namespace && each.level === level));
+  const headers = new Headers(response.headers);
+  headers.delete('Content-Length');
+  headers.set('X-Total-Count', String(Number(headers.get('X-Total-Count')) + added.length));
+  return new Response(JSON.stringify([...added, ...applied]), { status: response.status, headers });
+}
+
 export const test = base.extend<{ filbyUi: FilbyUi }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern, and this one has none
   filbyUi: async ({}, use) => {
     let drafting: Drafting = {};
     let started = await start(drafting);
-    const server = serve({ fetch: (request) => started.ui.fetch(request), port: 0, hostname: 'localhost' }) as Server;
+    const deployed = new Map<string, Deployed[]>();
+    const server = serve({ fetch: (request) => withDeployed(request, started.ui.fetch(request), deployed), port: 0, hostname: 'localhost' }) as Server;
     await once(server, 'listening');
     const draft = async (change: Drafting) => {
       drafting = { ...drafting, ...change };
@@ -71,7 +89,15 @@ export const test = base.extend<{ filbyUi: FilbyUi }>({
       started.controller.changeArrives(environment, { author: AUTHOR, title, comment: '', migrations: [{ namespace: NAMESPACE, level: Number.parseInt(name, 10), name, content }], changeTypes: ['MIGRATIONS'], packageVersion: PACKAGE_VERSION });
     };
     const refuseDrafts = () => started.controller.fail('createDraft');
-    await use({ address: `http://localhost:${(server.address() as AddressInfo).port}`, draft, merge, refuseDrafts });
+    const deploy = (environment: string) => {
+      const applied = new Date().toISOString();
+      const merged = started.controller.state().servers.find(({ name }) => name === environment)?.changes ?? [];
+      deployed.set(
+        environment,
+        merged.flatMap(({ migrations }) => migrations).map(({ namespace, level }) => ({ namespace, level, comment: '', applied, file: null })),
+      );
+    };
+    await use({ address: `http://localhost:${(server.address() as AddressInfo).port}`, draft, merge, refuseDrafts, deploy });
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     await started.ui.close();

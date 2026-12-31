@@ -1,4 +1,4 @@
-import { Check, GitMerge, GitPullRequestArrow, Undo2, X } from 'lucide-preact';
+import { ArrowUpToLine, Check, GitMerge, GitPullRequestArrow, Undo2, X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 
@@ -7,6 +7,7 @@ import { Loading } from '../../components/Status';
 import type { Face } from './actions';
 
 export const VERBS = {
+  update: { label: 'Update', Icon: ArrowUpToLine },
   propose: { label: 'Propose', Icon: GitPullRequestArrow },
   approve: { label: 'Approve', Icon: Check },
   merge: { label: 'Merge', Icon: GitMerge },
@@ -59,5 +60,5 @@ export function Confirm({ face, server, line, notes, opener, ready, busy, spent,
 }
 
 function headingOf(face: Face, server: string) {
-  return { propose: `Propose a release to ${server}`, approve: `Approve the release to ${server}`, merge: `Merge the release to ${server}`, withdraw: 'Withdraw proposal', reject: 'Reject proposal' }[face];
+  return { update: 'Update draft', propose: `Propose a release to ${server}`, approve: `Approve the release to ${server}`, merge: `Merge the release to ${server}`, withdraw: 'Withdraw proposal', reject: 'Reject proposal' }[face];
 }

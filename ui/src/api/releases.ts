@@ -56,6 +56,15 @@ export function getWaiting(server: string) {
   return getJson<Answer<Waiting>>(serverUrl(server, '/waiting'));
 }
 
+export type Origin = { author: { name: string }; approver?: { name: string }; link?: string };
+
+export async function getOrigin(server: string, file: string, timeout: number): Promise<Origin | undefined> {
+  const added = (await getApplied(server, timeout)).find((applied) => applied.file?.name === file);
+  if (!added) return undefined;
+  const answer = await getJson<Answer<Origin>>(serverUrl(server, `/origin?${new URLSearchParams({ namespace: added.namespace, level: String(added.level) })}`));
+  return answer.ok ? answer.value : undefined;
+}
+
 export function getUndeployed(server: string, deployed: Deployed[]) {
   const query = new URLSearchParams(deployed.map(({ namespace, level }) => ['deployed', `${namespace}@${level}`]));
   return getJson<Answer<{ items: Undeployed[] }>>(serverUrl(server, `/undeployed${query.size ? `?${query}` : ''}`));
@@ -67,7 +76,7 @@ export async function createDraft(server: string, draft: ChangeSetFiles & { prop
   throw new MalformedError(0, 'The answer could not be read');
 }
 
-export async function act(server: string, verb: 'propose' | 'approve' | 'merge' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
+export async function act(server: string, verb: 'update' | 'propose' | 'approve' | 'merge' | 'withdraw', target: { draft: string } | { upTo: string } | { release: string }): Promise<Answer<unknown>> {
   const control = new AbortController();
   const sent = post(serverUrl(server, `/${verb}-${'draft' in target ? 'draft' : 'release'}`), target, control.signal).then((response) => response.json().catch(() => undefined));
   sent.catch(() => {});

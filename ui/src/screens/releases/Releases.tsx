@@ -19,7 +19,7 @@ import { nudge, publish, withdraw } from '../../markers';
 import { type Versions, mergeVersions, readPackageVersions, unreadVersions } from '../../packageVersions';
 import { noteApplied, useServers } from '../../model';
 import { useRefreshing } from '../../refreshing';
-import { type Applied, type Arriving, type Packages, type Row, STATUS_LABELS, type Summary, type Unlinked, arrive, isArriving, standingOf, summarise } from '../../releases';
+import { type Applied, type Arriving, type Packages, type Row, CURRENCY_LABELS, STATUS_LABELS, type Summary, type Unlinked, arrive, isArriving, standingOf, summarise } from '../../releases';
 import { useServer } from '../../server';
 import { requestSignIn, setUser, useDrivers } from '../../session';
 import { lowestVersion, versionRange } from '../../versions';
@@ -414,7 +414,12 @@ function Changes({ rows, more, known, standing, now, user, from, first, actions,
 }
 
 function ChangeRow({ row, known, standing, now, user, from, first, actions, settling, chosen, onAsk, onTint, onUntint }: { row: Row; known: boolean; standing: boolean; now: number; user: string | undefined; from: string | undefined; first: string | undefined; actions: Action[]; settling: boolean; chosen: boolean; onAsk: Ask; onTint: (verb: Verb, carries: string[]) => void; onUntint: (verb: Verb) => void }) {
-  const { change, status, at } = row;
+  const { change, status, at, currency } = row;
+  const mark = currency && currency !== 'CURRENT' && (
+    <div class="currency">
+      <span class={`badge badge-sm badge-soft ${currency === 'BEHIND' ? 'badge-warning' : 'badge-error'}`}>{CURRENCY_LABELS[currency]}</span>
+    </div>
+  );
   const warned = noticesOf(row, from).length > 0;
   const classes = [warned && 'warned', chosen && 'chosen'].filter(Boolean).join(' ');
   const acts = actions.length > 0 && (
@@ -441,6 +446,7 @@ function ChangeRow({ row, known, standing, now, user, from, first, actions, sett
               {change.approvedAt && <Moment iso={change.approvedAt} now={now} />}
             </div>
           )}
+          {!standing && mark}
           {!standing && acts}
         </td>
         {standing && (
@@ -451,6 +457,7 @@ function ChangeRow({ row, known, standing, now, user, from, first, actions, sett
                   {STATUS_LABELS[status]}
                   {status === 'PARTIAL' && <span class="unapplied" aria-hidden="true" />}
                 </div>
+                {mark}
                 <When row={row} at={at} now={now} user={user} />
               </>
             )}

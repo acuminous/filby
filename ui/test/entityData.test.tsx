@@ -221,6 +221,56 @@ describe('Entity data', () => {
       );
     });
 
+    describe('on a server with a driver', () => {
+      const DRIVEN = { '/config.json': { body: { servers: SERVERS.map((server) => ({ ...server, driver: 'repository' })) } }, '/drivers/repository/capabilities': { body: { name: 'Repository', signIn: 'PASSWORD' } }, '/drivers/repository/user': { body: { ok: false, refusal: { reason: 'NOT_SIGNED_IN', message: 'Nobody is signed in' } } } };
+      const APPLIED = [
+        { namespace: 'default', level: 8, comment: '', applied: '2021-05-01T16:45:00.000Z', file: { name: '0008.temporary-rates.yaml', url: null } },
+        { namespace: 'default', level: 3, comment: '', applied: '2019-12-01T10:30:00.000Z', file: { name: '0003.vat-rates.yaml', url: null } },
+      ];
+      const origins = (answer: (url: URL) => unknown): Routes => ({ ...DRIVEN, '/servers/production/admin/migrations': { body: APPLIED, headers: { 'X-Total-Count': '2' } }, '/servers/production/origin': (url) => ({ body: answer(url) }) });
+
+      it('says who authored and approved the change set, with a link to its commit in a new tab', async () => {
+        const requests = stub(origins(() => ({ ok: true, value: { author: { name: 'Derick Example' }, approver: { name: 'Alan Example' }, link: 'https://repository.example.com/commits/abc' } })));
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(details().slice(2)).toEqual([['File', '0008.temporary-rates.yaml'], ['Author', 'Derick Example'], ['Approved by', 'Alan Example'], ['Commit', 'View']]));
+        const commit = screen.getByRole('link', { name: 'View' });
+        expect([commit.getAttribute('href'), commit.getAttribute('target')]).toEqual(['https://repository.example.com/commits/abc', '_blank']);
+        expect(requests.filter(({ pathname }) => pathname === '/servers/production/origin').map(({ search }) => search)).toEqual(['?namespace=default&level=8']);
+      });
+
+      it('leaves out the approver and the commit of a change set that has none', async () => {
+        stub(origins(() => ({ ok: true, value: { author: { name: 'Derick Example' } } })));
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(details().slice(2)).toEqual([['File', '0008.temporary-rates.yaml'], ['Author', 'Derick Example']]));
+      });
+
+      it('says nothing of the author when the driver refuses', async () => {
+        const requests = stub(origins(() => ({ ok: false, refusal: { reason: 'NOT_FOUND', message: 'No change adds the migration' } })));
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(requests.some(({ pathname }) => pathname === '/servers/production/origin')).toBe(true));
+        await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
+        expect(details()).toHaveLength(3);
+      });
+
+      it('says nothing of the author when the read fails', async () => {
+        const requests = stub({ ...origins(() => ({})), '/servers/production/origin': { status: 502, body: { error: 'The driver failed' } } });
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(requests.some(({ pathname }) => pathname === '/servers/production/origin')).toBe(true));
+        await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
+        expect(details()).toHaveLength(3);
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('does not ask the driver about a file that the server has not applied', async () => {
+        const requests = stub({ ...origins(() => ({})), '/servers/production/admin/migrations': { body: [], headers: { 'X-Total-Count': '0' } } });
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(requests.some(({ pathname }) => pathname === '/servers/production/admin/migrations')).toBe(true));
+        await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
+        expect(details()).toHaveLength(3);
+        expect(requests.some(({ pathname }) => pathname === '/servers/production/origin')).toBe(false);
+      });
+    });
+
     it('has no sentence that explains how to read it', async () => {
       stub();
       renderAt(`${AT}/7?fby_part=delta`);
