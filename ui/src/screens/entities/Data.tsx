@@ -1,9 +1,11 @@
+import { ArrowUpRight } from 'lucide-preact';
 import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
 import { PARTS, VIEWS, arrange, keyQuery, partIn, recordsQuery, viewIn, withPart, withView } from '../../address';
 import { getEntityChangeSets, getRecords, recordsUrl } from '../../api/entities';
 import { ApiError, parseRows } from '../../api/http';
+import { getOrigin } from '../../api/releases';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
 import { Filters } from '../../components/Filters';
 import { MigrationFile } from '../../components/MigrationFile';
@@ -26,6 +28,8 @@ import { Aggregate, Delta } from './Records';
 
 const PAGING = { pageSize: 100, pageMax: 1000 };
 const NONE = { set: 0, deleted: 0 };
+const ORIGIN_TIMEOUT = 10000;
+const WEB_ADDRESS = /^https?:\/\//i;
 
 export function EntityData() {
   const { params } = useRoute();
@@ -97,6 +101,9 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   };
 
   const shown = changeSets.find(({ id }) => id === changeSetId);
+  const file = server.driver ? shown?.migration?.name : undefined;
+  const read = useResource(async () => (file === undefined ? undefined : getOrigin(server.id, file, server.releases?.retryInterval ?? ORIGIN_TIMEOUT).catch(() => undefined)), `${server.id}/${file ?? ''}`);
+  const origin = read.status === 'ready' ? read.data : undefined;
   const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
   const counted = page.status === 'ready' && matching.status === 'ready' ? countsOf(matching.data, shown ?? reissue, page.data.total) : undefined;
   const fields = carriedAt(entity.fields, changeSetId);
@@ -127,6 +134,29 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
               <dt>File</dt>
               <dd>
                 <MigrationFile migration={shown.migration} />
+              </dd>
+            </div>
+          )}
+          {origin && (
+            <div>
+              <dt>Author</dt>
+              <dd>{origin.author.name}</dd>
+            </div>
+          )}
+          {origin?.approver && (
+            <div>
+              <dt>Approved by</dt>
+              <dd>{origin.approver.name}</dd>
+            </div>
+          )}
+          {origin?.link && WEB_ADDRESS.test(origin.link) && (
+            <div>
+              <dt>Commit</dt>
+              <dd>
+                <a class="file" href={origin.link} target="_blank" rel="noreferrer">
+                  View
+                  <ArrowUpRight size={12} aria-hidden="true" />
+                </a>
               </dd>
             </div>
           )}

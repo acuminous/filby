@@ -20,7 +20,7 @@ export type Direction = 'up' | 'down';
 
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
-const ACTION = '(?:Propose|Approve|Reject|Merge|Withdraw)';
+const ACTION = '(?:Update|Propose|Approve|Reject|Merge|Withdraw)';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'the keys for done': 'ControlOrMeta+Enter', 'Option with the up arrow': 'Alt+ArrowUp', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
 const UNWANTED = {
@@ -101,6 +101,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Migration: [/(\d{4}\.[a-z0-9-]+\.(?:yaml|sql))/],
   RowCounts: [BLOCK, converters.table],
   Reissued: [BLOCK, converters.table],
+  Currency: [/(Behind|Overtaken)/],
   Ordinal: [oneOf(ORDINALS), async (text: string) => ORDINALS.indexOf(text)],
 };
 
