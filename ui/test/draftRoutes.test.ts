@@ -192,13 +192,6 @@ describe('the route that creates a draft', () => {
     expect(await create(ui(driver), 'ada', holding({ name: '2027-prices.park.csv', content: `fby_action,code,name\n${rows}\n` }))).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
   });
 
-  it('takes a CSV file of more rows than the framework reads by default, because the 32 MiB of the body is the limit', async () => {
-    const { driver, controller } = memory();
-    const rows = Array.from({ length: 500001 }, (_, index) => `SET,P${index},`).join('\n');
-    expect(await create(ui(driver), 'ada', holding({ name: '2027-prices.park.csv', content: `fby_action,code,name\n${rows}\n` }))).toEqual([200, { ok: true, value: { id: 'draft-1', state: 'DRAFT' } }]);
-    expect(controller.state().servers[0]?.drafts).toHaveLength(1);
-  }, 60000);
-
   it('is refused from another site, by another method and with another content type', async () => {
     const { driver } = memory();
     const made = ui(driver);

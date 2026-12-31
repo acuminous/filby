@@ -31,6 +31,8 @@ export function isDriverRoute(pathname) {
   return DRIVER_PATH.test(pathname) || SERVER_PATH.test(pathname) || ACTION_PATH.test(pathname) || CREATE_PATH.test(pathname);
 }
 
+export const CSV_LIMITS = { csvRowLimit: BODY_LIMIT, csvByteLimit: BODY_LIMIT };
+
 export function createDriverRoutes(servers, drivers, base, pageSize, activity) {
   const actions = { capabilities, user, 'sign-in': signIn, 'sign-in/continue': continueSignIn, 'sign-out': signOut };
   const readings = { access, branches, changes, 'package-versions': packageVersions, drafts, available, proposal, unlinked, waiting, undeployed, origin };
@@ -438,7 +440,7 @@ async function unrendered(directory, { migration, files }) {
     return said(err);
   }
   try {
-    renderMigrationFile(directory, migration.name, { csvRowLimit: BODY_LIMIT, csvByteLimit: BODY_LIMIT });
+    renderMigrationFile(directory, migration.name, CSV_LIMITS);
     return undefined;
   } catch (err) {
     const message = said(err);
