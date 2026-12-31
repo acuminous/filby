@@ -214,6 +214,14 @@ describe('Applied migrations', () => {
       }
     });
 
+    it('should respond with 400 for a page or page size that is repeated', async () => {
+      for (const query of ['fby_page=1&fby_page=1', 'fby_page_size=1&fby_page_size=2']) {
+        const response = await filby.fetchAdmin(new Request(`http://localhost/migrations?${query}`));
+        eq(response.status, 400, query);
+        deq(await response.json(), { error: `Query parameter '${query.split('=')[0]}' must not be repeated` }, query);
+      }
+    });
+
     it('should include the base path in the Link header', async () => {
       const response = await filby.fetchAdmin(new Request('http://localhost/admin/migrations?fby_page_size=1'), { basePath: '/admin' });
       eq(response.headers.get('Link'), '</admin/migrations?fby_page=2&fby_page_size=1>; rel="next"');

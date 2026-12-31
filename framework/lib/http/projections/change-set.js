@@ -1,4 +1,4 @@
-import { HttpError, findProjection, getInteger, getTimestamp, json } from '../handler.js';
+import { HttpError, findProjection, getValue, getInteger, getTimestamp, json } from '../handler.js';
 
 const routes = [
   [/^\/changeset$/, getChangeSet],
@@ -13,7 +13,7 @@ async function getChangeSet(filby, _, url) {
 }
 
 async function getProjection(filby, url) {
-  const name = url.searchParams.get('projection');
+  const name = getValue(url, 'projection');
   if (name === null && !url.searchParams.has('version')) return undefined;
   if (name === null) throw new HttpError(400, "Missing query parameter 'projection'");
   const version = getInteger(url, 'version');
