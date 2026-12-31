@@ -1,11 +1,11 @@
-import { HttpError, findProjection, getInteger, json } from '../handler.js';
+import { HttpError, findProjection, getValue, getInteger, json } from '../handler.js';
 
 const routes = [
   [/^\/changelog$/, getChangeLog],
 ];
 
 async function getChangeLog(filby, _, url) {
-  const name = url.searchParams.get('projection');
+  const name = getValue(url, 'projection');
   if (name === null) throw new HttpError(400, "Missing query parameter 'projection'");
   const version = getInteger(url, 'version');
   const since = url.searchParams.has('since') ? getInteger(url, 'since') : undefined;

@@ -50,15 +50,21 @@ async function findProjection(tx, name, version) {
   throw new HttpError(404, `Projection '${name} v${version}' does not exist`);
 }
 
+function getValue(url, name) {
+  const values = url.searchParams.getAll(name);
+  if (values.length > 1) throw new HttpError(400, `Query parameter '${name}' must not be repeated`);
+  return values[0] ?? null;
+}
+
 function getInteger(url, name) {
-  const value = url.searchParams.get(name);
+  const value = getValue(url, name);
   if (value === null) throw new HttpError(400, `Missing query parameter '${name}'`);
   if (!INTEGER.test(value)) throw new HttpError(400, `Query parameter '${name}' must be an integer`);
   return Number(value);
 }
 
 function getTimestamp(url, name) {
-  const value = url.searchParams.get(name);
+  const value = getValue(url, name);
   if (value === null) return undefined;
   if (!TIMESTAMP.test(value)) throw new HttpError(400, `Query parameter '${name}' must be an ISO 8601 timestamp with a time zone offset`);
   return value;
@@ -87,4 +93,4 @@ function json(status, body, headers) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
-export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getInteger, getTimestamp, isTimestamp, readJson, json };
+export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getValue, getInteger, getTimestamp, isTimestamp, readJson, json };

@@ -511,6 +511,17 @@ describe('Entity data', () => {
           }
         }
       });
+
+      it(`should respond with 400 for a change set id, page or page size of the ${view} that is repeated`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+        const pinned = `fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        for (const [name, query] of [['fby_change_set_id', `${pinned}&${pinned}`], ['fby_page', `${pinned}&fby_page=1&fby_page=1`], ['fby_page_size', `${pinned}&fby_page_size=1&fby_page_size=2`]]) {
+          const response = await get(`${VAT_RATE}/${view}?${query}`);
+          eq(response.status, 400, query);
+          deq(await response.json(), { error: `Query parameter '${name}' must not be repeated` }, query);
+        }
+      });
     }
 
     it('should include the base path in the Link header', async (t) => {
@@ -595,6 +606,15 @@ describe('Entity data', () => {
       eq(response.status, 400);
       deq(await response.json(), { error: "Query parameter 'fby_format' must be 'json' or 'csv'" });
       eq((await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_format=json`)).headers.get('Content-Type'), 'application/json');
+    });
+
+    it('should respond with 400 for a format that is repeated', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+      const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+      const response = await get(`${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&fby_format=csv`);
+      eq(response.status, 400);
+      deq(await response.json(), { error: "Query parameter 'fby_format' must not be repeated" });
     });
 
     it('should not serve the delta in a format', async (t) => {

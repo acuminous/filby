@@ -90,6 +90,12 @@ describe('address', () => {
     expect(String(apiQuery(query('fby_view=csv&fby_page=2&code=DC')))).toBe('code=DC&fby_format=csv&fby_page=2');
   });
 
+  it('sends Filby the first value of a parameter that takes one value, which is the value the page shows', () => {
+    expect(String(apiQuery(query('fby_page=3&code=DC&fby_page=2&fby_page_size=5&fby_page=3&fby_page_size=10&fby_at=b&fby_at=a')))).toBe('code=DC&fby_at=b&fby_page=3&fby_page_size=5');
+    expect(String(apiQuery(query('fby_view=csv&fby_format=json&fby_format=csv&fby_change_set_id=7&fby_change_set_id=3')))).toBe('fby_format=csv');
+    expect(String(recordsQuery(query('fby_page=3&code=DC&fby_page=2&fby_page_size=5&fby_page_size=10&fby_format=json&fby_format=json&fby_change_set_id=7&fby_change_set_id=3'), PARAMETERS, 'csv'))).toBe('code=DC&fby_page=3&fby_page_size=5&fby_format=csv');
+  });
+
   it('builds the query Filby takes in alphabetical order, whatever the order of the address', () => {
     const expected = 'berths_from=4&berths_to=6&code=DC&fby_exclude=park&fby_exclude=seasons&fby_page=2&fby_page_size=3&region=Scotland&region=Wales';
     expect(String(apiQuery(query('code=DC&region=Wales&region=Scotland&berths_from=4&berths_to=6&fby_exclude=seasons&fby_exclude=park&fby_page=2&fby_page_size=3&fby_view=json&fby_open=1')))).toBe(expected);
@@ -128,10 +134,7 @@ describe('address', () => {
       expect(String(canonical(query('name=a%2Bb')))).toBe('name=a%2Bb');
     });
 
-    it('keeps the values of a Filby parameter that takes one value as they were sent', () => {
-      expect(String(canonical(query('type=a&fby_page=3&fby_page=2&fby_page=3&above=1')))).toBe('above=1&fby_page=3&fby_page=2&fby_page=3&type=a');
-      expect(String(canonical(query('fby_page_size=9&fby_format=json&fby_page_size=10&fby_format=csv&fby_format=json')))).toBe('fby_format=json&fby_format=csv&fby_format=json&fby_page_size=9&fby_page_size=10');
-      expect(String(canonical(query('fby_change_set_id=7&fby_at=b&fby_change_set_id=3&fby_at=a')))).toBe('fby_at=b&fby_at=a&fby_change_set_id=7&fby_change_set_id=3');
+    it('sorts the values of a Filby parameter that may be repeated, and sends a repeated value once', () => {
       expect(String(canonical(query('fby_include=b&fby_exclude=d&fby_include=a&fby_include=b&fby_exclude=c')))).toBe('fby_exclude=c&fby_exclude=d&fby_include=a&fby_include=b');
     });
 
