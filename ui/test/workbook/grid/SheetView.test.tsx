@@ -370,18 +370,37 @@ describe('the bar below the sheet', () => {
 });
 
 describe('what the browser keeps for a sheet', () => {
-  it('keeps the zoom, the frozen keys and the hidden columns of an entity, and uses them when it is opened again', () => {
+  it('keeps the zoom and the frozen keys of an entity, and uses them when it is opened again', () => {
     const { unmount } = render(<SheetView sheet={parkSheet()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Freeze keys' }));
-    fireEvent.mouseDown(cell(0, NAME));
-    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
-    expect(JSON.parse(localStorage.getItem('filby-ui-workbook-view:Park@1') ?? '')).toEqual({ zoom: 125, freeze: false, widths: {}, hidden: ['Name'] });
+    expect(JSON.parse(localStorage.getItem('filby-ui-workbook-view:Park@1') ?? '')).toEqual({ zoom: 125, freeze: false, widths: {} });
     unmount();
     render(<SheetView sheet={parkSheet()} />);
     expect(screen.getByRole('button', { name: 'Zoom 125%, reset to 100%' })).toBeTruthy();
     expect((screen.getByRole('switch', { name: 'Freeze keys' }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('keeps the hidden columns of a sheet while the workbook is open, and shows every column when the workbook is opened again', () => {
+    const sheet = parkSheet();
+    const { unmount } = render(<SheetView sheet={sheet} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.mouseDown(cell(0, NAME));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide column' }));
+    expect(JSON.parse(localStorage.getItem('filby-ui-workbook-view:Park@1') ?? '')).toEqual({ zoom: 125, freeze: true, widths: {} });
+    unmount();
+    const again = render(<SheetView sheet={sheet} />);
     expect(headings()).not.toContain('Name');
+    again.unmount();
+    render(<SheetView sheet={parkSheet()} />);
+    expect(headings()).toContain('Name');
+  });
+
+  it('shows every column of a view stored when hidden columns were kept', () => {
+    localStorage.setItem('filby-ui-workbook-view:Park@1', JSON.stringify({ zoom: 125, freeze: true, widths: {}, hidden: ['Name'] }));
+    render(<SheetView sheet={parkSheet()} />);
+    expect(headings()).toContain('Name');
+    expect(screen.getByRole('button', { name: 'Zoom 125%, reset to 100%' })).toBeTruthy();
   });
 
   it('keeps the width a column is dragged to', () => {

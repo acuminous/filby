@@ -31,6 +31,9 @@ export default library()
   .then('a spreadsheet receives the cells\n$Cells', async ({ world }, cells: Cells) => {
     expect(cellsIn(clipboardOf(world)), 'The cells she copied, as a spreadsheet reads them').toEqual(cells);
   })
+  .then('a spreadsheet receives nothing', async ({ world }) => {
+    expect(clipboardOf(world), 'What she cut, as a spreadsheet reads it').toBe('');
+  })
   .then('a spreadsheet receives one cell with the lines\n$Lines', async ({ world }, lines: string[]) => {
     expect(clipboardOf(world), 'The cell she copied, as a spreadsheet reads it').toBe(`"${lines.join('\n')}"`);
   })

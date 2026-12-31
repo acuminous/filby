@@ -8,12 +8,12 @@ const PARK = { name: 'Park', version: 1 };
 const columns = columnsOf({ fields: FIELDS }, ENUMS);
 
 describe('the view of a sheet kept in the browser', () => {
-  it('starts at 100%, with keys frozen, no widths set and nothing hidden', () => {
-    expect(readView(PARK, columns)).toEqual({ zoom: 100, freeze: true, widths: {}, hidden: [] });
+  it('starts at 100%, with keys frozen and no widths set', () => {
+    expect(readView(PARK, columns)).toEqual({ zoom: 100, freeze: true, widths: {} });
   });
 
   it('is read back as it was written', () => {
-    const view = { zoom: 150, freeze: false, widths: { Name: 240, Price: 90 }, hidden: ['Grade', 'Tags'] };
+    const view = { zoom: 150, freeze: false, widths: { Name: 240, Price: 90 } };
     writeView(PARK, view);
     expect(readView(PARK, columns)).toEqual(view);
   });
@@ -37,14 +37,14 @@ describe('the view of a sheet kept in the browser', () => {
     expect(readView(PARK, columns).zoom).toBe(100);
   });
 
-  it('drops widths and hidden columns for fields the entity no longer has, and widths too narrow to use', () => {
-    localStorage.setItem(keyFor(PARK), JSON.stringify({ widths: { Name: 240, Gone: 120, Price: 5, Open: 'wide' }, hidden: ['Grade', 'Gone'] }));
-    expect(readView(PARK, columns)).toEqual({ zoom: 100, freeze: true, widths: { Name: 240 }, hidden: ['Grade'] });
+  it('drops widths for fields the entity no longer has, and widths too narrow to use', () => {
+    localStorage.setItem(keyFor(PARK), JSON.stringify({ widths: { Name: 240, Gone: 120, Price: 5, Open: 'wide' } }));
+    expect(readView(PARK, columns)).toEqual({ zoom: 100, freeze: true, widths: { Name: 240 } });
   });
 
-  it('never hides a key column', () => {
-    localStorage.setItem(keyFor(PARK), JSON.stringify({ hidden: ['Code', 'Name'] }));
-    expect(readView(PARK, columns).hidden).toEqual(['Name']);
+  it('leaves out the hidden columns that a view stored before they stopped being kept still names', () => {
+    localStorage.setItem(keyFor(PARK), JSON.stringify({ zoom: 125, freeze: false, widths: { Name: 240 }, hidden: ['Grade', 'Name'] }));
+    expect(readView(PARK, columns)).toEqual({ zoom: 125, freeze: false, widths: { Name: 240 } });
   });
 
   it('starts afresh from a stored value that cannot be read', () => {

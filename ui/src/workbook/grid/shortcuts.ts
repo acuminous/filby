@@ -79,6 +79,8 @@ export const SHORTCUTS = [
   { id: 'nextMatch', does: 'Next match', group: 'Find and replace', states: ['find'], keys: [key('Enter', { alt: ANY, mod: ANY, other: ANY })] },
   { id: 'previousMatch', does: 'Previous match', group: 'Find and replace', states: ['find', 'replace'], keys: [key('Enter', { ...LOOSE, shift: true })] },
   { id: 'replaceOne', does: 'Replace', group: 'Find and replace', states: ['replace'], keys: [key('Enter', { alt: ANY, mod: ANY, other: ANY })] },
+  { id: 'lookIn', does: 'Columns', group: 'Find and replace', states: ['bar'], keys: [key('ArrowDown', { alt: true })] },
+  { id: 'matchCase', does: 'Match case', group: 'Find and replace', states: ['bar'], keys: { mac: [key('c', { other: true })], other: [key('c', { alt: true })] } },
   { id: 'closeFind', does: 'Close find', group: 'Find and replace', states: ['bar', 'find', 'replace'], keys: [key('Escape', LOOSE)] },
 
   { id: 'save', does: 'Done', group: 'JSON box', states: ['box'], keys: [key('Enter', { ...LOOSE, mod: true }), key('Enter', { ...LOOSE, other: true, shown: false })] },
