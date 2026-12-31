@@ -58,6 +58,9 @@ type Config = {
         path: string;
         url: string;
     })[];
+    admin?: {
+        entityPageMax?: number;
+    };
     notifications?: {
         interval?: string;
         initialDelay?: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { getServers } from '../src/api/config';
-import { getAggregatePage, getEntity, getPageMax, listEntities } from '../src/api/entities';
+import { getAggregatePage, getEntity, getEntityPaging, getPageMax, listEntities } from '../src/api/entities';
 import { getEnum, listEnums } from '../src/api/enums';
 import { getHook, getStatus, listHooks } from '../src/api/hooks';
 import { ApiError, parseLink } from '../src/api/http';
@@ -60,6 +60,17 @@ describe('api', () => {
     const requests = stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
     expect(await getPageMax('production')).toBe(1000);
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/openapi.json']);
+  });
+
+  it('reads the default and the largest page of entity records from the OpenAPI document of a server', async () => {
+    const parameters = [{ name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 40, maximum: 40 } }];
+    stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
+    expect(await getEntityPaging('production')).toEqual({ pageSize: 40, pageMax: 40 });
+  });
+
+  it('finds no paging in a document that does not describe the route', async () => {
+    stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: {} } } });
+    expect(await getEntityPaging('production')).toBeUndefined();
   });
 
   it('finds no largest page in a document that does not describe the route', async () => {

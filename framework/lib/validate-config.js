@@ -25,6 +25,13 @@ const schema = {
         additionalProperties: false,
       },
     },
+    admin: {
+      type: 'object',
+      properties: {
+        entityPageMax: { type: 'integer', minimum: 1 },
+      },
+      additionalProperties: false,
+    },
     notifications: {
       type: 'object',
       properties: {

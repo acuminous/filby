@@ -10,6 +10,7 @@ import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } f
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
 import { fetchAdmin } from './http/admin/fetch-admin.js';
+import { pagingOf } from './http/entity-data/pages.js';
 import { exportBundle } from './export/export-bundle.js';
 import { toChangeSet, toProjection } from './mappers.js';
 import { aggregate } from './naming.js';
@@ -313,7 +314,7 @@ class Filby {
    * @returns {Promise<Response>}
    */
   async fetchAdmin(request, options) {
-    return fetchAdmin(this, request, options, { maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null, migrationFile: this.#migrationFile });
+    return fetchAdmin(this, request, options, { entityPaging: pagingOf(this.#config.admin?.entityPageMax), maxAttempts: this.#maxAttempts, subscribers: (name) => this.#emitter.listenerCount(name), migrationUrl: (name) => this.#migrationUrls.get(name) ?? null, migrationFile: this.#migrationFile });
   }
 
   /**

@@ -781,6 +781,29 @@ describe('Entity data', () => {
       await waitFor(() => expect(location.search).toBe('?fby_page_size=1000'));
     });
 
+    it('starts at the page size the server gives and takes at most the page size the server allows', async () => {
+      const parameters = [{ name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 100, maximum: 25000 } }];
+      stub({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
+      renderAt(`${AT}/7?fby_page=2`);
+      const size = (await screen.findByRole('spinbutton')) as HTMLInputElement;
+      expect(size.value).toBe('100');
+      expect(size.getAttribute('max')).toBe('25000');
+      fireEvent.change(size, { target: { value: '5000' } });
+      await waitFor(() => expect(location.search).toBe('?fby_page_size=5000'));
+      await waitFor(() => expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('5000'));
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '30000' } });
+      await waitFor(() => expect(location.search).toBe('?fby_page_size=25000'));
+    });
+
+    it('shows the page size a server with a low cap serves', async () => {
+      const parameters = [{ name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 40, maximum: 40 } }];
+      stub({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
+      renderAt(`${AT}/7?fby_page_size=500`);
+      const size = (await screen.findByRole('spinbutton')) as HTMLInputElement;
+      expect(size.value).toBe('40');
+      expect(size.getAttribute('max')).toBe('40');
+    });
+
     it('keeps the paging control, with both steps disabled, when the records all fit on one page, for the aggregate and for the delta', async () => {
       stub();
       renderAt(`${AT}/7`);

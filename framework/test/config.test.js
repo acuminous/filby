@@ -103,6 +103,22 @@ describe('Config', () => {
     throws(() => new Filby({ notifications: { listen: 'yes' } }), { message: 'Invalid config: /notifications/listen must be boolean' });
   });
 
+  it('should accept a page cap for the entity data routes', () => {
+    doesNotThrow(() => new Filby({ admin: { entityPageMax: 1 } }));
+    doesNotThrow(() => new Filby({ admin: { entityPageMax: 50000 } }));
+    doesNotThrow(() => new Filby({ admin: {} }));
+  });
+
+  it('should reject a page cap for the entity data routes that is not a positive integer', () => {
+    throws(() => new Filby({ admin: { entityPageMax: 0 } }), { message: 'Invalid config: /admin/entityPageMax must be >= 1' });
+    throws(() => new Filby({ admin: { entityPageMax: 1.5 } }), { message: 'Invalid config: /admin/entityPageMax must be integer' });
+    throws(() => new Filby({ admin: { entityPageMax: '1000' } }), { message: 'Invalid config: /admin/entityPageMax must be integer' });
+  });
+
+  it('should reject unknown admin keys', () => {
+    throws(() => new Filby({ admin: { pageMax: 1000 } }), { message: "Invalid config: /admin must NOT have additional property 'pageMax'" });
+  });
+
   it('should reject maxAttempts below 1', () => {
     throws(() => new Filby({ notifications: { maxAttempts: 0 } }), { message: 'Invalid config: /notifications/maxAttempts must be >= 1' });
     throws(() => new Filby({ notifications: { maxAttempts: -1 } }), { message: 'Invalid config: /notifications/maxAttempts must be >= 1' });

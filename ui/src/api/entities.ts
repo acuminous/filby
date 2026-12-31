@@ -1,9 +1,9 @@
 import type { Part } from '../address';
-import type { Document, EntityChangeSet, EntityDeclaration, EntitySummary } from '../types';
+import type { Document, EntityChangeSet, EntityDeclaration, EntitySummary, ProjectionPaging } from '../types';
 import type { Answer, Rows } from '../workbook/check';
 import { adminUrl, getJson, getPage, parseJson, parseRows, post } from './http';
 
-type OpenApi = { paths?: Record<string, { get?: { parameters?: { name: string; schema?: { maximum?: number } }[] } }> };
+type OpenApi = { paths?: Record<string, { get?: { parameters?: { name: string; schema?: { default?: number; maximum?: number } }[] } }> };
 
 const AGGREGATE = '/entities/{name}/v{version}/aggregate';
 
@@ -19,9 +19,18 @@ export function getEntityChangeSets(server: string, name: string, version: numbe
   return getJson<EntityChangeSet[]>(adminUrl(server, `${entityRoute(name, version)}/change-sets${query.size ? `?${query}` : ''}`), signal);
 }
 
+export async function getEntityPaging(server: string): Promise<ProjectionPaging | undefined> {
+  const schema = await getPageSizeSchema(server);
+  return schema?.default === undefined || schema.maximum === undefined ? undefined : { pageSize: schema.default, pageMax: schema.maximum };
+}
+
 export async function getPageMax(server: string) {
+  return (await getPageSizeSchema(server))?.maximum;
+}
+
+async function getPageSizeSchema(server: string) {
   const { paths } = await getJson<OpenApi>(adminUrl(server, '/openapi.json'));
-  return paths?.[AGGREGATE]?.get?.parameters?.find(({ name }) => name === 'fby_page_size')?.schema?.maximum;
+  return paths?.[AGGREGATE]?.get?.parameters?.find(({ name }) => name === 'fby_page_size')?.schema;
 }
 
 export async function getAggregatePage(server: string, name: string, version: number, changeSetId: number, page: number, size: number, signal?: AbortSignal) {

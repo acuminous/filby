@@ -68,4 +68,17 @@ function keyOrder(alias, entity) {
   return entity.key.map((field) => `${alias}.${escapeIdentifier(field)}`).join(', ');
 }
 
-export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, keyOrder };
+function keyText(alias, entity) {
+  return entity.key.map((field, index) => `${alias}.${escapeIdentifier(field)}::TEXT AS fby_key_${index}`).join(', ');
+}
+
+function keyRange(alias, entity, offset) {
+  const bound = (start) => entity.key.map((_, index) => `$${start + index + 1}`).join(', ');
+  return [`(${keyOrder(alias, entity)}) >= (${bound(offset)})`, `(${keyOrder(alias, entity)}) <= (${bound(offset + entity.key.length)})`];
+}
+
+function keyBounds(entity, rows) {
+  return [rows[0], rows.at(-1)].flatMap((row) => entity.key.map((_, index) => row[`fby_key_${index}`]));
+}
+
+export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, keyOrder, keyText, keyRange, keyBounds };
