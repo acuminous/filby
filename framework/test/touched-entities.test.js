@@ -36,7 +36,6 @@ const LOCAL_MIDNIGHTS = [
   ['2018-11-04', 'America/Sao_Paulo'],
   ['2011-12-30', 'Pacific/Apia'],
   ['2011-12-31', 'Pacific/Apia'],
-  ['2024-07-15', 'Etc/GMT+5'],
   ['2024-07-15', 'UTC'],
 ];
 

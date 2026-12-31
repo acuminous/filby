@@ -62,6 +62,7 @@ const config = {
 const ADD_ENUM = loadYaml('ADD_ENUM');
 const ALTER_ENUM = loadYaml('ALTER_ENUM');
 const DROP_ENUM = loadYaml('DROP_ENUM');
+const TIME_ZONE_REFUSED = "is not accepted. Use 'UTC' or a region name such as 'Europe/London'. Filby refuses an offset, an abbreviation, a POSIX specification, 'GMT' and the 'Etc/' names, because PostgreSQL and JavaScript do not read them the same way";
 const ADD_ENTITY = loadYaml('ADD_ENTITY');
 const DROP_ENTITY = loadYaml('DROP_ENTITY');
 const ADD_PROJECTION = loadYaml('ADD_PROJECTION');
@@ -5545,9 +5546,41 @@ describe('DSL', () => {
 
     it('should reject an unknown timezone', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01', timezone: 'Mars/Olympus_Mons' })), (err) => {
-        eq(err.message, 'time zone "Mars/Olympus_Mons" not recognized');
+        eq(err.message, `001.should-reject-an-unknown-timezone.yaml: /1/timezone 'Mars/Olympus_Mons' ${TIME_ZONE_REFUSED}`);
         return true;
       });
+    });
+
+    for (const [kind, timezone] of [['an offset', '+01:00'], ['an offset in hours', '-05'], ['an abbreviation', 'CET'], ['a daylight abbreviation', 'BST'], ['a POSIX specification', 'EST5EDT'], ['GMT', 'GMT'], ['an Etc name', 'Etc/GMT-1'], ['the Etc name for UTC', 'Etc/UTC'], ['an Etc name in lower case', 'etc/utc'], ['an empty string', '']]) {
+      it(`should reject a timezone that is ${kind}`, async (t) => {
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01', timezone })), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/timezone '${timezone}' ${TIME_ZONE_REFUSED}`);
+          return true;
+        });
+      });
+    }
+
+    it('should reject an offset timezone when effective has an explicit offset', async (t) => {
+      await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-01-01T00:00:00+01:00', timezone: '+01:00' })), (err) => {
+        eq(err.message, `001.should-reject-an-offset-timezone-when-effective-has-an-explicit-offset.yaml: /1/timezone '+01:00' ${TIME_ZONE_REFUSED}`);
+        return true;
+      });
+    });
+
+    for (const [kind, timezone, expected] of [['UTC', 'UTC', '2026-07-01T00:00:00.000Z'], ['UTC in lower case', 'utc', '2026-07-01T00:00:00.000Z'], ['a region name', 'America/Argentina/Buenos_Aires', '2026-07-01T03:00:00.000Z'], ['a region name in lower case', 'europe/london', '2026-06-30T23:00:00.000Z']]) {
+      it(`should accept a timezone that is ${kind}`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2026-07-01', timezone }));
+
+        const [frame] = await getDataFrames('2020 VAT Rates');
+        eq(frame.effective.toISOString(), expected);
+      });
+    }
+
+    it('should accept an effective timestamp with its own offset', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).merge('0', { effective: '2027-06-01T00:00:00+01:00' }));
+
+      const [frame] = await getDataFrames('2020 VAT Rates');
+      eq(frame.effective.toISOString(), '2027-05-31T23:00:00.000Z');
     });
 
     it('should require at least one frame', async (t) => {
