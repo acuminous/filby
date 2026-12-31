@@ -525,8 +525,8 @@ export class Workbook {
       if (!stored) return this.#put({ stage: OPEN });
       const zone = this.zoneLocked || !isAcceptedZone(stored.zone) ? this.zone : stored.zone;
       const effective = effectiveOf({ ...stored, zone });
-      const kept = effective ? stored.tabs : [];
-      const changed = await Promise.all(kept.map((tab) => this.#changed(tab, effective as Date)));
+      const kept = stored.tabs;
+      const changed = effective ? await Promise.all(kept.map((tab) => this.#changed(tab, effective))) : [];
       if (this.#closed) return;
       const entities = kept.filter((_, index) => changed[index]).map(titleOf);
       if (entities.length > 0) return this.#put({ stage: { status: 'changed', entities } });
@@ -534,7 +534,7 @@ export class Workbook {
       const tabs = kept.map((tab): Tab => ({ key: keyOf(tab), name: tab.name, version: tab.version, load: { status: 'loading', loaded: 0, total: undefined }, ...(tab.kept && { kept: tab.kept }) }));
       const active = tabs.some(({ key }) => key === stored.active) ? stored.active : tabs[0]?.key;
       this.state.value = { ...blank(zone), date: stored.date, time: stored.time, description: stored.description, ...(typeof stored.endDate === 'string' && { endDate: stored.endDate }), ...(typeof stored.endTime === 'string' && { endTime: stored.endTime }), tabs, active };
-      for (const tab of tabs) this.#load(tab);
+      if (effective) for (const tab of tabs) this.#load(tab);
     } catch (err) {
       if (!this.#closed) this.#put({ stage: { status: 'failed', error: toApiError(err) } });
     }

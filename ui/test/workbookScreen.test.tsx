@@ -466,6 +466,18 @@ describe('changing the effective date with tabs open', () => {
     expect(workbook().effective?.toISOString()).toBe('2027-03-28T00:00:00.000Z');
   });
 
+  it('keeps the time zone when the clocks skip the date and time in the new one', async () => {
+    const { workbook } = await open();
+    await describeWorkbook('2027-03-28');
+    fireEvent.change(box('Time'), { target: { value: '01:30' } });
+    add('Park');
+    await loaded('Park');
+    fireEvent.change(box('Time zone'), { target: { value: 'Europe/London' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('UTC'));
+    expect(workbook().effective?.toISOString()).toBe('2027-03-28T01:30:00.000Z');
+    expect(footer()).toBe('Times are shown in UTC');
+  });
+
   it('keeps the date when it is cleared', async () => {
     const { workbook } = await open();
     await describeWorkbook('2027-01-01');
