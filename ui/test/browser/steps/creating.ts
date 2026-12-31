@@ -27,6 +27,18 @@ export default library()
   .then('she is shown what it will change\n$RowCounts', async ({ page }, counts: Row[]) => {
     await expectRows(asked(page).locator('table.counts'), counts, 'The rows the change set adds, changes and deletes in each entity');
   })
+  .then('the $Ordinal change set is $Description, from $Day at $TimeOfDay\n$RowCounts', async ({ page }, index: number, description: string, date: string, time: string, counts: Row[]) => {
+    const changeSet = changeSets(page).nth(index);
+    await expect(changeSet.locator('.name'), 'The description of the change set').toHaveText(description);
+    await expect(changeSet.locator('.branches'), 'The moment from which the change set takes effect').toContainText(`${date} ${time} `);
+    await expectRows(changeSet.locator('table.counts'), counts, `The rows that ${description} adds, changes and deletes in each entity`);
+  })
+  .then('it is the only change set', async ({ page }) => {
+    await expect(changeSets(page), 'The change sets she is shown').toHaveCount(1);
+  })
+  .then('she is told that the change does not end later than it takes effect', async ({ page }) => {
+    await expect(refusal(page), 'Why no change set was offered').toHaveText('Effective until is not later than Effective from');
+  })
   .then('she is not shown what it will change', async ({ page }) => {
     await expect(page.getByRole('main').getByRole('alert').or(page.getByRole('tabpanel').getByRole('group', { name: 'Failures', exact: true })), 'Why no change set was offered').toBeVisible();
     await expect(asked(page), 'What the change set will change').toHaveCount(0);
@@ -100,6 +112,10 @@ function creator(page: Page) {
 
 function asked(page: Page) {
   return page.getByRole('dialog', { name: 'Create change set', exact: true });
+}
+
+function changeSets(page: Page) {
+  return asked(page).getByRole('region');
 }
 
 function refusal(page: Page) {

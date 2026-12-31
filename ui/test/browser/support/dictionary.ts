@@ -32,6 +32,7 @@ const UNWANTED_CLASSES = ['spaces at the start or end', 'invisible characters', 
 const COMPUTERS = { 'a Mac': { platform: 'MacIntel' }, 'a Windows PC': { platform: 'Win32' } };
 const POSITIONS = ['first', 'second', 'third'];
 const BARS = { 'one bar': 1, 'two bars': 2 };
+const ORDINALS = ['first', 'second'];
 const COLUMNS = { name: 'Projection', description: 'Description', 'number of change sets': 'Change sets' };
 
 const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
@@ -100,6 +101,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Migration: [/(\d{4}\.[a-z0-9-]+\.(?:yaml|sql))/],
   RowCounts: [BLOCK, converters.table],
   Reissued: [BLOCK, converters.table],
+  Ordinal: [oneOf(ORDINALS), async (text: string) => ORDINALS.indexOf(text)],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

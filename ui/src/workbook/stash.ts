@@ -17,7 +17,7 @@ export type Kept = { base: number | null; work: StoredSheet };
 
 export type StoredTab = Reference & { kept?: Kept };
 
-export type Work = { shape: number; edited: number; date: string; time: string; zone: string; description: string; active: string | undefined; tabs: StoredTab[] };
+export type Work = { shape: number; edited: number; date: string; time: string; zone: string; description: string; endDate?: string; endTime?: string; active: string | undefined; tabs: StoredTab[] };
 
 export type StoredWorkbook = Work & { stored: number };
 

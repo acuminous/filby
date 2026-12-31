@@ -14,7 +14,7 @@ import { type Progress, type Source, createQueue, loadSheet } from '../../workbo
 import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
-import { type Frame, frameOf, unwritable, writeChangeSet } from '../../workbook/write';
+import { ENDS, type Frame, frameOf, reversed, unwritable, writeChangeSet } from '../../workbook/write';
 import { instantOf } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
@@ -23,17 +23,19 @@ export type Checked = { status: 'checking' } | { status: 'passed'; version: numb
 
 export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked?: Checked };
 
-export type Properties = { date: string; time: string; zone: string; description: string };
+export type Properties = { date: string; time: string; zone: string; description: string; endDate: string; endTime: string };
 
 export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: number };
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] } | { kind: 'ends' };
 
 export type Later = { id: number; description: string; effective: string };
 
-export type Summary = { entities: { key: string; title: string; counts: Counts }[]; later: Later[]; mayPropose: boolean };
+export type Summarised = { description: string; date: string; time: string; entities: { key: string; title: string; counts: Counts }[] };
+
+export type Summary = { changeSets: Summarised[]; zone: string; later: Later[]; mayPropose: boolean };
 
 export type Created = { status: 'created'; draft: string } | { status: 'unready' } | { status: 'refused'; message: string };
 
@@ -174,7 +176,7 @@ export function changesIn({ load, kept }: Tab) {
 }
 
 function blank(zone: string): State {
-  return { date: '', time: MIDNIGHT, zone, description: '', tabs: [], active: undefined, refusal: undefined, checking: false, stage: OPEN };
+  return { date: '', time: MIDNIGHT, zone, description: '', endDate: '', endTime: MIDNIGHT, tabs: [], active: undefined, refusal: undefined, checking: false, stage: OPEN };
 }
 
 export class Workbook {
@@ -211,9 +213,19 @@ export class Workbook {
     return effectiveOf(this.state.value);
   }
 
+  get ending() {
+    const { endDate, endTime, zone } = this.state.value;
+    return effectiveOf({ date: endDate, time: endTime, zone });
+  }
+
+  get endsTooSoon() {
+    const { effective, ending } = this;
+    return effective !== undefined && ending !== undefined && ending.getTime() <= effective.getTime();
+  }
+
   get started() {
-    const { date, description, tabs } = this.state.value;
-    return date !== '' || description !== '' || tabs.length > 0;
+    const { date, description, endDate, tabs } = this.state.value;
+    return date !== '' || description !== '' || endDate !== '' || tabs.length > 0;
   }
 
   get changes() {
@@ -222,6 +234,11 @@ export class Workbook {
 
   describe(description: string) {
     this.#put({ description });
+    this.#keep();
+  }
+
+  end(when: Partial<Pick<Properties, 'endDate' | 'endTime'>>) {
+    this.#put({ ...when, ...(this.state.value.refusal?.kind === 'ends' && { refusal: undefined }) });
     this.#keep();
   }
 
@@ -321,9 +338,8 @@ export class Workbook {
   async create(proposed: boolean): Promise<Created> {
     const prepared = await this.#prepare();
     if (!prepared) return { status: 'unready' };
-    const { date, time, zone, description } = this.state.value;
     try {
-      const answer = await createDraft(this.#server, { ...writeChangeSet({ date, time, zone, description }, prepared.frames), proposed });
+      const answer = await createDraft(this.#server, { ...writeChangeSet(prepared.properties, prepared.frames), proposed });
       if (!answer.ok) return { status: 'refused', message: answer.refusal.message };
       await this.discard();
       return { status: 'created', draft: answer.value.id };
@@ -332,14 +348,17 @@ export class Workbook {
     }
   }
 
-  async #prepare(): Promise<{ summary: Summary; frames: Frame[] } | undefined> {
-    const { effective } = this;
+  async #prepare(): Promise<{ summary: Summary; properties: Properties; frames: Frame[] } | undefined> {
+    const { effective, ending } = this;
     if (!effective || !this.creatable) return undefined;
     this.#put({ refusal: undefined });
     const refuse = (refusal: Refusal, key?: string) => {
       this.#put({ refusal, ...(key !== undefined && { active: key }) });
       return undefined;
     };
+    if (this.endsTooSoon) return refuse({ kind: 'ends' });
+    const { date, time, zone, description, endDate, endTime } = this.state.value;
+    const properties = { date, time, zone, description, endDate, endTime };
     try {
       for (const { key } of this.state.value.tabs) {
         if ((await this.#passes(key)) !== 0) {
@@ -348,7 +367,7 @@ export class Workbook {
         }
       }
       const tabs = this.state.value.tabs.flatMap((tab) => (tab.load.status === 'ready' ? [{ tab, sheet: tab.load.sheet, base: tab.load.base }] : []));
-      if (tabs.length !== this.state.value.tabs.length || effective.getTime() !== this.effective?.getTime()) return undefined;
+      if (tabs.length !== this.state.value.tabs.length || effective.getTime() !== this.effective?.getTime() || ending?.getTime() !== this.ending?.getTime()) return undefined;
       const written = tabs.flatMap(({ tab, sheet }) => {
         const frame = frameOf(sheet);
         return frame ? [{ tab, frame }] : [];
@@ -359,12 +378,18 @@ export class Workbook {
         if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
         if (frame.emptied.length > 0) return refuse({ kind: 'empty', entity: titleOf(tab), fields: [...frame.emptied] }, tab.key);
       }
+      for (const { tab, frame } of ending ? written : []) {
+        const back = reversed(frame);
+        const fields = unwritable(back);
+        if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
+        if (back.emptied.length > 0) return refuse({ kind: 'empty', entity: titleOf(tab), fields: [...back.emptied] }, tab.key);
+      }
       const changeSets = await Promise.all(tabs.map(({ tab }) => getEntityChangeSets(this.#server, tab.name, tab.version)));
       const stale = tabs.filter(({ base }, index) => baseAt(changeSets[index] ?? [], effective) !== base);
       if (stale.length > 0) return refuse({ kind: 'stale', entities: stale.map(({ tab }) => titleOf(tab)) });
       const undeployed = await getUndeployed(this.#server, highestApplied(await getApplied(this.#server, APPLIED_TIMEOUT)));
       if (!undeployed.ok) return refuse({ kind: 'failed', error: new ApiError(0, undeployed.refusal.message) });
-      const counting = countingAgainst(undeployed.value.items, written.map(({ frame }) => frame.entity), effective);
+      const counting = countingAgainst(undeployed.value.items, written.map(({ frame }) => frame.entity), ending ?? effective);
       if (counting.length > 0) return refuse({ kind: 'undeployed', migrations: counting.map(awaiting) });
       const access = await getAccess(this.#server);
       const later = new Map<number, Later>();
@@ -372,9 +397,13 @@ export class Workbook {
         if (!written.some((each) => each.tab === tab)) continue;
         for (const { id, description, effective: from } of changeSets[index] ?? []) if (Date.parse(from) > effective.getTime()) later.set(id, { id, description, effective: from });
       }
+      const counted = (counts: (frame: Frame) => Counts) => written.map(({ tab, frame }) => ({ key: tab.key, title: titleOf(tab), counts: counts(frame) }));
+      const first = { description: description.trim(), date, time: time || MIDNIGHT, entities: counted((frame) => frame.counts) };
+      const second = ending && { description: `${first.description} ${ENDS}`, date: endDate, time: endTime || MIDNIGHT, entities: counted((frame) => frame.reverse.counts) };
       return {
+        properties,
         frames: written.map(({ frame }) => frame),
-        summary: { entities: written.map(({ tab, frame }) => ({ key: tab.key, title: titleOf(tab), counts: frame.counts })), later: [...later.values()].sort((a, b) => Date.parse(a.effective) - Date.parse(b.effective) || a.id - b.id), mayPropose: access.includes('PROPOSE_DRAFT') },
+        summary: { changeSets: [first, ...(second ? [second] : [])], zone, later: [...later.values()].sort((a, b) => Date.parse(a.effective) - Date.parse(b.effective) || a.id - b.id), mayPropose: access.includes('PROPOSE_DRAFT') },
       };
     } catch (err) {
       return refuse({ kind: 'failed', error: toApiError(err) });
@@ -462,12 +491,12 @@ export class Workbook {
   }
 
   #stored(): Work {
-    const { date, time, zone, description, active, tabs } = this.state.value;
+    const { date, time, zone, description, endDate, endTime, active, tabs } = this.state.value;
     const stored = tabs.map((tab): StoredTab => {
       const kept = this.#keptOf(tab);
       return { name: tab.name, version: tab.version, ...(kept && { kept }) };
     });
-    return { shape: SHAPE, edited: this.#edited, date, time, zone, description, active, tabs: stored };
+    return { shape: SHAPE, edited: this.#edited, date, time, zone, description, ...(endDate !== '' && { endDate, endTime }), active, tabs: stored };
   }
 
   #keptOf(tab: Tab): Kept | undefined {
@@ -494,7 +523,7 @@ export class Workbook {
       this.#edited = stored.edited;
       const tabs = kept.map((tab): Tab => ({ key: keyOf(tab), name: tab.name, version: tab.version, load: { status: 'loading', loaded: 0, total: undefined }, ...(tab.kept && { kept: tab.kept }) }));
       const active = tabs.some(({ key }) => key === stored.active) ? stored.active : tabs[0]?.key;
-      this.state.value = { ...blank(zone), date: stored.date, time: stored.time, description: stored.description, tabs, active };
+      this.state.value = { ...blank(zone), date: stored.date, time: stored.time, description: stored.description, ...(typeof stored.endDate === 'string' && { endDate: stored.endDate }), ...(typeof stored.endTime === 'string' && { endTime: stored.endTime }), tabs, active };
       for (const tab of tabs) this.#load(tab);
     } catch (err) {
       if (!this.#closed) this.#put({ stage: { status: 'failed', error: toApiError(err) } });
