@@ -1,8 +1,8 @@
-import type { Approval, Change, Draft, Hints, Migration, User, Waiting } from '@filby/driver-interface';
+import type { Approval, Change, Draft, DraftCurrency, Hints, Migration, User, Waiting } from '@filby/driver-interface';
 
 import { compareVersions, isSemantic } from './versions';
 
-export type Applied = { namespace: string; level: number; applied: string };
+export type Applied = { namespace: string; level: number; applied: string; file?: { name: string } | null };
 
 export type Level = { namespace?: string; text: string };
 
@@ -30,9 +30,11 @@ export type Packages = { versions: ReadonlyMap<string, string | null>; running: 
 
 export type RowNotice = 'UNDEPLOYED' | 'UNCERTAIN' | 'VERSION';
 
-export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; approvals?: Approval[]; notices: RowNotice[] };
+export type Row = { key: string; change: Subject; levels: Level[]; version?: string; migrations: ChangeMigration[]; status: ChangeStatus | ArrivingStatus | undefined; at: string; merged?: string; proposer?: User; approvals?: Approval[]; currency?: DraftCurrency; notices: RowNotice[] };
 
 export type Summary = { rows: Row[]; branch: Level[]; version?: string; server: Level[] | undefined; pending: number | undefined; exact: boolean; settled: boolean; more: boolean };
+
+export const CURRENCY_LABELS: Record<Exclude<DraftCurrency, 'CURRENT'>, string> = { BEHIND: 'Behind', OVERTAKEN: 'Overtaken' };
 
 export const STATUS_LABELS: Record<ChangeStatus | ArrivingStatus, string> = {
   AWAITING: 'Awaiting deployment',
@@ -80,11 +82,11 @@ export function arrive({ drafts, available, proposal }: Arriving, summary: Summa
   const carried = new Set(proposal?.changes);
   const blocked = blockOf(summary, proposal);
   const drafted = fresh.filter(isDraft).map((draft): Row => {
-    const { approver, approvedAt, ...subject } = draft;
+    const { approver, approvedAt, currency, ...subject } = draft;
     const proposed = draft.state !== 'DRAFT' && draft.proposedAt !== undefined;
     const approved = proposed && draft.state === 'APPROVED';
     const approvals = approved && approver && approvedAt ? [{ approver, approvedAt }] : [];
-    return { key: `draft/${draft.id}`, ...describe(subject), status: approved ? 'APPROVED' : proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), ...(approved && { approvals }), notices: [] };
+    return { key: `draft/${draft.id}`, ...describe(subject), status: approved ? 'APPROVED' : proposed ? 'PROPOSED' : 'DRAFT', at: (proposed && draft.proposedAt) || draft.preparedAt, ...(proposed && draft.proposer && { proposer: draft.proposer }), ...(approved && { approvals }), ...(currency && { currency }), notices: [] };
   });
   const offers = fresh.filter((each): each is Change => !isDraft(each));
   const newest = summary.rows[0]?.change;

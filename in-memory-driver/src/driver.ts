@@ -251,11 +251,11 @@ export function createOperations(configuration: Configuration, store: Store): Dr
       if (!store.hasServer(server)) return missing(server);
       const access = accessOf(user, server);
       if (store.upstream(server) === undefined) {
-        const drafts = store.drafts.filter((draft) => draft.server === server);
+        const drafts = store.drafts.filter((draft) => draft.server === server && currencyOf(store, draft) !== DraftCurrency.OVERTAKEN);
         return answer({
           toPropose: access.includes(Access.PROPOSE_DRAFT) && drafts.some((draft) => !draft.proposer),
           toApprove: access.includes(Access.APPROVE_DRAFT) && drafts.some((draft) => draft.proposer && !draft.approver && draft.author.id !== user.id),
-          toMerge: access.includes(Access.MERGE_DRAFT) && drafts.some((draft) => draft.approver),
+          toMerge: access.includes(Access.MERGE_DRAFT) && drafts.some((draft) => draft.approver && !notCurrent(draft)),
         });
       }
       const open = store.open(server);

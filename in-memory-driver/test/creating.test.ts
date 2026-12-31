@@ -197,6 +197,35 @@ describe('Creating and updating a draft in the in-memory driver', () => {
     assert.deepEqual(accepted(await driver.mergeDraft({ session: ada, server: 'Staging', draft: draft.id })).migrations, [{ namespace: 'default', level: 2, name: '0002.park-prices.yaml' }]);
   });
 
+  it('does not count an overtaken draft as waiting for anyone, whatever its state', async () => {
+    for (const state of [DraftState.DRAFT, DraftState.PROPOSED, DraftState.APPROVED]) {
+      const { driver, controller, ada, ben, read } = await started();
+      const draft = accepted(await create(driver, ada, { proposed: state !== DraftState.DRAFT }));
+      if (state === DraftState.APPROVED) accepted(await driver.approveDraft({ session: ben, server: 'Staging', draft: draft.id }));
+      const before = [accepted(await driver.waiting({ session: ada, server: 'Staging' })), accepted(await driver.waiting({ session: ben, server: 'Staging' }))];
+      assert.deepEqual(before, { [DraftState.DRAFT]: [{ toPropose: true, toApprove: false, toMerge: false }, { toPropose: true, toApprove: false, toMerge: false }], [DraftState.PROPOSED]: [{ toPropose: false, toApprove: false, toMerge: false }, { toPropose: false, toApprove: true, toMerge: false }], [DraftState.APPROVED]: [{ toPropose: false, toApprove: false, toMerge: true }, { toPropose: false, toApprove: false, toMerge: true }] }[state]);
+      controller.changeArrives('Staging', arriving(1, '0001.prices.yaml', changeSets(['Price', '2027-01-01T00:00:00Z'])));
+      assert.equal((await read(draft.id)).currency, DraftCurrency.OVERTAKEN);
+      for (const session of [ada, ben]) assert.deepEqual(accepted(await driver.waiting({ session, server: 'Staging' })), { toPropose: false, toApprove: false, toMerge: false }, `an overtaken draft that is ${state}`);
+    }
+  });
+
+  it('counts a draft that is behind as waiting to be proposed or approved, and as waiting to be merged only once it is updated', async () => {
+    const { driver, controller, ada, ben, read } = await started();
+    const waiting = async (session: string) => accepted(await driver.waiting({ session, server: 'Staging' }));
+    const draft = accepted(await create(driver, ada));
+    controller.changeArrives('Staging', arriving(1, '0001.seasons.yaml', changeSets(['Season', '2027-01-01T00:00:00Z'])));
+    assert.equal((await read(draft.id)).currency, DraftCurrency.BEHIND);
+    assert.deepEqual(await waiting(ada), { toPropose: true, toApprove: false, toMerge: false });
+    accepted(await driver.proposeDraft({ session: ada, server: 'Staging', draft: draft.id }));
+    assert.deepEqual(await waiting(ben), { toPropose: false, toApprove: true, toMerge: false });
+    accepted(await driver.approveDraft({ session: ben, server: 'Staging', draft: draft.id }));
+    for (const session of [ada, ben]) assert.deepEqual(await waiting(session), { toPropose: false, toApprove: false, toMerge: accepted(await driver.getDraft({ session, server: 'Staging', draft: draft.id })).hints?.mayMerge });
+    assert.equal((await waiting(ada)).toMerge, false);
+    accepted(await update(driver, ada, draft.id));
+    for (const session of [ada, ben]) assert.equal((await waiting(session)).toMerge, true);
+  });
+
   it('counts a change set that takes effect between the two change sets of a draft, when they share an entity', async () => {
     const { driver, controller, ada, read } = await started();
     const content = changeSets(['Price', '2027-03-01T00:00:00Z'], ['Price', '2027-09-01T00:00:00Z'], ['Park', '2027-03-01T00:00:00Z']);
