@@ -568,6 +568,86 @@ describe('createUi', () => {
       await slow.close();
     });
 
+    describe('reporting a failure', () => {
+      const REFUSED = /^Server 'Example \(Production\)' could not be reached: GET \/api\/projections\?fby_page=2 failed after \d+ ms$/;
+      const ASKED_AGAIN = /^Server 'Example \(Production\)' did not answer GET \/api\/projections\?fby_page=2 after \d+ ms, and is asked again$/;
+      let warned: ReturnType<typeof vi.spyOn>;
+      let failed: ReturnType<typeof vi.spyOn>;
+
+      beforeEach(() => {
+        warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it('logs the error of each attempt when the connection to the server fails twice, and keeps both from the browser', async () => {
+        const dropping = http.createServer((request) => request.socket.destroy());
+        await new Promise<void>((resolve) => dropping.listen(0, resolve));
+        const { port } = dropping.address() as { port: number };
+        const made = createUi({ dist: DIST, spaces: spaced([{ name: 'Production', url: `http://localhost:${port}` }]) });
+        const response = await get(made, '/servers/example-production/api/projections?fby_page=2');
+        expect([response.status, await response.json()]).toEqual([502, { error: "Server 'Example (Production)' could not be reached" }]);
+        expect(warned.mock.calls).toEqual([[expect.stringMatching(ASKED_AGAIN), expect.objectContaining({ cause: expect.objectContaining({ code: expect.stringMatching(/^(ECONNRESET|UND_ERR_SOCKET)$/) }) })]]);
+        expect(failed.mock.calls).toEqual([[expect.stringMatching(REFUSED), expect.objectContaining({ cause: expect.objectContaining({ code: expect.stringMatching(/^(ECONNRESET|UND_ERR_SOCKET)$/) }) })]]);
+        await new Promise((resolve) => dropping.close(resolve));
+      });
+
+      it('logs the error of a first attempt that the second attempt recovered from', async () => {
+        let asked = 0;
+        const dropping = http.createServer((request, response) => (++asked === 1 ? request.socket.destroy() : response.setHeader('Content-Type', 'application/json').end('{}')));
+        await new Promise<void>((resolve) => dropping.listen(0, resolve));
+        const { port } = dropping.address() as { port: number };
+        const made = createUi({ dist: DIST, spaces: spaced([{ name: 'Production', url: `http://localhost:${port}` }]) });
+        expect((await get(made, '/servers/example-production/api/projections?fby_page=2')).status).toBe(200);
+        expect(warned.mock.calls).toEqual([[expect.stringMatching(ASKED_AGAIN), expect.objectContaining({ cause: expect.objectContaining({ code: expect.stringMatching(/^(ECONNRESET|UND_ERR_SOCKET)$/) }) })]]);
+        expect(failed).not.toHaveBeenCalled();
+        await new Promise((resolve) => dropping.close(resolve));
+      });
+
+      it('logs the status of a first answer of 5xx, and nothing for the second answer that it passes back', async () => {
+        const { server, port } = await listen(() => new Response(null, { status: 503 }));
+        const made = createUi({ dist: DIST, spaces: spaced([{ name: 'Production', url: `http://localhost:${port}` }]) });
+        expect((await get(made, '/servers/example-production/api/projections?fby_page=2')).status).toBe(503);
+        expect(warned.mock.calls).toEqual([[expect.stringMatching(/^Server 'Example \(Production\)' answered 503 to GET \/api\/projections\?fby_page=2 after \d+ ms, and is asked again$/)]]);
+        expect(failed).not.toHaveBeenCalled();
+        await close(server);
+      });
+
+      it('logs a request timeout as the reason, with the time waited', async () => {
+        const { server, port } = await listen(() => new Promise<Response>(() => {}));
+        const slow = createUi({ dist: DIST, requestTimeout: '1s', spaces: spaced([{ name: 'Production', url: `http://localhost:${port}` }]) });
+        expect((await get(slow, '/servers/example-production/api/projections?fby_page=2')).status).toBe(502);
+        expect(warned).not.toHaveBeenCalled();
+        expect(failed.mock.calls).toEqual([[expect.stringMatching(REFUSED), expect.objectContaining({ name: 'TimeoutError' })]]);
+        expect(Number(/after (\d+) ms/.exec(failed.mock.calls[0]?.[0] as string)?.[1])).toBeGreaterThanOrEqual(900);
+        (server as http.Server).closeAllConnections();
+        await close(server);
+        await slow.close();
+      });
+
+      it('logs nothing when the browser gives up', async () => {
+        let asked = 0;
+        const { server, port } = await listen(() => {
+          asked++;
+          return new Promise<Response>(() => {});
+        });
+        const patient = createUi({ dist: DIST, spaces: spaced([{ name: 'Production', url: `http://localhost:${port}` }]) });
+        const browser = new AbortController();
+        const answering = patient.fetch(new Request('http://ui.test/servers/example-production/api/projections?fby_page=2', { signal: browser.signal }));
+        await vi.waitFor(() => expect(asked).toBe(1));
+        browser.abort();
+        expect((await answering).status).toBe(502);
+        expect(warned).not.toHaveBeenCalled();
+        expect(failed).not.toHaveBeenCalled();
+        (server as http.Server).closeAllConnections();
+        await close(server);
+        await patient.close();
+      });
+    });
+
     it('refuses a request timeout that is shorter than 1 second, longer than 5 minutes, or not a whole number of milliseconds', () => {
       const timed = (requestTimeout: string) => () => createUi({ dist: DIST, requestTimeout, spaces: spaced([{ name: 'Production', url: 'http://localhost:1' }]) });
       for (const requestTimeout of ['1s', '1000ms', '1.5s', '30s', '5m', '300000ms']) expect(timed(requestTimeout), requestTimeout).not.toThrow();
