@@ -72,12 +72,14 @@ function stopwatch(timeout, onExpired = () => {}) {
 
 async function explain(message, wait, report) {
   const summary = wait.summary();
+  const answered = new AbortController();
   const details = await Promise.race([
     Promise.resolve()
       .then(() => report())
       .catch((error) => `The report failed: ${error.message}`),
-    sleep(REPORT_TIMEOUT, `The report did not answer within ${REPORT_TIMEOUT}ms`, { ref: false }),
+    sleep(REPORT_TIMEOUT, `The report did not answer within ${REPORT_TIMEOUT}ms`, { signal: answered.signal }).catch(() => {}),
   ]);
+  answered.abort();
   return [message, summary, details].filter(Boolean).join('\n');
 }
 
