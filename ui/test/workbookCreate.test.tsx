@@ -234,6 +234,27 @@ describe('creating a change set from the workbook', () => {
       expect(dialogue()).toBeNull();
     });
 
+    it('refuses a changed row that would turn an empty value in force into NULL, and opens its tab', async () => {
+      const pitch: Park = { declaration: entity({ name: 'Pitch', fields: [field('code', 'TEXT', { key: true }), field('name'), field('notes'), field('tags', 'TEXT[]')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'A', name: 'Sea view', notes: '', tags: [] }, { code: 'B', name: 'Hill', notes: null, tags: ['quiet'] }] };
+      const opened = await worked({ entities: [park(), park('Beach', 2), pitch] });
+      add('Pitch');
+      await loaded('Pitch');
+      fireEvent.click(tab('Park'));
+      const pitches = sheetOf(opened.workbook(), 'Pitch');
+      pitches.edit([{ row: 1, column: 1, value: 'Hillside' }]);
+      fireEvent.click(creator());
+      fireEvent.click((await shown()).getByRole('button', { name: 'Cancel' }));
+      pitches.edit([{ row: 0, column: 1, value: 'Sea View' }]);
+      fireEvent.click(creator());
+      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes and tags hold an empty value.'));
+      expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
+      expect(dialogue()).toBeNull();
+      pitches.edit([{ row: 0, column: 2, value: 'Faces west' }, { row: 0, column: 3, value: 'coastal' }]);
+      fireEvent.click(creator());
+      await shown();
+      expect(refusal()).toBeUndefined();
+    });
+
     it('shows why when the undeployed migrations cannot be read', async () => {
       const opened = await worked();
       opened.controller.fail('listUndeployed');

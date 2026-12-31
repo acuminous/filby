@@ -241,16 +241,45 @@ describe('a frame that a CSV file cannot carry', () => {
   });
 });
 
-describe('what a row written whole loses', () => {
-  it('writes an empty string in force as a blank cell, which Filby reads as NULL', () => {
-    const sheet = sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('nickname', 'TEXT')], [{ code: 'PR', name: 'Primrose', nickname: '' }]);
+describe('the empty values a row written whole would turn into NULL', () => {
+  const nicknamed = () => sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('nickname', 'TEXT'), field('tags', 'TEXT[]')], [
+    { code: 'PR', name: 'Primrose', nickname: '', tags: ['coastal'] },
+    { code: 'KP', name: 'Kiln Park', nickname: null, tags: [] },
+    { code: 'DC', name: 'Devon Cliffs', nickname: '', tags: [] },
+  ]);
+
+  it('are the empty text and the empty list in force in a changed row, which she has not changed', () => {
+    const sheet = nicknamed();
     sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname\nSET,PR,Primrose Valley,\n');
+    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }], ['nickname']]);
+    sheet.edit([{ row: 1, column: 1, value: 'Kiln' }]);
+    expect([sheet.emptied(), frame(sheet).emptied]).toEqual([[{ row: 0, column: 2 }, { row: 1, column: 3 }], ['nickname', 'tags']]);
   });
 
-  it('writes an empty list in force as a blank cell, which Filby reads as NULL', () => {
-    const sheet = sheetOf('Park', [field('code', 'TEXT', true), field('name', 'TEXT'), field('tags', 'TEXT[]')], [{ code: 'PR', name: 'Primrose', tags: [] }]);
-    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }]);
-    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,tags\nSET,PR,Primrose Valley,\n');
+  it('are none once she has typed a value over each', () => {
+    const sheet = nicknamed();
+    sheet.edit([{ row: 2, column: 1, value: 'Devon' }, { row: 2, column: 2, value: 'The Cliffs' }, { row: 2, column: 3, value: 'coastal' }]);
+    expect(frame(sheet).emptied).toEqual([]);
+    expect(writeChangeSet(JUNE, [frame(sheet)]).files[0]?.content).toBe('fby_action,code,name,nickname,tags\nSET,DC,Devon,The Cliffs,"{""coastal""}"\n');
+  });
+
+  it('are none in a row that is deleted, added or left alone, or whose value in force is NULL', () => {
+    const sheet = nicknamed();
+    sheet.deleteRows([0]);
+    added(sheet, 2, { 0: 'SB', 1: 'Saltwick Bay' });
+    expect(frame(sheet).emptied).toEqual([]);
+    const other = nicknamed();
+    other.edit([{ row: 1, column: 2, value: 'Kiln' }]);
+    expect(frame(other).emptied).toEqual(['tags']);
+    other.edit([{ row: 1, column: 3, value: 'inland' }]);
+    expect(frame(other).emptied).toEqual([]);
+  });
+
+  it('come back when she reverts what she typed over one', () => {
+    const sheet = nicknamed();
+    sheet.edit([{ row: 0, column: 1, value: 'Primrose Valley' }, { row: 0, column: 2, value: 'Prim' }]);
+    expect(frame(sheet).emptied).toEqual([]);
+    sheet.edit([{ row: 0, column: 2, value: null }]);
+    expect(frame(sheet).emptied).toEqual(['nickname']);
   });
 });

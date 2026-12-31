@@ -111,12 +111,15 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   remove(seasons, ending);
   expect(await notesOf('B2', effectiveOf(properties).instant), 'The notes of the pitch before the workbook, which the sheet shows as blank').toBe('');
   set(pitches, ['B2'], { name: 'Hillside', opens: '2027-07-01 09:00' });
+  expect(framed(pitches).emptied, 'The fields whose empty value the changed row would turn into NULL').toEqual(['notes']);
+  set(pitches, ['B2'], { notes: 'Faces east' });
   remove(pitches, ['A1']);
 
   const tabs = [parks, beaches, models, seasons, pitches];
   expect(await failing(tabs, properties), 'The failures of each tab when it is checked').toEqual([0, 0, 0, 0, 0]);
   const frames = tabs.map(framed);
   expect(frames.map(unwritable), 'The JSON fields that stop each tab being written').toEqual([[], [], [], [], []]);
+  expect(frames.map(({ emptied }) => emptied), 'The empty values that stop each tab being written').toEqual([[], [], [], [], []]);
   const written = writeChangeSet(properties, frames);
   const draft = await create(written);
   expect(draft, 'What the route that creates a draft answered').toMatchObject({ ok: true, value: { state: 'PROPOSED' } });
@@ -140,10 +143,9 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
-    ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', null, null],
+    ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Faces east', null],
     ['C3', 'Orchard', null, null, '{"hookup":false}'],
   ]);
-  expect(await notesOf('B2', effectiveOf(properties).instant), 'The notes of the pitch, which were empty text and were written as a blank value').toBeNull();
 });
 
 test('a time of day in the workbook is the moment the change set takes effect, even in the hour the clocks repeat', async () => {

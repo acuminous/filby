@@ -6,7 +6,7 @@ import { instantOf, offsetAt } from './zones';
 
 export type Properties = { description: string; date: string; time: string; zone: string };
 
-export type Frame = { entity: Reference; columns: readonly Column[]; set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; counts: Counts };
+export type Frame = { entity: Reference; columns: readonly Column[]; set: readonly (readonly Cell[])[]; deleted: readonly (readonly Cell[])[]; emptied: readonly string[]; counts: Counts };
 
 export type WrittenFile = { name: string; content: string };
 
@@ -25,7 +25,8 @@ export function frameOf(sheet: Sheet): Frame | undefined {
   const { entity, columns, counts } = sheet;
   const { set, deleted } = sheet.written();
   if (!entity || set.length + deleted.length === 0) return undefined;
-  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), counts };
+  const emptied = new Set(sheet.emptied().map(({ column }) => column));
+  return { entity, columns, set: set.map(({ cells }) => cells), deleted: deleted.map(({ key }) => key), emptied: columns.flatMap(({ name }, column) => (emptied.has(column) ? [name] : [])), counts };
 }
 
 export function unwritable({ columns, set }: Frame): string[] {

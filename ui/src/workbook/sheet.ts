@@ -45,6 +45,7 @@ export class Sheet {
   readonly entity: Reference | undefined;
 
   #base: Cell[][] = [];
+  #empty = new Map<number, number[]>();
   #order: number[] = [];
   #edits = new Map<number, Map<number, Cell>>();
   #added = new Map<number, Cell[]>();
@@ -123,6 +124,8 @@ export class Sheet {
       for (const record of records) {
         const cells = this.columns.map((column) => toCell(column, record[column.name]));
         const row = this.#base.length;
+        const empty = cells.flatMap((cell, column) => (cell === null && (record[this.columns[column]?.name ?? ''] ?? null) !== null ? [column] : []));
+        if (empty.length > 0) this.#empty.set(row, empty);
         this.#base.push(cells);
         this.#order.push(row);
         this.#index(row, cells);
@@ -255,6 +258,10 @@ export class Sheet {
       else written.set.push({ row, cells: this.cells(row) });
     }
     return written;
+  }
+
+  emptied(): { row: number; column: number }[] {
+    return [...this.#edits].flatMap(([row, typed]) => (this.#deleted.has(row) ? [] : (this.#empty.get(row) ?? []).filter((column) => !typed.has(column)).map((column) => ({ row, column }))));
   }
 
   transact(act: () => void): Change {

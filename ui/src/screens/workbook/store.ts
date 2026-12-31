@@ -29,7 +29,7 @@ export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: numb
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] };
 
 export type Later = { id: number; description: string; effective: string };
 
@@ -357,6 +357,7 @@ export class Workbook {
       for (const { tab, frame } of written) {
         const fields = unwritable(frame);
         if (fields.length > 0) return refuse({ kind: 'json', entity: titleOf(tab), fields }, tab.key);
+        if (frame.emptied.length > 0) return refuse({ kind: 'empty', entity: titleOf(tab), fields: [...frame.emptied] }, tab.key);
       }
       const changeSets = await Promise.all(tabs.map(({ tab }) => getEntityChangeSets(this.#server, tab.name, tab.version)));
       const stale = tabs.filter(({ base }, index) => baseAt(changeSets[index] ?? [], effective) !== base);
