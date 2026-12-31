@@ -9,14 +9,14 @@ const QUOTE = 0x22;
 const LF = 0x0a;
 const CR = 0x0d;
 
-function checkCsvLimits({ filename, directory }, script, { csvRowLimit = DEFAULT_CSV_ROW_LIMIT, csvByteLimit = DEFAULT_CSV_BYTE_LIMIT } = {}) {
+function checkCsvLimits({ filename, directory }, script, { csv: { rowLimit = DEFAULT_CSV_ROW_LIMIT, byteLimit = DEFAULT_CSV_BYTE_LIMIT } = {} } = {}) {
   const sources = script.flatMap(({ frames = [] }) => frames).map(({ source }) => source).filter(Boolean);
   for (const source of sources) {
     const csvPath = path.resolve(directory, source);
     const { size } = fs.statSync(csvPath);
-    if (size > csvByteLimit) throw new Error(`${filename}: ${source} is ${size} bytes. The limit is ${csvByteLimit} (csvByteLimit)`);
+    if (size > byteLimit) throw new Error(`${filename}: ${source} is ${size} bytes. The limit is ${byteLimit} (csv.byteLimit)`);
     const rows = countCsvRows(csvPath);
-    if (rows > csvRowLimit) throw new Error(`${filename}: ${source} has ${rows} rows. The limit is ${csvRowLimit} (csvRowLimit)`);
+    if (rows > rowLimit) throw new Error(`${filename}: ${source} has ${rows} rows. The limit is ${rowLimit} (csv.rowLimit)`);
   }
 }
 

@@ -39,7 +39,7 @@ async function main() {
 
 async function check(args, command) {
   const { positionals: directories, values } = parseOptions(args, { allowPositionals: true, options: { 'csv-row-limit': { type: 'string' }, 'csv-byte-limit': { type: 'string' } } });
-  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csvRowLimit: toLimit(values, 'csv-row-limit'), csvByteLimit: toLimit(values, 'csv-byte-limit') });
+  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csv: { rowLimit: toLimit(values, 'csv-row-limit'), byteLimit: toLimit(values, 'csv-byte-limit') } });
   return command(results);
 }
 
