@@ -4,8 +4,10 @@ import { useLocation, useRoute } from 'preact-iso';
 import { type View, apiQuery, arrange, openIn, toggle, viewIn, withOpen, withView } from '../../address';
 import { getEntity } from '../../api/entities';
 import { ApiError, parseRows } from '../../api/http';
-import { documentsRoute, documentsUrl, getChangeSets, getDocuments, getProjection } from '../../api/projections';
+import { documentsRoute, documentsUrl, getChangeSets, getDocuments, getOffered, getProjection } from '../../api/projections';
+import { type Kind, NOTHING, type Offered, choicesIn, hasNests, narrow, refuses, withChoice } from '../../choice';
 import { ChangeSetPicker } from '../../components/ChangeSetPicker';
+import { Choices } from '../../components/Choices';
 import { DocumentTable } from '../../components/DocumentTable';
 import { Filters } from '../../components/Filters';
 import { Paging } from '../../components/Paging';
@@ -22,7 +24,7 @@ import { changeSetsPath, documentsPath, parseVersion } from '../../routes';
 import { apiRequest, useServer } from '../../server';
 import { inferShape, shapeOf } from '../../shape';
 import { type Level, structure } from '../../structure';
-import type { Document, EntityDeclaration, EnumDeclaration, ProjectionChangeSet, ProjectionDeclaration, ProjectionNest, ProjectionParameter, Server } from '../../types';
+import type { Document, EntityDeclaration, EnumDeclaration, ProjectionChangeSet, ProjectionDeclaration, ProjectionParameter, Server } from '../../types';
 
 export function Documents() {
   const { params } = useRoute();
@@ -60,14 +62,14 @@ function Screen({ server, name, version, changeSetId }: ScreenProps) {
 }
 
 async function load(server: string, name: string, version: number) {
-  const [declaration, changeSets] = await Promise.all([getProjection(server, name, version), getChangeSets(server, name, version)]);
+  const [declaration, changeSets, offered] = await Promise.all([getProjection(server, name, version), getChangeSets(server, name, version), getOffered(server, name, version).catch(() => NOTHING)]);
   const entities = declaration.root ? await Promise.all(declaration.dependencies.map((entity) => getEntity(server, entity.name, entity.version))) : [];
-  return { declaration, changeSets, entities };
+  return { declaration, changeSets, entities, offered };
 }
 
-type ResultsProps = { server: string; changeSetId: number; declaration: ProjectionDeclaration; changeSets: ProjectionChangeSet[]; entities: EntityDeclaration[]; enums: EnumDeclaration[] };
+type ResultsProps = { server: string; changeSetId: number; declaration: ProjectionDeclaration; changeSets: ProjectionChangeSet[]; entities: EntityDeclaration[]; enums: EnumDeclaration[]; offered: Offered };
 
-function Results({ server, changeSetId, declaration, changeSets, entities, enums }: ResultsProps) {
+function Results({ server, changeSetId, declaration, changeSets, entities, enums, offered }: ResultsProps) {
   const { route } = useLocation();
   const query = useQuery();
   const { name, version, parameters, paging } = declaration;
@@ -80,7 +82,9 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
     const read = await getDocuments(url);
     return { ...read, rows: view === 'csv' ? [] : parseRows<Document>(read.body) };
   }, url);
-  const level = useMemo(() => structure(declaration, entities), [declaration, entities]);
+  const declared = useMemo(() => structure(declaration, entities), [declaration, entities]);
+  const choices = choicesIn(query);
+  const level = declared && narrow(declared, choices);
 
   const at = (next: URLSearchParams, id = changeSetId) => documentsPath(server, name, version, id, arrange(next, parameters));
   const without = (...keys: string[]) => {
@@ -90,6 +94,11 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
   };
   const firstPage = Number(query.get('fby_page') ?? 1) > 1 ? without('fby_page', 'fby_open') : without('fby_page');
   const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without('fby_page', 'fby_open'), parameter, values)));
+  const choose = (kind: Kind, names: string[]) => {
+    const next = withChoice(without('fby_open'), kind, names);
+    const nests = declared && hasNests(narrow(declared, choicesIn(next)));
+    route(at(nests && view === 'csv' ? withView(next, 'table') : next));
+  };
   const turn = (number: number) => {
     const next = without('fby_page', 'fby_open');
     if (number > 1) next.set('fby_page', String(number));
@@ -103,7 +112,8 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
 
   const listed = changeSets.some(({ id }) => id === changeSetId);
   const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
-  const views: View[] = hasNests(declaration.nests) ? ['table', 'json'] : ['table', 'json', 'csv'];
+  const views: View[] = level && hasNests(level) ? ['table', 'json'] : ['table', 'json', 'csv'];
+  const choosing = choices.length > 0 || offered.include.length > 0 || offered.exclude.length > 0;
   const requested = query.has('fby_page_size') ? Number(query.get('fby_page_size')) : undefined;
   const size = paging ? Math.min(requested ?? paging.pageSize, paging.pageMax) : requested;
   return (
@@ -113,9 +123,10 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
         <span class="spacer" />
         <ViewSwitch views={views} view={view} href={(other) => at(withView(query, other))} />
       </div>
-      {parameters.length > 0 && (
+      {(parameters.length > 0 || choosing) && (
         <div class="documents-filters">
-          <Filters parameters={parameters} filters={readFilters(parameters, query)} options={(parameter) => optionsFor(parameter, declaration, entities, enums)} onChange={filter} />
+          {parameters.length > 0 && <Filters parameters={parameters} filters={readFilters(parameters, query)} options={(parameter) => optionsFor(parameter, declaration, entities, enums)} onChange={filter} />}
+          {choosing && <Choices offered={offered} choices={choices} refused={(kind, names) => !!declared && refuses(declared, [{ kind, names }])} onChange={choose} />}
         </div>
       )}
       {!listed && (
@@ -140,10 +151,6 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       )}
     </>
   );
-}
-
-function hasNests(nests: ProjectionNest[]): boolean {
-  return nests.some((nest) => !nest.lookup || hasNests(nest.nests));
 }
 
 type TableProps = { rows: Document[]; level: Level | undefined; changeSetId: number; open: string[]; onToggle: (key: string) => void };
