@@ -160,6 +160,7 @@ describe('the route that creates a draft', () => {
     expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC\n' }))).toEqual([422, { error: '2027-prices.yaml: Error parsing 2027-prices.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
     expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'code,name\nDC,Devon Cliffs\n' }))).toEqual([422, { error: "2027-prices.yaml: Frame for entity 'Park v1' does not specify an action and 2027-prices.park.csv has no fby_action column" }]);
     expect(await create(made, 'ada', holding())).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
+    expect(await create(made, 'ada', { ...DRAFT, migrations: [{ migration: { name: '2027-indexes.sql', content: 'CREATE INDEX park_name ON park_v1 (name);' }, files: [] }] })).toEqual([422, { error: '2027-indexes.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool' }]);
     expect(asked).not.toHaveBeenCalled();
     expect(controller.state().servers[0]?.drafts).toEqual([]);
   });

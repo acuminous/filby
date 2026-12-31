@@ -5,7 +5,6 @@ import { deepEqual as deq } from 'node:assert';
 import { describe, it, before, beforeEach, after } from 'node:test';
 
 import { Filby } from '../index.js';
-import { table, aggregate } from '../lib/naming.js';
 import TestFilby from './TestFilby.js';
 
 const database = { user: 'fby_test', password: 'fby_test' };
@@ -22,6 +21,16 @@ describe('Migration Directories', () => {
         await tx.query('DROP FUNCTION IF EXISTS get_yml_v1_aggregate');
         await tx.query('DROP TABLE IF EXISTS csv_v1');
         await tx.query('DROP FUNCTION IF EXISTS get_csv_v1_aggregate');
+        await tx.query('DROP TABLE IF EXISTS default_v1');
+        await tx.query('DROP FUNCTION IF EXISTS get_default_v1_aggregate');
+        await tx.query('DROP TABLE IF EXISTS first_v1');
+        await tx.query('DROP FUNCTION IF EXISTS get_first_v1_aggregate');
+        await tx.query('DROP TABLE IF EXISTS second_v1');
+        await tx.query('DROP FUNCTION IF EXISTS get_second_v1_aggregate');
+        await tx.query('DROP TABLE IF EXISTS alpha_v1');
+        await tx.query('DROP FUNCTION IF EXISTS get_alpha_v1_aggregate');
+        await tx.query('DROP TABLE IF EXISTS beta_v1');
+        await tx.query('DROP FUNCTION IF EXISTS get_beta_v1_aggregate');
       },
     });
     await filby.reset();
@@ -41,7 +50,7 @@ describe('Migration Directories', () => {
     const root = await createDirectory({});
     await writeFiles(path.join(root, 'migrations'), {
       '.marvrc': marvrc(),
-      '001.add-default.sql': addEntity('Default'),
+      '001.add-default.yaml': addEntity('Default'),
     });
 
     const cwd = process.cwd();
@@ -62,11 +71,11 @@ describe('Migration Directories', () => {
   it('should load directories sharing the default namespace in level order', async () => {
     const first = await createDirectory({
       '.marvrc': marvrc(),
-      '002.add-second.sql': addEntity('Second'),
+      '002.add-second.yaml': addEntity('Second'),
     });
     const second = await createDirectory({
       '.marvrc': marvrc(),
-      '001.add-first.sql': addEntity('First'),
+      '001.add-first.yaml': addEntity('First'),
     });
 
     await withFilby({ database, migrations: [first, second] }, (instance) => instance.init());
@@ -77,11 +86,11 @@ describe('Migration Directories', () => {
   it('should load namespaced directories with overlapping levels', async () => {
     const alpha = await createDirectory({
       '.marvrc': marvrc('alpha'),
-      '001.add-alpha.sql': addEntity('Alpha'),
+      '001.add-alpha.yaml': addEntity('Alpha'),
     });
     const beta = await createDirectory({
       '.marvrc': marvrc('beta'),
-      '001.add-beta.sql': addEntity('Beta'),
+      '001.add-beta.yaml': addEntity('Beta'),
     });
 
     await withFilby({ database, migrations: [alpha, beta] }, (instance) => instance.init());
@@ -179,5 +188,5 @@ function marvrc(namespace) {
 }
 
 function addEntity(name) {
-  return `INSERT INTO fby_entity (name, version, table_name, aggregate_function) VALUES ('${name}', 1, '${table(name, 1)}', '${aggregate(name, 1)}');`;
+  return ['- operation: ADD_ENTITY', `  name: ${name}`, '  fields:', '    - name: code', '      type: TEXT', '  identified_by:', '    - code'].join('\n');
 }

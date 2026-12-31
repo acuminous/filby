@@ -46,9 +46,9 @@ describe('renderMigrationFile', () => {
     ok(renderMigrationFile(directory, 'rates.yaml').includes(`v_rows CONSTANT json := ${pg.escapeLiteral(JSON.stringify(rows))};`));
   });
 
-  it('should render a sql migration as it is written', () => {
+  it('should refuse a sql migration', () => {
     write({ 'custom.sql': 'DELETE FROM vat_rate_v1;' });
-    match(renderMigrationFile(directory, 'custom.sql'), /^DELETE FROM vat_rate_v1;$/);
+    throws(() => renderMigrationFile(directory, 'custom.sql'), { message: 'custom.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool' });
   });
 
   it('should reject a migration the schema refuses', () => {

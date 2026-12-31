@@ -67,10 +67,6 @@ export default class TestFilby extends Filby {
     return this.apply(name, script, 'json');
   }
 
-  async applySql(name, script) {
-    return this.apply(name, script, 'sql');
-  }
-
   async apply(name, script, extension) {
     const migrationsFilename = path.join(this.#migrationsDirectory, `001.${name.replace(/ /g, '-')}.${extension}`).toLowerCase();
     await fs.writeFile(migrationsFilename, script, { encoding: 'utf-8' });
