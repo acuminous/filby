@@ -94,6 +94,8 @@ BEGIN
     {{/each}}
   ){{/quoted}};
 
+  PERFORM fby_create_key_index(v_entity_id);
+
   PERFORM fby_create_aggregate_function(v_entity_id);
 END;
 {{/quoted}} LANGUAGE plpgsql;

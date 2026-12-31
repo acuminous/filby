@@ -64,8 +64,12 @@ function predicates(alias, filters, offset) {
   return filters.map(({ field }, index) => `${alias}.${escapeIdentifier(field)} = $${offset + index + 1}`);
 }
 
-function keyOrder(alias, entity) {
-  return entity.key.map((field) => `${alias}.${escapeIdentifier(field)}`).join(', ');
+function where(conditions) {
+  return conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
 }
 
-export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, keyOrder };
+function keyOrder(alias, entity, direction = 'ASC') {
+  return entity.key.map((field) => `${alias}.${escapeIdentifier(field)} ${direction}`).join(', ');
+}
+
+export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, where, keyOrder };

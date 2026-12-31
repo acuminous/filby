@@ -5,8 +5,8 @@ import { STRING } from '../openapi.js';
 import { getFormat } from '../projections/documents.js';
 import { csv } from '../projections/csv.js';
 import { fieldReader } from '../../database/type-parsers.js';
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, keyOrder } from './entity.js';
-import { pageParameters, pageResponses, getPageRequest, loadPage, pageHeaders } from './pages.js';
+import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, where, keyOrder } from './entity.js';
+import { pageParameters, pageResponses, getPageRequest, keyColumns,cursorPredicates, cursorValues, toPage, countPage, pageHeaders } from './pages.js';
 
 const FORMAT_PARAMETER = { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } };
 
@@ -42,15 +42,20 @@ async function getAggregate(_, match, { entityPaging, withSnapshot }, url) {
     const request = await getPageRequest(tx, url, entity, entityPaging, [FORMAT_PARAMETER.name]);
     const format = getFormat(url);
     const fields = fieldsAt(entity, request.changeSetId);
-    const text = [
-      `SELECT ${fields.map((field) => `a.${escapeIdentifier(field)}`).join(', ')}, COUNT(*) OVER () AS fby_total`,
-      `FROM ${entity.aggregate}($1) a`,
-      ...(request.filters.length ? [`WHERE ${predicates('a', request.filters, 1).join(' AND ')}`] : []),
-      `ORDER BY ${keyOrder('a', entity)}`,
-    ].join(' ');
-    const { rows, total } = await loadPage(fieldReader(tx), text, [request.changeSetId, ...request.filters.map(({ value }) => value)], request);
-    const records = rows.map((row) => Object.fromEntries(fields.map((field) => [field, fieldValue(entity, field, row[field])])));
-    const headers = pageHeaders(url, request, records, total);
+    const filters = request.filters.map(({ value }) => value);
+    const matching = predicates('a', request.filters, 1);
+    const total = await countPage(tx, `SELECT COUNT(*) AS total FROM ${entity.aggregate}($1) a${where(matching)}`, [request.changeSetId, ...filters], request);
+    const values = [request.changeSetId, ...filters, ...cursorValues(request), request.size + 1];
+    const columns = [...fields.map((field) => `a.${escapeIdentifier(field)}`), ...keyColumns('a', entity)].join(', ');
+    const source = `${entity.aggregate}($1) a${where([...matching, ...cursorPredicates('a', entity, request, 1 + filters.length)])}`;
+    const limit = `LIMIT $${values.length}`;
+    const inFunctionOrder = `SELECT a.* FROM ${source} ${limit}`;
+    const text = request.before
+      ? `SELECT ${columns} FROM ${source} ORDER BY ${keyOrder('a', entity, 'DESC')} ${limit}`
+      : `SELECT ${columns} FROM (${inFunctionOrder}) a ORDER BY ${keyOrder('a', entity)}`;
+    const page = toPage((await fieldReader(tx).query(text, values)).rows, request);
+    const records = page.rows.map((row) => Object.fromEntries(fields.map((field) => [field, fieldValue(entity, field, row[field])])));
+    const headers = pageHeaders(url, entity, page, total);
     return format === 'csv' ? csv(records, headers, fields.map((name) => ({ name, path: [name] }))) : json(200, records, headers);
   });
 }
