@@ -39,7 +39,7 @@ export function Confirm({ face, server, line, notes, opener, ready, busy, spent,
       <header>
         <h2 id="confirm-heading">{headingOf(face, server)}</h2>
       </header>
-      <div class="body">
+      <div class="body listed">
         <p class="branches">{line}</p>
         {notes}
         {ready && <ol>{children}</ol>}

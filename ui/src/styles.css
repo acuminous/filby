@@ -2411,6 +2411,20 @@ dialog.dialogue > .body {
   overscroll-behavior: contain;
 }
 
+dialog.dialogue > .body.listed {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+dialog.dialogue > .body.listed > * {
+  flex: none;
+}
+
+dialog.dialogue > .body.listed > ol {
+  flex: 0 1 auto;
+}
+
 dialog.dialogue > .body > .branches {
   margin-top: 0;
 }
