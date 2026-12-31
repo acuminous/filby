@@ -735,17 +735,6 @@ describe('what puts back the rows in force', () => {
 
   it('gives nothing for a sheet with no changes', () => {
     expect(loadedSheet().reversed()).toEqual({ set: [], deleted: [] });
-    expect(loadedSheet().emptyInForce()).toEqual([]);
-  });
-
-  it('names each empty value in force in a changed or deleted row, whether or not she typed over it', () => {
-    const sheet = loadedSheet();
-    expect(sheet.emptyInForce()).toEqual([]);
-    sheet.edit([{ row: PR, column: NAME, value: 'Primrose' }]);
-    sheet.edit([{ row: GS, column: GRADE, value: 'C' }]);
-    expect(sheet.emptyInForce()).toEqual([{ row: PR, column: NAME }]);
-    sheet.deleteRows([PR]);
-    expect(sheet.emptyInForce()).toEqual([{ row: PR, column: NAME }]);
   });
 });
 

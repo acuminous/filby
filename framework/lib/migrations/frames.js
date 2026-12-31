@@ -8,10 +8,14 @@ import { canonicalise, v } from '../naming.js';
 const CHUNK_SIZE = 1000;
 
 function frameChunks(frame, options) {
-  const rows = frame.source ? loadCsv(frame, options) : frame.data.map((data, index) => ({ action: frame.action, data, location: index }));
+  const rows = frame.source ? loadCsv(frame, options) : frame.data.map((data, index) => ({ action: frame.action, data: emptyAsNull(data), location: index }));
   const chunks = [];
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) chunks.push(toChunk(frame, rows.slice(i, i + CHUNK_SIZE)));
   return chunks;
+}
+
+function emptyAsNull(data) {
+  return Object.fromEntries(Object.entries(data).map(([field, value]) => [field, value === '' ? null : value]));
 }
 
 function toChunk(frame, rows) {
