@@ -25,6 +25,18 @@ BEGIN
     RAISE EXCEPTION 'Entity ''%'' cannot be dropped because projections % depend on it', {{literal name (v version)}}, v_names;
   END IF;
 
+  SELECT count(*), string_agg(format('''%s v%s''', e.name, e.version), ', ' ORDER BY e.name, e.version)
+  INTO v_count, v_names
+  FROM fby_entity e
+  WHERE e.id <> v_entity_id
+    AND e.id IN (SELECT r.entity_id FROM fby_entity_reference r WHERE r.referenced_entity_id = v_entity_id);
+
+  IF v_count = 1 THEN
+    RAISE EXCEPTION 'Entity ''%'' cannot be dropped because entity % refers to it', {{literal name (v version)}}, v_names;
+  ELSIF v_count > 1 THEN
+    RAISE EXCEPTION 'Entity ''%'' cannot be dropped because entities % refer to it', {{literal name (v version)}}, v_names;
+  END IF;
+
   SELECT count(*), string_agg(format('''%s''', c.description), ', ' ORDER BY c.id)
   INTO v_count, v_names
   FROM fby_change_set c

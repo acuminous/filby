@@ -1,0 +1,52 @@
+- operation: ADD_ENTITY
+  name: Park
+  version: 2
+  fields:
+    Code: TEXT
+    Parent Code:
+      type: TEXT
+      references: Park@2
+  key:
+    - Code
+
+- operation: ALTER_ENTITY
+  name: Park Amenity
+  version: 1
+  references:
+    drop:
+      - entity: Park@1
+        on:
+          Park Code: Code
+      - entity: Supplier@1
+        on:
+          Supplier Code: Code
+    add:
+      - entity: Park@2
+        on:
+          Park Code: Code
+
+- operation: ALTER_ENTITY
+  name: Pitch
+  version: 1
+  add:
+    Park Code:
+      type: TEXT
+      references: Park@2
+  references:
+    drop:
+      - entity: Park@1
+        on:
+          Old Park Code: Code
+
+- operation: ALTER_ENTITY
+  name: Season
+  version: 1
+  references:
+    drop:
+      - entity: Park@1
+        on:
+          Park Code: Code
+
+- operation: DROP_ENTITY
+  name: Park
+  version: 1

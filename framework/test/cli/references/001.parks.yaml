@@ -1,0 +1,28 @@
+- operation: ADD_ENTITY
+  name: Park
+  fields:
+    Code: TEXT
+    Name: TEXT
+  key:
+    - Code
+
+- operation: ADD_ENTITY
+  name: Amenity
+  fields:
+    Code: VARCHAR(10)
+    Name: TEXT
+  key:
+    - Code
+
+- operation: ADD_ENTITY
+  name: Season
+  fields:
+    Park Code:
+      type: TEXT
+      references: Park@1
+    Type: TEXT
+    Start: DATE
+  key:
+    - Park Code
+    - Type
+    - Start

@@ -6,6 +6,7 @@ import marv from 'marv/api/promise.js';
 
 import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { renderMigration } from '../lib/migrations/render-migration.js';
+import { createCatalogue } from '../lib/migrations/references.js';
 
 const USAGE = [
   'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
@@ -104,29 +105,34 @@ function readJson(file, description) {
 }
 
 async function scan(directories, options) {
+  const catalogue = createCatalogue();
   const results = [];
   for (const directory of directories) {
-    results.push(...await scanDirectory(path.resolve(directory), options));
+    results.push(...await scanDirectory(path.resolve(directory), options, catalogue));
+  }
+  for (const { filename, message } of catalogue.faults) {
+    const result = results.find((candidate) => candidate.filename === filename);
+    if (result) Object.assign(result, { error: result.error ?? message });
   }
   return results;
 }
 
-async function scanDirectory(directory, options) {
+async function scanDirectory(directory, options, catalogue) {
   try {
     const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
     return scanned
       .sort((a, b) => a.level - b.level)
-      .map((migration) => tryRenderMigration({ ...migration, directory, filename: label(path.join(directory, migration.filename)) }, options));
+      .map((migration) => tryRenderMigration({ ...migration, directory, filename: label(path.join(directory, migration.filename)) }, options, catalogue));
   } catch (err) {
     return [{ error: describe(label(directory), err) }];
   }
 }
 
-function tryRenderMigration(migration, options) {
+function tryRenderMigration(migration, options, catalogue) {
   try {
-    return { filename: migration.filename, sql: renderMigration(migration, options) };
+    return { filename: migration.filename, sql: renderMigration(migration, options, catalogue) };
   } catch (err) {
-    return { error: describe(migration.filename, err) };
+    return { filename: migration.filename, error: describe(migration.filename, err) };
   }
 }
 
