@@ -101,6 +101,11 @@ describe('API', () => {
       eq(response.status, 200);
       eq(response.headers.get('Access-Control-Allow-Origin'), '*');
     });
+
+    it('should let other origins read the total and the page links', async () => {
+      const response = await application.app.request('/admin/projections', { headers: { Origin: 'https://example.com' } });
+      eq(response.headers.get('Access-Control-Expose-Headers'), 'X-Total-Count,Link');
+    });
   });
 
   describe('GET /admin/projections/:name/v:version/change-sets', () => {
@@ -597,6 +602,12 @@ describe('API', () => {
   });
 
   describe('GET /api/projections/Models/v1', () => {
+    it('should let other origins read the total and the page links', async () => {
+      const response = await application.app.request('/api/projections/Models/v1?fby_change_set_id=7&fby_page_size=5', { headers: { Origin: 'https://example.com' } });
+      eq(response.status, 200);
+      eq(response.headers.get('Access-Control-Expose-Headers'), 'X-Total-Count,Link');
+    });
+
     it('should page the models that match the parameters', async () => {
       const response = await get('/api/projections/Models/v1?fby_change_set_id=7&heating=Gas&heating=Electric&berths_from=6&fby_page=1&fby_page_size=5');
       eq(response.status, 200);
