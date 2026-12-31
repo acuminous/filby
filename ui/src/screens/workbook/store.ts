@@ -14,6 +14,7 @@ import { type Progress, type Source, createQueue, loadSheet } from '../../workbo
 import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
+import { unhandledFields } from '../../workbook/values';
 import { ENDS, type Frame, frameOf, reversed, unwritable, writeChangeSet } from '../../workbook/write';
 import { instantOf } from '../../workbook/zones';
 
@@ -29,7 +30,7 @@ export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: numb
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] } | { kind: 'ends' };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'json'; entity: string; fields: string[] } | { kind: 'empty'; entity: string; fields: string[] } | { kind: 'ends' };
 
 export type Later = { id: number; description: string; effective: string };
 
@@ -568,6 +569,11 @@ export class Workbook {
     try {
       const [entity, enums, pageSize] = await Promise.all([getEntity(this.#server, tab.name, tab.version), listEnums(this.#server), this.#largestPage()]);
       if (!current()) return;
+      const unhandled = unhandledFields(entity);
+      if (unhandled.length > 0) {
+        this.remove(tab.key);
+        return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });
+      }
       const open = () => new Sheet({ entity, enums });
       const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
       if (!current()) return;

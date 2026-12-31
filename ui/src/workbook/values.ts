@@ -11,6 +11,9 @@ export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check
 const NUMBER = /^(smallint|integer|bigint|int[248]?|numeric|decimal|real|double precision|float[48]?)\b/i;
 const BOOLEAN = /^bool(ean)?$/i;
 const JSON_TYPE = /^jsonb?$/i;
+const ARRAY = /(?:\s+array)?((?:\s*\[\s*\d*\s*\])*)\s*$/i;
+const CATALOGUE = /^\s*pg_catalog\s*\.\s*/i;
+const UNHANDLED = [/^(?:time(?:\s*\(\s*\d+\s*\)\s*|\s+)with\s+time\s+zone|timetz(?:\s*\(\s*\d+\s*\))?)$/i, /^bytea$/i, /^interval(?:[\s(]|$)/i, /^point$/i, /^circle$/i];
 const DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?$/;
 const TRUE = new Set(['true', 't', 'yes', 'y', 'on', '1']);
 const FALSE = new Set(['false', 'f', 'no', 'n', 'off', '0']);
@@ -22,6 +25,14 @@ export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: Enum
     const type = list ? field.type.slice(0, -2) : field.type;
     const enumeration = enums.find(({ name }) => name === type);
     return { field, name: field.name, key: field.key, kind: kindOf(type), list, allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+  });
+}
+
+export function unhandledFields({ fields }: Pick<EntityDeclaration, 'fields'>): EntityField[] {
+  return fields.filter(({ type }) => {
+    const dimensions = ARRAY.exec(type)?.[1]?.split('[').length ?? 1;
+    const element = type.replace(ARRAY, '').replace(CATALOGUE, '').trim();
+    return dimensions > 2 || UNHANDLED.some((unhandled) => unhandled.test(element));
   });
 }
 

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 
-import { touching } from './fixtures';
+import { entity, field, touching } from './fixtures';
 import { FIRST, URL_OF, add, adder, box, describeWorkbook, items, loaded, menu, open, park, sheetOf, tab, tabs } from './workbookScreen';
 
 function dialogue() {
@@ -207,6 +207,19 @@ describe('loading a tab', () => {
     add('Park');
     await waitFor(() => expect(alert()).toBe('Park has 1,500 rows. The limit is 1,200.'));
     expect(tabs()).toEqual([]);
+    add('Beach');
+    await loaded('Beach');
+    expect(alert()).toBeUndefined();
+  });
+
+  it('does not open an entity with a field of a type it cannot edit, and names the field and its type', async () => {
+    const declaration = entity({ name: 'Opening', fields: [field('code', 'TEXT', { key: true }), field('daily', 'TIME WITH TIME ZONE'), field('name'), field('photo', 'BYTEA')] });
+    const { asked } = await open({ entities: [{ declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'DC', daily: '09:00:00+01', name: 'Devon Cliffs', photo: null }] }, park('Beach', 2)] });
+    await describeWorkbook();
+    add('Opening');
+    await waitFor(() => expect(alert()).toBe('Opening cannot be opened. daily is TIME WITH TIME ZONE, photo is BYTEA.'));
+    expect(tabs()).toEqual([]);
+    expect(asked).toEqual([]);
     add('Beach');
     await loaded('Beach');
     expect(alert()).toBeUndefined();

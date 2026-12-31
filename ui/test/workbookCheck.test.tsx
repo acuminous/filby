@@ -218,8 +218,8 @@ describe('checking a tab of the workbook', () => {
 
   it('completes a value that names no time zone with the time zone of the workbook', async () => {
     const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
-    const declaration = entity({ name: 'Event', fields: [field('code', 'TEXT', { key: true }), field('starts', 'TIMESTAMP WITH TIME ZONE'), field('daily', 'TIME WITH TIME ZONE')] });
-    const events = { declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'FAIR', starts: '2027-07-01T09:00:00.000Z', daily: '09:00:00+01' }] };
+    const declaration = entity({ name: 'Event', fields: [field('code', 'TEXT', { key: true }), field('starts', 'TIMESTAMP WITH TIME ZONE')] });
+    const events = { declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'FAIR', starts: '2027-07-01T09:00:00.000Z' }] };
     await open({ entities: [events], preprocess });
     await describeWorkbook('2027-07-01');
     fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
@@ -232,10 +232,9 @@ describe('checking a tab of the workbook', () => {
     fireEvent.input(editor(), { target: { value: 'GALA' } });
     fireEvent.keyDown(editor(), { key: 'Enter' });
     type(1, 1, '2027-07-04 18:00');
-    type(1, 2, '18:00');
     fireEvent.click(check());
     await waitFor(() => expect(preprocess).toHaveBeenCalledTimes(1));
-    expect(preprocess.mock.calls[0]?.[1]).toEqual({ effective: '2027-07-01T04:00:00.000Z', compare: false, fields: ['code', 'starts', 'daily'], rows: [['GALA', '2027-07-04 18:00 America/New_York', '18:00 -04:00']] });
+    expect(preprocess.mock.calls[0]?.[1]).toEqual({ effective: '2027-07-01T04:00:00.000Z', compare: false, fields: ['code', 'starts'], rows: [['GALA', '2027-07-04 18:00 America/New_York']] });
     expect(cell(1, 1).textContent).toBe('2027-07-04 18:00');
   });
 });

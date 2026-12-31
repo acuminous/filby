@@ -37,6 +37,13 @@ describe('CLI', () => {
       match(stderr, /^migrations\/001\.broken\.yaml: \/0\/operation must be equal to one of the allowed values/m);
     });
 
+    it('reports a field of a type Filby refuses', async () => {
+      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-type']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
+    });
+
     it('reports a directory that cannot be scanned', async () => {
       const { code, stderr } = await fails(['validate', '../examples/migrations', 'test/cli/missing']);
       eq(code, 1);
@@ -71,6 +78,13 @@ describe('CLI', () => {
       eq(stdout, '');
       match(stderr, /^test\/cli\/002\.broken-schema\.yaml: \/0 must have required property 'name'$/m);
       match(stderr, /^test\/cli\/003\.broken-yaml\.yaml: /m);
+    });
+
+    it('exits 1 and prints no SQL for a field of a type Filby refuses', async () => {
+      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-type']);
+      eq(code, 1);
+      eq(stdout, '');
+      eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
     });
   });
 
