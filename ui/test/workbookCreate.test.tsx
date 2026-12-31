@@ -246,10 +246,10 @@ describe('creating a change set from the workbook', () => {
       fireEvent.click((await shown()).getByRole('button', { name: 'Cancel' }));
       pitches.edit([{ row: 0, column: 1, value: 'Sea View' }]);
       fireEvent.click(creator());
-      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes and tags hold an empty value.'));
+      await waitFor(() => expect(refusal()).toBe('Pitch cannot be written. notes holds an empty value.'));
       expect(tab('Pitch').getAttribute('aria-selected')).toBe('true');
       expect(dialogue()).toBeNull();
-      pitches.edit([{ row: 0, column: 2, value: 'Faces west' }, { row: 0, column: 3, value: 'coastal' }]);
+      pitches.edit([{ row: 0, column: 2, value: 'Faces west' }, { row: 0, column: 3, value: '{coastal}' }]);
       fireEvent.click(creator());
       await shown();
       expect(refusal()).toBeUndefined();

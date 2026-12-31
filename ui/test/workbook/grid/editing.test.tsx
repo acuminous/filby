@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SheetView } from '../../../src/workbook/grid';
 import { RowLines } from '../../../src/workbook/grid/rows';
 import { Sheet } from '../../../src/workbook/sheet';
-import { CODE, DETAILS, ENUMS, FIELDS, GRADE, NAME, PRICE, RECORDS, TAGS, added } from '../fixtures';
+import { CODE, DETAILS, ENUMS, FIELDS, GRADE, NAME, PRICE, RECORDS, added } from '../fixtures';
 
 const PARK = { name: 'Park', version: 1, fields: FIELDS };
 
@@ -141,14 +141,6 @@ describe('typing on a cell', () => {
     expect(cell(0, PRICE).classList.contains('grey')).toBe(true);
     expect(cell(0, PRICE).textContent).toBe('10.50');
     expect(sheet.counts.changed).toBe(0);
-  });
-
-  it('takes a list separated by commas for an array', () => {
-    const sheet = shown();
-    select(1, TAGS);
-    type('lake,  forest');
-    pressIn('Enter');
-    expect(sheet.value(1, TAGS)).toBe('lake, forest');
   });
 
   it('is finished by a click on another cell, which is then selected', () => {

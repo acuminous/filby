@@ -1,5 +1,5 @@
 import type { CellEdit, Sheet } from '../sheet';
-import { spelled } from '../values';
+import { type Column, formatList, readList, spelled } from '../values';
 
 export type Query = { text: string; column?: number };
 
@@ -26,11 +26,12 @@ export function* searching(sheet: Searched, rows: readonly number[], { text, col
   const sought = matcher(text);
   const first = column ?? 0;
   const end = column === undefined ? width : column + 1;
+  const lists = sheet.columns.map(({ list }) => list);
   for (let position = 0; position < rows.length; position++) {
     const cells = sheet.cells(rows[position] as number);
     for (let at = first; at < end; at++) {
       const cell = cells[at];
-      if (cell !== null && cell !== undefined && sought.test(cell)) codes.push(position * width + at);
+      if (cell !== null && cell !== undefined && (lists[at] ? readList(cell).some((item) => item !== null && sought.test(item)) : sought.test(cell))) codes.push(position * width + at);
     }
     if (position % PACE === PACE - 1) yield;
   }
@@ -83,6 +84,11 @@ export function foundIn(found: Found, start: number, end: number): ReadonlySet<n
   return lit;
 }
 
+function replaced(column: Column, held: string, sought: RegExp, replacement: string) {
+  if (!column.list) return held.replace(sought, () => replacement);
+  return formatList(readList(held).map((item) => (item === null ? null : item.replace(sought, () => replacement))));
+}
+
 export function replace(sheet: Sheet, rows: readonly number[], found: Found, indexes: Iterable<number>, text: string, replacement: string): Replaced {
   const sought = matcher(text, true);
   const edits: CellEdit[] = [];
@@ -92,7 +98,7 @@ export function replace(sheet: Sheet, rows: readonly number[], found: Found, ind
     const declared = match ? sheet.columns[match.column] : undefined;
     if (!match || row === undefined || !declared) continue;
     const held = sheet.value(row, match.column) ?? '';
-    edits.push({ row, column: match.column, value: spelled(declared, held.replace(sought, () => replacement)) });
+    edits.push({ row, column: match.column, value: spelled(declared, replaced(declared, held, sought, replacement)) });
   }
   const change = sheet.edit(edits);
   return { cells: edits.length, written: edits.length - change.refused.length, columns: [...new Set(change.cells.map(({ column }) => column))] };

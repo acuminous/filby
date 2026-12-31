@@ -1,6 +1,6 @@
 export type Pressed = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey'>;
 
-export type State = 'sheet' | 'editing' | 'choosing' | 'bar' | 'find' | 'replace' | 'box';
+export type State = 'sheet' | 'editing' | 'choosing' | 'bar' | 'find' | 'replace' | 'box' | 'list';
 
 export type Held = boolean | 'any';
 
@@ -83,6 +83,15 @@ export const SHORTCUTS = [
 
   { id: 'save', does: 'Done', group: 'JSON box', states: ['box'], keys: [key('Enter', { ...LOOSE, mod: true }), key('Enter', { ...LOOSE, other: true, shown: false })] },
   { id: 'cancelBox', does: 'Cancel', group: 'JSON box', states: [], keys: [key('Escape')] },
+
+  { id: 'addValue', does: 'Add the value', group: 'List box', states: ['list'], keys: [key('Enter')] },
+  { id: 'nextOffer', does: 'Next value offered', group: 'List box', states: ['list'], keys: [key('ArrowRight'), key('ArrowDown')] },
+  { id: 'previousOffer', does: 'Previous value offered', group: 'List box', states: ['list'], keys: [key('ArrowLeft'), key('ArrowUp')] },
+  { id: 'valueUp', does: 'Move the value up', group: 'List box', states: ['list'], keys: [key('ArrowUp', { alt: true })] },
+  { id: 'valueDown', does: 'Move the value down', group: 'List box', states: ['list'], keys: [key('ArrowDown', { alt: true })] },
+  { id: 'removeValue', does: 'Remove a value with no text', group: 'List box', states: ['list'], keys: deleting({}) },
+  { id: 'saveList', does: 'Done', group: 'List box', states: ['list'], keys: [key('Enter', { ...LOOSE, mod: true }), key('Enter', { ...LOOSE, other: true, shown: false })] },
+  { id: 'cancelList', does: 'Cancel', group: 'List box', states: [], keys: [key('Escape')] },
 
   { id: 'shortcuts', does: 'Keyboard shortcuts', group: 'Help', states: EVERYWHERE, keys: [key('/', { mod: true, shift: ANY }), key('?', { mod: true, shift: ANY, shown: false })] },
 ] as const satisfies readonly Shortcut[];

@@ -285,7 +285,7 @@ describe('Replace', () => {
     next();
     fireEvent.keyDown(replaceBox(), { key: 'Enter' });
     fireEvent.keyDown(replaceBox(), { key: 'Enter' });
-    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Primrose Valley (Bay)', 'sands']);
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Primrose Valley (Bay)', '{sands}']);
     fireEvent.click(tool('Undo'));
     expect([sheet.value(GS, NAME), sheet.value(PR, NAME)]).toEqual(['Golden Bay', 'Primrose Valley (Sands)']);
   });
@@ -330,10 +330,10 @@ describe('Replace all', () => {
     const sheet = shown();
     look('sands', 'Bay');
     fireEvent.click(button('Replace all'));
-    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Primrose Valley (Bay)', 'Bay']);
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Primrose Valley (Bay)', '{Bay}']);
     expect([count(), lit(), replaced()]).toEqual(['0 of 0', [], undefined]);
     fireEvent.click(tool('Undo'));
-    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Sands', 'Primrose Valley (Sands)', 'sands']);
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Sands', 'Primrose Valley (Sands)', '{sands}']);
     expect(sheet.canUndo).toBe(false);
   });
 
@@ -371,7 +371,7 @@ describe('Replace all', () => {
     select(GS, NAME);
     look('sands', 'Bay');
     fireEvent.click(button('Replace all'));
-    expect(sheet.value(RP, TAGS)).toBe('Bay');
+    expect(sheet.value(RP, TAGS)).toBe('{Bay}');
     expect(heading('Tags')).not.toBeNull();
     expect(active()).toBe(`${GS}:${NAME}`);
   });
@@ -382,7 +382,7 @@ describe('Replace all', () => {
     changedOnly();
     look('sands', 'Bay');
     fireEvent.click(button('Replace all'));
-    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Sands', 'Primrose Valley (Bay)', 'sands']);
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Sands', 'Primrose Valley (Bay)', '{sands}']);
   });
 
   it('uses what the sheet holds now, when she presses it straight after an edit', () => {

@@ -108,7 +108,7 @@ describe('what is stored', () => {
     await work(await open());
     expect(await held()).toEqual([
       {
-        shape: 1,
+        shape: 2,
         stored: expect.any(Number),
         edited: THURSDAY,
         date: '2027-01-01',

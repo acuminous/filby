@@ -5,7 +5,7 @@ import { moveFor } from '../../../src/workbook/grid/selection';
 import { type Chord, type Pressed, SHORTCUTS, type Shortcut, type State, listed, shortcutFor, shortcutsFor, written } from '../../../src/workbook/grid/shortcuts';
 
 const PLATFORMS = [true, false];
-const STATES: State[] = ['sheet', 'editing', 'choosing', 'bar', 'find', 'replace', 'box'];
+const STATES: State[] = ['sheet', 'editing', 'choosing', 'bar', 'find', 'replace', 'box', 'list'];
 const TABLE: readonly Shortcut[] = SHORTCUTS;
 const HANDLED = TABLE.filter(({ states }) => states.length > 0);
 
@@ -51,8 +51,8 @@ describe('the table of shortcuts', () => {
     for (const mac of PLATFORMS) for (const { rows } of listed(mac)) for (const { id, keys } of rows) expect(keys.flat().length, id).toBeGreaterThan(0);
   });
 
-  it('lists copy, cut and paste, and Escape in the JSON box, without matching them, because the browser acts on those keys', () => {
-    expect(TABLE.filter(({ states }) => states.length === 0).map(({ id }) => id)).toEqual(['copy', 'cut', 'paste', 'cancelBox']);
+  it('lists copy, cut and paste, and Escape in the JSON box and the list box, without matching them, because the browser acts on those keys', () => {
+    expect(TABLE.filter(({ states }) => states.length === 0).map(({ id }) => id)).toEqual(['copy', 'cut', 'paste', 'cancelBox', 'cancelList']);
     for (const mac of PLATFORMS) for (const state of STATES) expect(shortcutFor(state, pressed('c', { metaKey: mac, ctrlKey: !mac }), mac)).toBeUndefined();
   });
 });
@@ -155,7 +155,7 @@ describe('the keys as written', () => {
   });
 
   it('are grouped under the state they belong to', () => {
-    expect(listed(true).map(({ name }) => name)).toEqual(['Moving', 'Selecting', 'Editing', 'Typing in a cell', 'Find and replace', 'JSON box', 'Help']);
+    expect(listed(true).map(({ name }) => name)).toEqual(['Moving', 'Selecting', 'Editing', 'Typing in a cell', 'Find and replace', 'JSON box', 'List box', 'Help']);
   });
 
   it('are written in one piece for a tooltip', () => {

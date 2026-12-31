@@ -66,11 +66,30 @@ describe('Copy', () => {
   it('puts the selected cells on the clipboard as a spreadsheet writes them', () => {
     shown([
       { Code: 'DC', Season: 2026, Name: 'Devon\nCliffs', Grade: 'A' },
-      { Code: 'GS', Season: 2026, Name: 'The "Golden" Sands', Grade: null },
+      { Code: 'GS', Season: 2026, Name: '"Golden" Sands', Grade: null },
     ]);
     select(DC, NAME);
     select(GS, GRADE, { shiftKey: true });
-    expect(clipboardEvent('copy')).toEqual({ text: '"Devon\nCliffs"\tA\n"The ""Golden"" Sands"\t', taken: true });
+    expect(clipboardEvent('copy')).toEqual({ text: '"Devon\nCliffs"\tA\n"""Golden"" Sands"\t', taken: true });
+  });
+
+  it('puts a list on the clipboard as PostgreSQL writes an array, and reads the same back', () => {
+    const sheet = shown([
+      { Code: 'DC', Season: 2026, Name: 'Devon Cliffs', Tags: ['sea view', 'a,b', 'say "hi"', '', null] },
+      { Code: 'GS', Season: 2026, Name: 'Golden Sands', Tags: [] },
+      { Code: 'PR', Season: 2026, Name: 'Primrose Valley', Tags: null },
+    ]);
+    select(DC, TAGS);
+    expect(copy()).toBe('{"sea view","a,b","say \\"hi\\"","",NULL}');
+    select(DC, TAGS);
+    select(PR, TAGS, { shiftKey: true });
+    const copied = copy();
+    expect(copied).toBe('{"sea view","a,b","say \\"hi\\"","",NULL}\n{}\n\n');
+    sheet.clear({ rows: [DC, GS], columns: [TAGS] });
+    select(DC, TAGS);
+    paste(copied ?? '');
+    expect([sheet.value(DC, TAGS), sheet.value(GS, TAGS), sheet.value(PR, TAGS)]).toEqual(['{"sea view","a,b","say \\"hi\\"","",NULL}', '{}', null]);
+    expect(sheet.counts.changed).toBe(0);
   });
 
   it('copies one cell as its text alone', () => {
@@ -252,7 +271,7 @@ describe('Paste', () => {
     const sheet = shown();
     select(DC, TAGS);
     paste('sand\tbeyond\nsea\tbeyond');
-    expect([sheet.value(DC, TAGS), sheet.value(GS, TAGS)]).toEqual(['sand', 'sea']);
+    expect([sheet.value(DC, TAGS), sheet.value(GS, TAGS)]).toEqual(['{sand}', '{sea}']);
     expect(selected()).toEqual([`0:${TAGS}`, `1:${TAGS}`]);
     expect(status()).toBe('2 of 4 cells pasted');
   });
