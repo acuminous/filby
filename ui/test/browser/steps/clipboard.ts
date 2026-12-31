@@ -31,6 +31,9 @@ export default library()
   .then('a spreadsheet receives the cells\n$Cells', async ({ world }, cells: Cells) => {
     expect(cellsIn(clipboardOf(world)), 'The cells she copied, as a spreadsheet reads them').toEqual(cells);
   })
+  .then('a spreadsheet receives one cell with the lines\n$Lines', async ({ world }, lines: string[]) => {
+    expect(clipboardOf(world), 'The cell she copied, as a spreadsheet reads it').toBe(`"${lines.join('\n')}"`);
+  })
   .then(['the sheet reports $Count of $Count cells pasted', 'the sheet reports $Count of $Count cell pasted'], async ({ page }, pasted: number, copied: number) => {
     await expect(page.getByRole('status', { name: 'Pasted', exact: true }), 'How many of the copied cells were pasted').toHaveText(`${pasted} of ${copied} ${copied === 1 ? 'cell' : 'cells'} pasted`);
   })

@@ -1,13 +1,32 @@
-Code,Manufacturer Code,Name,Berths,Bedrooms,Length,Width,Heating,Double Glazed,VAT Code
-RIO,WIL,Willerby Rio,6,2,35.0,12.0,Gas,true,Holiday Caravan
-AVO,WIL,Willerby Avonmore,6,2,37.0,12.0,Gas,true,Holiday Caravan
-CLW,WIL,Willerby Clearwater Lodge,6,3,40.0,20.0,Gas,true,Residential Caravan
-BEV,ABI,ABI Beverley,6,2,36.0,12.0,Gas,true,Holiday Caravan
-ARZ,ABI,ABI Arizona,6,3,36.0,12.0,Electric,false,Holiday Caravan
-LOI,SWI,Swift Loire,6,2,35.0,12.0,Gas,true,Holiday Caravan
-CHA,SWI,Swift Challenger 580,4,1,24.5,7.4,Gas,true,Standard
-MOO,ATL,Atlas Moonstone,6,2,35.0,12.0,Gas,false,Holiday Caravan
-FES,ATL,Atlas Festival,8,3,36.0,12.0,Electric,false,Holiday Caravan
-CAS,CAR,Carnaby Cascade,8,3,38.0,12.0,Gas,true,Holiday Caravan
-HEL,CAR,Carnaby Helmsley,6,2,41.0,13.0,Gas,true,Holiday Caravan
-VER,VIC,Victory Vermont,6,2,35.0,12.0,None,false,Holiday Caravan
+Code,Manufacturer Code,Name,Berths,Bedrooms,Length,Width,Heating,Double Glazed,VAT Code,Description
+RIO,WIL,Willerby Rio,6,2,35.0,12.0,Gas,true,Holiday Caravan,"Open plan lounge with a gas fire.
+Galley kitchen and a family shower room.
+A first caravan for a small family."
+AVO,WIL,Willerby Avonmore,6,2,37.0,12.0,Gas,true,Holiday Caravan,"Front lounge with wide windows.
+Fitted kitchen with a separate dining area.
+Main bedroom with an en suite toilet."
+CLW,WIL,Willerby Clearwater Lodge,6,3,40.0,20.0,Gas,true,Residential Caravan,"Twin unit lodge with vaulted ceilings.
+Three bedrooms and two bathrooms.
+Built to the residential standard for use all year."
+BEV,ABI,ABI Beverley,6,2,36.0,12.0,Gas,true,Holiday Caravan,"Lounge with a freestanding sofa and patio doors.
+Kitchen with integrated fridge freezer."
+ARZ,ABI,ABI Arizona,6,3,36.0,12.0,Electric,false,Holiday Caravan,"Three bedrooms in a compact layout.
+Electric panel heaters in every room."
+LOI,SWI,Swift Loire,6,2,35.0,12.0,Gas,true,Holiday Caravan,"Lounge and dining area on one side.
+Two bedrooms with fitted wardrobes.
+Shower room and a second toilet."
+CHA,SWI,Swift Challenger 580,4,1,24.5,7.4,Gas,true,Standard,"Touring caravan on a single axle.
+Fixed island bed and an end washroom."
+MOO,ATL,Atlas Moonstone,6,2,35.0,12.0,Gas,false,Holiday Caravan,"Wrap around seating in the lounge.
+Kitchen with a full size cooker."
+FES,ATL,Atlas Festival,8,3,36.0,12.0,Electric,false,Holiday Caravan,"Sleeps eight with a pull out bed in the lounge.
+Three bedrooms and a family shower room.
+Aimed at the hire fleet."
+CAS,CAR,Carnaby Cascade,8,3,38.0,12.0,Gas,true,Holiday Caravan,"Central lounge with doors to both sides.
+Three bedrooms, one with an en suite.
+Sleeps eight."
+HEL,CAR,Carnaby Helmsley,6,2,41.0,13.0,Gas,true,Holiday Caravan,"Thirteen feet wide with a lounge at the front.
+Kitchen island and a utility cupboard.
+Main bedroom with a walk in wardrobe."
+VER,VIC,Victory Vermont,6,2,35.0,12.0,None,false,Holiday Caravan,"Entry level caravan with no fitted heating.
+Two bedrooms and a shower room."

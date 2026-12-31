@@ -166,7 +166,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   set(parks, ['DC'], { name: 'Devon Cliffs, the "Sands"\nResort', opened: null });
   set(parks, ['CT'], { opened: '2027-05-31' });
   remove(parks, ['SS']);
-  add(parks, { code: 'ZZ', name: '  Saltwick Bay', address: 'Cliff Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO22 4JX', region: 'North East', opened: '2027-06-01' });
+  add(parks, { code: 'ZZ', name: '  Saltwick Bay', address: 'Cliff Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO22 4JX', region: 'North East', also_known_as: '{}', opened: '2027-06-01' });
   const [beach] = keysOf(beaches);
   set(beaches, beach, { surfaces: '{Shingle,Rocky}' });
   const [model] = keysOf(models);
@@ -199,13 +199,13 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   expect(after[0], 'The parks in force').toEqual(
     sorted([
       ...parksBefore.filter(([code]) => !['DC', 'CT', 'SS'].includes(code as string)),
-      [...(rowOf(parksBefore, ['DC']).slice(0, 1) as Cell[]), 'Devon Cliffs, the "Sands"\nResort', ...rowOf(parksBefore, ['DC']).slice(2, 7), null],
-      [...rowOf(parksBefore, ['CT']).slice(0, 7), '2027-05-31'],
-      ['ZZ', '  Saltwick Bay', 'Cliff Road', 'Whitby', 'North Yorkshire', 'YO22 4JX', 'North East', '2027-06-01'],
+      [...(rowOf(parksBefore, ['DC']).slice(0, 1) as Cell[]), 'Devon Cliffs, the "Sands"\nResort', ...rowOf(parksBefore, ['DC']).slice(2, 8), null],
+      [...rowOf(parksBefore, ['CT']).slice(0, 8), '2027-05-31'],
+      ['ZZ', '  Saltwick Bay', 'Cliff Road', 'Whitby', 'North Yorkshire', 'YO22 4JX', 'North East', '{}', '2027-06-01'],
     ]),
   );
   expect(after[1], 'The beaches in force').toEqual(beachesBefore.map((row) => (row[0] === beach[0] ? [row[0], row[1], '{Shingle,Rocky}'] : row)));
-  expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9]] : row)));
+  expect(after[2], 'The models in force').toEqual(modelsBefore.map((row) => (row[0] === model[0] ? [...row.slice(0, 3), '12', row[4], '39.5', row[6], row[7], 'false', row[9], row[10]] : row)));
   expect(after[3], 'The park seasons in force').toEqual(seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)));
   expect(after[4], 'The pitches in force').toEqual([
     ['B2', 'Hillside', '2027-07-01T08:00:00.000Z', 'Faces east', null],
@@ -299,7 +299,7 @@ test('a workbook that ends puts back the rows that were in force before it, from
   const [renamed, closed] = keysOf(parks);
   set(parks, renamed, { name: 'Spring, the "offer"\nPark', opened: null });
   remove(parks, closed);
-  add(parks, { code: 'YY', name: 'Filey Brigg', address: 'Brigg Road', town: 'Filey', county: 'North Yorkshire', postcode: 'YO14 9ET', region: 'North East', opened: '2028-03-01' });
+  add(parks, { code: 'YY', name: 'Filey Brigg', address: 'Brigg Road', town: 'Filey', county: 'North Yorkshire', postcode: 'YO14 9ET', region: 'North East', also_known_as: '{}', opened: '2028-03-01' });
   const [beach, lost] = keysOf(beaches);
   set(beaches, beach, { surfaces: '{Sandy}' });
   remove(beaches, lost);
@@ -344,7 +344,7 @@ test('a workbook that ends puts back the rows that were in force before it, from
 
   const [parksBefore, beachesBefore, seasonsBefore, pitchesBefore] = before as [Cell[][], Cell[][], Cell[][], Cell[][]];
   const between = [
-    sorted([...parksBefore.filter((row) => !matches(row, renamed) && !matches(row, closed)), [...(rowOf(parksBefore, renamed).slice(0, 1) as Cell[]), 'Spring, the "offer"\nPark', ...rowOf(parksBefore, renamed).slice(2, 7), null], ['YY', 'Filey Brigg', 'Brigg Road', 'Filey', 'North Yorkshire', 'YO14 9ET', 'North East', '2028-03-01']]),
+    sorted([...parksBefore.filter((row) => !matches(row, renamed) && !matches(row, closed)), [...(rowOf(parksBefore, renamed).slice(0, 1) as Cell[]), 'Spring, the "offer"\nPark', ...rowOf(parksBefore, renamed).slice(2, 8), null], ['YY', 'Filey Brigg', 'Brigg Road', 'Filey', 'North Yorkshire', 'YO14 9ET', 'North East', '{}', '2028-03-01']]),
     beachesBefore.filter((row) => !matches(row, lost)).map((row) => (matches(row, beach) ? [row[0], row[1], '{Sandy}'] : row)),
     seasonsBefore.filter((row) => !matches(row, ending)).map((row) => (matches(row, season) ? [...row.slice(0, 4), null, null] : row)),
     sorted([...pitchesBefore.filter((row) => !matches(row, ['B2'])), ['B2', 'Spring hill', null, null, null], ['D4', 'Meadow', '2028-03-05T09:00:00.000Z', 'New for spring', null]]),
@@ -370,7 +370,7 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   const [renamed, closed] = keysOf(parks);
   set(parks, renamed, { town: 'Pop-up town' });
   remove(parks, closed);
-  add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', opened: '2026-01-10' });
+  add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', also_known_as: '{}', opened: '2026-01-10' });
   expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(parks)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   expect(await deploy(properties.description), 'The files the driver committed').toEqual(['0020.winter-pop-up.park.csv', '0020.winter-pop-up.park.ends.csv', '0020.winter-pop-up.yaml']);

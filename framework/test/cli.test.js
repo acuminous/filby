@@ -47,7 +47,7 @@ describe('CLI', () => {
   describe('preview', () => {
 
     it('prints the SQL the driver would run for every migration in order', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', '../examples/migrations']);
+      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', '../examples/migrations'], { maxBuffer: 16 * 1024 * 1024 });
       eq(stderr, '');
       const directory = path.resolve('../examples/migrations');
       const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });

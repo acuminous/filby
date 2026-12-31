@@ -41,7 +41,7 @@ const config: ApplicationConfig = {
   },
   webhooks: {
     'httpbin/add-projection': webhook,
-    'httpbin/add-change-set/parks-minimal-v1': webhook,
+    'httpbin/add-change-set/parks-v1': webhook,
     'httpbin/add-change-set/*': webhook,
   },
 };

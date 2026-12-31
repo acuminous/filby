@@ -6,6 +6,9 @@
     - entity: Park@1
       action: DELETE
       source: ./csv/greenacres-sold/park.csv
+    - entity: Park Map Pin@1
+      action: DELETE
+      source: ./csv/greenacres-sold/park-map-pin.csv
     - entity: Park Amenity@1
       action: DELETE
       source: ./csv/greenacres-sold/park-amenity.csv

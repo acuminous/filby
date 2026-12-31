@@ -20,9 +20,9 @@
     park_season_order: (opens < closes)
 
 - operation: ADD_PROJECTION
-  name: Parks (Detailed)
+  name: Parks
   version: 2
-  description: Parks with their amenities and beach routes in full, a season for each year, and the models they sell with each model's offers
+  description: Parks with their map pin, their amenities and beach routes in full, a season for each year, and the models they sell with each model's offers
   root: Park@1
   parameters:
     code:
@@ -47,6 +47,13 @@
   paging:
     page_size: 10
     page_max: 50
+  lookup:
+    Map Pin:
+      entity: Park Map Pin@1
+      on:
+        Park Code: Code
+      fields:
+        - Marker
   nest:
     Amenities:
       entity: Park Amenity@1
@@ -133,3 +140,11 @@
     - entity: Park Season@2
       action: SET
       source: ./csv/seasons-by-year/park-season.csv
+
+- operation: ADD_CHANGE_SET
+  description: 2027 tide times
+  effective: 2027-03-01T00:00:00Z
+  changes:
+    - entity: Beach Tide@1
+      action: SET
+      source: ./csv/tides-2027/beach-tide.csv
