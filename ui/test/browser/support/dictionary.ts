@@ -20,7 +20,6 @@ export type Computer = { platform: string };
 const VERSIONED = /(\S.*?) v(\d+)/;
 const BLOCK = /([\s\S]*)/;
 const ACTION = '(?:Update|Propose|Approve|Reject|Merge|Withdraw)';
-const ACTS = { updates: 'Update', proposes: 'Propose', approves: 'Approve', rejects: 'Reject', merges: 'Merge', withdraws: 'Withdraw' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const KEYS = { Return: 'Enter', Tab: 'Tab', F2: 'F2', Delete: 'Delete', 'Option with Return': 'Alt+Enter', 'Shift with Return': 'Shift+Enter', 'the down arrow': 'ArrowDown', 'the up arrow': 'ArrowUp', 'the keys for undo': 'ControlOrMeta+Z', 'the keys for redo': 'ControlOrMeta+Shift+Z', 'the keys for fill down': 'ControlOrMeta+D', 'Command with /': 'Meta+/', 'Ctrl with /': 'Control+/', 'Option with Delete': 'Alt+Backspace', 'Alt with Delete': 'Alt+Delete' };
 const UNWANTED = {
@@ -97,7 +96,6 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   RowCounts: [BLOCK, converters.table],
   Reissued: [BLOCK, converters.table],
   Currency: [/(Behind|Overtaken)/],
-  Act: [oneOf(Object.keys(ACTS)), async (text: string) => ACTS[text as keyof typeof ACTS]],
 };
 
 export default Object.entries(TERMS).reduce((dictionary, [term, [pattern, converter]]) => dictionary.define(term, pattern, converter), new Yadda.Dictionary());

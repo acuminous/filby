@@ -261,6 +261,16 @@ describe('Entity data', () => {
         expect(screen.queryByRole('alert')).toBeNull();
       });
 
+      it('does not ask the driver about a file name that the server has applied in more than one namespace', async () => {
+        const twice = [...APPLIED, { namespace: 'other', level: 8, comment: '', applied: '2021-05-01T16:45:00.000Z', file: { name: '0008.temporary-rates.yaml', url: null } }];
+        const requests = stub({ ...origins(() => ({ ok: true, value: { author: { name: 'Derick Example' } } })), '/servers/production/admin/migrations': { body: twice, headers: { 'X-Total-Count': '3' } } });
+        renderAt(`${AT}/7`);
+        await waitFor(() => expect(requests.some(({ pathname }) => pathname === '/servers/production/admin/migrations')).toBe(true));
+        await waitFor(() => expect(total()).toBe('Page size1–3 of 3'));
+        expect(details()).toHaveLength(3);
+        expect(requests.some(({ pathname }) => pathname === '/servers/production/origin')).toBe(false);
+      });
+
       it('does not ask the driver about a file that the server has not applied', async () => {
         const requests = stub({ ...origins(() => ({})), '/servers/production/admin/migrations': { body: [], headers: { 'X-Total-Count': '0' } } });
         renderAt(`${AT}/7`);

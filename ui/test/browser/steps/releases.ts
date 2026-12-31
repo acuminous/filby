@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import type { Environment, Person } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { rowsIn } from '../support/listings.js';
+import { changeSetFor } from '../support/migrations.js';
 import { addresses } from '../support/navigation.js';
 import { signIn } from '../support/signingIn.js';
 import { type Context, changeOf, environmentOf } from '../support/world.js';
@@ -42,7 +43,11 @@ export default library()
     await act(context, 'Update', change);
     await expect(rowFor(context.page, change).locator('.standing .currency'), `${change} is behind`).toHaveCount(0);
   })
-  .when('she $Act $Change', act)
+  .when('she updates $Change', (context, change: string) => act(context, 'Update', change))
+  .when('she proposes $Change', (context, change: string) => act(context, 'Propose', change))
+  .when('she approves $Change', (context, change: string) => act(context, 'Approve', change))
+  .when('she merges $Change', (context, change: string) => act(context, 'Merge', change))
+  .when('she withdraws $Change', (context, change: string) => act(context, 'Withdraw', change))
   .when('$Person takes over from her', async ({ page, world }, person: Person) => {
     await page.getByRole('group', { name: 'Signed in' }).getByRole('button', { name: 'Sign out', exact: true }).click();
     world.person = person;
@@ -59,8 +64,7 @@ export default library()
   });
 
 async function mergeFirst({ world, filbyUi }: Context, name: string, entity: string, date: string) {
-  const content = ['- operation: ADD_CHANGE_SET', `  description: ${entity} changes`, `  effective: ${date}T00:00:00Z`, '  changes:', `    - entity: ${entity}@1`, '      action: SET', '      data:', '        - code: MERGED', ''].join('\n');
-  filbyUi.merge(environmentOf(world).id, { name, title: `${entity} changes`, content });
+  filbyUi.merge(environmentOf(world).id, { name, title: `${entity} changes`, content: changeSetFor(entity, date) });
 }
 
 async function act({ page, world }: Context, action: string, change: string) {

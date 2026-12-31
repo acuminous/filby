@@ -4,6 +4,7 @@ import type { Row } from '../support/dictionary.js';
 import type { Environment } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { expectRows } from '../support/listings.js';
+import { changeSetFor } from '../support/migrations.js';
 import { addresses } from '../support/navigation.js';
 import { type Context, environmentOf } from '../support/world.js';
 
@@ -68,8 +69,7 @@ export default library()
     await expect(asked(page), 'What the change set will change').toHaveCount(0);
   })
   .given('$Migration has been merged but not deployed, with a change set for $EntityName that takes effect on $Day', async ({ world, filbyUi }, name: string, entity: string, date: string) => {
-    const content = ['- operation: ADD_CHANGE_SET', `  description: ${entity} changes`, `  effective: ${date}T00:00:00Z`, '  changes:', `    - entity: ${entity}@1`, '      action: SET', '      data:', '        - code: MERGED', ''].join('\n');
-    filbyUi.merge(environmentOf(world).id, { name, title: `${entity} changes`, content });
+    filbyUi.merge(environmentOf(world).id, { name, title: `${entity} changes`, content: changeSetFor(entity, date) });
   })
   .given('the SQL migration $Migration has been merged but not deployed', async ({ world, filbyUi }, name: string) => {
     filbyUi.merge(environmentOf(world).id, { name, title: 'Indexes', content: 'CREATE INDEX park_name ON park_v1 (name);\n' });

@@ -59,8 +59,8 @@ export function getWaiting(server: string) {
 export type Origin = { author: { name: string }; approver?: { name: string }; link?: string };
 
 export async function getOrigin(server: string, file: string, timeout: number): Promise<Origin | undefined> {
-  const added = (await getApplied(server, timeout)).find((applied) => applied.file?.name === file);
-  if (!added) return undefined;
+  const [added, ...others] = (await getApplied(server, timeout)).filter((applied) => applied.file?.name === file);
+  if (!added || others.length > 0) return undefined;
   const answer = await getJson<Answer<Origin>>(serverUrl(server, `/origin?${new URLSearchParams({ namespace: added.namespace, level: String(added.level) })}`));
   return answer.ok ? answer.value : undefined;
 }
