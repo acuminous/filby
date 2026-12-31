@@ -8,6 +8,8 @@ const ajv = new Ajv({ allowUnionTypes: true });
 ajvFormats(ajv);
 
 const validate = ajv.compile(schema);
+const REGION = /^(?!etc\/)[^/]+\//i;
+const UTC = /^utc$/i;
 const ARRAY = /(?:\s+array)?(?:\s*\[\s*\d*\s*\])*\s*$/i;
 const REFUSED_TYPES = [
   { pattern: /^\s*(?:time(?:\s*\(\s*\d+\s*\)\s*|\s+)with\s+time\s+zone|(?:pg_catalog\s*\.\s*)?timetz(?:\s*\(\s*\d+\s*\))?)$/i, instead: 'TIME or TIMESTAMP WITH TIME ZONE' },
@@ -25,6 +27,24 @@ export function validateMigration(filename, script) {
     if (!isBareDate(instruction.effective) || instruction.timezone !== undefined) return;
     throw new Error(`${filename}: /${index}/effective '${instruction.effective}' is a calendar date in the change set's timezone, but the change set has no timezone. Filby never uses the process timezone, because the same file would render differently on different machines. Add 'timezone' (an IANA name such as 'Europe/London') to the change set, or give 'effective' an explicit offset such as '${instruction.effective}T00:00:00Z'`);
   });
+}
+
+export function validateTimeZones(filename, script) {
+  script.forEach((instruction, index) => {
+    if (instruction.operation !== 'ADD_CHANGE_SET' || instruction.timezone === undefined || isAcceptedTimeZone(instruction.timezone)) return;
+    throw new Error(`${filename}: /${index}/timezone '${instruction.timezone}' is not accepted. Use 'UTC' or a region name such as 'Europe/London'`);
+  });
+}
+
+function isAcceptedTimeZone(timezone) {
+  if (UTC.test(timezone)) return true;
+  if (!REGION.test(timezone)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function validateFieldTypes(filename, script) {

@@ -1,0 +1,22 @@
+- operation: ADD_ENTITY
+  name: VAT Rate
+  version: 1
+  fields:
+    - name: type
+      type: TEXT
+    - name: rate
+      type: TEXT
+  identified_by:
+    - type
+
+- operation: ADD_CHANGE_SET
+  description: 2027 VAT Rates
+  effective: 2027-06-01
+  timezone: Europe/London
+  frames:
+    - entity: VAT Rate
+      version: 1
+      action: SET
+      data:
+        - type: standard
+          rate: twenty percent

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { instantOf, isZone, zoneNamed, zoneNames } from '../../src/workbook/zones';
+import { instantOf, isAcceptedZone, isZone, zoneNamed, zoneNames } from '../../src/workbook/zones';
 
 describe('instantOf', () => {
   it.each([
@@ -40,6 +40,20 @@ describe('zone names', () => {
     expect(names).toContain('Europe/London');
     expect(names).toContain('America/New_York');
     expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it('leaves out a zone that is not UTC or a region, and still lists UTC', () => {
+    expect(zoneNames('Etc/UTC', 'GMT', 'Etc/GMT-9', 'CET')).toEqual(zoneNames());
+    expect(zoneNames('GMT')).toContain('UTC');
+    expect(zoneNames().filter((name) => !isAcceptedZone(name))).toEqual([]);
+  });
+
+  it.each(['UTC', 'utc', 'Europe/London', 'europe/london', 'America/Argentina/Buenos_Aires', 'US/Pacific'])('accepts the zone %j', (zone) => {
+    expect(isAcceptedZone(zone)).toBe(true);
+  });
+
+  it.each(['GMT', 'CET', 'BST', 'EST5EDT', '+01:00', 'Etc/UTC', 'Etc/GMT-9', 'etc/utc', 'Asia/Nowhere', ''])('does not accept the zone %j', (zone) => {
+    expect(isAcceptedZone(zone)).toBe(false);
   });
 
   it('finds a zone whatever the case it was typed in', () => {

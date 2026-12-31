@@ -14,7 +14,8 @@ const OLD_SHAPE = [
   "Remove 'upstream', which that order replaces.",
 ].join(' ');
 
-const NAMED_ZONE = /\/|^UTC$/i;
+const REGION = /^(?!etc\/)[^/]+\//i;
+const UTC = /^utc$/i;
 
 const FORMATS = {
   'web-address': 'must be an http:// or https:// address',
@@ -70,7 +71,8 @@ function getErrorMessage({ keyword, instancePath, params, message }) {
 }
 
 function isTimeZone(value) {
-  if (!NAMED_ZONE.test(value)) return false;
+  if (UTC.test(value)) return true;
+  if (!REGION.test(value)) return false;
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone: value });
     return true;

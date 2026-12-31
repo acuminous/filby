@@ -1,8 +1,14 @@
 const MINUTE = 60000;
+const REGION = /^(?!etc\/)[^/]+\//i;
+const UTC = /^utc$/i;
 
 export function zoneNames(...known: string[]): string[] {
   const supported = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
-  return [...new Set([...known, 'UTC', ...supported])].sort((a, b) => a.localeCompare(b));
+  return [...new Set([...known, 'UTC', ...supported])].filter(isAcceptedZone).sort((a, b) => a.localeCompare(b));
+}
+
+export function isAcceptedZone(zone: string) {
+  return UTC.test(zone) || (REGION.test(zone) && isZone(zone));
 }
 
 export function isZone(zone: string) {

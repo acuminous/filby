@@ -130,12 +130,12 @@ describe('drivers', () => {
         expect(() => made({ drafting: { rowLimit: 5 } })).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
       });
 
-      it.each(['Mars/Phobos', 'London', 'GMT', 'BST', '+01:00', 'Europe', ''])('rejects the drafting time zone %j', (timezone) => {
+      it.each(['Mars/Phobos', 'London', 'GMT', 'BST', '+01:00', 'Europe', 'Etc/GMT-9', 'Etc/UTC', 'etc/utc', ''])('rejects the drafting time zone %j', (timezone) => {
         expect(() => made({ drafting: { timezone } })).toThrow(ZONE);
         expect(() => made({ drafting: { timezone } }, [local])).toThrow(ZONE);
       });
 
-      it.each(['Europe/London', 'America/Argentina/Buenos_Aires', 'Etc/GMT-9', 'UTC', 'utc', 'europe/london'])('accepts the drafting time zone %j', (timezone) => {
+      it.each(['Europe/London', 'America/Argentina/Buenos_Aires', 'Asia/Tokyo', 'UTC', 'utc', 'europe/london'])('accepts the drafting time zone %j', (timezone) => {
         expect(() => made({ drafting: { timezone } })).not.toThrow();
       });
 
