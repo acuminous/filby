@@ -43,6 +43,8 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   ProjectionNames: [BLOCK, converters.list],
   ProjectionPart: [oneOf(Object.keys(COLUMNS)), async (text: string) => COLUMNS[text as keyof typeof COLUMNS]],
   Documents: [BLOCK, converters.table],
+  Columns: [BLOCK, converters.table],
+  Query: [BLOCK],
   Request: [/([A-Z]+) (\/[^\s?]*)(?:\?(\S+))?/, async (verb: string, path: string, query: string): Promise<Request> => ({ verb, path, query })],
   Entity: [VERSIONED, versioned],
   Records: [BLOCK, converters.table],

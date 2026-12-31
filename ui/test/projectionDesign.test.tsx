@@ -59,6 +59,19 @@ const PRICE_LIST = declaration({
   paging: { pageSize: 50, pageMax: 500 },
 });
 
+const VAT_RATES_QUERY = ['SELECT', '    r.code,', '\tr.rate', 'FROM get_vat_rate_v1_aggregate(fby_change_set_id) r', '', 'ORDER BY r.code'].join('\n');
+
+const VAT_RATES = declaration({
+  name: 'VAT Rates',
+  root: null,
+  dependencies: [{ name: 'VAT Rate', version: 1 }],
+  query: VAT_RATES_QUERY,
+  columns: [
+    { name: 'code', type: 'text' },
+    { name: 'rate', type: 'numeric' },
+  ],
+});
+
 const CHANGE_SETS = [applied({ id: 1, effective: '2020-01-01T00:00:00.000Z' }), applied({ id: 2, effective: '2021-01-01T00:00:00.000Z' }), applied({ id: 3, effective: '2022-01-01T00:00:00.000Z' })];
 
 // The entities are served by declaration only, so that search, which loads every entity the server lists, asks for none of them.
@@ -413,6 +426,50 @@ describe('Projection design', () => {
       expect(main().queryAllByRole('article')).toEqual([]);
       expect(main().queryByRole('table')).toBeNull();
       expect(requests.filter(({ pathname }) => pathname.includes('/admin/entities/'))).toEqual([]);
+    });
+
+    it('shows its columns and then its query, after its dependencies', async () => {
+      stubApi(production(VAT_RATES));
+      renderAt('/production/projections/VAT%20Rates/v1/design');
+      await main().findByRole('heading', { name: 'Query' });
+      expect(headings()).toEqual(['Dependencies', 'Columns', 'Query']);
+    });
+
+    it('lists each column with its type', async () => {
+      stubApi(production(VAT_RATES));
+      renderAt('/production/projections/VAT%20Rates/v1/design');
+      const table = await main().findByRole('table');
+      expect(texts(table, 'th')).toEqual(['Column', 'Type']);
+      expect(Array.from(table.querySelectorAll('tbody tr')).map((row) => texts(row, 'td'))).toEqual([
+        ['code', 'text'],
+        ['rate', 'numeric'],
+      ]);
+      expect(Array.from(table.querySelectorAll('tbody td')).every((cell) => cell.classList.contains('mono'))).toBe(true);
+    });
+
+    it('shows its query as written, with its line breaks and indentation', async () => {
+      stubApi(production(VAT_RATES));
+      renderAt('/production/projections/VAT%20Rates/v1/design');
+      const query = await main().findByRole('region', { name: 'Query' });
+      expect(query.querySelector('pre')?.textContent).toBe(VAT_RATES_QUERY);
+      expect(within(query).queryByRole('button')).toBeNull();
+    });
+
+    it('shows its filters before its dependencies', async () => {
+      stubApi(production({ ...VAT_RATES, parameters: [filter('code', 'equals')] }));
+      renderAt('/production/projections/VAT%20Rates/v1/design');
+      await main().findByRole('heading', { name: 'Query' });
+      expect(headings()).toEqual(['Filters', 'Dependencies', 'Columns', 'Query']);
+    });
+
+    it('shows no columns or query when the server declares neither', async () => {
+      const { query, columns, ...undeclared } = VAT_RATES;
+      stubApi(production(undeclared as ProjectionDeclaration));
+      renderAt('/production/projections/VAT%20Rates/v1/design');
+      await main().findByRole('heading', { name: 'Dependencies' });
+      expect(headings()).toEqual(['Dependencies']);
+      expect(main().queryByRole('table')).toBeNull();
+      expect(main().queryByRole('region')).toBeNull();
     });
   });
 
