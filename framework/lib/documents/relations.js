@@ -17,7 +17,9 @@ function chooseProperties(projection, tree, { include, exclude } = {}) {
   if (unknown !== undefined) throw new RelationError(`Projection '${projection.key}' has no field or relation '${unknown}'; existing fields and relations are ${quote([...properties.keys()])}`);
 
   const named = names.map((name) => properties.get(name) ?? shallows.get(name));
-  return include === undefined ? excluded(projection, levels, named) : included(levels, named);
+  const choice = include === undefined ? excluded(projection, levels, named) : included(levels, named);
+  refuseEmpty(projection, levels, choice);
+  return choice;
 }
 
 function shallowPaths(tree) {
@@ -41,9 +43,7 @@ function excluded(projection, levels, named) {
   const key = named.find(({ field }) => field?.identity);
   if (key) throw new RelationError(`Projection '${projection.key}' always returns the key field '${key.path}', so it cannot be excluded`);
   const gone = (level) => level.parent !== undefined && (named.some((property) => isRelation(property) && property.level === level) || gone(level.parent));
-  const choice = toChoice(levels.filter(gone), levels.map((level) => [level, level.fields.filter((field) => named.some((property) => property.field === field))]));
-  refuseEmpty(projection, levels, choice);
-  return choice;
+  return toChoice(levels.filter(gone), levels.map((level) => [level, level.fields.filter((field) => named.some((property) => property.field === field))]));
 }
 
 function isRelation({ field, shallow }) {
