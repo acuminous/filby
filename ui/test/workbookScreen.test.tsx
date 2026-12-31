@@ -202,12 +202,12 @@ describe('loading a tab', () => {
     await describeWorkbook();
     add('Park');
     (await page('Park', 1)).release();
-    const [second, third] = [await page('Park', 2), await page('Park', 3)];
+    const second = await page('Park', 2);
     const ring = () => within(tab('Park')).getByRole('progressbar', { name: 'Loading Park' });
     await waitFor(() => expect([ring().getAttribute('aria-valuenow'), ring().getAttribute('aria-valuemax')]).toEqual(['10', '25']));
     expect(document.querySelector('.workbook-progress')?.textContent).toBe('10 of 25 rows');
-    third.release();
     second.release();
+    (await page('Park', 3)).release();
     await loaded('Park');
     expect(sheetOf(workbook(), 'Park').size).toBe(25);
     expect(sheetOf(workbook(), 'Park').loading).toBe(false);

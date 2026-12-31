@@ -544,7 +544,7 @@ export class Workbook {
   #source({ name, version }: Reference, effective: Date): Source {
     return {
       base: async (signal) => baseAt(await getEntityChangeSets(this.#server, name, version, undefined, signal), effective),
-      page: (changeSetId, page, size, signal) => getAggregatePage(this.#server, name, version, changeSetId, page, size, signal),
+      page: (changeSetId, after, size, signal) => getAggregatePage(this.#server, name, version, changeSetId, after, size, signal),
     };
   }
 

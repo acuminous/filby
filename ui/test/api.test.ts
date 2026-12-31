@@ -56,7 +56,7 @@ describe('api', () => {
   });
 
   it('reads the largest page of entity records that a server allows from its OpenAPI document', async () => {
-    const parameters = [{ name: 'fby_page', schema: { type: 'integer', minimum: 1 } }, { name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 100, maximum: 1000 } }];
+    const parameters = [{ name: 'fby_after', schema: { type: 'string' } }, { name: 'fby_page_size', schema: { type: 'integer', minimum: 1, default: 100, maximum: 1000 } }];
     const requests = stubApi({ '/servers/production/admin/openapi.json': { body: { openapi: '3.1.0', paths: { '/entities/{name}/v{version}/aggregate': { get: { parameters } } } } } });
     expect(await getPageMax('production')).toBe(1000);
     expect(requests.map(String)).toEqual(['http://localhost/servers/production/admin/openapi.json']);
@@ -78,10 +78,18 @@ describe('api', () => {
     expect(await getPageMax('production')).toBeUndefined();
   });
 
-  it('reads one page of the records in force at a change set, with the number there are in all', async () => {
-    const requests = stubApi({ '/servers/production/admin/entities/Park%20Season/v2/aggregate': { body: [park()], headers: { 'X-Total-Count': '2501' } } });
-    expect(await getAggregatePage('production', 'Park Season', 2, 7, 3, 1000)).toEqual({ records: [park()], total: 2501 });
-    expect(requests.map(({ pathname, search }) => `${pathname}${search}`)).toEqual(['/servers/production/admin/entities/Park%20Season/v2/aggregate?fby_change_set_id=7&fby_page=3&fby_page_size=1000']);
+  it('reads the first page of the records in force at a change set, with the number there are in all and the key the next page starts after', async () => {
+    const route = '/servers/production/admin/entities/Park%20Season/v2/aggregate';
+    const requests = stubApi({ [route]: { body: [park()], headers: { 'X-Total-Count': '2501', Link: `<${route}?fby_after=%5B%22DC%22%5D&fby_change_set_id=7&fby_page_size=1000>; rel="next"` } } });
+    expect(await getAggregatePage('production', 'Park Season', 2, 7, undefined, 1000)).toEqual({ records: [park()], total: 2501, next: '["DC"]' });
+    expect(requests.map(({ pathname, search }) => `${pathname}${search}`)).toEqual([`${route}?fby_change_set_id=7&fby_page_size=1000`]);
+  });
+
+  it('reads the page of records after a key, which has no count, and finds no next key on the last page', async () => {
+    const route = '/servers/production/admin/entities/Park%20Season/v2/aggregate';
+    const requests = stubApi({ [route]: { body: [park()], headers: { Link: `<${route}?fby_before=%5B%22GA%22%5D&fby_change_set_id=7&fby_page_size=1000>; rel="prev"` } } });
+    expect(await getAggregatePage('production', 'Park Season', 2, 7, '["DC"]', 1000)).toEqual({ records: [park()], total: undefined, next: undefined });
+    expect(requests.map(({ pathname, search }) => `${pathname}${search}`)).toEqual([`${route}?fby_change_set_id=7&fby_after=%5B%22DC%22%5D&fby_page_size=1000`]);
   });
 
   it('lists the enums', async () => {

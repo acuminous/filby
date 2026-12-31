@@ -68,16 +68,22 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
       if (part === undefined) return answer(found.declaration);
       if (part === 'change-sets') return answer(found.changeSets);
       if (part === 'preprocess') return request.method === 'POST' ? preprocess(found.declaration.name, await request.json()) : answer({ error: `Method ${request.method} is not allowed` }, { Allow: 'POST' }, 405);
-      const [changeSetId, page, asking] = ['fby_change_set_id', 'fby_page', 'fby_page_size'].map((key) => Number(searchParams.get(key)));
+      const [changeSetId, asking] = ['fby_change_set_id', 'fby_page_size'].map((key) => Number(searchParams.get(key)));
       const size = Math.min(asking ?? 100, pageMax ?? 1000);
+      const all = found.rows(changeSetId ?? 0);
+      const keyOf = (row: Document) => JSON.stringify(found.declaration.fields.filter((each) => each.key).map((each) => String(row[each.name])));
+      const after = searchParams.get('fby_after');
+      const start = after === null ? 0 : all.findIndex((row) => keyOf(row) === after) + 1;
+      const page = Math.floor(start / size) + 1;
       const key = `${found.declaration.name}/${page}`;
       const attempt = (attempts.get(key) ?? 0) + 1;
       attempts.set(key, attempt);
       asked.push({ entity: found.declaration.name, changeSetId: changeSetId ?? 0, page: page ?? 0, size: asking ?? 0 });
       if (hold) await new Promise<void>((release) => held.push({ entity: found.declaration.name, changeSetId: changeSetId ?? 0, page: page ?? 0, size, release }));
       if (failing(found.declaration.name, page ?? 0, attempt)) return answer({ error: 'The database is down' }, {}, 500);
-      const all = found.rows(changeSetId ?? 0);
-      return answer(all.slice(((page ?? 1) - 1) * size, (page ?? 1) * size), { 'X-Total-Count': String(all.length) });
+      const records = all.slice(start, start + size);
+      const next = new URLSearchParams({ fby_after: keyOf(records.at(-1) ?? {}), fby_change_set_id: String(changeSetId), fby_page_size: String(asking) });
+      return answer(records, { ...(after === null && { 'X-Total-Count': String(all.length) }), ...(start + size < all.length && { Link: `<${pathname}?${next}>; rel="next"` }) });
     },
   };
   const spaces = [{ name: 'Parks', source: { driver: DRIVER }, ...(drafts && { drafts: { migrations: 'migrations' } }), environments: [{ name: 'Development', filby }, { name: 'Staging', filby: emptyFilby() }] }];

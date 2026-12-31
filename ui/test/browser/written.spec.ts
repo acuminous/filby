@@ -634,11 +634,14 @@ function entityRoute(name: string) {
 async function pages(name: string, effective: Date) {
   const changeSets = await read<EntityChangeSet[]>(`${entityRoute(name)}/change-sets`);
   const base = changeSets.filter((changeSet) => Date.parse(changeSet.effective) <= effective.getTime()).sort((a, b) => Date.parse(b.effective) - Date.parse(a.effective) || b.id - a.id)[0]?.id ?? null;
-  const page = async (changeSetId: number, number: number, size: number) => {
-    const response = await ask(`/admin${entityRoute(name)}/aggregate?fby_change_set_id=${changeSetId}&fby_page=${number}&fby_page_size=${size}`);
-    return { records: (await response.json()) as Document[], total: Number(response.headers.get('X-Total-Count')) };
+  const page = async (changeSetId: number, after: string | undefined, size: number) => {
+    const query = new URLSearchParams({ fby_change_set_id: String(changeSetId), ...(after !== undefined && { fby_after: after }), fby_page_size: String(size) });
+    const response = await ask(`/admin${entityRoute(name)}/aggregate?${query}`);
+    const count = response.headers.get('X-Total-Count');
+    const next = response.headers.get('Link')?.match(/<([^>]*)>; rel="next"/)?.[1];
+    return { records: (await response.json()) as Document[], total: count === null ? undefined : Number(count), next: next === undefined ? undefined : (new URL(next, 'http://localhost').searchParams.get('fby_after') ?? undefined) };
   };
-  return [{ base, page, records: base === null ? [] : (await page(base, 1, 1000)).records }] as const;
+  return [{ base, page, records: base === null ? [] : (await page(base, undefined, 1000)).records }] as const;
 }
 
 async function plotsAt(effective: Date) {
@@ -649,9 +652,14 @@ async function plotsAt(effective: Date) {
 async function tidesAt(effective: Date) {
   const [{ base, page, records }] = await pages('Beach Tide', effective);
   if (base === null) return {};
-  const { total } = await page(base, 1, 1000);
-  const rest = await Promise.all(Array.from({ length: Math.ceil(total / 1000) - 1 }, (_, index) => page(base, index + 2, 1000)));
-  const tides = [...records, ...rest.flatMap((each) => each.records)];
+  const first = await page(base, undefined, 1000);
+  const { total } = first;
+  const tides = [...records];
+  for (let { next } = first; next !== undefined; ) {
+    const later = await page(base, next, 1000);
+    tides.push(...later.records);
+    next = later.next;
+  }
   expect(tides.length, 'The number of tides Filby served').toBe(total);
   return Object.fromEntries(tides.map(({ beach_code, at, height }) => [`${beach_code} ${at}`, height]));
 }
