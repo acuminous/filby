@@ -1,6 +1,6 @@
 {
   "$schema": "../../ui/schema.json",
-  "drafting": {
+  "workbook": {
     "timezone": "Europe/London"
   },
   "spaces": [

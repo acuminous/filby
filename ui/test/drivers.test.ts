@@ -71,8 +71,8 @@ describe('drivers', () => {
       expect(setups.second).toEqual([{ options: {}, servers: [{ id: 'offers-preview', name: 'Offers (Preview)', source: { project: 7 } }], sessionStore: expect.objectContaining({ get: expect.any(Function), exclusively: expect.any(Function) }) }]);
     });
 
-    describe('drafting', () => {
-      const ZONE = "Invalid config: /drafting/timezone must be the IANA name of a time zone, such as Europe/London or UTC";
+    describe('workbook', () => {
+      const ZONE = "Invalid config: /workbook/timezone must be the IANA name of a time zone, such as Europe/London or UTC";
       const FOLDER = 'Invalid config: /spaces/0/drafts/migrations must be a path from the root of the repository, such as db/migrations, with no leading /, no \\ and no . or .. part';
       const drafted = (migrations = 'db/migrations') => ({ ...parks(staging, production), drafts: { migrations } });
       const unused = async () => {
@@ -82,11 +82,11 @@ describe('drivers', () => {
       const made = (options: object, spaces: object[] = [drafted(), local]) => createUi({ dist: DIST, spaces, drivers: { '@example/repository': drafting() }, ...options } as never);
       const told = async (options: object, spaces?: object[]) => (await send(made(options, spaces), '/config.json')).json();
 
-      it('tells the browser the drafting settings, with their defaults, and that the first environment of a space that has drafts takes them, and not where they go', async () => {
-        const body = await (await send(made({ drafting: { timezone: 'Europe/London' } }), '/config.json')).text();
-        const { drafting, servers } = JSON.parse(body);
+      it('tells the browser the workbook settings, with their defaults, and that the first environment of a space that has drafts takes them, and not where they go', async () => {
+        const body = await (await send(made({ workbook: { timezone: 'Europe/London' } }), '/config.json')).text();
+        const { workbook, servers } = JSON.parse(body);
         expect(body).not.toContain('migrations');
-        expect(drafting).toEqual({ timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 100000, keepAlive: 120000 });
+        expect(workbook).toEqual({ timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 100000, keepAlive: 120000 });
         expect(servers.map(({ id, drafts }: { id: string; drafts?: boolean }) => [id, drafts])).toEqual([
           ['parks-staging', true],
           ['parks-production-eu', undefined],
@@ -94,24 +94,24 @@ describe('drivers', () => {
         ]);
       });
 
-      it('tells the browser each drafting setting that the configuration gives', async () => {
-        const { drafting } = await told({ drafting: { timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000 } });
-        expect(drafting).toEqual({ timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000, keepAlive: 120000 });
+      it('tells the browser each workbook setting that the configuration gives', async () => {
+        const { workbook } = await told({ workbook: { timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000 } });
+        expect(workbook).toEqual({ timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000, keepAlive: 120000 });
       });
 
       it('tells the browser to say that the user is active once in each tenth of the idle timeout, and no more than once a second', async () => {
-        const keepAlive = async (idleTimeout: string) => (await told({ drafting: { timezone: 'UTC' }, sessions: { idleTimeout } })).drafting.keepAlive;
+        const keepAlive = async (idleTimeout: string) => (await told({ workbook: { timezone: 'UTC' }, sessions: { idleTimeout } })).workbook.keepAlive;
         expect(await keepAlive('1h')).toBe(360000);
         expect(await keepAlive('45s')).toBe(4500);
         expect(await keepAlive('5s')).toBe(1000);
       });
 
-      it('says nothing of drafting to the browser when no space has drafts, whatever the drafting settings', async () => {
+      it('says nothing of the Workbook to the browser when no space has drafts, whatever the workbook settings', async () => {
         const plain = await told({}, [parks(staging, production), local]);
-        expect(plain.drafting).toBeUndefined();
-        expect(await told({ drafting: { timezone: 'Europe/London', rowLimit: 5 } }, [parks(staging, production), local])).toEqual(plain);
-        expect(await told({ drafting: {} }, [parks(staging, production), local])).toEqual(plain);
-        const unsourced = createUi({ dist: DIST, spaces: [local], drafting: { timezone: 'Europe/London', rowLimit: 5 } });
+        expect(plain.workbook).toBeUndefined();
+        expect(await told({ workbook: { timezone: 'Europe/London', rowLimit: 5 } }, [parks(staging, production), local])).toEqual(plain);
+        expect(await told({ workbook: {} }, [parks(staging, production), local])).toEqual(plain);
+        const unsourced = createUi({ dist: DIST, spaces: [local], workbook: { timezone: 'Europe/London', rowLimit: 5 } });
         expect(await (await send(unsourced, '/config.json')).json()).toEqual({ hooks: { refreshInterval: 60000 }, servers: [{ id: 'demo-local', name: 'Demo (Local)', space: 'Demo', environment: 'Local' }] });
       });
 
@@ -121,33 +121,33 @@ describe('drivers', () => {
           setups.push(setup);
           return drafting();
         };
-        createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': factory }, drafting: { timezone: 'Europe/London' } });
+        createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': factory }, workbook: { timezone: 'Europe/London' } });
         expect(JSON.stringify(setups)).not.toContain('migrations');
       });
 
       it('stops when a space has drafts and there is no drafting time zone', () => {
-        expect(() => made({})).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
-        expect(() => made({ drafting: { rowLimit: 5 } })).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
+        expect(() => made({})).toThrow("The space 'Parks' has drafts, and workbook.timezone is not set");
+        expect(() => made({ workbook: { rowLimit: 5 } })).toThrow("The space 'Parks' has drafts, and workbook.timezone is not set");
       });
 
       it.each(['Mars/Phobos', 'London', 'GMT', 'BST', '+01:00', 'Europe', 'Etc/GMT-9', 'Etc/UTC', 'etc/utc', ''])('rejects the drafting time zone %j', (timezone) => {
-        expect(() => made({ drafting: { timezone } })).toThrow(ZONE);
-        expect(() => made({ drafting: { timezone } }, [local])).toThrow(ZONE);
+        expect(() => made({ workbook: { timezone } })).toThrow(ZONE);
+        expect(() => made({ workbook: { timezone } }, [local])).toThrow(ZONE);
       });
 
       it.each(['Europe/London', 'America/Argentina/Buenos_Aires', 'Asia/Tokyo', 'UTC', 'utc', 'europe/london'])('accepts the drafting time zone %j', (timezone) => {
-        expect(() => made({ drafting: { timezone } })).not.toThrow();
+        expect(() => made({ workbook: { timezone } })).not.toThrow();
       });
 
       it('stops when a space has drafts and no source', () => {
         const unsourced = { ...local, drafts: { migrations: 'migrations' } };
-        expect(() => createUi({ dist: DIST, spaces: [unsourced], drafting: { timezone: 'Europe/London' } })).toThrow("The space 'Demo' has drafts, and it has no source");
+        expect(() => createUi({ dist: DIST, spaces: [unsourced], workbook: { timezone: 'Europe/London' } })).toThrow("The space 'Demo' has drafts, and it has no source");
       });
 
       it('stops when a space has drafts and its driver cannot create them', () => {
         const { createDraft, listUndeployed, ...reading } = drafting();
         const refusal = "The space 'Parks' has drafts, and the driver '@example/repository' cannot create them";
-        const started = (driver: object, spaces: object[] = [drafted(), local]) => () => createUi({ dist: DIST, spaces, drivers: { '@example/repository': driver }, drafting: { timezone: 'Europe/London' } } as never);
+        const started = (driver: object, spaces: object[] = [drafted(), local]) => () => createUi({ dist: DIST, spaces, drivers: { '@example/repository': driver }, workbook: { timezone: 'Europe/London' } } as never);
         expect(started(reading)).toThrow(refusal);
         expect(started({ ...reading, createDraft })).toThrow(refusal);
         expect(started({ ...reading, listUndeployed })).toThrow(refusal);
@@ -157,11 +157,11 @@ describe('drivers', () => {
       });
 
       it('names the time zone before the driver when a space has drafts and neither', () => {
-        expect(() => createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never)).toThrow("The space 'Parks' has drafts, and drafting.timezone is not set");
+        expect(() => createUi({ dist: DIST, spaces: [drafted()], drivers: { '@example/repository': stubDriver(interfaceVersion) } } as never)).toThrow("The space 'Parks' has drafts, and workbook.timezone is not set");
       });
 
       it.each(['/migrations', '../migrations', 'db/../migrations', 'db/..', './migrations', 'db/./migrations', 'db//migrations', '', '/', 'db\\migrations', 'C:/migrations', 'c:migrations'])('rejects the migrations folder %j', (migrations) => {
-        expect(() => made({ drafting: { timezone: 'UTC' } }, [drafted(migrations)])).toThrow(FOLDER);
+        expect(() => made({ workbook: { timezone: 'UTC' } }, [drafted(migrations)])).toThrow(FOLDER);
       });
 
       it.each([
@@ -170,23 +170,23 @@ describe('drivers', () => {
         ['db/migrations/', 'db/migrations'],
         ['.config/reference data/..migrations', '.config/reference data/..migrations'],
       ])('accepts the migrations folder %j, and keeps it for the first environment of the space alone', (migrations, kept) => {
-        expect(() => made({ drafting: { timezone: 'UTC' } }, [drafted(migrations)])).not.toThrow();
+        expect(() => made({ workbook: { timezone: 'UTC' } }, [drafted(migrations)])).not.toThrow();
         expect(createServers([drafted(migrations)]).map(({ drafts }: { drafts?: object }) => drafts)).toEqual([{ migrations: kept }, undefined]);
       });
 
-      it('rejects drafts and drafting settings of the wrong shape', () => {
-        const spaced = (drafts: unknown) => () => made({ drafting: { timezone: 'UTC' } }, [{ ...parks(staging, production), drafts }]);
+      it('rejects drafts and workbook settings of the wrong shape', () => {
+        const spaced = (drafts: unknown) => () => made({ workbook: { timezone: 'UTC' } }, [{ ...parks(staging, production), drafts }]);
         expect(spaced({})).toThrow("Invalid config: /spaces/0/drafts must have required property 'migrations'");
         expect(spaced({ migrations: 7 })).toThrow('Invalid config: /spaces/0/drafts/migrations must be string');
         expect(spaced({ migrations: 'migrations', uploads: 'uploads' })).toThrow("Invalid config: /spaces/0/drafts must NOT have additional property 'uploads'");
         expect(spaced('migrations')).toThrow('Invalid config: /spaces/0/drafts must be object');
-        expect(() => made({ drafting: { timezone: 'UTC', lockTimezone: 'yes' } })).toThrow('Invalid config: /drafting/lockTimezone must be boolean');
-        expect(() => made({ drafting: { timezone: 'UTC', proposeNow: 1 } })).toThrow('Invalid config: /drafting/proposeNow must be boolean');
-        expect(() => made({ drafting: { timezone: 'UTC', rowLimit: 0 } })).toThrow('Invalid config: /drafting/rowLimit must be >= 1');
-        expect(() => made({ drafting: { timezone: 'UTC', rowLimit: 1.5 } })).toThrow('Invalid config: /drafting/rowLimit must be integer');
-        expect(() => made({ drafting: { timezone: 'UTC', rowLimit: '100000' } })).toThrow('Invalid config: /drafting/rowLimit must be integer');
-        expect(() => made({ drafting: { timezone: 'UTC', limit: 5 } })).toThrow("Invalid config: /drafting must NOT have additional property 'limit'");
-        expect(() => made({ drafting: { timezone: 'UTC' }, workbook: { rowLimit: 5 } })).toThrow("Invalid config: / must NOT have additional property 'workbook'");
+        expect(() => made({ workbook: { timezone: 'UTC', lockTimezone: 'yes' } })).toThrow('Invalid config: /workbook/lockTimezone must be boolean');
+        expect(() => made({ workbook: { timezone: 'UTC', proposeNow: 1 } })).toThrow('Invalid config: /workbook/proposeNow must be boolean');
+        expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 0 } })).toThrow('Invalid config: /workbook/rowLimit must be >= 1');
+        expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 1.5 } })).toThrow('Invalid config: /workbook/rowLimit must be integer');
+        expect(() => made({ workbook: { timezone: 'UTC', rowLimit: '100000' } })).toThrow('Invalid config: /workbook/rowLimit must be integer');
+        expect(() => made({ workbook: { timezone: 'UTC', limit: 5 } })).toThrow("Invalid config: /workbook must NOT have additional property 'limit'");
+        expect(() => made({ workbook: { timezone: 'UTC' }, drafting: { rowLimit: 5 } })).toThrow("Invalid config: / must NOT have additional property 'drafting'");
       });
     });
 

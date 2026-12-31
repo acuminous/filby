@@ -82,7 +82,7 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
   };
   const spaces = [{ name: 'Parks', source: { driver: DRIVER }, ...(drafts && { drafts: { migrations: 'migrations' } }), environments: [{ name: 'Development', filby }, { name: 'Staging', filby: emptyFilby() }] }];
   const { driver, controller } = createControlledDriver(settings(access) as never);
-  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: driver }, drafting: { timezone, lockTimezone, ...(rowLimit !== undefined && { rowLimit }), ...(proposeNow !== undefined && { proposeNow }) }, ...(idleTimeout !== undefined && { sessions: { idleTimeout } }) } as never));
+  const browser = browse(createUi({ dist: DIST, spaces, drivers: { [DRIVER]: driver }, workbook: { timezone, lockTimezone, ...(rowLimit !== undefined && { rowLimit }), ...(proposeNow !== undefined && { proposeNow }) }, ...(idleTimeout !== undefined && { sessions: { idleTimeout } }) } as never));
   if (signedIn) await fetch('/drivers/filby-in-memory-driver/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: USER, password: USER }) });
   renderAt(url);
   const page = async (name: string, number: number) => {

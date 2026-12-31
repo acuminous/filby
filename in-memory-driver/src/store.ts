@@ -1,4 +1,4 @@
-import type { Approval, ChangeRelease, DraftFile, Migration, ReleaseState, User } from '@filby/driver-interface';
+import type { Approval, ChangeRelease, DraftMigration, Migration, ReleaseState, User } from '@filby/driver-interface';
 import { ChangeType, ReleaseState as States } from '@filby/driver-interface';
 import type { Configuration, Seed, SeedMigration } from './types.js';
 
@@ -21,14 +21,13 @@ export type StoredChange = {
 export type Made = {
   folder: string;
   namespace: string;
-  migration: DraftFile;
-  files: DraftFile[];
+  migrations: DraftMigration[];
   base: number;
 };
 
 export type Rendered = {
-  migration: Migration;
-  content: string;
+  migrations: Migration[];
+  contents: Record<string, string>;
   files: Record<string, string>;
 };
 
@@ -108,13 +107,18 @@ export function compact<Value extends object>(value: Value): Value {
   return Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
 }
 
-export function render({ folder, namespace, migration, files }: Made, level: number): Rendered {
-  const numbered = (name: string) => `${String(level).padStart(4, '0')}.${name}`;
-  const names = files.map((file) => file.name).sort((a, b) => b.length - a.length);
-  const named = new RegExp(names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-  const content = names.length === 0 ? migration.content : migration.content.replace(named, numbered);
-  const name = numbered(migration.name);
-  return { migration: { namespace, level, name }, content, files: Object.fromEntries([[`${folder}/${name}`, content], ...files.map((file) => [`${folder}/${numbered(file.name)}`, file.content])]) };
+export function render({ folder, namespace, migrations }: Made, level: number): Rendered {
+  const written = migrations.map(({ migration, files }, index) => {
+    const numbered = (name: string) => `${String(level + index).padStart(4, '0')}.${name}`;
+    const names = files.map((file) => file.name).sort((a, b) => b.length - a.length);
+    const named = new RegExp(names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    return { migration: { namespace, level: level + index, name: numbered(migration.name) }, content: names.length === 0 ? migration.content : migration.content.replace(named, numbered), files: files.map((file) => [`${folder}/${numbered(file.name)}`, file.content]) };
+  });
+  return {
+    migrations: written.map(({ migration }) => migration),
+    contents: Object.fromEntries(written.map(({ migration, content }) => [migration.name, content])),
+    files: Object.fromEntries([...written.map(({ migration, content }) => [`${folder}/${migration.name}`, content]), ...written.flatMap(({ files }) => files)]),
+  };
 }
 
 function own<Value>(record: Record<string, Value>, key: string): Value | undefined {

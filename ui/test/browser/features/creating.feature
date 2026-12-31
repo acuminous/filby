@@ -106,7 +106,7 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
         Entity | Added | Changed | Deleted
         Beach  | 0     | 1       | 1
         ---------------------------------
-        And the second change set is Summer names ends, from 1 September 2027 at 09:30
+        And the second change set is Summer names expiry, from 1 September 2027 at 09:30
         ---------------------------------
         Entity | Added | Changed | Deleted
         Beach  | 1     | 1       | 0
@@ -124,13 +124,13 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
         ---------------------------------
         And it is the only change set
 
-    Scenario: The two change sets are created as one draft, with one migration
+    Scenario: The two change sets are created as one draft, with a migration for the change and then a migration for its expiry
 
         Given she has said that the change ends on 1 September 2027
         And she has asked for a change set
         When she creates it
         Then she sees that Summer names has the status Awaiting approval
-        And it adds the migration 0014.summer-names.yaml
+        And it adds the migrations 0014.summer-names.yaml and 0015.summer-names-expiry.yaml, in that order
 
     Scenario: A change cannot end on [Day], which is not later than it takes effect
 

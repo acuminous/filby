@@ -33,7 +33,7 @@ function memory(seed?: object) {
 
 function ui(driver: unknown) {
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: `${FOLDER}/` }, environments: [{ name: 'Staging', filby: instance(), branch: 'main' }, { name: 'Production', filby: instance() }] };
-  return createUi({ dist: DIST, spaces: [space], drivers: { [DRIVER]: driver }, drafting: { timezone: 'Europe/London' } } as never);
+  return createUi({ dist: DIST, spaces: [space], drivers: { [DRIVER]: driver }, workbook: { timezone: 'Europe/London' } } as never);
 }
 
 function send(to: Ui, route: string, init: RequestInit = {}) {
@@ -56,7 +56,7 @@ async function read(to: Ui, userName: string | undefined, route: string) {
 }
 
 async function drafted(to: Ui, entity = 'Park') {
-  await post(to, 'ada', '/servers/parks-staging/create-draft', { title: 'Park names', comment: '', migration: { name: 'park-names.yaml', content: changeSet(entity, '2027-06-01T00:00:00Z') }, files: [], proposed: false });
+  await post(to, 'ada', '/servers/parks-staging/create-draft', { title: 'Park names', comment: '', migrations: [{ migration: { name: 'park-names.yaml', content: changeSet(entity, '2027-06-01T00:00:00Z') }, files: [] }], proposed: false });
 }
 
 function arrives(controller: ReturnType<typeof memory>['controller'], entity: string, effective: string) {

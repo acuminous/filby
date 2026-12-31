@@ -21,17 +21,8 @@ const MIGRATION = [
   '    - entity: "Beach@1"',
   '      source: "./0001.2027-prices.beach.csv"',
   '',
-  '- operation: ADD_CHANGE_SET',
-  '  description: "2027 prices ends"',
-  '  effective: 2027-03-01T09:30:00+00:00',
-  '  timezone: UTC',
-  '  changes:',
-  '    - entity: "Park@1"',
-  '      source: "./0001.2027-prices.park.ends.csv"',
-  '    - entity: "Beach@1"',
-  '      source: "./0001.2027-prices.beach.ends.csv"',
-  '',
 ].join('\n');
+const EXPIRY = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices expiry"', '  effective: 2027-03-01T09:30:00+00:00', '  timezone: UTC', '  changes:', '    - entity: "Park@1"', '      source: "./0002.2027-prices-expiry.park.csv"', '    - entity: "Beach@1"', '      source: "./0002.2027-prices-expiry.beach.csv"', ''].join('\n');
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
@@ -152,7 +143,7 @@ describe('a change that ends', () => {
       end('2027-03-01', '09:30');
       expect(changeSets(await asked())).toEqual([
         { description: '2027 prices', moment: '2027-01-01 00:00 UTC', counts: [['Park', '1', '1', '1'], ['Beach', '0', '0', '1']] },
-        { description: '2027 prices ends', moment: '2027-03-01 09:30 UTC', counts: [['Park', '1', '1', '1'], ['Beach', '1', '0', '0']] },
+        { description: '2027 prices expiry', moment: '2027-03-01 09:30 UTC', counts: [['Park', '1', '1', '1'], ['Beach', '1', '0', '0']] },
       ]);
     });
 
@@ -161,7 +152,7 @@ describe('a change that ends', () => {
       fireEvent.input(box('Description'), { target: { value: '  Spring offer ' } });
       end('2027-03-01');
       const inside = await asked();
-      expect(inside.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby')).map((id) => document.getElementById(id ?? '')?.textContent)).toEqual(['Spring offer', 'Spring offer ends']);
+      expect(inside.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby')).map((id) => document.getElementById(id ?? '')?.textContent)).toEqual(['Spring offer', 'Spring offer expiry']);
     });
 
     it('goes back to one change set when she clears the end', async () => {
@@ -262,24 +253,30 @@ describe('a change that ends', () => {
   });
 
   describe('creating', () => {
-    it('hands the driver one migration with two change sets, and two CSV files for each entity', async () => {
+    it('hands the driver two migrations in one draft, the change and then its expiry, with a CSV file of each for each entity', async () => {
       const opened = await worked();
       end('2027-03-01', '09:30');
       fireEvent.click((await asked()).getByRole('button', { name: 'Create' }));
       await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       const [draft] = drafts(opened);
-      expect(draft).toMatchObject({ title: '2027 prices', comment: 'Effective 2027-01-01 00:00 until 2027-03-01 09:30 UTC. Park: 1 added, 1 changed, 1 deleted. Beach: 1 deleted.', state: 'PROPOSED', migrations: [{ namespace: 'default', level: 1, name: '0001.2027-prices.yaml' }] });
+      expect(draft).toMatchObject({ title: '2027 prices', comment: 'Effective 2027-01-01 00:00 until 2027-03-01 09:30 UTC. Park: 1 added, 1 changed, 1 deleted. Beach: 1 deleted.', state: 'PROPOSED' });
+      expect(drafts(opened)).toHaveLength(1);
+      expect(draft?.migrations).toEqual([
+        { namespace: 'default', level: 1, name: '0001.2027-prices.yaml' },
+        { namespace: 'default', level: 2, name: '0002.2027-prices-expiry.yaml' },
+      ]);
       expect(draft?.files).toEqual({
         'migrations/0001.2027-prices.yaml': MIGRATION,
+        'migrations/0002.2027-prices-expiry.yaml': EXPIRY,
         'migrations/0001.2027-prices.park.csv': 'fby_action,code,name\nSET,P001,Devon Cliffs\nSET,P900,Saltwick Bay\nDELETE,P003,\n',
         'migrations/0001.2027-prices.beach.csv': 'fby_action,code,name\nDELETE,B001,\n',
-        'migrations/0001.2027-prices.park.ends.csv': 'fby_action,code,name\nSET,P001,Park 1\nSET,P003,Park 3\nDELETE,P900,\n',
-        'migrations/0001.2027-prices.beach.ends.csv': 'fby_action,code,name\nSET,B001,Park 1\n',
+        'migrations/0002.2027-prices-expiry.park.csv': 'fby_action,code,name\nSET,P001,Park 1\nSET,P003,Park 3\nDELETE,P900,\n',
+        'migrations/0002.2027-prices-expiry.beach.csv': 'fby_action,code,name\nSET,B001,Park 1\n',
       });
       expect(opened.workbook().state.value).toMatchObject({ date: '', endDate: '', endTime: '00:00', tabs: [] });
     });
 
-    it('hands the driver one change set when the end has only a time', async () => {
+    it('hands the driver one migration when the end has only a time', async () => {
       const opened = await worked();
       fireEvent.change(untilTime(), { target: { value: '09:30' } });
       fireEvent.click((await asked()).getByRole('button', { name: 'Create' }));
@@ -304,7 +301,7 @@ describe('a change that ends', () => {
       expect(refusal()).toBeUndefined();
       const files = drafts(opened)[0]?.files ?? {};
       expect(files['migrations/0001.2027-prices.pitch.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,Faces west,"{""hookup"":true}"\nSET,C,Old orchard,,"[1,2]"\nDELETE,B,,,\n');
-      expect(files['migrations/0001.2027-prices.pitch.ends.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,,"{""hookup"":true}"\nSET,B,Hill,,\nSET,C,Orchard,,"[1,2]"\n');
+      expect(files['migrations/0002.2027-prices-expiry.pitch.csv']).toBe('fby_action,code,name,notes,details\nSET,A,Sea view,,"{""hookup"":true}"\nSET,B,Hill,,\nSET,C,Orchard,,"[1,2]"\n');
     });
   });
 

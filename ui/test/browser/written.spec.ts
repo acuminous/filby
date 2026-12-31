@@ -217,7 +217,7 @@ test.beforeAll(async () => {
   const present = (await readdir(migrations)).filter((name) => /^\d+\./.test(name)).sort();
   controller.changeArrives(SERVER, { author: 'ada', title: 'The holiday park', comment: '', migrations: present.map((name) => ({ namespace: 'default', level: Number(name.split('.')[0]), name })), changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' } as never);
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: `${FOLDER}/` }, environments: [{ name: 'Staging', filby: { fetchAdmin: (request: Request, options: object) => filby.fetchAdmin(request, options), fetchProjections: (request: Request, options: object) => filby.fetchProjections(request, options) }, branch: 'main' }] };
-  ui = createUi({ dist: path.resolve(import.meta.dirname, '..', 'fixtures', 'dist'), spaces: [space], drivers: { [DRIVER]: made.driver }, drafting: { timezone: 'Europe/London' } } as never);
+  ui = createUi({ dist: path.resolve(import.meta.dirname, '..', 'fixtures', 'dist'), spaces: [space], drivers: { [DRIVER]: made.driver }, workbook: { timezone: 'Europe/London' } } as never);
   await ui.ready();
   const signedIn = await ui.fetch(new Request(`${ORIGIN}/drivers/filby-in-memory-driver/sign-in`, { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ada', password: 'ada' }) }));
   cookie = (signedIn.headers.get('Set-Cookie') ?? '').split('; ')[0] ?? '';
@@ -361,6 +361,7 @@ test('a blank in a field that must hold a value fails the check, so it is never 
 
 test('a workbook that ends puts back the rows that were in force before it, from the moment it ends', async () => {
   const level = await nextLevel();
+  const expiry = following(level);
   const properties = { description: 'Spring offer', date: '2028-03-01', time: '00:00', zone: 'Europe/London', endDate: '2028-04-01', endTime: '09:30' };
   const names = ['Park', 'Beach', 'Park Season', 'Pitch'];
   const starts = effectiveOf(properties).instant;
@@ -392,22 +393,26 @@ test('a workbook that ends puts back the rows that were in force before it, from
   const committed = await deploy(properties.description);
   expect(committed, 'The files the driver committed').toEqual([
     `${level}.spring-offer.beach.csv`,
-    `${level}.spring-offer.beach.ends.csv`,
     `${level}.spring-offer.park-season.csv`,
-    `${level}.spring-offer.park-season.ends.csv`,
     `${level}.spring-offer.park.csv`,
-    `${level}.spring-offer.park.ends.csv`,
     `${level}.spring-offer.pitch.csv`,
-    `${level}.spring-offer.pitch.ends.csv`,
     `${level}.spring-offer.yaml`,
+    `${expiry}.spring-offer-expiry.beach.csv`,
+    `${expiry}.spring-offer-expiry.park-season.csv`,
+    `${expiry}.spring-offer-expiry.park.csv`,
+    `${expiry}.spring-offer-expiry.pitch.csv`,
+    `${expiry}.spring-offer-expiry.yaml`,
   ]);
-  const migration = await readFile(path.join(migrations, `${level}.spring-offer.yaml`), 'utf8');
-  expect([...migration.matchAll(/source: "\.\/(.+)"/g)].map(([, name]) => name).sort(), 'The files the migration the driver committed reads, which are the files it committed').toEqual(committed.filter((name) => name.endsWith('.csv')));
+  for (const [number, name] of [[level, 'spring-offer'], [expiry, 'spring-offer-expiry']]) {
+    const migration = await readFile(path.join(migrations, `${number}.${name}.yaml`), 'utf8');
+    expect(migration.match(/operation: ADD_CHANGE_SET/g), `The change sets of ${name}.yaml`).toHaveLength(1);
+    expect([...migration.matchAll(/source: "\.\/(.+)"/g)].map(([, source]) => source).sort(), `The files that ${name}.yaml reads, which are the files the driver committed with its number`).toEqual(committed.filter((file) => file.startsWith(`${number}.`) && file.endsWith('.csv')));
+  }
 
   const changeSets = await read<EntityChangeSet[]>('/entities/Park/v1/change-sets');
   expect(changeSets.filter(({ description }) => description.startsWith(properties.description)).map(({ description, effective }) => [description, effective]), 'The two change sets and when each takes effect').toEqual([
     ['Spring offer', '2028-03-01T00:00:00.000Z'],
-    ['Spring offer ends', '2028-04-01T08:30:00.000Z'],
+    ['Spring offer expiry', '2028-04-01T08:30:00.000Z'],
   ]);
 
   expect(await inForce(names, new Date(starts.getTime() - 1)), 'The rows in force just before the workbook takes effect').toEqual(before);
@@ -444,7 +449,7 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', also_known_as: '{}', opened: '2026-01-10' });
   expect(await failing([parks], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(parks)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.winter-pop-up.park.csv`, `${level}.winter-pop-up.park.ends.csv`, `${level}.winter-pop-up.yaml`]);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.winter-pop-up.park.csv`, `${level}.winter-pop-up.yaml`, `${following(level)}.winter-pop-up-expiry.park.csv`, `${following(level)}.winter-pop-up-expiry.yaml`]);
 
   const between = (await inForce(['Park'], starts))[0] as Cell[][];
   expect([between.some((row) => matches(row, ['XX'])), between.some((row) => matches(row, closed)), rowOf(between, renamed)[3]], 'Whether the added park and the deleted park are in force between the two moments, and the town of the changed park').toEqual([true, false, 'Pop-up town']);
@@ -482,7 +487,7 @@ test('a workbook that ends puts back every list as it was, with an empty list ap
   expect(await failing([plots], properties), 'The failures of the tab when it is checked').toEqual([0]);
   const frame = framed(plots);
   expect(await create(writeChangeSet(properties, [frame])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plot-trial.plot.csv`, `${level}.plot-trial.plot.ends.csv`, `${level}.plot-trial.yaml`]);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.plot-trial.plot.csv`, `${level}.plot-trial.yaml`, `${following(level)}.plot-trial-expiry.plot.csv`, `${following(level)}.plot-trial-expiry.yaml`]);
 
   expect(await plotsAt(starts), 'The plots in force between the two moments, as Filby serves them').toMatchObject({
     P1: { tags: ['plain'], features: ['Hook-up'], sizes: [], opens: null },
@@ -562,7 +567,7 @@ test('a workbook row that holds JSON is in force as the same values, and a workb
 
   expect(await failing([signs], properties), 'The failures of the tab when it is checked').toEqual([0]);
   expect(await create(writeChangeSet(properties, [framed(signs)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
-  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.signs-2028.sign.csv`, `${level}.signs-2028.sign.ends.csv`, `${level}.signs-2028.yaml`]);
+  expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.signs-2028.sign.csv`, `${level}.signs-2028.yaml`, `${following(level)}.signs-2028-expiry.sign.csv`, `${following(level)}.signs-2028-expiry.yaml`]);
 
   const between = {
     S1: { wording: 'Welcome back', details: { text: 'say "hi", twice', sizes: [1, 2.5, null], nested: { lit: true, note: '' } }, marker: [1, 'two', null], extras: [{ fixing: 'post, "steel"' }, 2, 'three', null] },
@@ -578,6 +583,10 @@ test('a workbook row that holds JSON is in force as the same values, and a workb
 async function nextLevel() {
   const levels = (await readdir(migrations)).map((name) => Number.parseInt(name, 10)).filter(Number.isInteger);
   return String(Math.max(...levels) + 1).padStart(4, '0');
+}
+
+function following(level: string) {
+  return String(Number(level) + 1).padStart(4, '0');
 }
 
 async function applied() {
@@ -766,7 +775,7 @@ async function deploy(title: string) {
   controller.changeArrives(SERVER, { author: 'ada', title: draft.title, comment: draft.comment, migrations: draft.migrations, changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' } as never);
   for (const [name, content] of files) await writeFile(path.join(migrations, path.basename(name)), content);
   for (const [name] of files) expect(path.dirname(name), 'The folder of each file').toBe(FOLDER);
-  expect(await readFile(path.join(migrations, path.basename(files.find(([name]) => name.endsWith('.yaml'))?.[0] ?? '')), 'utf8')).toContain('ADD_CHANGE_SET');
+  for (const { name } of draft.migrations) expect(await readFile(path.join(migrations, name), 'utf8'), `The migration ${name}`).toContain('ADD_CHANGE_SET');
   await applied();
   return files.map(([name]) => path.basename(name)).sort();
 }

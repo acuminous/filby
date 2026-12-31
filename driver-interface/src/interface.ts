@@ -145,6 +145,11 @@ export type DraftFile = {
   content: string;
 };
 
+export type DraftMigration = {
+  migration: DraftFile;
+  files: DraftFile[];
+};
+
 export type Branch = {
   name: string;
 };
@@ -272,7 +277,7 @@ export type Driver = {
   approveDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft | Change>>;
   mergeDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Change>>;
   withdrawDraft(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
-  createDraft?(request: { session?: string; server: string; title: string; comment: string; folder: string; migration: DraftFile; files: DraftFile[]; proposed: boolean }): Promise<Result<Draft>>;
+  createDraft?(request: { session?: string; server: string; title: string; comment: string; folder: string; migrations: DraftMigration[]; proposed: boolean }): Promise<Result<Draft>>;
   updateDraft?(request: { session?: string; server: string; draft: string }): Promise<Result<Draft>>;
 
   listChanges(request: { session?: string; server: string; listing: ChangeListing; page: PageRequest }): Promise<Result<Page<Change>>>;

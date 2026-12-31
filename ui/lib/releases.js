@@ -13,10 +13,10 @@ export function createHooks({ refreshInterval = DEFAULTS.refreshInterval } = {})
   return { refreshInterval: parseDuration(refreshInterval) };
 }
 
-export function createDrafting({ timezone, lockTimezone = false, proposeNow = true, rowLimit = ROW_LIMIT } = {}, servers) {
+export function createWorkbook({ timezone, lockTimezone = false, proposeNow = true, rowLimit = ROW_LIMIT } = {}, servers) {
   const drafted = servers.find(({ drafts }) => drafts !== undefined);
   if (!drafted) return undefined;
-  if (timezone === undefined) throw new Error(`The space '${drafted.space}' has drafts, and drafting.timezone is not set`);
+  if (timezone === undefined) throw new Error(`The space '${drafted.space}' has drafts, and workbook.timezone is not set`);
   return { timezone, lockTimezone, proposeNow, rowLimit };
 }
 

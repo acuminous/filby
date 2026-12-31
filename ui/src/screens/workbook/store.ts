@@ -15,7 +15,7 @@ import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
 import { unhandledFields } from '../../workbook/values';
-import { ENDS, type Frame, frameOf, writeChangeSet } from '../../workbook/write';
+import { EXPIRY, type Frame, frameOf, writeChangeSet } from '../../workbook/write';
 import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
@@ -26,7 +26,7 @@ export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked
 
 export type Properties = { date: string; time: string; zone: string; description: string; endDate: string; endTime: string };
 
-export type Drafting = { timezone: string; lockTimezone: boolean; rowLimit: number };
+export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: number };
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
@@ -60,11 +60,11 @@ let channel: BroadcastChannel | undefined;
 let attending: (() => void) | undefined;
 let gone = false;
 
-export function workbookOf(server: string, driver: string, user: string, drafting: Drafting) {
+export function workbookOf(server: string, driver: string, user: string, settings: Settings) {
   const key = `${server}/${user}`;
   const held = workbooks.get(key);
   if (held) return held;
-  const workbook = new Workbook({ scope: basePath(), server, driver, user }, drafting);
+  const workbook = new Workbook({ scope: basePath(), server, driver, user }, settings);
   workbooks.set(key, workbook);
   return workbook;
 }
@@ -200,7 +200,7 @@ export class Workbook {
   #held = false;
   #storingNow = 0;
 
-  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Drafting) {
+  constructor(owner: Owner, { timezone, lockTimezone, rowLimit }: Settings) {
     this.owner = owner;
     this.zone = timezone;
     this.zoneLocked = lockTimezone;
@@ -398,7 +398,7 @@ export class Workbook {
       }
       const counted = (counts: (frame: Frame) => Counts) => written.map(({ tab, frame }) => ({ key: tab.key, title: titleOf(tab), counts: counts(frame) }));
       const first = { description: description.trim(), date, time: time || MIDNIGHT, entities: counted((frame) => frame.counts) };
-      const second = ending && { description: `${first.description} ${ENDS}`, date: endDate, time: endTime || MIDNIGHT, entities: counted((frame) => frame.reverse.counts) };
+      const second = ending && { description: `${first.description} ${EXPIRY}`, date: endDate, time: endTime || MIDNIGHT, entities: counted((frame) => frame.reverse.counts) };
       return {
         properties,
         frames: written.map(({ frame }) => frame),

@@ -292,8 +292,7 @@ createDraft?(request: {
   title: string;
   comment: string;
   folder: string;
-  migration: DraftFile;
-  files: DraftFile[];
+  migrations: DraftMigration[];
   proposed: boolean;
 }): Promise<Result<Draft>>;
 ```
