@@ -2386,6 +2386,75 @@ dialog.confirm .actions {
   margin-top: 1.25rem;
 }
 
+dialog.dialogue {
+  padding: 0;
+  overflow: hidden;
+  border-color: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  box-shadow:
+    0 1.5rem 3rem -0.75rem rgb(0 0 0 / 0.35),
+    0 0.25rem 0.75rem rgb(0 0 0 / 0.1);
+}
+
+dialog.dialogue::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+dialog.dialogue > header,
+dialog.dialogue > .actions {
+  flex: none;
+  padding: 0.75rem 1.5rem;
+  background: var(--color-base-200);
+}
+
+dialog.dialogue > header {
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+dialog.dialogue > header h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+dialog.dialogue > .body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.dialogue > .body.listed {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+dialog.dialogue > .body.listed > * {
+  flex: none;
+}
+
+dialog.dialogue > .body.listed > ol {
+  flex: 0 1 auto;
+}
+
+dialog.dialogue > .body > .branches {
+  margin-top: 0;
+}
+
+dialog.dialogue > .body > .notice {
+  margin-top: 0.75rem;
+}
+
+dialog.dialogue > .body > .state {
+  padding: 0.5rem 0;
+}
+
+dialog.dialogue > .actions {
+  margin: 0;
+  border-top: 1px solid var(--color-base-300);
+}
+
 .sign-in-banner {
   position: sticky;
   top: 0;

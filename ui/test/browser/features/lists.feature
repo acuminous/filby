@@ -451,7 +451,7 @@ Rule: A changed list is a changed row of the change set
 
     Scenario: The change set is created
 
-        When she creates it
+        When she creates and proposes it
         Then she is taken to the releases of the Staging environment of Park DB
         And she sees that Rockier beaches has the status Awaiting approval
         And it adds the migration 0014.rockier-beaches.yaml

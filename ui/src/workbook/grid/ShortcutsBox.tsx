@@ -18,10 +18,12 @@ export function ShortcutsBox({ mac, onClose }: { mac: boolean; onClose: () => vo
     onClose();
   };
   return (
-    <dialog ref={dialog} class="confirm sheet-keys" aria-labelledby="sheet-keys-heading" onCancel={cancel} onClose={() => !left.current && onClose()}>
-      <h2 id="sheet-keys-heading">Keyboard shortcuts</h2>
+    <dialog ref={dialog} class="confirm dialogue sheet-keys" aria-labelledby="sheet-keys-heading" onCancel={cancel} onClose={() => !left.current && onClose()}>
+      <header>
+        <h2 id="sheet-keys-heading">Keyboard shortcuts</h2>
+      </header>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the list scrolls, and the keyboard can only scroll what it can focus */}
-      <div class="groups" tabIndex={0}>
+      <div class="body groups" tabIndex={0}>
         {listed(mac).map(({ name, rows }) => (
           <section key={name}>
             <table>
@@ -47,11 +49,11 @@ export function ShortcutsBox({ mac, onClose }: { mac: boolean; onClose: () => vo
           </section>
         ))}
       </div>
-      <div class="actions">
+      <footer class="actions">
         <button type="button" class="btn btn-sm btn-ghost" autofocus onClick={onClose}>
           Close
         </button>
-      </div>
+      </footer>
     </dialog>
   );
 }

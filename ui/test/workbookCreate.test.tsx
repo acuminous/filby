@@ -21,7 +21,8 @@ const shown = async () =>
     return within(found);
   });
 const refusal = () => screen.queryByRole('alert')?.textContent;
-const box = (inside: ReturnType<typeof within>) => inside.getByRole('checkbox', { name: 'Propose now' }) as HTMLInputElement;
+const buttons = (inside: { getAllByRole: (role: string) => HTMLElement[] }) => inside.getAllByRole('button').map((button) => [button.textContent, button.classList.contains('btn-primary')]);
+const reissued = (inside: ReturnType<typeof within>, line: string) => inside.getByRole('table', { name: line });
 const rows = (table: Element | null) => [...(table?.querySelectorAll('tbody tr') ?? [])].map((row) => [...row.children].map((cell) => cell.textContent));
 const drafts = ({ controller }: Opened) => controller.state().servers[0]?.drafts ?? [];
 const changeSet = (name: string, effective: string) => JSON.stringify([{ operation: 'ADD_CHANGE_SET', description: `${name} changes`, effective, changes: [{ entity: `${name}@1`, action: 'SET', data: [{ code: 'A' }] }] }]);
@@ -58,6 +59,10 @@ async function asked(setup: Setup = {}) {
 
 function confirm(inside: ReturnType<typeof within>) {
   fireEvent.click(inside.getByRole('button', { name: 'Create' }));
+}
+
+function propose(inside: ReturnType<typeof within>) {
+  fireEvent.click(inside.getByRole('button', { name: 'Create and propose' }));
 }
 
 describe('creating a change set from the workbook', () => {
@@ -178,7 +183,7 @@ describe('creating a change set from the workbook', () => {
       await worked({ entities: [parks, park('Beach', 2)] });
       parks.changeSets.push(touching({ id: 9, effective: '2027-06-01T00:00:00.000Z', description: 'Summer' }));
       fireEvent.click(creator());
-      expect(rows((await shown()).getByRole('table', { name: 'Re-issued' }))).toEqual([['Summer', 'Jun 1, 2027, 12:00 AM']]);
+      expect(rows(reissued(await shown(), '1 later change set for the same entities will be re-issued'))).toEqual([['Summer', 'Jun 1, 2027, 12:00 AM']]);
     });
 
     it('names an undeployed migration with a change set for one of its entities on or before its date', async () => {
@@ -276,37 +281,42 @@ describe('creating a change set from the workbook', () => {
     it('lists each later change set of its entities once, by description and date, earliest first', async () => {
       const later = [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 21, effective: '2027-09-01T12:30:00.000Z', description: 'Autumn prices' }), touching({ id: 20, effective: '2027-03-01T00:00:00.000Z', description: 'Spring prices' })];
       const { inside } = await asked({ entities: [park('Park', 3, later), park('Beach', 2, later.slice(0, 2))] });
-      expect(rows(inside.getByRole('table', { name: 'Re-issued' }))).toEqual([
+      expect(rows(reissued(inside, '2 later change sets for the same entities will be re-issued'))).toEqual([
         ['Spring prices', 'Mar 1, 2027, 12:00 AM'],
         ['Autumn prices', 'Sep 1, 2027, 12:30 PM'],
       ]);
     });
 
+    it('lists the later change sets inside the change set that re-issues them, with no warning', async () => {
+      const later = [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' }), touching({ id: 20, effective: '2027-03-01T00:00:00.000Z', description: 'Spring prices' })];
+      const { inside } = await asked({ entities: [park('Park', 3, later), park('Beach', 2)] });
+      const table = reissued(inside, '1 later change set for the same entities will be re-issued');
+      expect(table.closest('section')).toBe(inside.getByRole('region', { name: '2027 prices' }));
+      expect(table.closest('section')?.querySelector('svg')).toBeNull();
+    });
+
     it('lists no later change sets when there are none', async () => {
       const { inside } = await asked();
-      expect(inside.queryByRole('table', { name: 'Re-issued' })).toBeNull();
+      expect(inside.queryByText(/re-issued/)).toBeNull();
+      expect(inside.getAllByRole('table')).toHaveLength(1);
     });
 
-    it('starts with Propose now ticked, and names the state the change will be created in', async () => {
+    it('does not number a change set that is the only one', async () => {
       const { inside } = await asked();
-      expect([box(inside).checked, box(inside).disabled, inside.getByRole('status').textContent]).toEqual([true, false, 'Awaiting approval']);
-      fireEvent.click(box(inside));
-      expect([box(inside).checked, inside.getByRole('status').textContent]).toEqual([false, 'Draft']);
+      expect(dialogue()?.querySelector('.position')).toBeNull();
+      expect(inside.getAllByRole('region')).toHaveLength(1);
     });
 
-    it('starts with Propose now unticked when the configuration says so', async () => {
-      const { inside } = await asked({ proposeNow: false });
-      expect([box(inside).checked, box(inside).disabled, inside.getByRole('status').textContent]).toEqual([false, false, 'Draft']);
+    it('offers Cancel, Create and Create and propose, with Create and propose as the main button', async () => {
+      const { inside } = await asked();
+      expect(buttons(inside)).toEqual([['Cancel', false], ['Create', false], ['Create and propose', true]]);
+      expect(inside.queryByRole('checkbox')).toBeNull();
+      expect(inside.queryByRole('status')).toBeNull();
     });
 
-    it('leaves Propose now unticked and out of reach for a user who may not propose', async () => {
+    it('does not offer Create and propose to a user who may not propose, and makes Create the main button', async () => {
       const { inside } = await asked({ access: DRAFTER });
-      expect([box(inside).checked, box(inside).disabled, inside.getByRole('status').textContent]).toEqual([false, true, 'Draft']);
-    });
-
-    it('has one button that creates, beside Cancel', async () => {
-      const { inside } = await asked();
-      expect(inside.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Create']);
+      expect(buttons(inside)).toEqual([['Cancel', false], ['Create', true]]);
     });
 
     it('creates nothing when it is cancelled, and keeps the workbook', async () => {
@@ -321,7 +331,7 @@ describe('creating a change set from the workbook', () => {
   describe('creating', () => {
     it('hands the driver one migration and one CSV file for each entity, as a proposal, and takes her to the releases', async () => {
       const opened = await asked();
-      confirm(opened.inside);
+      propose(opened.inside);
       await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       const [draft] = drafts(opened);
       expect(draft).toMatchObject({ title: '2027 prices', comment: 'Effective 2027-01-01 00:00 UTC. Park: 1 added, 1 changed, 1 deleted. Beach: 1 changed.', state: 'PROPOSED', author: { id: 'ada' }, proposer: { id: 'ada' }, migrations: [{ namespace: 'default', level: 1, name: '0001.2027-prices.yaml' }] });
@@ -333,9 +343,8 @@ describe('creating a change set from the workbook', () => {
       expect(await screen.findByText('2027 prices')).toBeTruthy();
     });
 
-    it('creates a draft when Propose now is not ticked', async () => {
+    it('creates a draft that is not proposed with Create', async () => {
       const opened = await asked();
-      fireEvent.click(box(opened.inside));
       confirm(opened.inside);
       await waitFor(() => expect(location.pathname).toBe(`/${FIRST}/releases`));
       expect(drafts(opened).map(({ state, proposer }) => [state, proposer])).toEqual([['DRAFT', undefined]]);
@@ -377,6 +386,8 @@ describe('creating a change set from the workbook', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       confirm(opened.inside);
       expect((await opened.inside.findByRole('alert')).textContent).toBe("The driver '@filby/in-memory-driver' failed");
+      expect(buttons(opened.inside).map(([name]) => name)).toEqual(['Cancel', 'Create', 'Create and propose']);
+      expect(opened.inside.getAllByRole('button').map((button) => (button as HTMLButtonElement).disabled)).toEqual([false, false, false]);
       expect(opened.workbook().changes).toBe(4);
       opened.controller.restore('createDraft');
       confirm(opened.inside);

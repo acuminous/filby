@@ -35,18 +35,22 @@ export function Confirm({ face, server, line, notes, opener, ready, busy, spent,
     if (!busy) onCancel();
   };
   return (
-    <dialog ref={dialog} class="confirm" aria-labelledby="confirm-heading" onCancel={cancel} onClose={() => !left.current && onCancel()}>
-      <h2 id="confirm-heading">{headingOf(face, server)}</h2>
-      <p class="branches">{line}</p>
-      {notes}
-      {ready && <ol>{children}</ol>}
-      {!ready && !error && <Loading />}
-      {error && (
-        <Notice kind="error" role="alert">
-          {error}
-        </Notice>
-      )}
-      <div class="actions">
+    <dialog ref={dialog} class="confirm dialogue" aria-labelledby="confirm-heading" onCancel={cancel} onClose={() => !left.current && onCancel()}>
+      <header>
+        <h2 id="confirm-heading">{headingOf(face, server)}</h2>
+      </header>
+      <div class="body listed">
+        <p class="branches">{line}</p>
+        {notes}
+        {ready && <ol>{children}</ol>}
+        {!ready && !error && <Loading />}
+        {error && (
+          <Notice kind="error" role="alert">
+            {error}
+          </Notice>
+        )}
+      </div>
+      <footer class="actions">
         <button type="button" class="btn btn-sm btn-ghost" autofocus disabled={busy} onClick={onCancel}>
           Cancel
         </button>
@@ -54,7 +58,7 @@ export function Confirm({ face, server, line, notes, opener, ready, busy, spent,
           <Icon size={14} aria-hidden="true" />
           {label}
         </button>
-      </div>
+      </footer>
     </dialog>
   );
 }

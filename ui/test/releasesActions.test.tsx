@@ -288,7 +288,7 @@ describe('Proposing, approving, merging and withdrawing, on the Releases page', 
       staging.instances = 500;
       fireEvent.click(await menu().findByRole('link', { name: /^Releases/ }));
       const dialogue = await ask('Change 18', 'Propose');
-      expect(texts(dialogue, ':scope > .version-error-row')).toEqual(['Error retrieving Staging server package version']);
+      expect(texts(dialogue, ':scope > .body > .version-error-row')).toEqual(['Error retrieving Staging server package version']);
       expect(dialogue.querySelector('.branches + .version-error-row .notice.error')).not.toBeNull();
       confirm(dialogue, 'Cancel');
       await closed();

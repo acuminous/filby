@@ -18,8 +18,7 @@ Rule: A change set is proposed, approved by someone else, merged and then deploy
     Scenario: Rose proposes her draft, and Sarah approves and merges it
 
         Given she has asked for a change set
-        When she chooses not to propose it now
-        And she creates it
+        When she creates it
         Then she sees that Summer names has the status Draft
         And it adds the migration 0014.summer-names.yaml
         When she proposes Summer names
@@ -41,7 +40,7 @@ Rule: A draft falls behind when another migration is merged first, and is overta
 
     Background:
 
-        Given she has created a change set
+        Given she has created and proposed a change set
 
     Scenario: A change set for [Entity] that takes effect on [Day] leaves the draft [Currency]
 
@@ -58,7 +57,7 @@ Rule: A draft that is behind is updated before it is approved
 
     Background:
 
-        Given she has created a change set
+        Given she has created and proposed a change set
         And 0014.park-prices.yaml has been merged first, with a change set for Park that takes effect on 1 May 2027
 
     Scenario: A draft that is behind can be updated, and cannot be approved
@@ -92,7 +91,7 @@ Rule: A change that ends is a draft of two migrations, the change and then its e
     Background:
 
         Given she has said that the change ends on 1 September 2027
-        And she has created a change set
+        And she has created and proposed a change set
 
     Scenario: Updating gives both migrations the next numbers
 
@@ -110,7 +109,7 @@ Rule: A draft that is overtaken goes no further
 
     Background:
 
-        Given she has created a change set
+        Given she has created and proposed a change set
         And 0014.beach-flags.yaml has been merged first, with a change set for Beach that takes effect on 1 May 2027
 
     Scenario: Its author can only withdraw it

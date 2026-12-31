@@ -39,7 +39,7 @@ describe('api', () => {
 
   it('gives the workbook settings to an environment that takes drafts, as the settings of its Workbook, and to no other', async () => {
     const [staging, production] = SERVERS;
-    const settings = { timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 5000, keepAlive: 120000 };
+    const settings = { timezone: 'Europe/London', lockTimezone: false, rowLimit: 5000, keepAlive: 120000 };
     const servers = [
       { ...staging, driver: 'example-repository', drafts: true },
       { ...production, driver: 'example-repository', upstream: 'staging' },

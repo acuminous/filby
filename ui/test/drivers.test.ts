@@ -86,7 +86,7 @@ describe('drivers', () => {
         const body = await (await send(made({ workbook: { timezone: 'Europe/London' } }), '/config.json')).text();
         const { workbook, servers } = JSON.parse(body);
         expect(body).not.toContain('migrations');
-        expect(workbook).toEqual({ timezone: 'Europe/London', lockTimezone: false, proposeNow: true, rowLimit: 100000, keepAlive: 120000 });
+        expect(workbook).toEqual({ timezone: 'Europe/London', lockTimezone: false, rowLimit: 100000, keepAlive: 120000 });
         expect(servers.map(({ id, drafts }: { id: string; drafts?: boolean }) => [id, drafts])).toEqual([
           ['parks-staging', true],
           ['parks-production-eu', undefined],
@@ -95,8 +95,8 @@ describe('drivers', () => {
       });
 
       it('tells the browser each workbook setting that the configuration gives', async () => {
-        const { workbook } = await told({ workbook: { timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000 } });
-        expect(workbook).toEqual({ timezone: 'UTC', lockTimezone: true, proposeNow: false, rowLimit: 250000, keepAlive: 120000 });
+        const { workbook } = await told({ workbook: { timezone: 'UTC', lockTimezone: true, rowLimit: 250000 } });
+        expect(workbook).toEqual({ timezone: 'UTC', lockTimezone: true, rowLimit: 250000, keepAlive: 120000 });
       });
 
       it('tells the browser to say that the user is active once in each tenth of the idle timeout, and no more than once a second', async () => {
@@ -181,7 +181,7 @@ describe('drivers', () => {
         expect(spaced({ migrations: 'migrations', uploads: 'uploads' })).toThrow("Invalid config: /spaces/0/drafts must NOT have additional property 'uploads'");
         expect(spaced('migrations')).toThrow('Invalid config: /spaces/0/drafts must be object');
         expect(() => made({ workbook: { timezone: 'UTC', lockTimezone: 'yes' } })).toThrow('Invalid config: /workbook/lockTimezone must be boolean');
-        expect(() => made({ workbook: { timezone: 'UTC', proposeNow: 1 } })).toThrow('Invalid config: /workbook/proposeNow must be boolean');
+        expect(() => made({ workbook: { timezone: 'UTC', proposeNow: false } })).toThrow("Invalid config: /workbook must NOT have additional property 'proposeNow'");
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 0 } })).toThrow('Invalid config: /workbook/rowLimit must be >= 1');
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: 1.5 } })).toThrow('Invalid config: /workbook/rowLimit must be integer');
         expect(() => made({ workbook: { timezone: 'UTC', rowLimit: '100000' } })).toThrow('Invalid config: /workbook/rowLimit must be integer');

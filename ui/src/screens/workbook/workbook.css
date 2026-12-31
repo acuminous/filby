@@ -96,27 +96,70 @@
 }
 
 dialog.workbook-create {
-  width: min(32rem, calc(100vw - 2rem));
+  width: min(34rem, calc(100vw - 2rem));
+}
+
+dialog.workbook-create .change-set {
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+}
+
+dialog.workbook-create .change-set + .change-set {
+  margin-top: 1rem;
+}
+
+dialog.workbook-create .change-set > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
 }
 
 dialog.workbook-create .branches {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.125rem;
+  margin: 0;
+}
+
+dialog.workbook-create .name {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  color: var(--color-base-content);
+}
+
+dialog.workbook-create .position {
+  flex: none;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 999px;
+  background: var(--color-base-100);
+  font-size: 0.75rem;
+  line-height: 1.375rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
 }
 
 dialog.workbook-create table {
   width: 100%;
-  margin-bottom: 1rem;
   font-size: 0.875rem;
 }
 
 dialog.workbook-create th,
 dialog.workbook-create td {
-  padding: 0.25rem 0;
+  padding: 0.3125rem 0.875rem;
   border-bottom: 1px solid var(--color-base-200);
   font-weight: 400;
   text-align: left;
+}
+
+dialog.workbook-create tbody tr:last-child > * {
+  border-bottom: 0;
 }
 
 dialog.workbook-create thead th {
@@ -128,38 +171,20 @@ dialog.workbook-create .counts th + th,
 dialog.workbook-create .counts td,
 dialog.workbook-create .later td {
   width: 1%;
-  padding-left: 1.5rem;
   white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+dialog.workbook-create .later {
+  border-top: 1px solid var(--color-base-300);
+}
+
 dialog.workbook-create caption {
-  padding-bottom: 0.25rem;
-  font-size: 0.75rem;
+  padding: 0.625rem 0.875rem 0.25rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-align: left;
-}
-
-dialog.workbook-create caption svg {
-  display: inline;
-  margin-right: 0.25rem;
-  vertical-align: -0.125rem;
-  color: var(--color-warning);
-}
-
-dialog.workbook-create .propose {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
-  font-size: 0.875rem;
-}
-
-dialog.workbook-create .propose label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .workbook-refusal {
@@ -384,7 +409,7 @@ dialog.workbook-ask .line {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-size: 0.875rem;
   line-height: 1.45;
 }

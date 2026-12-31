@@ -110,6 +110,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Migration: [/(\d{4}\.[a-z0-9-]+\.(?:yaml|sql))/],
   RowCounts: [BLOCK, converters.table],
   Reissued: [BLOCK, converters.table],
+  Numbering: [/(\d+ of \d+)/],
   Currency: [/(Behind|Overtaken)/],
   Ordinal: [oneOf(ORDINALS), async (text: string) => ORDINALS.indexOf(text)],
 };
