@@ -23,7 +23,7 @@ function chooseProperties(projection, tree, { include, exclude } = {}) {
 }
 
 function shallowPaths(tree) {
-  return flatten(tree).map(({ path }) => join(path, SHALLOW));
+  return flatten(tree).filter(({ fields }) => fields.length).map(({ path }) => join(path, SHALLOW));
 }
 
 function propertyPaths(tree) {
