@@ -15,7 +15,7 @@ import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
 import { type Counting, countingAgainst, highestApplied } from '../../workbook/undeployed';
 import { ENDS, type Frame, frameOf, reversed, unwritable, writeChangeSet } from '../../workbook/write';
-import { instantOf } from '../../workbook/zones';
+import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
 
@@ -513,7 +513,7 @@ export class Workbook {
       const stored = await stash.read(this.owner);
       if (this.#closed) return;
       if (!stored) return this.#put({ stage: OPEN });
-      const zone = this.zoneLocked ? this.zone : stored.zone;
+      const zone = this.zoneLocked || !isAcceptedZone(stored.zone) ? this.zone : stored.zone;
       const effective = effectiveOf({ ...stored, zone });
       const kept = effective ? stored.tabs : [];
       const changed = await Promise.all(kept.map((tab) => this.#changed(tab, effective as Date)));

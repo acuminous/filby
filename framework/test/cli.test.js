@@ -11,8 +11,8 @@ import { renderMigration as render } from '../lib/migrations/render-migration.js
 const run = promisify(execFile);
 const filby = path.resolve('bin/filby.js');
 const REFUSED_TIME_ZONES = [
-  "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'. Filby refuses an offset, an abbreviation, a POSIX specification, 'GMT' and the 'Etc/' names, because PostgreSQL and JavaScript do not read them the same way",
-  "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'. Filby refuses an offset, an abbreviation, a POSIX specification, 'GMT' and the 'Etc/' names, because PostgreSQL and JavaScript do not read them the same way",
+  "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
+  "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
 ].join('\n');
 const usage = /^Usage: filby <validate\|preview> \[directory \.\.\.\]$/m;
 

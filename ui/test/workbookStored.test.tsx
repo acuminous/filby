@@ -320,6 +320,19 @@ describe('when the work was stored in a time zone other than the drafting time z
     expect(await held()).toMatchObject([{ date: '2027-01-01', time: '00:00', zone: 'Asia/Tokyo' }]);
   });
 
+  it('puts the work back in the drafting time zone when it was stored in a time zone that is not UTC or a region', async () => {
+    const { again, store } = keeping();
+    await inHonolulu('2027-01-01');
+    const [{ key, value }] = (await store.entries()) as [{ key: Parameters<WorkStore['put']>[0]; value: object }];
+    await store.put(key, { ...value, zone: 'Etc/GMT-9' });
+    const { workbook } = await again({ timezone: 'Asia/Tokyo' });
+    await waitFor(() => expect(tabs()).toEqual(['Park']));
+    await loaded('Park');
+    expect([box('Effective from').value, box('Time').value, box('Time zone').value]).toEqual(['2027-01-01', '00:00', 'Asia/Tokyo']);
+    expect(workbook().effective?.toISOString()).toBe('2026-12-31T15:00:00.000Z');
+    expect(sheetOf(workbook(), 'Park').value(0, 1)).toBe('Typed');
+  });
+
   it('restores none of the work once the choice has been removed, when other rows are in force at that date and time in the drafting time zone', async () => {
     const { again } = keeping();
     await inHonolulu('2026-03-01');

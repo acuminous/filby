@@ -99,12 +99,12 @@ describe('the properties of the workbook', () => {
   });
 
   it('offer the drafting time zone as it is written when the browser does not list it', async () => {
-    await open({ timezone: 'Etc/GMT-9' });
+    await open({ timezone: 'US/Pacific' });
     await screen.findByRole('heading', { name: 'Workbook' });
     fireEvent.change(box('Time zone'), { target: { value: 'America/New_York' } });
     await waitFor(() => expect(box('Time zone').value).toBe('America/New_York'));
-    fireEvent.change(box('Time zone'), { target: { value: 'etc/gmt-9' } });
-    await waitFor(() => expect(box('Time zone').value).toBe('Etc/GMT-9'));
+    fireEvent.change(box('Time zone'), { target: { value: 'us/pacific' } });
+    await waitFor(() => expect(box('Time zone').value).toBe('US/Pacific'));
   });
 
   it('offers no entity until the date and the description are set', async () => {

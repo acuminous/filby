@@ -28,7 +28,7 @@ export function validateMigration(filename, script) {
 export function validateTimeZones(filename, script) {
   script.forEach((instruction, index) => {
     if (instruction.operation !== 'ADD_CHANGE_SET' || instruction.timezone === undefined || isAcceptedTimeZone(instruction.timezone)) return;
-    throw new Error(`${filename}: /${index}/timezone '${instruction.timezone}' is not accepted. Use 'UTC' or a region name such as 'Europe/London'. Filby refuses an offset, an abbreviation, a POSIX specification, 'GMT' and the 'Etc/' names, because PostgreSQL and JavaScript do not read them the same way`);
+    throw new Error(`${filename}: /${index}/timezone '${instruction.timezone}' is not accepted. Use 'UTC' or a region name such as 'Europe/London'`);
   });
 }
 
