@@ -242,6 +242,25 @@ describe('a change that ends', () => {
     });
   });
 
+  describe('an end at a time that the clocks skip', () => {
+    it('is marked on its fields, and no change set can be created until it is changed', async () => {
+      const { workbook } = await worked({ timezone: 'Europe/London' });
+      end('2027-03-28', '01:30');
+      expect([invalid(), creator().disabled, refusal()]).toEqual([['true', 'true'], true, undefined]);
+      expect(workbook().ending).toBeUndefined();
+      end('2027-03-28', '02:00');
+      expect([invalid(), creator().disabled]).toEqual([['false', 'false'], false]);
+      expect(workbook().ending).toEqual(new Date('2027-03-28T01:00:00Z'));
+    });
+
+    it('is the earlier moment when the clocks repeat it', async () => {
+      const { workbook } = await worked({ timezone: 'Europe/London' });
+      end('2027-10-31', '01:30');
+      expect(workbook().ending).toEqual(new Date('2027-10-31T00:30:00Z'));
+      expect(changeSets(await asked()).map(({ moment }) => moment)).toEqual(['2027-01-01 00:00 Europe/London', '2027-10-31 01:30 Europe/London']);
+    });
+  });
+
   describe('creating', () => {
     it('hands the driver one migration with two change sets, and two CSV files for each entity', async () => {
       const opened = await worked();

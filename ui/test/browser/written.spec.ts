@@ -259,7 +259,7 @@ test('a time of day in the workbook is the moment the change set takes effect, e
   expect(await deploy(properties.description), 'The files the driver committed').toEqual([`${level}.autumn.pitch.csv`, `${level}.autumn.yaml`]);
   const changeSets = await read<EntityChangeSet[]>('/entities/Pitch/v1/change-sets');
   expect(changeSets.filter(({ description }) => description === 'Autumn').map(({ effective }) => effective), 'When the change set takes effect, which is the moment the workbook loaded its rows for').toEqual([instant.toISOString()]);
-  expect(['2027-10-31T00:30:00.000Z', '2027-10-31T01:30:00.000Z'], 'The two moments at which a clock in London reads 01:30 that day').toContain(instant.toISOString());
+  expect(instant.toISOString(), 'The earlier of the two moments at which a clock in London reads 01:30 that day').toBe('2027-10-31T00:30:00.000Z');
   const [after] = (await inForce(['Pitch'], instant)) as [Cell[][]];
   expect(rowOf(after, ['B2']), 'The pitch in force, with its new notes and its other values as they were').toEqual([...rowOf(before, ['B2']).slice(0, 3), 'Line one\nLine two, with a comma', ...rowOf(before, ['B2']).slice(4)]);
 });

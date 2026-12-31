@@ -224,6 +224,14 @@ export class Workbook {
     return effective !== undefined && ending !== undefined && ending.getTime() <= effective.getTime();
   }
 
+  get startSkipped() {
+    return this.state.value.date !== '' && this.effective === undefined;
+  }
+
+  get endSkipped() {
+    return this.state.value.endDate !== '' && this.ending === undefined;
+  }
+
   get started() {
     const { date, description, endDate, tabs } = this.state.value;
     return date !== '' || description !== '' || endDate !== '' || tabs.length > 0;
@@ -329,7 +337,7 @@ export class Workbook {
 
   get creatable() {
     const { description, tabs } = this.state.value;
-    return this.effective !== undefined && description.trim() !== '' && this.changes > 0 && tabs.every(({ load }) => load.status === 'ready');
+    return this.effective !== undefined && !this.endSkipped && description.trim() !== '' && this.changes > 0 && tabs.every(({ load }) => load.status === 'ready');
   }
 
   async prepare(): Promise<Summary | undefined> {

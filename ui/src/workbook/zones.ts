@@ -35,8 +35,8 @@ export function instantOf(date: string, time: string, zone: string): Date | unde
   if (!year || !hour || !isZone(zone)) return undefined;
   const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
   if (Number.isNaN(wall)) return undefined;
-  const first = wall - offsetAt(zone, wall);
-  return new Date(wall - offsetAt(zone, first));
+  const [offset] = offsetsOf(zone, wall);
+  return offset === undefined ? undefined : new Date(wall - offset);
 }
 
 export function offsetAt(zone: string, instant: number) {

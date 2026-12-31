@@ -93,11 +93,8 @@ describe('the effective date written', () => {
     expect(effectiveOf({ ...JUNE, zone: 'Japan' })).toEqual({ instant: new Date('2027-05-31T15:00:00Z'), text: '2027-06-01T00:00:00+09:00' });
   });
 
-  it('is the moment itself where the clocks skip or repeat midnight, so that it is the moment the rows were loaded for', () => {
-    const skipped = effectiveOf({ ...JUNE, date: '2027-03-14', zone: 'America/Havana' });
-    const repeated = effectiveOf({ ...JUNE, date: '2027-11-07', zone: 'America/Havana' });
-    expect([skipped.text, repeated.text].map((text) => text.length)).toEqual([25, 25]);
-    expect([skipped, repeated].map(({ instant, text }) => new Date(text).getTime() - instant.getTime())).toEqual([0, 0]);
+  it('is the earlier moment itself where the clocks repeat midnight, so that it is the moment the rows were loaded for', () => {
+    expect(effectiveOf({ ...JUNE, date: '2027-11-07', zone: 'America/Havana' })).toEqual({ instant: new Date('2027-11-07T04:00:00Z'), text: '2027-11-07T00:00:00-04:00' });
     expect(effectiveOf({ ...JUNE, date: '2027-03-15', zone: 'America/Havana' }).text).toBe('2027-03-15');
   });
 
@@ -106,10 +103,16 @@ describe('the effective date written', () => {
     expect(effectiveOf({ ...JUNE, date: '2027-10-31' })).toEqual({ instant: new Date('2027-10-30T23:00:00Z'), text: '2027-10-31' });
   });
 
-  it('is one moment in the hour the clocks repeat', () => {
-    const { instant, text } = effectiveOf({ ...JUNE, date: '2027-10-31', time: '01:30' });
-    expect(new Date(text)).toEqual(instant);
-    expect(text.slice(0, 19)).toBe('2027-10-31T01:30:00');
+  it('is the earlier moment in the hour the clocks repeat', () => {
+    expect(effectiveOf({ ...JUNE, date: '2027-10-31', time: '01:30' })).toEqual({ instant: new Date('2027-10-31T00:30:00Z'), text: '2027-10-31T01:30:00+01:00' });
+    expect(effectiveOf({ ...JUNE, date: '2027-11-07', time: '01:30', zone: 'America/New_York' }).text).toBe('2027-11-07T01:30:00-04:00');
+    expect(effectiveOf({ ...JUNE, date: '2027-04-04', time: '02:30', zone: 'Australia/Sydney' }).text).toBe('2027-04-04T02:30:00+11:00');
+    expect(effectiveOf({ ...JUNE, date: '2027-04-04', time: '01:45', zone: 'Australia/Lord_Howe' }).text).toBe('2027-04-04T01:45:00+11:00');
+  });
+
+  it('is refused for a time that the clocks skip', () => {
+    expect(() => effectiveOf({ ...JUNE, date: '2027-03-28', time: '01:30' })).toThrow('2027-03-28 01:30 is not a date and time in Europe/London');
+    expect(() => effectiveOf({ ...JUNE, date: '2027-03-14', zone: 'America/Havana' })).toThrow('2027-03-14 00:00 is not a date and time in America/Havana');
   });
 
   it('is refused for a date or a zone that cannot be read', () => {

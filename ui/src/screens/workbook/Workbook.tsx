@@ -195,7 +195,8 @@ function Properties({ workbook }: { workbook: Workbook }) {
   const zones = useMemo(() => zoneNames(timeZone(), workbook.zone), [workbook.zone]);
   const list = useId();
   const locked = workbook.zoneLocked;
-  const late = workbook.endsTooSoon;
+  const late = workbook.endsTooSoon || workbook.endSkipped;
+  const skipped = workbook.startSkipped;
   const typed = useSignal<Partial<Draft>>({});
   const shown = { date: state.date, time: state.time, zone: state.zone, ...typed.value };
   const schedule = async (change: Partial<Draft>) => {
@@ -213,11 +214,11 @@ function Properties({ workbook }: { workbook: Workbook }) {
     <div class="workbook-properties">
       <label>
         Effective from
-        <input type="date" class="input input-sm" required disabled={state.checking} value={shown.date} onChange={(event) => schedule({ date: event.currentTarget.value })} />
+        <input type="date" class={skipped ? 'input input-sm input-error' : 'input input-sm'} aria-invalid={skipped} required disabled={state.checking} value={shown.date} onChange={(event) => schedule({ date: event.currentTarget.value })} />
       </label>
       <label>
         Time
-        <input type="time" class="input input-sm" required disabled={state.checking} value={shown.time} onChange={(event) => schedule({ time: event.currentTarget.value || MIDNIGHT })} />
+        <input type="time" class={skipped ? 'input input-sm input-error' : 'input input-sm'} aria-invalid={skipped} required disabled={state.checking} value={shown.time} onChange={(event) => schedule({ time: event.currentTarget.value || MIDNIGHT })} />
       </label>
       <label>
         Effective until
