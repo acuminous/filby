@@ -73,7 +73,7 @@ export interface HooksOptions {
   refreshInterval?: string;
 }
 
-export interface DraftingOptions {
+export interface WorkbookOptions {
   timezone?: string;
   lockTimezone?: boolean;
   proposeNow?: boolean;
@@ -86,7 +86,7 @@ export interface UiOptions {
   sessions?: SessionsOptions;
   hooks?: HooksOptions;
   releases?: ReleasesOptions;
-  drafting?: DraftingOptions;
+  workbook?: WorkbookOptions;
   requestTimeout?: string;
   timeFormat?: 'relative' | 'precise';
   basePath?: string;

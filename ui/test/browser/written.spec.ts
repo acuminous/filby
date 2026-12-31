@@ -217,7 +217,7 @@ test.beforeAll(async () => {
   const present = (await readdir(migrations)).filter((name) => /^\d+\./.test(name)).sort();
   controller.changeArrives(SERVER, { author: 'ada', title: 'The holiday park', comment: '', migrations: present.map((name) => ({ namespace: 'default', level: Number(name.split('.')[0]), name })), changeTypes: ['MIGRATIONS'], packageVersion: '1.0.0' } as never);
   const space = { name: 'Parks', source: { driver: DRIVER }, drafts: { migrations: `${FOLDER}/` }, environments: [{ name: 'Staging', filby: { fetchAdmin: (request: Request, options: object) => filby.fetchAdmin(request, options), fetchProjections: (request: Request, options: object) => filby.fetchProjections(request, options) }, branch: 'main' }] };
-  ui = createUi({ dist: path.resolve(import.meta.dirname, '..', 'fixtures', 'dist'), spaces: [space], drivers: { [DRIVER]: made.driver }, drafting: { timezone: 'Europe/London' } } as never);
+  ui = createUi({ dist: path.resolve(import.meta.dirname, '..', 'fixtures', 'dist'), spaces: [space], drivers: { [DRIVER]: made.driver }, workbook: { timezone: 'Europe/London' } } as never);
   await ui.ready();
   const signedIn = await ui.fetch(new Request(`${ORIGIN}/drivers/filby-in-memory-driver/sign-in`, { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ userName: 'ada', password: 'ada' }) }));
   cookie = (signedIn.headers.get('Set-Cookie') ?? '').split('; ')[0] ?? '';
