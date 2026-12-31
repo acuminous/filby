@@ -62,7 +62,7 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
     held.current = { ...query, rows: list, version: at, found: next };
     onFound(next);
     const covered = veiled();
-    if (covered.length > 0 && search(sheet, covered, query).codes.length > 0) onVeiled();
+    if (!next.abandoned && covered.length > 0 && search(sheet, covered, query).codes.length > 0) onVeiled();
     return next;
   };
 

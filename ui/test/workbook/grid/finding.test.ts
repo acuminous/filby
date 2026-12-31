@@ -306,6 +306,13 @@ describe('a search for a regular expression that takes too long', () => {
     expect(search(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' })).toEqual({ codes: [], width: sheet.columns.length, abandoned: true });
   });
 
+  it('is given up part of the way through a row', () => {
+    const sheet = loadedSheet(PARKS.slice(0, 1));
+    ticking(800);
+    const step = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' }).next();
+    expect(step).toEqual({ done: true, value: { codes: [], width: sheet.columns.length, abandoned: true } });
+  });
+
   it('is not given up for the time the page spends elsewhere between rows', () => {
     const sheet = loadedSheet(PARKS);
     let now = 0;

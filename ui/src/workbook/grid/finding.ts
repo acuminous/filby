@@ -61,10 +61,10 @@ export function* searching(sheet: Searched, rows: readonly number[], query: Quer
     for (const at of looked) {
       const cell = cells[at];
       if (cell !== null && cell !== undefined && (lists[at] ? readList(cell).some((item) => item !== null && holds(sought, item)) : holds(sought, cell))) codes.push(position * width + at);
+      if (timed && spent + performance.now() - since > PATIENCE) return { codes: [], width, abandoned: true };
     }
     if (timed) {
       spent += performance.now() - since;
-      if (spent > PATIENCE) return { codes: [], width, abandoned: true };
       yield;
       since = performance.now();
     } else if (position % PACE === PACE - 1) yield;
