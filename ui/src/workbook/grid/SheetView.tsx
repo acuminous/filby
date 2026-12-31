@@ -17,7 +17,7 @@ import { beside, hiddenWithout, indexAt } from './failures';
 import { fillEdits, stretched } from './filling';
 import { type Asked, FindBar } from './FindBar';
 import { type Found, type Match, NOTHING, type Replaced, columnsOf, foundIn } from './finding';
-import { type Refused, crosses, hiddenAmong, hiddenOf, keepHidden, onScreen, refusal, shownOf } from './hiding';
+import { type Hidden, type Refused, beneath, crosses, deletedIn, hiddenAmong, hiddenOf, hiddenRows, keepHidden, keepVeiled, listed, onScreen, refusal, shownOf, veiledOf } from './hiding';
 import './grid.css';
 import { landing } from './landing';
 import { ListBox } from './ListBox';
@@ -88,6 +88,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const [, redraw] = useState(0);
   const [view, setView] = useState(() => readView(sheet.entity, sheet.columns));
   const [hidden, setHidden] = useState(() => hiddenOf(sheet));
+  const [veiled, setVeiled] = useState(() => veiledOf(sheet));
   const [changedOnly, setChangedOnly] = useState(false);
   const [selected, setSelected] = useState(START);
   const chosen = useRef(selected);
@@ -118,7 +119,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const visible = useMemo(() => shownOf(sheet, hidden), [sheet, hidden]);
   const tall = useMemo(() => visible.filter((index) => sheet.columns[index]?.kind !== 'json' && !sheet.columns[index]?.list), [sheet, visible]);
   const lines = useMemo(() => new RowLines(), [tall]);
-  const rows = changedOnly ? sheet.changedRows() : sheet.rows;
+  const rows = listed(sheet, changedOnly, veiled);
   const tops = useMemo(() => lines.tops(rows, (row) => linesOf(sheet.cells(row), tall)), [lines, rows, layout]);
   const widths = visible.map((index) => {
     const name = sheet.columns[index]?.name ?? '';
@@ -159,13 +160,14 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const handled = current.kind === 'cells' && !editing;
   const lit = useMemo(() => foundIn(found, drawn.start, drawn.end), [found, drawn.start, drawn.end]);
   const failures = sheet.failures();
+  const { deleted } = sheet.counts;
   const whole = current.kind === 'rows';
   const failing = indexAt(failures, { row: activeRow, column: activeColumn, whole });
   const checked = check?.state;
   const stuck = widths.map((_, column) => (column < shape.frozen ? { left: `${shape.lefts[column]}px` } : undefined));
 
-  const latest = useRef({ scale, view, hidden, visible });
-  latest.current = { scale, view, hidden, visible };
+  const latest = useRef({ scale, view, hidden, visible, veiled });
+  latest.current = { scale, view, hidden, visible, veiled };
 
   const update = (patch: Partial<View>) => {
     const next = { ...latest.current.view, ...patch };
@@ -411,7 +413,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
 
   const go = (row: number, by: { rows: number; columns: number }) => {
     const from = clamped(chosen.current, bounds).focus;
-    const list = changedOnly ? sheet.changedRows() : sheet.rows;
+    const list = shownRows();
     const at = changedOnly ? list.indexOf(row) : from.row;
     const base = at === -1 ? from.row - (by.rows > 0 ? 1 : 0) : at;
     select(clamped(cellAt({ row: base + by.rows, column: from.column + by.columns }), { rows: list.length, columns: visible.length }));
@@ -450,8 +452,12 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     if (store()) go(held.row, { rows: 1, columns: 0 });
   };
 
+  const shownRows = () => listed(sheet, changedOnly, latest.current.veiled);
+
+  const rowsAcross = (span: Pick<Rect, 'top' | 'bottom'>, whole: boolean) => hiddenRows(listed(sheet, changedOnly, false), shownRows(), span, whole);
+
   const refuse = (did: Refused['did'], kind: Selected['kind'], span: Rect, cells = (span.bottom - span.top + 1) * (span.right - span.left + 1)) => {
-    const crossed = hiddenAmong(columnsIn(kind, visible, span, sheet.columns.length), visible);
+    const crossed: Hidden = { columns: hiddenAmong(columnsIn(kind, visible, span, sheet.columns.length), visible), rows: rowsAcross(span, kind === 'columns' || kind === 'all') };
     if (crosses(crossed)) setBarred({ did, cells, hidden: crossed });
     return crosses(crossed);
   };
@@ -460,8 +466,6 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const at = clamped(chosen.current, bounds);
     if (!refuse('cleared', at.kind, rangeOf(at, bounds))) sheet.clear(toSheet(at, rows, visible, !changedOnly));
   };
-
-  const shownRows = () => (changedOnly ? sheet.changedRows() : sheet.rows);
 
   const reach = () => {
     const before = shownRows();
@@ -542,7 +546,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     const block = parseClipboard(text);
     const { at, span } = reach();
     const target = targetOf(block, visible, { kind: at.kind, span }, sheet.columns.length);
-    const crossed = hiddenAmong(target?.columns ?? [], visible);
+    const crossed: Hidden = { columns: hiddenAmong(target?.columns ?? [], visible), rows: target ? rowsAcross(target, target.whole) : 0 };
     if (target && crosses(crossed)) return setBarred({ did: 'pasted', cells: target.cells, hidden: crossed });
     const found = unwantedIn(block);
     if (found.edges + found.invisible + found.typographic > 0) setWarned({ block, found });
@@ -613,7 +617,18 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     setReplaced(done.written < done.cells ? done : null);
   };
 
+  const veil = (on: boolean) => {
+    const before = shownRows();
+    const at = clamped(chosen.current, { rows: before.length, columns: latest.current.visible.length }).focus;
+    latest.current.veiled = on;
+    keepVeiled(sheet, on);
+    setVeiled(on);
+    select(cellAt({ row: beneath(sheet, before, shownRows(), at.row), column: at.column }));
+    wanted.current = true;
+  };
+
   const showFailing = (failed: readonly Failed[]) => {
+    if (latest.current.veiled && failed.some(({ row }) => sheet.status(row) === 'deleted')) veil(false);
     const kept = hiddenWithout(sheet, latest.current.hidden, failed);
     if (kept !== latest.current.hidden) cover(kept);
     return latest.current.visible;
@@ -622,8 +637,8 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
   const toFailure = (failed: Failed, shown: readonly Failed[] = [failed]) => {
     const every = changedOnly && !sheet.changedRows().includes(failed.row);
     if (every) setChangedOnly(false);
-    const position = (changedOnly && !every ? sheet.changedRows() : sheet.rows).indexOf(failed.row);
     const columns = showFailing(shown);
+    const position = listed(sheet, changedOnly && !every, latest.current.veiled).indexOf(failed.row);
     if (position === -1) return;
     select(failed.column === undefined ? rowsAt(position) : cellAt({ row: position, column: Math.max(0, columns.indexOf(failed.column)) }));
     wanted.current = true;
@@ -813,12 +828,12 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
 
   const showChanged = (on: boolean) => {
     setChangedOnly(on);
-    keep(on ? sheet.changedRows() : sheet.rows);
+    keep(listed(sheet, on, veiled));
   };
 
   const keyOrder = () => {
     sheet.keyOrder();
-    keep(changedOnly ? sheet.changedRows() : sheet.rows);
+    keep(shownRows());
     rest();
   };
 
@@ -867,7 +882,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
         {check && <span class="sheet-rule" />}
         {check && <Tool icon={ListChecks} label="Check" busy={checked?.status === 'checking'} disabled={checked?.status === 'checking'} onClick={runCheck} />}
       </Toolbar>
-      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} hidden={hidden} onFound={onFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
+      {finding && <FindBar sheet={sheet} rows={rows} version={version} at={{ position: focus.row, column: activeColumn ?? 0 }} found={found} asked={finding} mac={mac} shown={shownRows} onAsk={(box) => setFinding({ box })} onList={list} hidden={hidden} veiled={() => (latest.current.veiled ? deletedIn(sheet, listed(sheet, changedOnly, false)) : [])} onVeiled={() => veil(false)} onFound={onFound} onGo={goTo} onReplaced={onReplaced} onClose={closeFind} />}
       {checked?.status === 'failed' && checked.version === version && (
         <p class="sheet-refusal">
           <Notice kind="error" role="alert">
@@ -1060,6 +1075,20 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
           <button type="button" {...STAY} class="btn btn-sm btn-ghost" title={hidden.join(', ')} onClick={show}>
             <Eye size={ICON} aria-hidden="true" />
             Show {hidden.length} hidden
+          </button>
+        )}
+        {(veiled || deleted > 0) && (
+          <button
+            type="button"
+            {...STAY}
+            class="btn btn-sm btn-ghost"
+            onClick={() => {
+              veil(!veiled);
+              rest();
+            }}
+          >
+            {veiled ? <Eye size={ICON} aria-hidden="true" /> : <EyeOff size={ICON} aria-hidden="true" />}
+            {veiled ? 'Show' : 'Hide'} {plural(deleted, 'deleted row')}
           </button>
         )}
         <span class="sheet-gap" />

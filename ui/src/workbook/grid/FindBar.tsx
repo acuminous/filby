@@ -19,6 +19,8 @@ type Props = {
   mac: boolean;
   hidden: readonly string[];
   shown: () => readonly number[];
+  veiled: () => readonly number[];
+  onVeiled: () => void;
   onAsk: (box: Asked['box']) => void;
   onList: () => void;
   onFound: (found: Found) => void;
@@ -33,7 +35,7 @@ const ICON = 14;
 const BUDGET = 8;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
-export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, shown, onAsk, onList, onFound, onGo, onReplaced, onClose }: Props) {
+export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, shown, veiled, onVeiled, onAsk, onList, onFound, onGo, onReplaced, onClose }: Props) {
   const [text, setText] = useState('');
   const [replacement, setReplacement] = useState('');
   const [matchCase, setMatchCase] = useState(true);
@@ -58,13 +60,18 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
     clearTimeout(timer.current);
     held.current = { ...query, rows: list, version: at, found: next };
     onFound(next);
+    const covered = veiled();
+    if (covered.length > 0 && search(sheet, covered, query).codes.length > 0) onVeiled();
     return next;
   };
 
   const settled = () => {
-    const list = shown();
     const query = { text, columns, matchCase };
-    return { list, matches: isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query)) };
+    for (;;) {
+      const list = shown();
+      const matches = isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query));
+      if (shown() === list) return { list, matches };
+    }
   };
 
   useEffect(() => {

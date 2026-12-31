@@ -19,16 +19,16 @@ export function copied(sheet: Pick<Sheet, 'cells'>, rows: readonly number[], col
   });
 }
 
-export function targetOf(block: readonly (readonly string[])[], visible: readonly number[], { kind, span }: { kind: Kind; span: Rect }, count: number): { columns: number[]; cells: number } | undefined {
+export function targetOf(block: readonly (readonly string[])[], visible: readonly number[], { kind, span }: { kind: Kind; span: Rect }, count: number): { columns: number[]; cells: number; top: number; bottom: number; whole: boolean } | undefined {
   const first = visible[span.left];
   if (first === undefined) return undefined;
   if (block.length === 1 && block[0]?.length === 1 && (span.bottom > span.top || span.right > span.left)) {
     const columns = columnsIn(kind, visible, span, count);
-    return { columns, cells: (span.bottom - span.top + 1) * (span.right - span.left + 1) };
+    return { columns, cells: (span.bottom - span.top + 1) * (span.right - span.left + 1), top: span.top, bottom: span.bottom, whole: kind === 'columns' || kind === 'all' };
   }
   const width = block.reduce((widest, line) => Math.max(widest, line.length), 1);
   const cells = block.reduce((sum, line) => sum + line.length, 0);
-  return { columns: Array.from({ length: Math.max(0, Math.min(count, first + width) - first) }, (_, index) => first + index), cells };
+  return { columns: Array.from({ length: Math.max(0, Math.min(count, first + width) - first) }, (_, index) => first + index), cells, top: span.top, bottom: span.top + block.length - 1, whole: false };
 }
 
 export function paste(sheet: Sheet, block: readonly (readonly string[])[], shown: readonly number[], visible: readonly number[], { kind, span }: { kind: Kind; span: Rect }): Pasted | undefined {
