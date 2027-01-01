@@ -44,6 +44,7 @@ export default class TestFilby extends Filby {
   async #wipeData(tx) {
     await tx.query('DELETE FROM fby_hook');
     await tx.query('DELETE FROM fby_change_set');
+    await tx.query('UPDATE fby_change_set_counter SET last_id = 0');
     await tx.query('DELETE FROM fby_projection_entity');
     await tx.query('DELETE FROM fby_projection');
     await tx.query('DELETE FROM fby_entity_reference');
