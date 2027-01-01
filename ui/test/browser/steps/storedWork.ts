@@ -2,7 +2,7 @@ import { type Page, type Route, expect } from '@playwright/test';
 
 import type { Environment, Person } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
-import { addresses, chooseFromMenu } from '../support/navigation.js';
+import { addresses, chooseWorkbook } from '../support/navigation.js';
 import { signIn } from '../support/signingIn.js';
 import { type Context, environmentOf } from '../support/world.js';
 
@@ -49,7 +49,7 @@ async function signInAndOpen({ page, world }: Context, person: Person) {
 }
 
 async function openWorkbook(page: Page, environment: Environment) {
-  await chooseFromMenu(page, environment, 'Workbook');
+  await chooseWorkbook(page, environment);
   await expect(page.getByRole('heading', { name: 'Workbook', exact: true }), 'The Workbook').toBeVisible();
 }
 

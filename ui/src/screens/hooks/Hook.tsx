@@ -88,11 +88,7 @@ function Declaration({ server, declaration, status, projections }: Props) {
 }
 
 function Projection({ server, projection: { name, version }, listed }: { server: string; projection: Reference; listed: boolean }) {
-  const versioned = (
-    <>
-      {name} <span class="version">v{version}</span>
-    </>
-  );
+  const versioned = `${name} v${version}`;
   return listed ? (
     <a class="ref" href={changeSetsPath(server, name, version)}>
       {versioned}

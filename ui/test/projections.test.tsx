@@ -61,9 +61,10 @@ describe('Projections', () => {
     renderAt('/production/projections');
     await table();
     const roots = Array.from(screen.getByRole('main').querySelectorAll('tbody td:nth-child(3)')).map((cell) => cell.querySelector('a'));
-    expect(roots.map((link) => link && [link.textContent, link.getAttribute('href')])).toEqual([['Park v3', '/production/entities/Park/v3'], null, ['VAT Rate v1', '/production/entities/VAT%20Rate/v1']]);
+    expect(roots.map((link) => link && [link.innerHTML, link.getAttribute('href')])).toEqual([['Park v3', '/production/entities/Park/v3'], null, ['VAT Rate v1', '/production/entities/VAT%20Rate/v1']]);
     expect(roots.map((link) => link?.parentElement?.closest('a'))).toEqual([null, undefined, null]);
     expect(main().getByRole('link', { name: 'Parks v2' }).getAttribute('href')).toBe('/production/projections/Parks/v2');
+    expect(main().getByRole('link', { name: 'Parks v2' }).innerHTML).toBe('Parks v2');
   });
 
   it('lists the projections of another server', async () => {
