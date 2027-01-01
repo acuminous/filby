@@ -86,8 +86,12 @@ function cursorValues(request) {
   return cursorOf(request)?.key ?? [];
 }
 
+function upTo(alias, entity, offset) {
+  return `${keyRow(alias, entity)} <= ${placeholders(entity.key.length, offset)}`;
+}
+
 function between(alias, entity, offset) {
-  return [`${keyRow(alias, entity)} >= ${placeholders(entity.key.length, offset)}`, `${keyRow(alias, entity)} <= ${placeholders(entity.key.length, offset + entity.key.length)}`];
+  return [`${keyRow(alias, entity)} >= ${placeholders(entity.key.length, offset)}`, upTo(alias, entity, offset + entity.key.length)];
 }
 
 function keyOf(entity, row) {
@@ -122,4 +126,4 @@ function link(url, name, key, rel) {
   return `<${target.pathname}?${canonicalQuery(target.searchParams)}>; rel="${rel}"`;
 }
 
-export { pagingOf, pageParameters, pageResponses, getPageRequest, keyColumns, cursorPredicates, cursorValues, between, keyOf, toPage, countPage, pageHeaders };
+export { pagingOf, pageParameters, pageResponses, getPageRequest, keyColumns, cursorPredicates, cursorValues, upTo, between, keyOf, toPage, countPage, pageHeaders };

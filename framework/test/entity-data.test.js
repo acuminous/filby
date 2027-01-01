@@ -21,6 +21,7 @@ const config = {
     await tx.query('DROP FUNCTION IF EXISTS get_season_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS rate_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_rate_v1_aggregate');
+    await tx.query('DROP FUNCTION IF EXISTS get_rate_v1_aggregate_in_key_order');
     await tx.query('DROP TABLE IF EXISTS keyed_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_keyed_v1_aggregate');
     await tx.query('DROP TYPE IF EXISTS grade');
@@ -749,6 +750,24 @@ describe('Entity data', () => {
       eq(response.status, 200);
       eq(response.headers.get('Link'), `</admin${VAT_RATE}/aggregate?fby_after=%5B%22reduced%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=1>; rel="next"`);
     });
+
+    for (const size of [1, 2, 4]) {
+      it(`should page the aggregate ${size} to a page in key order when its function returns the records in another order`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES, CHANGE_RATES);
+        const route = `/entities/rate/v1/aggregate?fby_change_set_id=${await getChangeSetId('2021 Rates')}`;
+        const whole = await (await get(route)).json();
+        eq(whole.length, 5);
+        await filby.withTransaction(async (tx) => {
+          const { rows: [{ result }] } = await tx.query("SELECT pg_get_function_result('get_rate_v1_aggregate'::regproc) AS result");
+          await tx.query('ALTER FUNCTION get_rate_v1_aggregate RENAME TO get_rate_v1_aggregate_in_key_order');
+          await tx.query(`CREATE FUNCTION get_rate_v1_aggregate(p_change_set_id INTEGER) RETURNS ${result} AS $$ SELECT * FROM get_rate_v1_aggregate_in_key_order(p_change_set_id) ORDER BY park_code DESC, season_type DESC, band DESC $$ LANGUAGE sql STABLE`);
+        });
+
+        const { forwards, backwards } = await walk(`${route}&fby_page_size=${size}`);
+        deq(forwards, whole);
+        deq(backwards, whole.toReversed());
+      });
+    }
 
     async function walk(route) {
       const forwards = [];
