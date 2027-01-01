@@ -19,18 +19,18 @@ export function renderMigration(migration, limits, catalogue, maxLength = consta
   let length = 0;
   for (const statement of renderMigrationStatements(migration, limits, catalogue)) {
     length += statement.length;
-    if (length > maxLength) throw tooLong(migration);
+    if (length > maxLength) throw tooLong(migration, maxLength);
     statements.push(statement);
   }
   try {
     return statements.join('');
   } catch (err) {
-    throw err instanceof RangeError ? tooLong(migration) : err;
+    throw err instanceof RangeError ? tooLong(migration, maxLength) : err;
   }
 }
 
-function tooLong({ filename }) {
-  return new Error(`${filename}: The SQL is too long to return as one string. filby validate, filby preview and applying the migration are unaffected`);
+function tooLong({ filename }, maxLength) {
+  return new Error(`${filename}: The SQL is longer than the longest string JavaScript allows (${maxLength} characters). Split the data into smaller files`);
 }
 
 export function checkMigration(migration, limits, catalogue) {

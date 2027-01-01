@@ -210,14 +210,15 @@ describe('CSV limits', () => {
 
     it('should refuse to return sql longer than one string may be', () => {
       const migration = things();
-      throws(() => renderMigration(migration, undefined, undefined, lengthOf(migration) - 1), { name: 'Error', message: '001.things.yaml: The SQL is too long to return as one string. filby validate, filby preview and applying the migration are unaffected' });
+      throws(() => renderMigration(migration, undefined, undefined, 1000), { name: 'Error', message: '001.things.yaml: The SQL is longer than the longest string JavaScript allows (1000 characters). Split the data into smaller files' });
+      throws(() => renderMigration(migration, undefined, undefined, lengthOf(migration) - 1), /The SQL is longer than the longest string JavaScript allows/);
     });
 
     it('should refuse as soon as the sql is too long, without reading the rest of the file', () => {
       write({ 'things.csv': `${MANY_ROWS}POST,short\n` });
       const migration = things({ keep: 'things.csv' });
       throws(() => lengthOf(migration), /Too few fields/);
-      throws(() => renderMigration(migration, undefined, undefined, 1000), /too long to return as one string/);
+      throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
     });
 
     it('should go on checking a migration whose sql is longer than one string may be', () => {
@@ -228,7 +229,7 @@ describe('CSV limits', () => {
     for (const command of ['validate', 'preview']) {
       it(`${command} accepts a migration that renderMigration refuses`, async () => {
         const migration = things();
-        throws(() => renderMigration(migration, undefined, undefined, 1000), /too long to return as one string/);
+        throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
         const { stdout, stderr } = await run(process.execPath, [cli, command, directory]);
         eq(stderr, '');
         if (command === 'preview') eq(stdout.match(/"action":/g).length, ROWS);
