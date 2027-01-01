@@ -4,9 +4,7 @@ CREATE FUNCTION fby_reference_faults(p_change_set_ids INTEGER[], p_at_change_set
 AS $$
 #variable_conflict use_column
 DECLARE
-  v_whole CONSTANT BOOLEAN := p_change_set_ids IS NULL;
-  v_later CONSTANT BOOLEAN := v_whole OR p_at_change_set_id <> ALL (p_change_set_ids);
-  v_touched CONSTANT TEXT := CASE WHEN v_whole THEN 'TRUE' ELSE 'a.fby_change_set_id = ANY ($1)' END;
+  v_later CONSTANT BOOLEAN := p_at_change_set_id <> ALL (p_change_set_ids);
   v_limit CONSTANT TEXT := CASE WHEN p_all THEN '' ELSE ' LIMIT 1' END;
   v_latest CONSTANT TEXT := 'SELECT x.fby_frame_id, x.fby_action%s FROM %I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%s) = (%s) AND cs.superseded_by IS NULL AND (cs.effective, cs.id) <= ($3, $2) ORDER BY cs.effective DESC, cs.id DESC LIMIT 1';
   v_origin CONSTANT TEXT := 'COALESCE((SELECT o.fby_frame_id FROM %1$I o INNER JOIN fby_change_set c ON c.reissued_from = o.fby_change_set_id WHERE c.id = %2$s.fby_change_set_id AND (%3$s) = (%4$s)), %2$s.fby_frame_id)';
@@ -28,9 +26,8 @@ BEGIN
       e.name || ' v' || e.version AS entity,
       re.table_name AS referenced_table_name,
       re.name || ' v' || re.version AS referenced_entity,
-      ids.change_set_ids,
-      v_whole OR EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (ids.change_set_ids) AND ce.entity_id = r.entity_id) AS touched,
-      NOT v_whole AND EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (ids.change_set_ids) AND ce.entity_id = r.referenced_entity_id) AS referenced_touched,
+      EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id = r.entity_id) AS touched,
+      EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id = r.referenced_entity_id) AS referenced_touched,
       (SELECT array_agg(format('%I', f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS identity,
       (SELECT array_agg(COALESCE(f.given_name, f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS given_identity,
       rf.names,
@@ -53,15 +50,9 @@ BEGIN
       INNER JOIN fby_entity_field k ON k.entity_id = r.referenced_entity_id AND k.name = rf.referenced_field
       WHERE rf.reference_id = r.id
     ) rf
-    CROSS JOIN LATERAL (
-      SELECT array_agg(c.id) AS change_set_ids
-      FROM fby_change_set c
-      WHERE c.id = ANY (p_change_set_ids)
-        AND (p_reference_id IS NOT NULL OR LEAST(c.id, COALESCE(c.reissued_from, c.id)) >= r.since)
-    ) ids
     WHERE (p_reference_id IS NULL OR r.id = p_reference_id)
-      AND (v_whole OR EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (ids.change_set_ids) AND ce.entity_id IN (r.entity_id, r.referenced_entity_id)))
-      AND (v_whole OR NOT v_later OR EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = p_at_change_set_id AND ce.entity_id IN (r.entity_id, r.referenced_entity_id)))
+      AND EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id IN (r.entity_id, r.referenced_entity_id))
+      AND (NOT v_later OR EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = p_at_change_set_id AND ce.entity_id IN (r.entity_id, r.referenced_entity_id)))
     ORDER BY r.entity_id, r.position
   LOOP
     IF v_reference.touched THEN
@@ -74,18 +65,18 @@ BEGIN
         'WITH missing AS MATERIALIZED ('
         '  SELECT n.* FROM ('
         '    SELECT DISTINCT %2$s FROM %1$I a'
-        '    WHERE %10$s AND a.fby_action <> ''DELETE'' AND %3$s'
+        '    WHERE a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND %3$s'
         '  ) n'
         '  WHERE COALESCE((SELECT l.fby_action FROM (%6$s) l), ''DELETE'') = ''DELETE'''
         '), candidate AS MATERIALIZED ('
         '  SELECT a.* FROM %1$I a'
         '  WHERE EXISTS (SELECT 1 FROM missing)'
-        '    AND %10$s AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)'
+        '    AND a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)'
         ') '
-        'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values, ARRAY[%11$s] AS key, EXISTS (SELECT 1 FROM %8$I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%9$s) = (%2$s) AND cs.superseded_by IS NULL AND x.fby_action <> ''DELETE'') AS known '
+        'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values, ARRAY[%10$s] AS key, EXISTS (SELECT 1 FROM %8$I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%9$s) = (%2$s) AND cs.superseded_by IS NULL AND x.fby_action <> ''DELETE'') AS known '
         'FROM candidate a '
         'WHERE EXISTS (SELECT 1 FROM missing)%4$s '
-        'ORDER BY 1%12$s',
+        'ORDER BY 1%11$s',
         v_reference.table_name,
         'a.' || array_to_string(v_reference.fields, ', a.'),
         'a.' || array_to_string(v_reference.fields, ' IS NOT NULL AND a.') || ' IS NOT NULL',
@@ -95,10 +86,9 @@ BEGIN
         format(v_origin, v_reference.table_name, 'a', 'o.' || array_to_string(v_reference.identity, ', o.'), 'a.' || array_to_string(v_reference.identity, ', a.')),
         v_reference.referenced_table_name,
         'x.' || array_to_string(v_reference.keys, ', x.'),
-        v_touched,
         'a.' || array_to_string(v_reference.identity, '::TEXT, a.') || '::TEXT',
         v_limit
-      ) USING v_reference.change_set_ids, v_at.id, v_at.effective
+      ) USING p_change_set_ids, v_at.id, v_at.effective
       LOOP
         frame_id := v_found.fby_frame_id;
         entity := v_reference.entity;
@@ -152,7 +142,7 @@ BEGIN
         format(v_latest, ', x.' || array_to_string(v_reference.fields, ', x.'), v_reference.table_name, 'x.' || array_to_string(v_reference.identity, ', x.'), 'c.' || array_to_string(v_reference.identity, ', c.')),
         format(v_origin, v_reference.referenced_table_name, 'd', 'o.' || array_to_string(v_reference.keys, ', o.'), 'd.' || array_to_string(v_reference.keys, ', d.')),
         v_limit
-      ) USING v_reference.change_set_ids, v_at.id, v_at.effective
+      ) USING p_change_set_ids, v_at.id, v_at.effective
       LOOP
         frame_id := v_found.fby_frame_id;
         entity := v_reference.referenced_entity;

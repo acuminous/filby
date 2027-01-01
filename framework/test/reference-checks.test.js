@@ -675,10 +675,13 @@ describe('Reference checks', () => {
 
     const UNREFERRING_LODGE = { ...LODGE, fields: { Code: 'TEXT', 'Park Code': 'TEXT' } };
     const UNREFERRING_RATE = { ...RATE, references: undefined };
+    const UNREFERRING_REGION = { ...REGION, fields: { Code: 'TEXT', 'Parent Code': 'TEXT' } };
     const REFER_TO_PARK = { operation: 'ALTER_ENTITY', name: 'Lodge', version: 1, references: { add: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] } };
     const REFER_TO_SEASON = { operation: 'ALTER_ENTITY', name: 'Rate', version: 1, references: { add: [SEASON_REFERENCE] } };
+    const REFER_TO_REGION = { operation: 'ALTER_ENTITY', name: 'Region', version: 1, references: { add: [{ entity: 'Region@1', on: { 'Parent Code': 'Code' } }] } };
     const L1_AT_DC = { Code: 'L1', 'Park Code': 'DC' };
     const L1_AT_ZZ = { Code: 'L1', 'Park Code': 'ZZ' };
+    const RATE_A = { 'Park Code': 'DC', 'Season Type': 'Peak', 'Season Start': '2027-06-01', Band: 'A', Amount: '100.00' };
 
     const LONG_AGO = '2001-01-01T00:00:00Z';
     const LATER_LONG_AGO = '2001-02-01T00:00:00Z';
@@ -688,21 +691,69 @@ describe('Reference checks', () => {
     const LATER_FAR_OFF = '2999-02-01T00:00:00Z';
     const LATER_STILL_FAR_OFF = '2999-03-01T00:00:00Z';
 
-    it('should accept a reference that every row in force keeps', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)));
+    it('should accept a reference that every change set keeps', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE,
+        changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)),
+        changeSet('Second', LATER_LONG_AGO, set('Park', GA), set('Lodge', { Code: 'L1', 'Park Code': 'GA' })),
+        changeSet('Third', LATER_STILL_LONG_AGO, remove('Park', { Code: 'DC' })),
+        changeSet('Scheduled', FAR_OFF, set('Park', DC), set('Lodge', { Code: 'L2', 'Park Code': 'DC' })),
+        changeSet('Scheduled later', LATER_FAR_OFF, remove('Lodge', { Code: 'L1' }), remove('Park', { Code: 'GA' })));
       await applyLater(t, REFER_TO_PARK);
 
-      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }]);
+      deq(await getInForce('Lodge'), [{ code: 'L2', park_code: 'DC' }]);
     });
 
-    it('should refuse a reference that a row in force breaks by naming a row which was never set', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_DC, { Code: 'L2', 'Park Code': 'ZZ' }), set('Park', DC)));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'L2' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    it('should accept a reference added to an entity with no rows, where the entity referred to has rows', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC)), changeSet('Second', LATER_LONG_AGO, remove('Park', { Code: 'DC' })));
+      await applyLater(t, REFER_TO_PARK);
+
+      deq(await getInForce('Lodge'), []);
     });
 
-    it('should refuse a reference that a row in force breaks by naming a row deleted since', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)), changeSet('Second', LATER_LONG_AGO, remove('Park', { Code: 'DC' })));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 February 2001 (change set 'Second').");
+    it('should refuse a reference that only the oldest change set breaks, by a row corrected since', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_ZZ)), changeSet('Second', LATER_LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    });
+
+    it('should refuse a reference that only the oldest change set breaks, by a row deleted since', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_ZZ)), changeSet('Second', LATER_LONG_AGO, remove('Lodge', { Code: 'L1' })));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    });
+
+    it('should refuse a reference that only the oldest change set breaks, by naming a row that a later change set first sets', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_DC)), changeSet('Second', LATER_LONG_AGO, set('Park', DC)));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 January 2001 (change set 'First').");
+    });
+
+    it('should refuse a reference that a change set between the oldest and the newest breaks, though the next puts it right', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE,
+        changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)),
+        changeSet('Second', LATER_LONG_AGO, remove('Park', { Code: 'DC' })),
+        changeSet('Third', LATER_STILL_LONG_AGO, set('Park', DC)));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'DC' (Park v1) - Code 'DC' is still referenced by 1 Lodge v1 record on 1 February 2001 (change set 'Second').");
+    });
+
+    it('should refuse a reference that only a change set which has yet to take effect breaks, by a row it sets', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)), changeSet('Scheduled', FAR_OFF, set('Lodge', L1_AT_ZZ)));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    });
+
+    it('should refuse a reference that only a change set which has yet to take effect breaks, by a row it deletes', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC, { Code: 'L2', 'Park Code': 'DC' })), changeSet('Scheduled', FAR_OFF, remove('Park', { Code: 'DC' })));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'DC' (Park v1) - Code 'DC' is still referenced by 2 Lodge v1 records on 1 January 2999 (change set 'Scheduled').");
+    });
+
+    it('should report the earliest change set that breaks the reference, whatever the order they were applied in', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE,
+        changeSet('First', LONG_AGO, set('Park', DC, GA), set('Lodge', L1_AT_DC, { Code: 'L2', 'Park Code': 'GA' })),
+        changeSet('Scheduled', FAR_OFF, remove('Park', { Code: 'DC' })));
+      await applyLater(t, changeSet('Third', LATER_STILL_LONG_AGO, remove('Park', { Code: 'GA' })));
+      await refusesThird(t, [REFER_TO_PARK], "Code 'GA' (Park v1) - Code 'GA' is still referenced by 1 Lodge v1 record on 1 March 2001 (change set 'Third').");
+    });
+
+    it('should report the row written first when several rows of the earliest change set break the reference', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', { Code: 'L2', 'Park Code': 'YY' }, L1_AT_ZZ)));
+      await refusesLater(t, [REFER_TO_PARK], "Code 'L2' (Lodge v1) - Unknown Park Code 'YY'. No Park v1 record with this code exists.");
     });
 
     it('should report a reference broken by existing data with the code of a value fault', async (t) => {
@@ -713,121 +764,145 @@ describe('Reference checks', () => {
       });
     });
 
-    it('should report the row written first when several rows in force break the reference', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', { Code: 'L2', 'Park Code': 'YY' }, L1_AT_ZZ)));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'L2' (Lodge v1) - Unknown Park Code 'YY'. No Park v1 record with this code exists.");
-    });
-
-    it('should give the file and row of a row in force that the same migration wrote', async (t) => {
+    it('should give the file and row of a row that the same migration wrote', async (t) => {
       await refuses(t, [PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
         "/2/changes/0/data/0 (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
     });
 
-    it('should leave as it was a snapshot earlier than the one in force, though a row of it breaks the reference', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_ZZ)), changeSet('Second', LATER_LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)));
+    it('should not check a row whose referring field is empty', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', { Code: 'L1' })), changeSet('Scheduled', FAR_OFF, set('Lodge', { Code: 'L2' })));
       await applyLater(t, REFER_TO_PARK);
 
-      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }]);
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: null }, { code: 'L2', park_code: null }]);
     });
 
-    it('should not check a row in force whose referring field is empty', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', { Code: 'L1' })));
-      await applyLater(t, REFER_TO_PARK);
+    it('should not check a change set that was superseded when a change set with an earlier effective date put the history right', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_DC)), changeSet('Third', LATER_STILL_LONG_AGO, set('Lodge', { Code: 'L2', 'Park Code': 'DC' })));
+      await applyLater(t, changeSet('First', LONG_AGO, set('Park', DC)));
+      await applyThird(t, REFER_TO_PARK);
 
-      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: null }]);
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }, { code: 'L2', park_code: 'DC' }]);
     });
 
-    it('should not check a row that is no longer in force', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Lodge', L1_AT_ZZ)), changeSet('Second', LATER_LONG_AGO, remove('Lodge', { Code: 'L1' })));
-      await applyLater(t, REFER_TO_PARK);
-
-      deq(await getInForce('Lodge'), []);
+    it('should refuse a reference that a change set breaks, though a later one with the same effective date corrects its row', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_ZZ)), changeSet('Second', LATER_LONG_AGO, set('Park', GA)));
+      await applyLater(t, changeSet('First corrected', LONG_AGO, set('Lodge', L1_AT_DC)));
+      await refusesThird(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
     });
 
-    it('should refuse a reference that a change set already scheduled breaks by a row it sets', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)), changeSet('Scheduled', FAR_OFF, set('Lodge', L1_AT_ZZ)));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'L1' (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    it('should accept a reference once a change set with an earlier effective date sets the row that was missing', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)), changeSet('Third', LATER_STILL_LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)));
+      await applyLater(t, changeSet('First', LONG_AGO, set('Park', { Code: 'ZZ', Name: 'Unknown' })));
+      await applyThird(t, REFER_TO_PARK);
+
+      deq(await getTimeline(), ['First', 'Second', 'Third']);
     });
 
-    it('should refuse a reference that a change set already scheduled breaks by a row it deletes', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC, { Code: 'L2', 'Park Code': 'DC' })), changeSet('Scheduled', FAR_OFF, remove('Park', { Code: 'DC' })));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'DC' (Park v1) - Code 'DC' is still referenced by 2 Lodge v1 records on 1 January 2999 (change set 'Scheduled').");
+    it('should accept a reference once a change set with an earlier effective date takes away the row that named a deleted one', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)), changeSet('Third', LATER_STILL_LONG_AGO, remove('Park', { Code: 'DC' })));
+      await applyLater(t, changeSet('Second', LATER_LONG_AGO, remove('Lodge', { Code: 'L1' })));
+      await applyThird(t, REFER_TO_PARK);
+
+      deq(await getTimeline(), ['First', 'Second', 'Third']);
     });
 
-    it('should name the first change set already scheduled that breaks the reference', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE,
-        changeSet('First', LONG_AGO, set('Park', DC, GA), set('Lodge', L1_AT_DC)),
-        changeSet('Scheduled', FAR_OFF, set('Lodge', { Code: 'L2', 'Park Code': 'GA' })),
-        changeSet('Scheduled later', LATER_FAR_OFF, remove('Park', { Code: 'GA' })),
-        changeSet('Scheduled later still', LATER_STILL_FAR_OFF, remove('Park', { Code: 'DC' })));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'GA' (Park v1) - Code 'GA' is still referenced by 1 Lodge v1 record on 1 February 2999 (change set 'Scheduled later').");
+    it('should accept a reference once the change set that broke it has been deleted', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', { Code: 'L2', 'Park Code': 'DC' })), changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)));
+      await filby.withTransaction((tx) => tx.query("DELETE FROM fby_change_set WHERE description = 'Second'"));
+      await applyLater(t, changeSet('Second again', LATER_LONG_AGO, set('Lodge', L1_AT_DC)), REFER_TO_PARK);
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }, { code: 'L2', park_code: 'DC' }]);
     });
 
-    it('should accept a reference that the rows in force and every change set already scheduled keep', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE,
-        changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)),
-        changeSet('Scheduled', FAR_OFF, set('Park', GA), set('Lodge', { Code: 'L1', 'Park Code': 'GA' })),
-        changeSet('Scheduled later', LATER_FAR_OFF, remove('Park', { Code: 'DC' })));
-      await applyLater(t, REFER_TO_PARK);
-
-      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'GA' }]);
-    });
-
-    it('should check every change set when none is yet in force', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Scheduled', FAR_OFF, set('Park', DC), set('Lodge', L1_AT_DC)), changeSet('Scheduled later', LATER_FAR_OFF, remove('Park', { Code: 'DC' })));
-      await refusesLater(t, [REFER_TO_PARK], "Code 'DC' (Park v1) - Code 'DC' is still referenced by 1 Lodge v1 record on 1 February 2999 (change set 'Scheduled later').");
-    });
-
-    it('should check a change set already scheduled that an earlier migration caused to be issued again', async (t) => {
+    it('should check a change set that an earlier migration caused to be issued again', async (t) => {
       await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC)), changeSet('Scheduled later', LATER_FAR_OFF, remove('Park', { Code: 'DC' })));
       await applyLater(t, changeSet('Scheduled', FAR_OFF, set('Lodge', L1_AT_DC)));
       await refusesThird(t, [REFER_TO_PARK], "Code 'DC' (Park v1) - Code 'DC' is still referenced by 1 Lodge v1 record on 1 February 2999 (change set 'Scheduled later').");
     });
 
-    it('should refuse a compound reference that a row in force breaks', async (t) => {
-      await apply(t, SEASON, UNREFERRING_RATE, changeSet('First', LONG_AGO, set('Rate', { 'Park Code': 'DC', 'Season Type': 'Peak', 'Season Start': '2027-07-01', Band: 'A', Amount: '100.00' })));
+    it('should accept a compound reference that every change set keeps', async (t) => {
+      await apply(t, SEASON, UNREFERRING_RATE, changeSet('First', LONG_AGO, set('Season', PEAK), set('Rate', RATE_A)), changeSet('Scheduled', FAR_OFF, remove('Rate', { Band: 'A' }), remove('Season', { 'Park Code': 'DC', Type: 'Peak', Start: '2027-06-01' })));
+      await applyLater(t, REFER_TO_SEASON);
+
+      deq(await getInForce('Rate'), []);
+    });
+
+    it('should refuse a compound reference that a change set breaks by a row it sets', async (t) => {
+      await apply(t, SEASON, UNREFERRING_RATE, changeSet('First', LONG_AGO, set('Season', PEAK), set('Rate', { ...RATE_A, 'Season Start': '2027-07-01' })), changeSet('Second', LATER_LONG_AGO, set('Rate', RATE_A)));
       await refusesLater(t, [REFER_TO_SEASON], "Band 'A' (Rate v1) - Unknown Park Code 'DC' with Season Type 'Peak' and Season Start '2027-07-01'. No Season v1 record with these values exists.");
     });
 
-    it('should not check a row in force that leaves a field of a compound reference empty', async (t) => {
+    it('should refuse a compound reference that a change set breaks by a row it deletes', async (t) => {
+      await apply(t, SEASON, UNREFERRING_RATE, changeSet('First', LONG_AGO, set('Season', PEAK), set('Rate', RATE_A)), changeSet('Scheduled', FAR_OFF, remove('Season', { 'Park Code': 'DC', Type: 'Peak', Start: '2027-06-01' })));
+      await refusesLater(t, [REFER_TO_SEASON],
+        "Park Code 'DC' with Type 'Peak' and Start '2027-06-01' (Season v1) - Park Code 'DC' with Type 'Peak' and Start '2027-06-01' is still referenced by 1 Rate v1 record on 1 January 2999 (change set 'Scheduled').");
+    });
+
+    it('should not check a row that leaves a field of a compound reference empty', async (t) => {
       await apply(t, SEASON, UNREFERRING_RATE, changeSet('First', LONG_AGO, set('Rate', { 'Park Code': 'DC', Band: 'A', Amount: '100.00' })));
       await applyLater(t, REFER_TO_SEASON);
 
       deq((await getInForce('Rate')).map(({ band }) => band), ['A']);
     });
 
-    it('should check the rows in force when a reference is moved to another version of the entity referred to', async (t) => {
+    it('should accept a reference to the same entity that every change set keeps', async (t) => {
+      await apply(t, UNREFERRING_REGION,
+        changeSet('First', LONG_AGO, set('Region', { Code: 'DEVON', 'Parent Code': 'SW' }, { Code: 'SW' }, { Code: 'UK', 'Parent Code': 'UK' })),
+        changeSet('Scheduled', FAR_OFF, remove('Region', { Code: 'SW' }, { Code: 'DEVON' })));
+      await applyLater(t, REFER_TO_REGION);
+
+      deq((await getInForce('Region')).map(({ code }) => code), ['UK']);
+    });
+
+    it('should refuse a reference to the same entity that a change set breaks by a row it sets', async (t) => {
+      await apply(t, UNREFERRING_REGION, changeSet('First', LONG_AGO, set('Region', { Code: 'SW' })), changeSet('Second', LATER_LONG_AGO, set('Region', { Code: 'DEVON', 'Parent Code': 'SE' })));
+      await refusesLater(t, [REFER_TO_REGION], "Code 'DEVON' (Region v1) - Unknown Parent Code 'SE'. No Region v1 record with this code exists.");
+    });
+
+    it('should refuse a reference to the same entity that a change set breaks by a row it deletes', async (t) => {
+      await apply(t, UNREFERRING_REGION, changeSet('First', LONG_AGO, set('Region', { Code: 'SW' }, { Code: 'DEVON', 'Parent Code': 'SW' })), changeSet('Scheduled', FAR_OFF, remove('Region', { Code: 'SW' })));
+      await refusesLater(t, [REFER_TO_REGION], "Code 'SW' (Region v1) - Code 'SW' is still referenced by 1 Region v1 record on 1 January 2999 (change set 'Scheduled').");
+    });
+
+    it('should check every change set against the other version when a reference is moved to another version of the entity referred to', async (t) => {
       await apply(t, PARK, LODGE, changeSet('First', LONG_AGO, set('Park', DC), set('Lodge', L1_AT_DC)));
       await refusesLater(t, [{ ...PARK, version: 2 }, { operation: 'ALTER_ENTITY', name: 'Lodge', version: 1, references: { drop: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }], add: [{ entity: 'Park@2', on: { 'Park Code': 'Code' } }] } }],
         "Code 'L1' (Lodge v1) - Unknown Park Code 'DC'. No Park v2 record with this code exists.");
     });
 
-    it('should refuse a reference that a change set with an earlier effective date in the same migration breaks, when a later change set touched either entity', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Scheduled', FAR_OFF, set('Park', DC)), changeSet('Scheduled later still', LATER_STILL_FAR_OFF, set('Lodge', { Code: 'L9' })));
-      await refusesLater(t, [changeSet('Scheduled later', LATER_FAR_OFF, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
+    it('should refuse a reference that a change set with an earlier effective date breaks, which precedes it in the same migration and is followed by a change set for either entity', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC)), changeSet('Third', LATER_STILL_LONG_AGO, set('Lodge', { Code: 'L9' })));
+      await refusesLater(t, [changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
         "/0/changes/0/data/0 (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
     });
 
-    it('should refuse a reference that a change set with an earlier effective date in the same migration breaks, when no later change set touched either entity', async (t) => {
-      await apply(t, PARK, AMENITY, UNREFERRING_LODGE, changeSet('Scheduled', FAR_OFF, set('Park', DC)), changeSet('Scheduled later still', LATER_STILL_FAR_OFF, set('Amenity', POOL)));
-      await refusesLater(t, [changeSet('Scheduled later', LATER_FAR_OFF, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
+    it('should refuse a reference that a change set with an earlier effective date breaks, which precedes it in the same migration and is followed by no change set for either entity', async (t) => {
+      await apply(t, PARK, AMENITY, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC)), changeSet('Third', LATER_STILL_LONG_AGO, set('Amenity', POOL)));
+      await refusesLater(t, [changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
         "/0/changes/0/data/0 (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
     });
 
-    it('should refuse a reference that a change set with an earlier effective date in the same migration breaks at a later change set', async (t) => {
-      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Scheduled', FAR_OFF, set('Park', DC)), changeSet('Scheduled later still', LATER_STILL_FAR_OFF, set('Lodge', L1_AT_DC)));
-      await refusesLater(t, [changeSet('Scheduled later', LATER_FAR_OFF, remove('Park', { Code: 'DC' })), REFER_TO_PARK],
-        "Code 'L1' (Lodge v1) - Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2999 (change set 'Scheduled later still').");
-    });
-
-    it('should leave as it was a snapshot earlier than the one in force, though a change set with an earlier effective date in the same migration breaks the reference there and a later change set touched the entity', async (t) => {
+    it('should refuse a reference that a change set with an earlier effective date breaks only at its own date, which precedes it in the same migration', async (t) => {
       await apply(t, PARK, UNREFERRING_LODGE,
         changeSet('First', LONG_AGO, set('Park', DC)),
         changeSet('Third', LATER_STILL_LONG_AGO, set('Lodge', { Code: 'L9' })),
         changeSet('Fourth', LAST_LONG_AGO, set('Lodge', L1_AT_DC)));
-      await applyLater(t, changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK);
+      await refusesLater(t, [changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_ZZ)), REFER_TO_PARK],
+        "/0/changes/0/data/0 (Lodge v1) - Unknown Park Code 'ZZ'. No Park v1 record with this code exists.");
+    });
 
-      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }, { code: 'L9', park_code: null }]);
+    it('should refuse a reference that a change set with an earlier effective date breaks at a later change set, which precedes it in the same migration', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('First', LONG_AGO, set('Park', DC)), changeSet('Third', LATER_STILL_LONG_AGO, set('Lodge', L1_AT_DC)));
+      await refusesLater(t, [changeSet('Second', LATER_LONG_AGO, remove('Park', { Code: 'DC' })), REFER_TO_PARK],
+        "Code 'L1' (Lodge v1) - Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2001 (change set 'Third').");
+    });
+
+    it('should accept a reference that a change set with an earlier effective date puts right, which precedes it in the same migration', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('Second', LATER_LONG_AGO, set('Lodge', L1_AT_DC)), changeSet('Scheduled', FAR_OFF, set('Lodge', { Code: 'L2', 'Park Code': 'DC' })));
+      await applyLater(t, changeSet('First', LONG_AGO, set('Park', DC)), REFER_TO_PARK);
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }, { code: 'L2', park_code: 'DC' }]);
+      deq(await getTimeline(), ['First', 'Second', 'Scheduled']);
     });
 
     it('should check against later change sets a change set with an earlier effective date that follows the reference in the same migration', async (t) => {
