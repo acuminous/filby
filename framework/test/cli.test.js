@@ -1,8 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { strictEqual as eq, ok, match, doesNotMatch } from 'node:assert';
-import { describe, it } from 'node:test';
+import { strictEqual as eq, deepStrictEqual as deq, ok, match, doesNotMatch } from 'node:assert';
+import { describe, it, before, after } from 'node:test';
 import marv from 'marv/api/promise.js';
 
 import { renderMigration as render } from '../lib/migrations/render-migration.js';
@@ -13,7 +15,7 @@ const REFUSED_TIME_ZONES = [
   "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
   "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
 ].join('\n');
-const usage = /^Usage: filby <validate\|preview> \[--csv-row-limit <rows>\] \[--csv-byte-limit <bytes>\] \[directory \.\.\.\]$/m;
+const usage = /^Usage: filby <validate\|preview> \[--config <file>\]\n {7}filby migrate --config <file>\n {7}filby export --config <file> --projection <name@version> --out <file>$/m;
 
 const REFUSED_QUERIES = [
   "test/cli/refused-query/001.no-query.yaml: /0 must have required property 'query'",
@@ -38,16 +40,27 @@ const REFUSED_REFERENCES = [
 
 describe('CLI', () => {
 
+  let directory;
+  let files = 0;
+
+  before(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'filby-cli-'));
+  });
+
+  after(() => {
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
   describe('validate', () => {
 
     it('exits 0 and prints nothing when every migration is valid', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', '../examples/migrations']);
+      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', ...configured('../examples/migrations')]);
       eq(stdout, '');
       eq(stderr, '');
     });
 
     it('exits 1 and reports every invalid migration with its file and path', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli')]);
       eq(code, 1);
       eq(stdout, '');
       match(stderr, /^test\/cli\/002\.broken-schema\.yaml: \/0 must have required property 'name'$/m);
@@ -55,75 +68,103 @@ describe('CLI', () => {
       doesNotMatch(stderr, /001\.valid\.yaml/);
     });
 
-    it('defaults to the migrations directory', async () => {
-      const { code, stderr } = await fails(['validate'], { cwd: path.resolve('test/cli/project') });
+    it('reads the migrations directory of the working directory when the configuration lists none', async () => {
+      const { code, stderr } = await fails(['validate', '--config', writeConfig({})], { cwd: path.resolve('test/cli/project') });
       eq(code, 1);
       match(stderr, /^migrations\/001\.broken\.yaml: \/0\/operation must be equal to one of the allowed values/m);
     });
 
+    it('reads a relative directory from the working directory and not from the configuration file', async () => {
+      const { code, stderr } = await fails(['validate', ...configured('migrations')], { cwd: path.resolve('test/cli/project') });
+      eq(code, 1);
+      match(stderr, /^migrations\/001\.broken\.yaml: /m);
+    });
+
+    it('reads a directory configured with the address its files can be read at', async () => {
+      const { stderr } = await run(process.execPath, [filby, 'validate', '--config', writeConfig({ migrations: [{ path: 'test/cli/references', url: 'https://github.com/acme/refdata/blob/main/migrations' }] })]);
+      eq(stderr, '');
+    });
+
+    it('reads a directory the configuration lists twice once', async () => {
+      const { stderr } = await run(process.execPath, [filby, 'validate', ...configured('test/cli/references', 'test/cli/references')]);
+      eq(stderr, '');
+    });
+
+    it('opens no database, so it accepts a configuration whose database cannot be reached', async () => {
+      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', '--config', writeConfig({ database: { host: '127.0.0.1', port: 1, user: 'nobody', password: 'wrong' }, migrations: ['test/cli/references'] })]);
+      eq(stdout, '');
+      eq(stderr, '');
+    });
+
     it('reports a field of a type Filby refuses', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-type']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli/refused-type')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
     });
 
     it('reports a custom SQL projection without a query, and a query that is not a single SELECT', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-query']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli/refused-query')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, REFUSED_QUERIES);
     });
 
     it('accepts references to entities declared in earlier files', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', 'test/cli/references']);
+      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', ...configured('test/cli/references')]);
       eq(stdout, '');
       eq(stderr, '');
     });
 
     it('reports the references it can tell are wrong from the files it has been shown', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli/refused-references']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli/refused-references')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, REFUSED_REFERENCES);
     });
 
     it('reads directories that share a namespace in level order, as they are applied', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', 'test/cli/references-by-level/first', 'test/cli/references-by-level/second']);
+      const { stdout, stderr } = await run(process.execPath, [filby, 'validate', ...configured('test/cli/references-by-level/first', 'test/cli/references-by-level/second')]);
       eq(stdout, '');
       eq(stderr, '');
     });
 
+    it('refuses a reference to an entity declared at an earlier level of a directory the configuration does not list', async () => {
+      const { code, stderr } = await fails(['validate', ...configured('test/cli/references-by-level/first')]);
+      eq(code, 1);
+      eq(stderr, "test/cli/references-by-level/first/002.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; none of the migrations given declares it\n");
+    });
+
     it('reads one namespace after another, as they are applied', async () => {
-      const { code, stderr } = await fails(['validate', 'test/cli/references-by-namespace/alpha', 'test/cli/references-by-namespace/beta']);
+      const { code, stderr } = await fails(['validate', ...configured('test/cli/references-by-namespace/alpha', 'test/cli/references-by-namespace/beta')]);
       eq(code, 1);
       eq(stderr, "test/cli/references-by-namespace/alpha/002.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; it is declared later, in test/cli/references-by-namespace/beta/001.park.yaml\n");
 
-      const { stderr: reversed } = await run(process.execPath, [filby, 'validate', 'test/cli/references-by-namespace/beta', 'test/cli/references-by-namespace/alpha']);
+      const { stderr: reversed } = await run(process.execPath, [filby, 'validate', ...configured('test/cli/references-by-namespace/beta', 'test/cli/references-by-namespace/alpha')]);
       eq(reversed, '');
     });
 
-    it('refuses a reference to an entity declared in a directory it was not given', async () => {
-      const { code, stderr } = await fails(['validate', 'test/cli/references-by-namespace/alpha']);
+    it('refuses a reference to an entity declared in a directory the configuration does not list', async () => {
+      const { code, stderr } = await fails(['validate', ...configured('test/cli/references-by-namespace/alpha')]);
       eq(code, 1);
       eq(stderr, "test/cli/references-by-namespace/alpha/002.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; none of the migrations given declares it\n");
     });
 
     it('reports a SQL migration', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli/sql']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli/sql')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool\n');
     });
 
     it('reports a directory that cannot be scanned', async () => {
-      const { code, stderr } = await fails(['validate', '../examples/migrations', 'test/cli/missing']);
+      const { code, stderr } = await fails(['validate', ...configured('../examples/migrations', 'test/cli/missing')]);
       eq(code, 1);
       match(stderr, /^test\/cli\/missing: ENOENT/m);
     });
 
     it('exits 1 and reports a change set timezone that is an offset or an abbreviation', async () => {
-      const { code, stdout, stderr } = await fails(['validate', 'test/cli/time-zones']);
+      const { code, stdout, stderr } = await fails(['validate', ...configured('test/cli/time-zones')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, `${REFUSED_TIME_ZONES}\n`);
@@ -133,7 +174,7 @@ describe('CLI', () => {
   describe('preview', () => {
 
     it('prints the SQL the driver would run for every migration in order', async () => {
-      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', '../examples/migrations'], { maxBuffer: 16 * 1024 * 1024 });
+      const { stdout, stderr } = await run(process.execPath, [filby, 'preview', ...configured('../examples/migrations')], { maxBuffer: 16 * 1024 * 1024 });
       eq(stderr, '');
       const directory = path.resolve('../examples/migrations');
       const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
@@ -145,27 +186,27 @@ describe('CLI', () => {
       ok(stdout.startsWith('-- ../examples/migrations/0000.define-schema.yaml'));
     });
 
-    it('prints the SQL in the order of the directories it was given', async () => {
-      const { stdout } = await run(process.execPath, [filby, 'preview', 'test/cli/references-by-level/first', 'test/cli/references-by-level/second']);
+    it('prints the SQL in the order of the directories the configuration lists', async () => {
+      const { stdout } = await run(process.execPath, [filby, 'preview', ...configured('test/cli/references-by-level/first', 'test/cli/references-by-level/second')]);
       ok(stdout.indexOf('-- test/cli/references-by-level/first/002.pitch.yaml') < stdout.indexOf('-- test/cli/references-by-level/second/001.park.yaml'));
     });
 
     it('exits 1 and prints no SQL for the references it can tell are wrong from the files it has been shown', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-references']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli/refused-references')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, REFUSED_REFERENCES);
     });
 
     it('exits 1 and prints no SQL for a SQL migration', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli/sql']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli/sql')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, 'test/cli/sql/001.create-get-park-codes-v1-fn.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool\n');
     });
 
     it('exits 1 and prints no SQL when any migration is invalid', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli')]);
       eq(code, 1);
       eq(stdout, '');
       match(stderr, /^test\/cli\/002\.broken-schema\.yaml: \/0 must have required property 'name'$/m);
@@ -173,26 +214,106 @@ describe('CLI', () => {
     });
 
     it('exits 1 and prints no SQL when a change set timezone is an offset or an abbreviation', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli/time-zones']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli/time-zones')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, `${REFUSED_TIME_ZONES}\n`);
     });
 
     it('exits 1 and prints no SQL for a custom SQL projection without a query, and a query that is not a single SELECT', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-query']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli/refused-query')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, REFUSED_QUERIES);
     });
 
     it('exits 1 and prints no SQL for a field of a type Filby refuses', async () => {
-      const { code, stdout, stderr } = await fails(['preview', 'test/cli/refused-type']);
+      const { code, stdout, stderr } = await fails(['preview', ...configured('test/cli/refused-type')]);
       eq(code, 1);
       eq(stdout, '');
       eq(stderr, "test/cli/refused-type/001.define-opening.yaml: Entity 'opening v1' field 'opens' cannot be 'TIME WITH TIME ZONE'. Use TIME or TIMESTAMP WITH TIME ZONE\n");
     });
   });
+
+  for (const command of ['validate', 'preview']) {
+
+    describe(`${command} usage`, () => {
+
+      it('refuses a directory as it refuses any argument it does not take', async () => {
+        const { code, stdout, stderr } = await fails([command, 'migrations']);
+        eq(code, 1);
+        eq(stdout, '');
+        match(stderr, /^Unexpected argument 'migrations'\. This command does not take positional arguments\nUsage: filby/);
+      });
+
+      it('refuses a directory given with a configuration', async () => {
+        const { code, stderr } = await fails([command, ...configured('test/cli/references'), 'test/cli/references']);
+        eq(code, 1);
+        match(stderr, /^Unexpected argument 'test\/cli\/references'\. /);
+      });
+
+      it('refuses an option it does not know', async () => {
+        const { code, stdout, stderr } = await fails([command, '--nope']);
+        eq(code, 1);
+        eq(stdout, '');
+        match(stderr, /^Unknown option '--nope'\nUsage: filby/);
+      });
+
+      for (const option of ['--csv-row-limit', '--csv-byte-limit']) {
+        it(`refuses ${option} as it refuses any option it does not know`, async () => {
+          for (const args of [[option], [option, '10'], [`${option}=10`], [option, '10', 'migrations']]) {
+            const { code, stdout, stderr } = await fails([command, ...args]);
+            eq(code, 1);
+            eq(stdout, '');
+            eq(stderr.split('\n')[0], `Unknown option '${option}'`);
+            match(stderr, usage);
+            eq(stderr.split('\n').length, 5);
+          }
+        });
+      }
+
+      it('reads the migrations directory of the working directory without --config, as with an empty configuration', async () => {
+        for (const cwd of ['test/cli/project', 'test/cli/defaults', 'test/cli/references'].map((relative) => path.resolve(relative))) {
+          const bare = await outcome([command], { cwd });
+          const empty = await outcome([command, '--config', writeConfig({})], { cwd });
+          deq(bare, empty);
+        }
+      });
+
+      it('refuses what the migrations directory of the working directory gets wrong without --config', async () => {
+        const { code, stdout, stderr } = await outcome([command], { cwd: path.resolve('test/cli/project') });
+        eq(code, 1);
+        eq(stdout, '');
+        match(stderr, /^migrations\/001\.broken\.yaml: \/0\/operation must be equal to one of the allowed values/m);
+      });
+
+      it('accepts a valid migrations directory of the working directory without --config', async () => {
+        const { code, stdout, stderr } = await outcome([command], { cwd: path.resolve('test/cli/defaults') });
+        eq(code, 0);
+        eq(stderr, '');
+        eq(stdout.startsWith('-- migrations/001.park.yaml\n'), command === 'preview');
+      });
+
+      it('reports a missing migrations directory of the working directory without --config', async () => {
+        const { code, stderr } = await outcome([command], { cwd: path.resolve('test/cli/references') });
+        eq(code, 1);
+        match(stderr, /^migrations: ENOENT/);
+      });
+
+      it('rejects an unreadable config', async () => {
+        const { code, stderr } = await fails([command, '--config', path.join(directory, 'missing.json')]);
+        eq(code, 1);
+        match(stderr, /^Cannot read config '.*missing\.json': ENOENT/m);
+      });
+
+      it('rejects a configuration that filby migrate would reject', async () => {
+        const { code, stdout, stderr } = await fails([command, '--config', writeConfig({ migrations: ['test/cli/references'], csv: { rowLimit: 0 }, wombat: true })]);
+        eq(code, 1);
+        eq(stdout, '');
+        eq(stderr, "Invalid config: / must NOT have additional property 'wombat'\nInvalid config: /csv/rowLimit must be >= 1\n");
+      });
+    });
+  }
 
   it('prints usage for an unknown command', async () => {
     const { code, stderr } = await fails(['wombat']);
@@ -205,6 +326,21 @@ describe('CLI', () => {
     eq(code, 1);
     match(stderr, usage);
   });
+
+  function configured(...migrations) {
+    return ['--config', writeConfig({ migrations })];
+  }
+
+  function writeConfig(config) {
+    const file = path.join(directory, `filby-${files++}.json`);
+    fs.writeFileSync(file, JSON.stringify(config));
+    return file;
+  }
+
+  async function outcome(args, options) {
+    const { code = 0, stdout, stderr } = await run(process.execPath, [filby, ...args], options).catch((err) => err);
+    return { code, stdout, stderr };
+  }
 
   async function fails(args, options) {
     try {
