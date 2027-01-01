@@ -77,11 +77,14 @@ BEGIN
         '    WHERE %10$s AND a.fby_action <> ''DELETE'' AND %3$s'
         '  ) n'
         '  WHERE COALESCE((SELECT l.fby_action FROM (%6$s) l), ''DELETE'') = ''DELETE'''
+        '), candidate AS MATERIALIZED ('
+        '  SELECT a.* FROM %1$I a'
+        '  WHERE EXISTS (SELECT 1 FROM missing)'
+        '    AND %10$s AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)'
         ') '
         'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values, ARRAY[%11$s] AS key, EXISTS (SELECT 1 FROM %8$I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%9$s) = (%2$s) AND cs.superseded_by IS NULL AND x.fby_action <> ''DELETE'') AS known '
-        'FROM %1$I a '
-        'WHERE EXISTS (SELECT 1 FROM missing)'
-        '  AND %10$s AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)%4$s '
+        'FROM candidate a '
+        'WHERE EXISTS (SELECT 1 FROM missing)%4$s '
         'ORDER BY 1%12$s',
         v_reference.table_name,
         'a.' || array_to_string(v_reference.fields, ', a.'),
