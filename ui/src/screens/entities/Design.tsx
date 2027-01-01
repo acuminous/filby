@@ -80,7 +80,7 @@ function References({ id, title, server, references }: { id: string; title: stri
       <h2 id={id}>{title}</h2>
       <IndexTable columns={['Entity', 'Field', 'Key']}>
         {references.map(({ entity, on }, index) => (
-          <tr key={String(index)} class="row">
+          <tr key={String(index)}>
             <td>
               <EntityLink server={server} entity={entity} />
             </td>
@@ -103,7 +103,7 @@ function References({ id, title, server, references }: { id: string; title: stri
 
 function EntityLink({ server, entity: { name, version } }: { server: string; entity: Reference }) {
   return (
-    <a class="name" href={entityPath(server, name, version, 'design')}>
+    <a class="ref" href={entityPath(server, name, version, 'design')}>
       {name} v{version}
     </a>
   );
