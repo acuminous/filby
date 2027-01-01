@@ -6,6 +6,7 @@ import { Notifier } from './notifications/notifier.js';
 import { InstanceRecord } from './instances/instance-record.js';
 import { getDocuments } from './documents/get-documents.js';
 import { getChangeSetInForce } from './change-sets/get-change-set-in-force.js';
+import { SessionClient } from './database/session-client.js';
 import { LOCAL_DATE_PARSERS, registerEnumArrayParsers, fieldReader, toNumber } from './database/type-parsers.js';
 import { validateConfig } from './validate-config.js';
 import { fetchProjections } from './http/projections/fetch-projections.js';
@@ -57,7 +58,7 @@ class Filby {
     this.#config = config;
     this.#types = new TypeOverrides(config.database?.types);
     if (config.localDateTypes !== 'pg') for (const [oid, parser] of LOCAL_DATE_PARSERS) this.#types.setTypeParser(oid, parser);
-    this.#pool = new Pool({ ...config.database, types: this.#types });
+    this.#pool = new Pool({ ...config.database, types: this.#types, Client: SessionClient });
     this.#emitter = new EventEmitter();
     this.#notifier = new Notifier({
       config,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
+import pg from 'pg';
 import { registerStoreCases } from '@filby/driver-interface/node-test';
 import { createFilbySessionStore, createSessionStore, PASSWORD_VARIABLE, type PgSessionStore } from '../src/index.js';
 import { connection, createPool, PASSWORD } from './support.js';
@@ -159,6 +160,52 @@ describe('The factory that Filby UI calls', () => {
         await store.close();
         if (saved === undefined) delete process.env[PASSWORD_VARIABLE];
         else process.env[PASSWORD_VARIABLE] = saved;
+      }
+    });
+  });
+
+  describe('given a session that writes dates in another style', () => {
+    const before = process.env.PGOPTIONS;
+
+    beforeEach(fresh);
+
+    afterEach(() => {
+      if (before === undefined) delete process.env.PGOPTIONS;
+      else process.env.PGOPTIONS = before;
+    });
+
+    for (const style of ['German,DMY', 'SQL,MDY', 'Postgres,DMY']) {
+      it(`reads when a record expires and was last used with ${style}`, async () => {
+        process.env.PGOPTIONS = `-c datestyle=${style}`;
+        const store = createSessionStore({ ...connection, table: TABLE }, { password: PASSWORD });
+        const record = { value: 'one', expiresAt: '2026-02-03T04:05:06.000Z', usedAt: '2026-02-01T04:05:06.000Z' };
+        try {
+          await store.set('a', record);
+          assert.deepEqual(await store.get('a'), record);
+        } finally {
+          await store.close();
+        }
+      });
+    }
+
+    it('reports an error and keeps no connection whose style of dates it could not set', async () => {
+      process.env.PGOPTIONS = '-c datestyle=German,DMY';
+      const store = createSessionStore({ ...connection, table: TABLE, pool: { max: 1 } }, { password: PASSWORD });
+      const record = { value: 'one', expiresAt: '2026-02-03T04:05:06.000Z', usedAt: '2026-02-01T04:05:06.000Z' };
+      const query = pg.Client.prototype.query;
+      try {
+        pg.Client.prototype.query = function (this: pg.Client, ...args: unknown[]) {
+          if (!/datestyle/i.test(String(args[0]))) return Reflect.apply(query, this, args);
+          const [failure, callback] = [new Error('The style was not set'), args.at(-1)];
+          return typeof callback === 'function' ? callback(failure) : Promise.reject(failure);
+        } as never;
+        await assert.rejects(store.set('a', record), /The style was not set/);
+        pg.Client.prototype.query = query;
+        await store.set('a', record);
+        assert.deepEqual(await store.get('a'), record);
+      } finally {
+        pg.Client.prototype.query = query;
+        await store.close();
       }
     });
   });
