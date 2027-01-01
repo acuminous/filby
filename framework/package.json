@@ -60,7 +60,7 @@
     "eventemitter2": "^6.4.9",
     "handlebars": "^4.7.10",
     "marv": "^7.1.1",
-    "marv-pg-driver": "^6.0.1",
+    "marv-pg-driver": "^6.0.2",
     "papaparse": "5.7.0",
     "parse-duration": "^2.1.9",
     "pg": "^8.23.1",
