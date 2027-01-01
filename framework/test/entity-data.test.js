@@ -21,6 +21,10 @@ const config = {
     await tx.query('DROP FUNCTION IF EXISTS get_season_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS rate_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_rate_v1_aggregate');
+    await tx.query('DROP FUNCTION IF EXISTS get_rate_v1_aggregate_in_key_order');
+    await tx.query('DROP TABLE IF EXISTS keyed_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_keyed_v1_aggregate');
+    await tx.query('DROP TYPE IF EXISTS grade');
   },
 };
 
@@ -51,6 +55,60 @@ const ADD_JSON_CHANGE_SET_2021 = addChangeSet('2021 Parks', '2021-01-01T00:00:00
   { entity: 'park', version: 1, action: 'SET', data: [{ code: 'DC', rating: '5.00', visitors: '9007199254740995', scores: '{2.00}', ledger: '{1.00}', counts: '{2}', ids: '{3}' }] },
   { entity: 'park', version: 1, action: 'DELETE', data: [{ code: 'PV' }] },
 ]);
+
+const CHANGE_RATES = addChangeSet('2021 Rates', '2021-01-01T00:00:00.000Z', [
+  { entity: 'rate', version: 1, action: 'SET', data: [
+    { park_code: 'DC', season_type: 'Guests', band: 'B', amount: 85 },
+    { park_code: 'DC', season_type: 'Owners', band: 'B', amount: 95 },
+    { park_code: 'KC', season_type: 'Guests', band: 'A', amount: 70 },
+  ] },
+  { entity: 'rate', version: 1, action: 'DELETE', data: [{ park_code: 'DC', season_type: 'Owners', band: 'A' }] },
+]);
+
+const REVISE_VAT_RATES = addChangeSet('2021 VAT Rates', '2021-04-05T00:00:00.000Z', [
+  { entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'f', rate: 9 }, { type: 'c', rate: 9 }] },
+  { entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'g' }, { type: 'b' }] },
+]);
+
+const ADD_OWNER_RATES = addChangeSet('2022 Rates', '2022-01-01T00:00:00.000Z', [
+  { entity: 'rate', version: 1, action: 'SET', data: [
+    { park_code: 'PV', season_type: 'Owners', band: 'A', amount: 110 },
+    { park_code: 'KC', season_type: 'Owners', band: 'A', amount: 75 },
+  ] },
+]);
+
+const FAST_PAGES = [
+  {
+    key: 'a key of one field',
+    setUp: [loadYaml('ADD_ENTITY'), setRates(['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']), REVISE_VAT_RATES],
+    entity: 'VAT Rate',
+    description: '2021 VAT Rates',
+    fn: 'get_vat_rate_v1_aggregate',
+    after: ['c'],
+    first: [['a'], ['c']],
+    middle: [['d'], ['e']],
+  },
+  {
+    key: 'a key of several fields',
+    setUp: [loadYaml('ADD_PARK_ENTITIES'), ADD_RATES, CHANGE_RATES, ADD_OWNER_RATES],
+    entity: 'rate',
+    description: '2022 Rates',
+    fn: 'get_rate_v1_aggregate',
+    after: ['DC', 'Guests', 'B'],
+    first: [['DC', 'Guests', 'A'], ['DC', 'Guests', 'B']],
+    middle: [['DC', 'Owners', 'B'], ['KC', 'Guests', 'A']],
+  },
+];
+
+const KEY_TYPES = [
+  { type: 'TEXT', values: ['a', 'b', 'c'] },
+  { type: 'INTEGER', values: [-5, 9, 10, 100] },
+  { type: { type: 'NUMERIC', json: 'string' }, name: 'NUMERIC', values: ['-1.5', '2', '10.25'] },
+  { type: 'DATE', values: ['2019-12-31', '2020-01-01', '2020-10-01'] },
+  { type: 'TIMESTAMP WITH TIME ZONE', values: ['2020-01-01T00:00:00.000001Z', '2020-01-01T00:00:00.000002Z', '2020-01-01T10:00:00.000003+10:00'] },
+  { type: 'grade', values: ['Gold', 'Bronze', 'Silver'] },
+  { type: 'BOOLEAN', values: [false, true] },
+];
 
 const VAT_RATE = '/entities/VAT%20Rate/v1';
 const VIEWS = ['aggregate', 'delta'];
@@ -430,14 +488,14 @@ describe('Entity data', () => {
 
   describe('Changes made while a page is read', () => {
 
-    it('should count the records there were when a page past the end of the aggregate was read', async (t) => {
+    it('should serve the records there were when the first page of the aggregate was counted', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
-      const route = `${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}&fby_page_size=5`;
-      interrupt(t, { after: 'fby_total' }, () => deleteRate('r3'));
+      const route = `${VAT_RATE}/aggregate?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+      interrupt(t, { after: 'COUNT(*)' }, () => deleteRate('r3'));
 
-      const response = await get(`${route}&fby_page=2`);
-      deq(await response.json(), []);
+      const response = await get(route);
       eq(response.headers.get('X-Total-Count'), '5');
+      deq(await getTypes(response), ['r0', 'r1', 'r2', 'r3', 'r4']);
 
       eq((await get(route)).headers.get('X-Total-Count'), '4');
     });
@@ -481,56 +539,107 @@ describe('Entity data', () => {
 
     for (const view of VIEWS) {
 
-      it(`should page the ${view} with X-Total-Count and Link headers`, async (t) => {
+      it(`should page the ${view} by key with Link headers, and count the entries on the first page`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
         const changeSetId = await getChangeSetId('2020 VAT Rates');
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2`;
-        const link = (page) => `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2`;
+        const link = (name, type) => `${VAT_RATE}/${view}?${name}=%5B%22${type}%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=2`;
 
-        const page1 = await get(base);
+        const page1 = await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2`);
         deq(await getTypes(page1), ['a', 'b']);
         eq(page1.headers.get('X-Total-Count'), '5');
-        eq(page1.headers.get('Link'), `<${link(2)}>; rel="next"`);
+        eq(page1.headers.get('Link'), `<${link('fby_after', 'b')}>; rel="next"`);
 
-        const page2 = await get(`${base}&fby_page=2`);
+        const page2 = await get(link('fby_after', 'b'));
         deq(await getTypes(page2), ['c', 'd']);
-        eq(page2.headers.get('X-Total-Count'), '5');
-        eq(page2.headers.get('Link'), `<${link(1)}>; rel="prev", <${link(3)}>; rel="next"`);
+        eq(page2.headers.get('X-Total-Count'), null);
+        eq(page2.headers.get('Link'), `<${link('fby_before', 'c')}>; rel="prev", <${link('fby_after', 'd')}>; rel="next"`);
 
-        const page3 = await get(`${base}&fby_page=3`);
+        const page3 = await get(link('fby_after', 'd'));
         deq(await getTypes(page3), ['e']);
-        eq(page3.headers.get('X-Total-Count'), '5');
-        eq(page3.headers.get('Link'), `<${link(2)}>; rel="prev"`);
+        eq(page3.headers.get('X-Total-Count'), null);
+        eq(page3.headers.get('Link'), `<${link('fby_before', 'e')}>; rel="prev"`);
       });
 
-      it(`should report the total and the previous page of the ${view} beyond the last page`, async (t) => {
+      it(`should page the ${view} backwards from the previous links`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
         const changeSetId = await getChangeSetId('2020 VAT Rates');
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2`;
-        const link = (page) => `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2`;
+        const link = (name, type) => `${VAT_RATE}/${view}?${name}=%5B%22${type}%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=2`;
 
-        const response = await get(`${base}&fby_page=4`);
-        eq(response.status, 200);
-        deq(await response.json(), []);
-        eq(response.headers.get('X-Total-Count'), '5');
-        eq(response.headers.get('Link'), `<${link(3)}>; rel="prev"`);
+        const page2 = await get(link('fby_before', 'e'));
+        deq(await getTypes(page2), ['c', 'd']);
+        eq(page2.headers.get('X-Total-Count'), null);
+        eq(page2.headers.get('Link'), `<${link('fby_before', 'c')}>; rel="prev", <${link('fby_after', 'd')}>; rel="next"`);
+
+        const page1 = await get(link('fby_before', 'c'));
+        deq(await getTypes(page1), ['a', 'b']);
+        eq(page1.headers.get('X-Total-Count'), null);
+        eq(page1.headers.get('Link'), `<${link('fby_after', 'b')}>; rel="next"`);
+      });
+
+      it(`should return no entries of the ${view} after the last key or before the first`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'c', 'd', 'e']));
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+        for (const cursor of ['fby_after=%5B%22e%22%5D', 'fby_before=%5B%22a%22%5D']) {
+          const response = await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2&${cursor}`);
+          eq(response.status, 200, cursor);
+          deq(await response.json(), [], cursor);
+          eq(response.headers.get('X-Total-Count'), null, cursor);
+          eq(response.headers.get('Link'), null, cursor);
+        }
+      });
+
+      it(`should start the ${view} after a key that no entry has`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, setRates(['a', 'b', 'd', 'e']));
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+
+        deq(await getTypes(await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_after=%5B%22c%22%5D`)), ['d', 'e']);
+        deq(await getTypes(await get(`${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}&fby_page_size=2&fby_before=%5B%22c%22%5D`)), ['a', 'b']);
       });
 
       it(`should count and page the ${view} after applying a key filter`, async (t) => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
         const changeSetId = await getChangeSetId('2020 Rates');
-        const base = `/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&park_code=DC&fby_page_size=2`;
-        const link = (page) => `/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&fby_page=${page}&fby_page_size=2&park_code=DC`;
+        const link = (name, key) => `/entities/rate/v1/${view}?${name}=${encodeURIComponent(JSON.stringify(key))}&fby_change_set_id=${changeSetId}&fby_page_size=2&park_code=DC`;
 
-        const response = await get(`${base}&fby_page=2`);
-        eq((await response.json()).length, 1);
-        eq(response.headers.get('X-Total-Count'), '3');
-        eq(response.headers.get('Link'), `<${link(1)}>; rel="prev"`);
+        const first = await get(`/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}&park_code=DC&fby_page_size=2`);
+        eq((await first.json()).length, 2);
+        eq(first.headers.get('X-Total-Count'), '3');
+        eq(first.headers.get('Link'), `<${link('fby_after', ['DC', 'Guests', 'B'])}>; rel="next"`);
+
+        const last = await get(link('fby_after', ['DC', 'Guests', 'B']));
+        deq((await last.json()).map((entry) => (entry.record ?? entry).season_type), ['Owners']);
+        eq(last.headers.get('Link'), `<${link('fby_before', ['DC', 'Owners', 'A'])}>; rel="prev"`);
       });
+
+      it(`should page the ${view} in the order of a key of several fields`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES, CHANGE_RATES);
+        const changeSetId = await getChangeSetId(view === 'aggregate' ? '2021 Rates' : '2020 Rates');
+        const route = `/entities/rate/v1/${view}?fby_change_set_id=${changeSetId}`;
+        const whole = await (await get(route)).json();
+        eq(whole.length, view === 'aggregate' ? 5 : 4);
+
+        const { forwards, backwards } = await walk(`${route}&fby_page_size=1`);
+        deq(forwards, whole);
+        deq(backwards, whole.toReversed());
+      });
+
+      for (const { type, name = type, values } of KEY_TYPES) {
+        it(`should page the ${view} by a key field of type ${name} in the order of the type`, async (t) => {
+          await filby.applyYaml(t.name, addKeyed(type, values));
+          const route = `/entities/keyed/v1/${view}?fby_change_set_id=${await getChangeSetId('Keyed')}&fby_page_size=1`;
+          const notes = values.map((_, index) => `n${index}`);
+
+          const { forwards, backwards } = await walk(route);
+          deq(forwards.map((entry) => (entry.record ?? entry).note), notes);
+          deq(backwards.map((entry) => (entry.record ?? entry).note), notes.toReversed());
+        });
+      }
 
       it(`should return 100 entries of the ${view} by default and 1000 at most`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(Array.from({ length: 1001 }, (_, index) => `r${String(index).padStart(4, '0')}`)));
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}`;
 
         const byDefault = await get(base);
         const first = await getTypes(byDefault);
@@ -538,30 +647,31 @@ describe('Entity data', () => {
         eq(first[0], 'r0000');
         eq(first[99], 'r0099');
         eq(byDefault.headers.get('X-Total-Count'), '1001');
-        eq(byDefault.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+        eq(byDefault.headers.get('Link'), `<${VAT_RATE}/${view}?fby_after=%5B%22r0099%22%5D&fby_change_set_id=${changeSetId}>; rel="next"`);
 
         const reduced = await get(`${base}&fby_page_size=1001`);
         eq((await getTypes(reduced)).length, 1000);
         eq(reduced.headers.get('X-Total-Count'), '1001');
-        eq(reduced.headers.get('Link'), `<${base}&fby_page=2&fby_page_size=1001>; rel="next"`);
+        eq(reduced.headers.get('Link'), `<${VAT_RATE}/${view}?fby_after=%5B%22r0999%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=1001>; rel="next"`);
 
-        const last = await get(`${base}&fby_page_size=1001&fby_page=2`);
+        const last = await get(`${base}&fby_page_size=1001&fby_after=%5B%22r0999%22%5D`);
         deq(await getTypes(last), ['r1000']);
       });
 
       it(`should return at most the configured number of entries of the ${view}`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, setRates(['r0', 'r1', 'r2', 'r3', 'r4']));
-        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+        const changeSetId = await getChangeSetId('2020 VAT Rates');
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${changeSetId}`;
 
         await withFilby({ admin: { entityPageMax: 2 } }, async (capped) => {
           const byDefault = await capped.fetchAdmin(new Request(`http://localhost${base}`));
           deq(await getTypes(byDefault), ['r0', 'r1']);
           eq(byDefault.headers.get('X-Total-Count'), '5');
-          eq(byDefault.headers.get('Link'), `<${base}&fby_page=2>; rel="next"`);
+          eq(byDefault.headers.get('Link'), `<${VAT_RATE}/${view}?fby_after=%5B%22r1%22%5D&fby_change_set_id=${changeSetId}>; rel="next"`);
 
-          const reduced = await capped.fetchAdmin(new Request(`http://localhost${base}&fby_page_size=4&fby_page=3`));
+          const reduced = await capped.fetchAdmin(new Request(`http://localhost${base}&fby_page_size=4&fby_after=%5B%22r3%22%5D`));
           deq(await getTypes(reduced), ['r4']);
-          eq(reduced.headers.get('Link'), `<${base}&fby_page=2&fby_page_size=4>; rel="prev"`);
+          eq(reduced.headers.get('Link'), `<${VAT_RATE}/${view}?fby_before=%5B%22r4%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=4>; rel="prev"`);
         });
 
         await withFilby({ admin: { entityPageMax: 1500 } }, async (raised) => {
@@ -570,30 +680,101 @@ describe('Entity data', () => {
         });
       });
 
-      it(`should respond with 400 for a page or page size of the ${view} that is not a positive integer`, async (t) => {
+      it(`should respond with 400 for a page size of the ${view} that is not a positive integer`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
         const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
 
-        for (const parameter of ['fby_page', 'fby_page_size']) {
-          for (const value of ['0', '-1', '1.5', 'two', '']) {
-            const response = await get(`${base}&${parameter}=${value}`);
-            eq(response.status, 400, `${parameter}=${value}`);
-            deq(await response.json(), { error: `Query parameter '${parameter}' must be a positive integer` }, `${parameter}=${value}`);
+        for (const value of ['0', '-1', '1.5', 'two', '']) {
+          const response = await get(`${base}&fby_page_size=${value}`);
+          eq(response.status, 400, value);
+          deq(await response.json(), { error: "Query parameter 'fby_page_size' must be a positive integer" }, value);
+        }
+      });
+
+      it(`should respond with 400 for a page of the ${view} asked for by number`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        for (const value of ['1', '2', '']) {
+          const response = await get(`${base}&fby_page=${value}`);
+          eq(response.status, 400, value);
+          deq(await response.json(), { error: "Query parameter 'fby_page' is not supported. Follow the Link header to the next page" }, value);
+        }
+      });
+
+      it(`should respond with 400 for a key to page the ${view} from that is not a JSON array with a string for each key field`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES);
+        const base = `/entities/rate/v1/${view}?fby_change_set_id=${await getChangeSetId('2020 Rates')}`;
+
+        for (const name of ['fby_after', 'fby_before']) {
+          for (const value of ['', 'DC', '"DC"', '{}', '["DC","Guests"]', '["DC","Guests","A","B"]', '["DC","Guests",1]', '["DC","Guests",null]']) {
+            const response = await get(`${base}&${name}=${encodeURIComponent(value)}`);
+            eq(response.status, 400, `${name}=${value}`);
+            deq(await response.json(), { error: `Query parameter '${name}' must be a JSON array of 3 strings, one for each key field of entity 'rate v1'` }, `${name}=${value}`);
           }
         }
       });
 
-      it(`should respond with 400 for a change set id, page or page size of the ${view} that is repeated`, async (t) => {
+      it(`should respond with 400 for a key to page the ${view} from that cannot be converted to the type of its key field`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_PARK_CHANGE_SET);
+        const base = `/entities/season/v1/${view}?fby_change_set_id=${await getChangeSetId('2019 Parks')}`;
+
+        for (const name of ['fby_after', 'fby_before']) {
+          const response = await get(`${base}&${name}=${encodeURIComponent('["DC","Guests","soon"]')}`);
+          eq(response.status, 400, name);
+          match((await response.json()).error, /soon/, name);
+        }
+      });
+
+      it(`should respond with 400 for keys to page the ${view} both after and before`, async (t) => {
+        await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
+        const base = `${VAT_RATE}/${view}?fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+
+        const response = await get(`${base}&fby_after=%5B%22reduced%22%5D&fby_before=%5B%22zero%22%5D`);
+        eq(response.status, 400);
+        deq(await response.json(), { error: "Query parameter 'fby_after' cannot be combined with 'fby_before'" });
+      });
+
+      it(`should respond with 400 for a change set id, key to page from or page size of the ${view} that is repeated`, async (t) => {
         await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
         const pinned = `fby_change_set_id=${await getChangeSetId('2020 VAT Rates')}`;
+        const key = '%5B%22reduced%22%5D';
 
-        for (const [name, query] of [['fby_change_set_id', `${pinned}&${pinned}`], ['fby_page', `${pinned}&fby_page=1&fby_page=1`], ['fby_page_size', `${pinned}&fby_page_size=1&fby_page_size=2`]]) {
+        for (const [name, query] of [['fby_change_set_id', `${pinned}&${pinned}`], ['fby_after', `${pinned}&fby_after=${key}&fby_after=${key}`], ['fby_before', `${pinned}&fby_before=${key}&fby_before=${key}`], ['fby_page_size', `${pinned}&fby_page_size=1&fby_page_size=2`]]) {
           const response = await get(`${VAT_RATE}/${view}?${query}`);
           eq(response.status, 400, query);
           deq(await response.json(), { error: `Query parameter '${name}' must not be repeated` }, query);
         }
       });
     }
+
+    it('should page the aggregate through records that later change sets set and deleted', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES, CHANGE_RATES);
+      const changeSetId = await getChangeSetId('2021 Rates');
+
+      const { forwards } = await walk(`/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_page_size=2`);
+      deq(forwards, [
+        { park_code: 'DC', season_type: 'Guests', band: 'A', amount: '120.00' },
+        { park_code: 'DC', season_type: 'Guests', band: 'B', amount: '85.00' },
+        { park_code: 'DC', season_type: 'Owners', band: 'B', amount: '95.00' },
+        { park_code: 'KC', season_type: 'Guests', band: 'A', amount: '70.00' },
+        { park_code: 'PV', season_type: 'Guests', band: 'A', amount: '100.00' },
+      ]);
+    });
+
+    it('should give each entry of a later page of the delta the record as it stood before', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES, CHANGE_RATES);
+      const changeSetId = await getChangeSetId('2021 Rates');
+
+      const { forwards, backwards } = await walk(`/entities/rate/v1/delta?fby_change_set_id=${changeSetId}&fby_page_size=1`);
+      deq(forwards, [
+        { action: 'SET', record: { park_code: 'DC', season_type: 'Guests', band: 'B', amount: '85.00' }, previous: { park_code: 'DC', season_type: 'Guests', band: 'B', amount: '80.00' } },
+        { action: 'DELETE', record: { park_code: 'DC', season_type: 'Owners', band: 'A' }, previous: { park_code: 'DC', season_type: 'Owners', band: 'A', amount: '90.00' } },
+        { action: 'SET', record: { park_code: 'DC', season_type: 'Owners', band: 'B', amount: '95.00' }, previous: null },
+        { action: 'SET', record: { park_code: 'KC', season_type: 'Guests', band: 'A', amount: '70.00' }, previous: null },
+      ]);
+      deq(backwards, forwards.toReversed());
+    });
 
     it('should include the base path in the Link header', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_CHANGE_SET_1);
@@ -602,8 +783,76 @@ describe('Entity data', () => {
 
       const response = await get(base, { basePath: '/admin' });
       eq(response.status, 200);
-      eq(response.headers.get('Link'), `</admin${VAT_RATE}/aggregate?fby_change_set_id=${changeSetId}&fby_page=2&fby_page_size=1>; rel="next"`);
+      eq(response.headers.get('Link'), `</admin${VAT_RATE}/aggregate?fby_after=%5B%22reduced%22%5D&fby_change_set_id=${changeSetId}&fby_page_size=1>; rel="next"`);
     });
+
+    for (const size of [1, 2, 4]) {
+      it(`should page the aggregate ${size} to a page in key order when its function returns the records in another order`, async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_RATES, CHANGE_RATES);
+        const route = `/entities/rate/v1/aggregate?fby_change_set_id=${await getChangeSetId('2021 Rates')}`;
+        const whole = await (await get(route)).json();
+        eq(whole.length, 5);
+        await reverseAggregate('get_rate_v1_aggregate', 'park_code DESC, season_type DESC, band DESC');
+
+        const { forwards, backwards } = await walk(`${route}&fby_page_size=${size}`);
+        deq(forwards, whole);
+        deq(backwards, whole.toReversed());
+      });
+    }
+
+    for (const { key, setUp, entity, description, fn, after, first, middle } of FAST_PAGES) {
+      for (const [where, cursor, statements, expected] of [['first', '', 3, first], ['middle', `&fby_after=${encodeURIComponent(JSON.stringify(after))}`, 2, middle]]) {
+        it(`should read the ${where} page of an aggregate with ${key} once, because its function returns the records in key order`, async (t) => {
+          await filby.applyYaml(t.name, ...setUp);
+          const route = `/entities/${encodeURIComponent(entity)}/v1/aggregate?fby_change_set_id=${await getChangeSetId(description)}&fby_page_size=2${cursor}`;
+          const issued = watchStatements(t);
+
+          const page = await (await get(route)).json();
+
+          deq(page.map((record) => Object.values(record).slice(0, after.length)), expected);
+          const onFunction = issued.filter((text) => text.includes(fn));
+          eq(onFunction.length, statements, `Paging found the records of ${fn} out of key order and read the page again by ORDER BY key LIMIT:\n${onFunction.join('\n')}`);
+        });
+      }
+    }
+
+    function watchStatements(t) {
+      const { query } = pg.Client.prototype;
+      const issued = [];
+      t.mock.method(pg.Client.prototype, 'query', function watch(...args) {
+        issued.push(typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '');
+        return query.apply(this, args);
+      });
+      return issued;
+    }
+
+    function reverseAggregate(fn, order) {
+      return filby.withTransaction(async (tx) => {
+        const { rows: [{ result }] } = await tx.query('SELECT pg_get_function_result($1::regproc) AS result', [fn]);
+        await tx.query(`ALTER FUNCTION ${fn} RENAME TO ${fn}_in_key_order`);
+        await tx.query(`CREATE FUNCTION ${fn}(p_change_set_id INTEGER) RETURNS ${result} AS $$ SELECT * FROM ${fn}_in_key_order(p_change_set_id) ORDER BY ${order} $$ LANGUAGE sql STABLE`);
+      });
+    }
+
+    async function walk(route) {
+      const forwards = [];
+      const backwards = [];
+      let last;
+      for (let next = route; next; next = linkOf(last, 'next')) {
+        last = await get(next);
+        forwards.push(...await last.clone().json());
+      }
+      backwards.push(...(await last.json()).toReversed());
+      for (let prev = linkOf(last, 'prev'); prev; prev = linkOf(last, 'prev')) {
+        last = await get(prev);
+        backwards.push(...(await last.clone().json()).toReversed());
+      }
+      return { forwards, backwards };
+    }
+
+    function linkOf(response, rel) {
+      return response.headers.get('Link')?.split(', ').map((entry) => entry.match(/^<(.*)>; rel="(.*)"$/)).find((found) => found[2] === rel)?.[1];
+    }
   });
 
   describe('CSV', () => {
@@ -631,16 +880,16 @@ describe('Entity data', () => {
       const changeSetId = await getChangeSetId('2020 Rates');
 
       const aggregate = `/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&park_code=DC&fby_page_size=2`;
-      const link = (page) => `/entities/rate/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&fby_page=${page}&fby_page_size=2&park_code=DC`;
+      const link = (name, key) => `/entities/rate/v1/aggregate?${name}=${encodeURIComponent(JSON.stringify(key))}&fby_change_set_id=${changeSetId}&fby_format=csv&fby_page_size=2&park_code=DC`;
       const records = await get(aggregate);
       eq(await records.text(), 'park_code,season_type,band,amount\r\nDC,Guests,A,120.00\r\nDC,Guests,B,80.00\r\n');
       eq(records.headers.get('X-Total-Count'), '3');
-      eq(records.headers.get('Link'), `<${link(2)}>; rel="next"`);
+      eq(records.headers.get('Link'), `<${link('fby_after', ['DC', 'Guests', 'B'])}>; rel="next"`);
 
-      const last = await get(`${aggregate}&fby_page=2`);
+      const last = await get(link('fby_after', ['DC', 'Guests', 'B']));
       eq(await last.text(), 'park_code,season_type,band,amount\r\nDC,Owners,A,90.00\r\n');
-      eq(last.headers.get('X-Total-Count'), '3');
-      eq(last.headers.get('Link'), `<${link(1)}>; rel="prev"`);
+      eq(last.headers.get('X-Total-Count'), null);
+      eq(last.headers.get('Link'), `<${link('fby_before', ['DC', 'Owners', 'A'])}>; rel="prev"`);
     });
 
     it('should write values as a projection served as CSV writes them', async (t) => {
@@ -869,7 +1118,8 @@ describe('Entity data', () => {
         { name: 'version', required: true },
         { name: 'fby_change_set_id', required: true },
         { name: 'key', required: undefined },
-        { name: 'fby_page', required: undefined },
+        { name: 'fby_after', required: undefined },
+        { name: 'fby_before', required: undefined },
         { name: 'fby_page_size', required: undefined },
       ];
       for (const view of VIEWS) {
@@ -994,6 +1244,15 @@ describe('Entity data', () => {
 
 function setRates(types) {
   return addChangeSet('2020 VAT Rates', '2020-04-05T00:00:00.000Z', [{ entity: 'VAT Rate', version: 1, action: 'SET', data: types.map((type, index) => ({ type, rate: index })) }]);
+}
+
+function addKeyed(type, values) {
+  const records = values.map((id, index) => ({ id, note: `n${index}` })).toReversed();
+  return YAML.stringify([
+    { operation: 'ADD_ENUM', name: 'grade', values: ['Gold', 'Bronze', 'Silver'] },
+    { operation: 'ADD_ENTITY', name: 'keyed', version: 1, fields: { id: type, note: 'TEXT' }, key: ['id'] },
+    { operation: 'ADD_CHANGE_SET', description: 'Keyed', effective: '2020-01-01T00:00:00.000Z', changes: [{ entity: 'keyed', version: 1, action: 'SET', data: records }] },
+  ]);
 }
 
 function addChangeSet(description, effective, changes) {

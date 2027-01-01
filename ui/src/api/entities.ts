@@ -1,9 +1,11 @@
 import type { Part } from '../address';
 import type { Document, EntityChangeSet, EntityDeclaration, EntitySummary, ProjectionPaging } from '../types';
 import type { Answer, Rows } from '../workbook/check';
-import { adminUrl, getJson, getPage, parseJson, parseRows, post } from './http';
+import { adminUrl, get, getJson, parseJson, parseLink, parseRows, post } from './http';
 
 type OpenApi = { paths?: Record<string, { get?: { parameters?: { name: string; schema?: { default?: number; maximum?: number } }[] } }> };
+
+export type Records = { body: string; total: number | undefined; before: string | undefined; after: string | undefined };
 
 const AGGREGATE = '/entities/{name}/v{version}/aggregate';
 
@@ -33,10 +35,10 @@ async function getPageSizeSchema(server: string) {
   return paths?.[AGGREGATE]?.get?.parameters?.find(({ name }) => name === 'fby_page_size')?.schema;
 }
 
-export async function getAggregatePage(server: string, name: string, version: number, changeSetId: number, page: number, size: number, signal?: AbortSignal) {
-  const query = new URLSearchParams({ fby_page: String(page), fby_page_size: String(size) });
-  const { body, total } = await getPage(recordsUrl(server, name, version, 'aggregate', changeSetId, query), signal);
-  return { records: parseRows<Document>(body), total };
+export async function getAggregatePage(server: string, name: string, version: number, changeSetId: number, after: string | undefined, size: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({ ...(after !== undefined && { fby_after: after }), fby_page_size: String(size) });
+  const { body, total, after: next } = await getRecords(recordsUrl(server, name, version, 'aggregate', changeSetId, query), signal);
+  return { records: parseRows<Document>(body), total, next };
 }
 
 export async function preprocessRows(server: string, name: string, version: number, rows: Rows) {
@@ -44,8 +46,15 @@ export async function preprocessRows(server: string, name: string, version: numb
   return parseJson<Answer>(await response.text());
 }
 
-export function getRecords(url: string) {
-  return getPage(url);
+export async function getRecords(url: string, signal?: AbortSignal): Promise<Records> {
+  const response = await get(url, signal);
+  const links = parseLink(response.headers.get('Link'));
+  const count = response.headers.get('X-Total-Count');
+  return { body: await response.text(), total: count === null ? undefined : Number(count), before: keyIn(links.prev, 'fby_before'), after: keyIn(links.next, 'fby_after') };
+}
+
+function keyIn(link: string | undefined, name: string) {
+  return (link === undefined ? null : new URL(link, location.origin).searchParams.get(name)) ?? undefined;
 }
 
 export function recordsUrl(server: string, name: string, version: number, part: Part, changeSetId: number, query: URLSearchParams) {

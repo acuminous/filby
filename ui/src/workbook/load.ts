@@ -5,11 +5,11 @@ export const IN_FLIGHT = 4;
 export const ATTEMPTS = 3;
 export const LOADS = 3;
 
-export type RecordsPage = { records: Document[]; total: number };
+export type RecordsPage = { records: Document[]; total: number | undefined; next: string | undefined };
 
 export type Source = {
   base: (signal: AbortSignal) => Promise<number | null>;
-  page: (changeSetId: number, page: number, size: number, signal: AbortSignal) => Promise<RecordsPage>;
+  page: (changeSetId: number, after: string | undefined, size: number, signal: AbortSignal) => Promise<RecordsPage>;
 };
 
 export type Run = <T>(task: () => Promise<T>) => Promise<T>;
@@ -69,47 +69,17 @@ async function loadOnce({ source, limit, pageSize, open, run, onProgress, signal
 type RowsOptions = Pick<LoadOptions, 'source' | 'limit' | 'pageSize' | 'run' | 'onProgress' | 'signal'> & { base: number; sheet: Sheet };
 
 async function loadRows({ source, base, limit, pageSize, sheet, run, onProgress, signal }: RowsOptions): Promise<'loaded' | 'moved' | { status: 'refused'; total: number }> {
-  const stopped = new AbortController();
-  const stop = () => stopped.abort();
-  signal.addEventListener('abort', stop);
-  try {
-    const read = (page: number, size: number) => run(() => tried(() => source.page(base, page, size, stopped.signal), stopped.signal));
-    const first = await read(1, pageSize);
-    const { total } = first;
-    if (total > limit) return { status: 'refused', total };
-    const size = first.records.length;
-    const held = new Map<number, Document[]>([[1, first.records]]);
-    let next = 1;
-    let moved = false;
-    const place = () => {
-      for (let records = held.get(next); records; records = held.get(next)) {
-        sheet.append(records);
-        held.delete(next++);
-      }
-      onProgress({ loaded: sheet.size, total });
-    };
-    place();
-    const pages = size > 0 && size < total ? Math.ceil(total / size) : 1;
-    const rest = Array.from({ length: pages - 1 }, async (_, index) => {
-      const page = await read(index + 2, size);
-      if (page.total !== total) {
-        moved = true;
-        stop();
-        return;
-      }
-      held.set(index + 2, page.records);
-      place();
-    });
-    const halted = new Promise<void>((resolve) => stopped.signal.addEventListener('abort', () => resolve()));
-    await Promise.race([Promise.all(rest), halted]).catch((err) => {
-      stop();
-      if (!moved) throw err;
-    });
-    signal.throwIfAborted();
-    return moved || sheet.size !== total ? 'moved' : 'loaded';
-  } finally {
-    signal.removeEventListener('abort', stop);
+  const read = (after: string | undefined) => run(() => tried(() => source.page(base, after, pageSize, signal), signal));
+  const first = await read(undefined);
+  const total = first.total ?? first.records.length;
+  if (total > limit) return { status: 'refused', total };
+  for (let page = first; ; page = await read(page.next)) {
+    sheet.append(page.records);
+    onProgress({ loaded: sheet.size, total });
+    if (page.next === undefined || sheet.size > total) break;
   }
+  signal.throwIfAborted();
+  return sheet.size === total ? 'loaded' : 'moved';
 }
 
 async function tried<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {

@@ -4,12 +4,16 @@ import { type LoadOptions, type Loaded, Moved, type Progress, type RecordsPage, 
 import type { Document } from '../../src/types';
 import { CODE, emptySheet } from './fixtures';
 
-type Asked = { changeSetId: number; page: number; size: number; signal: AbortSignal; answer: (page: RecordsPage) => void; fail: (err: Error) => void };
+type Asked = { changeSetId: number; after: string | undefined; size: number; signal: AbortSignal; answer: (page: RecordsPage) => void; fail: (err: Error) => void };
 
 const FAILED = new Error('Server could not be reached');
 
 function records(from: number, count: number): Document[] {
   return Array.from({ length: count }, (_, index) => ({ Code: `P${String(from + index).padStart(3, '0')}`, Season: 2026, Name: `Park ${from + index}` }));
+}
+
+function page(from: number, count: number, total?: number, next?: string): RecordsPage {
+  return { records: records(from, count), total, next };
 }
 
 function harness(bases: (number | null)[], overrides: Partial<LoadOptions> = {}) {
@@ -20,7 +24,7 @@ function harness(bases: (number | null)[], overrides: Partial<LoadOptions> = {})
   let baseReads = 0;
   const source = {
     base: async () => bases[Math.min(baseReads++, bases.length - 1)] ?? null,
-    page: (changeSetId: number, page: number, size: number, signal: AbortSignal) => new Promise<RecordsPage>((answer, fail) => asked.push({ changeSetId, page, size, signal, answer, fail })),
+    page: (changeSetId: number, after: string | undefined, size: number, signal: AbortSignal) => new Promise<RecordsPage>((answer, fail) => asked.push({ changeSetId, after, size, signal, answer, fail })),
   };
   const open = () => {
     const sheet = emptySheet();
@@ -32,9 +36,9 @@ function harness(bases: (number | null)[], overrides: Partial<LoadOptions> = {})
     (loaded): Loaded | Error => loaded,
     (err: Error) => err,
   );
-  const request = async (page: number, nth = 1) => {
-    await expect.poll(() => asked.filter((each) => each.page === page).length).toBeGreaterThanOrEqual(nth);
-    return asked.filter((each) => each.page === page)[nth - 1] as Asked;
+  const request = async (after?: string, nth = 1) => {
+    await expect.poll(() => asked.filter((each) => each.after === after).length).toBeGreaterThanOrEqual(nth);
+    return asked.filter((each) => each.after === after)[nth - 1] as Asked;
   };
   return { asked, progress, opened, controller, settled, request, baseReads: () => baseReads };
 }
@@ -47,9 +51,9 @@ function codes(loaded: Loaded | Error) {
 describe('loadSheet', () => {
   it('asks for the first page at the size it was given, pinned to the change set in force', async () => {
     const { request, settled } = harness([7]);
-    const first = await request(1);
+    const first = await request();
     expect({ changeSetId: first.changeSetId, size: first.size }).toEqual({ changeSetId: 7, size: 1000 });
-    first.answer({ records: records(1, 3), total: 3 });
+    first.answer(page(1, 3, 3));
     const loaded = await settled;
     expect(codes(loaded)).toEqual(['P001', 'P002', 'P003']);
     expect(loaded).toMatchObject({ status: 'loaded', base: 7 });
@@ -57,64 +61,57 @@ describe('loadSheet', () => {
 
   it('finishes the sheet only when every row has loaded', async () => {
     const { request, opened, settled } = harness([7]);
-    const first = await request(1);
+    const first = await request();
     expect(opened[0]?.loading).toBe(true);
-    first.answer({ records: records(1, 1), total: 1 });
+    first.answer(page(1, 1, 1));
     await settled;
     expect(opened[0]?.loading).toBe(false);
   });
 
-  it('asks for every later page at the size the server gave the first, at the same change set', async () => {
+  it('asks for each later page after the key the page before gave, at the same size and change set', async () => {
     const { request, asked, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 35 });
-    for (const page of [2, 3, 4]) (await request(page)).answer({ records: records((page - 1) * 10 + 1, page === 4 ? 5 : 10), total: 35 });
-    expect(codes(await settled)).toHaveLength(35);
-    expect(asked.map(({ changeSetId, page, size }) => ({ changeSetId, page, size }))).toEqual([
-      { changeSetId: 7, page: 1, size: 1000 },
-      { changeSetId: 7, page: 2, size: 10 },
-      { changeSetId: 7, page: 3, size: 10 },
-      { changeSetId: 7, page: 4, size: 10 },
+    (await request()).answer(page(1, 10, 35, 'P010'));
+    (await request('P010')).answer(page(11, 10, undefined, 'P020'));
+    (await request('P020')).answer(page(21, 10, undefined, 'P030'));
+    (await request('P030')).answer(page(31, 5));
+    expect(codes(await settled)).toEqual(records(1, 35).map(({ Code }) => Code));
+    expect(asked.map(({ changeSetId, after, size }) => ({ changeSetId, after, size }))).toEqual([
+      { changeSetId: 7, after: undefined, size: 1000 },
+      { changeSetId: 7, after: 'P010', size: 1000 },
+      { changeSetId: 7, after: 'P020', size: 1000 },
+      { changeSetId: 7, after: 'P030', size: 1000 },
     ]);
   });
 
-  it('keeps four requests in flight', async () => {
+  it('asks for one page at a time', async () => {
     const { request, asked, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 80 });
-    await request(5);
-    expect(asked.map(({ page }) => page)).toEqual([1, 2, 3, 4, 5]);
-    (await request(3)).answer({ records: records(21, 10), total: 80 });
-    await request(6);
-    expect(asked.map(({ page }) => page)).toEqual([1, 2, 3, 4, 5, 6]);
-    for (const page of [2, 4, 5, 6, 7, 8]) (await request(page)).answer({ records: records((page - 1) * 10 + 1, 10), total: 80 });
-    expect(codes(await settled)).toEqual(records(1, 80).map(({ Code }) => Code));
+    (await request()).answer(page(1, 10, 30, 'P010'));
+    const second = await request('P010');
+    expect(asked).toHaveLength(2);
+    second.answer(page(11, 10, undefined, 'P020'));
+    (await request('P020')).answer(page(21, 10));
+    expect(codes(await settled)).toHaveLength(30);
+    expect(asked).toHaveLength(3);
   });
 
-  it('shares its four requests with another load that uses the same queue', async () => {
-    const run = createQueue();
+  it('shares its requests with another load that uses the same queue', async () => {
+    const run = createQueue(1);
     const one = harness([7], { run });
+    const first = await one.request();
     const two = harness([7], { run });
-    (await one.request(1)).answer({ records: records(1, 10), total: 60 });
-    await one.request(4);
-    expect(one.asked.map(({ page }) => page)).toEqual([1, 2, 3, 4]);
-    expect(two.asked.map(({ page }) => page)).toEqual([1]);
+    await expect.poll(() => two.baseReads()).toBe(1);
+    expect(two.asked).toEqual([]);
+    first.answer(page(1, 10, 20, 'P010'));
+    await two.request();
+    expect(one.asked).toHaveLength(1);
   });
 
-  it('holds back a page that arrives before the one in front of it', async () => {
-    const { request, opened, progress, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 30 });
-    (await request(3)).answer({ records: records(21, 10), total: 30 });
-    await expect.poll(() => progress.at(-1)).toEqual({ loaded: 10, total: 30 });
-    expect(opened[0]?.size).toBe(10);
-    (await request(2)).answer({ records: records(11, 10), total: 30 });
-    expect(codes(await settled)).toEqual(records(1, 30).map(({ Code }) => Code));
-  });
-
-  it('reports the rows loaded so far and the total as pages are placed', async () => {
+  it('reports the rows loaded so far and the total as pages arrive', async () => {
     const { request, progress, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 25 });
-    (await request(2)).answer({ records: records(11, 10), total: 25 });
+    (await request()).answer(page(1, 10, 25, 'P010'));
+    (await request('P010')).answer(page(11, 10, undefined, 'P020'));
     await expect.poll(() => progress.at(-1)).toEqual({ loaded: 20, total: 25 });
-    (await request(3)).answer({ records: records(21, 5), total: 25 });
+    (await request('P020')).answer(page(21, 5));
     await settled;
     expect(progress).toEqual([
       { loaded: 0, total: undefined },
@@ -126,42 +123,40 @@ describe('loadSheet', () => {
 
   it('tries a failed page again', async () => {
     const { request, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 20 });
-    (await request(2)).fail(FAILED);
-    (await request(2, 2)).fail(FAILED);
-    (await request(2, 3)).answer({ records: records(11, 10), total: 20 });
+    (await request()).answer(page(1, 10, 20, 'P010'));
+    (await request('P010')).fail(FAILED);
+    (await request('P010', 2)).fail(FAILED);
+    (await request('P010', 3)).answer(page(11, 10));
     expect(codes(await settled)).toHaveLength(20);
   });
 
   it('tries a failed first page again', async () => {
     const { request, settled } = harness([7]);
-    (await request(1)).fail(FAILED);
-    (await request(1, 2)).answer({ records: records(1, 2), total: 2 });
+    (await request()).fail(FAILED);
+    (await request(undefined, 2)).answer(page(1, 2, 2));
     expect(codes(await settled)).toEqual(['P001', 'P002']);
   });
 
-  it('gives up when a page fails three times, and stops the pages still in flight', async () => {
+  it('gives up when a page fails three times', async () => {
     const { request, asked, opened, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 30 });
-    const third = await request(3);
-    for (const nth of [1, 2, 3]) (await request(2, nth)).fail(FAILED);
+    (await request()).answer(page(1, 10, 30, 'P010'));
+    for (const nth of [1, 2, 3]) (await request('P010', nth)).fail(FAILED);
     expect(await settled).toBe(FAILED);
-    expect(third.signal.aborted).toBe(true);
-    expect(asked.filter(({ page }) => page === 2)).toHaveLength(3);
+    expect(asked.filter(({ after }) => after === 'P010')).toHaveLength(3);
     expect(opened[0]?.loading).toBe(true);
   });
 
   it('does not open an entity with more rows than the limit, and asks for no more pages', async () => {
     const { request, asked, settled } = harness([7], { limit: 20 });
-    (await request(1)).answer({ records: records(1, 10), total: 21 });
+    (await request()).answer(page(1, 10, 21, 'P010'));
     expect(await settled).toEqual({ status: 'refused', total: 21 });
     expect(asked).toHaveLength(1);
   });
 
   it('opens an entity with exactly as many rows as the limit', async () => {
     const { request, settled } = harness([7], { limit: 20 });
-    (await request(1)).answer({ records: records(1, 10), total: 20 });
-    (await request(2)).answer({ records: records(11, 10), total: 20 });
+    (await request()).answer(page(1, 10, 20, 'P010'));
+    (await request('P010')).answer(page(11, 10));
     expect(codes(await settled)).toHaveLength(20);
   });
 
@@ -176,19 +171,19 @@ describe('loadSheet', () => {
 
   it('reads the change set in force again after the last page', async () => {
     const { request, baseReads, settled } = harness([7]);
-    const first = await request(1);
+    const first = await request();
     expect(baseReads()).toBe(1);
-    first.answer({ records: records(1, 1), total: 1 });
+    first.answer(page(1, 1, 1));
     await settled;
     expect(baseReads()).toBe(2);
   });
 
   it('loads again into a new sheet when another change set is in force after the last page', async () => {
     const { request, opened, settled } = harness([7, 9, 9]);
-    (await request(1)).answer({ records: records(1, 2), total: 2 });
-    const again = await request(1, 2);
+    (await request()).answer(page(1, 2, 2));
+    const again = await request(undefined, 2);
     expect(again.changeSetId).toBe(9);
-    again.answer({ records: records(5, 3), total: 3 });
+    again.answer(page(5, 3, 3));
     const loaded = await settled;
     expect(codes(loaded)).toEqual(['P005', 'P006', 'P007']);
     expect(loaded).toMatchObject({ base: 9 });
@@ -196,29 +191,36 @@ describe('loadSheet', () => {
     expect(opened[0]?.loading).toBe(true);
   });
 
-  it('loads again when a later page reports a different total, and stops the pages still in flight', async () => {
+  it('loads again when the pages end with fewer rows than the first page counted', async () => {
     const { request, settled } = harness([7, 7, 7, 7]);
-    (await request(1)).answer({ records: records(1, 10), total: 30 });
-    const third = await request(3);
-    (await request(2)).answer({ records: records(11, 10), total: 31 });
-    const again = await request(1, 2);
-    expect(third.signal.aborted).toBe(true);
-    again.answer({ records: records(1, 4), total: 4 });
+    (await request()).answer(page(1, 10, 30, 'P010'));
+    (await request('P010')).answer(page(11, 10));
+    (await request(undefined, 2)).answer(page(1, 4, 4));
     expect(codes(await settled)).toHaveLength(4);
+  });
+
+  it('loads again when the pages hold more rows than the first page counted, and asks for no more of them', async () => {
+    const { request, asked, settled } = harness([7, 7, 7, 7]);
+    (await request()).answer(page(1, 10, 15, 'P010'));
+    (await request('P010')).answer(page(11, 10, undefined, 'P020'));
+    (await request(undefined, 2)).answer(page(1, 4, 4));
+    expect(codes(await settled)).toHaveLength(4);
+    expect(asked.map(({ after }) => after)).toEqual([undefined, 'P010', undefined]);
   });
 
   it('gives up when the rows in force move on every one of three loads', async () => {
     const { request, settled } = harness([1, 2, 3, 4, 5, 6, 7]);
-    for (const nth of [1, 2, 3]) (await request(1, nth)).answer({ records: records(1, 1), total: 1 });
+    for (const nth of [1, 2, 3]) (await request(undefined, nth)).answer(page(1, 1, 1));
     expect(await settled).toBeInstanceOf(Moved);
   });
 
-  it('stops the pages in flight and never finishes the sheet when it is aborted', async () => {
+  it('stops the page in flight and never finishes the sheet when it is aborted', async () => {
     const { request, controller, opened, settled } = harness([7]);
-    (await request(1)).answer({ records: records(1, 10), total: 30 });
-    const second = await request(2);
+    (await request()).answer(page(1, 10, 30, 'P010'));
+    const second = await request('P010');
     controller.abort();
     expect(second.signal.aborted).toBe(true);
+    second.fail(FAILED);
     expect(await settled).toBeInstanceOf(Error);
     expect(opened[0]?.loading).toBe(true);
     expect(opened[0]?.size).toBe(10);
