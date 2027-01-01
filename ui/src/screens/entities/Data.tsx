@@ -2,7 +2,7 @@ import { ArrowUpRight } from 'lucide-preact';
 import { useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 
-import { PARTS, VIEWS, arrange, keyQuery, partIn, recordsQuery, viewIn, withPart, withView } from '../../address';
+import { KEYS, PARTS, VIEWS, arrange, keyQuery, partIn, recordsQuery, viewIn, withPart, withView } from '../../address';
 import { getEntityChangeSets, getEntityPaging, getRecords, recordsUrl } from '../../api/entities';
 import { ApiError, parseRows } from '../../api/http';
 import { getOrigin } from '../../api/releases';
@@ -23,10 +23,11 @@ import { useEntity, useLists, useMatchingChangeSets, versionsOf } from '../../mo
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { entityDataPath, entityPath, parseVersion } from '../../routes';
 import { useServer } from '../../server';
-import type { EntityChangeSet, EntityDeclaration, ProjectionParameter, Server } from '../../types';
+import type { EntityChangeSet, EntityDeclaration, ProjectionPaging, ProjectionParameter, Server } from '../../types';
 import { Aggregate, Delta } from './Records';
 
 const PAGING = { pageSize: 100, pageMax: 1000 };
+const PLACE = ['fby_page', ...KEYS];
 const NONE = { set: 0, deleted: 0 };
 const ORIGIN_TIMEOUT = 10000;
 const WEB_ADDRESS = /^https?:\/\//i;
@@ -80,6 +81,10 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
     const read = await getRecords(url);
     return { ...read, rows: view === 'csv' ? [] : parseRows<never>(read.body) };
   }, url);
+  const turned = KEYS.some((key) => query.has(key));
+  const number = turned ? Math.max(Number(query.get('fby_page')) || 1, 1) : 1;
+  const firstUrl = recordsUrl(server.id, name, version, part, changeSetId, recordsQuery(first(query), parameters));
+  const count = useResource(async () => (turned ? (await getRecords(firstUrl).catch(() => undefined))?.total : undefined), turned ? firstUrl : '');
   const limits = useResource(async () => (await getEntityPaging(server.id).catch(() => undefined)) ?? PAGING, server.id);
   const matching = useMatchingChangeSets(server.id, entity, changeSets, keyQuery(query, parameters));
 
@@ -89,14 +94,18 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
     for (const key of keys) next.delete(key);
     return next;
   };
-  const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without('fby_page'), parameter, values)));
-  const turn = (number: number) => {
-    const next = without('fby_page');
-    if (number > 1) next.set('fby_page', String(number));
+  const filter = (parameter: ProjectionParameter, values: string[]) => route(at(withFilter(without(...PLACE), parameter, values)));
+  const turn = (to: number) => {
+    const next = without(...PLACE);
+    const [name, key] = page.status !== 'ready' ? [] : to > number ? ['fby_after', page.data.after] : ['fby_before', page.data.before];
+    if (to > 1 && name && key !== undefined) {
+      next.set(name, key);
+      next.set('fby_page', String(to));
+    }
     route(at(next));
   };
   const resize = (size: number | undefined) => {
-    const next = without('fby_page', 'fby_page_size');
+    const next = without(...PLACE, 'fby_page_size');
     if (size) next.set('fby_page_size', String(size));
     route(at(next));
   };
@@ -106,15 +115,16 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
   const read = useResource(async () => (file === undefined ? undefined : getOrigin(server.id, file, server.releases?.retryInterval ?? ORIGIN_TIMEOUT).catch(() => undefined)), `${server.id}/${file ?? ''}`);
   const origin = read.status === 'ready' ? read.data : undefined;
   const reissue = changeSets.find(({ reissuedFrom }) => reissuedFrom === changeSetId);
-  const counted = page.status === 'ready' && matching.status === 'ready' ? countsOf(matching.data, shown ?? reissue, page.data.total) : undefined;
+  const total = page.status === 'ready' && count.status === 'ready' ? (page.data.total ?? count.data) : undefined;
+  const counted = page.status === 'ready' && count.status === 'ready' && matching.status === 'ready' ? countsOf(matching.data, shown ?? reissue, total) : undefined;
   const fields = carriedAt(entity.fields, changeSetId);
   return (
     <>
       <div class="documents-bar">
-        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(without('fby_page'), id)} />
+        <ChangeSetPicker changeSets={changeSets} current={changeSetId} live={resolveChangeSet(changeSets, new Date())?.id} href={(id) => at(without(...PLACE), id)} />
         <span class="spacer" />
         {part === 'aggregate' && <ViewSwitch views={VIEWS} view={view} href={(other) => at(withView(query, other))} />}
-        <ViewSwitch label="Data" views={PARTS} view={part} href={(other) => at(withPart(without('fby_page', 'fby_view'), other))} />
+        <ViewSwitch label="Data" views={PARTS} view={part} href={(other) => at(withPart(without(...PLACE, 'fby_view'), other))} />
       </div>
       {shown && (
         <dl class="change-set-details">
@@ -173,17 +183,17 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
       </div>
       {!shown && reissue && (
         <p class="documents-note">
-          Re-issued as <a href={at(without('fby_page'), reissue.id)}>change set {reissue.id}</a>
+          Re-issued as <a href={at(without(...PLACE), reissue.id)}>change set {reissue.id}</a>
         </p>
       )}
-      {(page.status === 'loading' || limits.status === 'loading') && <Loading />}
+      {(page.status === 'loading' || limits.status === 'loading' || count.status === 'loading') && <Loading />}
       {page.status === 'error' && <ErrorMessage error={page.error} />}
-      {page.status === 'ready' && limits.status === 'ready' && (
+      {page.status === 'ready' && limits.status === 'ready' && count.status === 'ready' && (
         <>
           {part === 'delta' && <Delta fields={fields} entries={page.data.rows} />}
           {part === 'aggregate' && view === 'table' && <Aggregate fields={fields} records={page.data.rows} />}
           {view !== 'table' && <ResponseBody body={page.data.body} rows={page.data.rows} format={view} filename={`${name} v${version} change set ${changeSetId} aggregate.${view}`} />}
-          <Paging paging={limits.data} page={Number(query.get('fby_page') ?? 1)} size={Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : limits.data.pageSize, limits.data.pageMax)} total={page.data.total} prev={page.data.prev} next={page.data.next} onPage={turn} onSize={resize} />
+          <Paging paging={limits.data} page={number} size={sizeIn(query, limits.data)} total={total ?? (number - 1) * sizeIn(query, limits.data) + page.data.rows.length} more={total === undefined} prev={page.data.before !== undefined} next={page.data.after !== undefined} onPage={turn} onSize={resize} />
         </>
       )}
     </>
@@ -191,7 +201,18 @@ function Results({ server, changeSetId, entity, changeSets }: ResultsProps) {
 }
 
 // A superseded change set is not listed, but its re-issue holds the same frames. Nothing counts the frames of any other unlisted change set, so its count is known only when it has none.
-function countsOf(matching: EntityChangeSet[], listed: EntityChangeSet | undefined, entries: number) {
+function countsOf(matching: EntityChangeSet[], listed: EntityChangeSet | undefined, entries: number | undefined) {
   if (listed) return matching.find(({ id }) => id === listed.id) ?? NONE;
   return entries === 0 ? NONE : undefined;
+}
+
+function first(query: URLSearchParams) {
+  const next = new URLSearchParams(query);
+  for (const key of KEYS) next.delete(key);
+  next.set('fby_page_size', '1');
+  return next;
+}
+
+function sizeIn(query: URLSearchParams, { pageSize, pageMax }: ProjectionPaging) {
+  return Math.min(query.has('fby_page_size') ? Number(query.get('fby_page_size')) : pageSize, pageMax);
 }

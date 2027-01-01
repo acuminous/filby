@@ -45,14 +45,14 @@ describe('address', () => {
   });
 
   it("builds the query an entity's records take, which is its key filters and the paging", () => {
-    expect(String(recordsQuery(query('fby_part=delta&fby_page_size=50&code=DC&fby_page=2&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_page_size=50');
+    expect(String(recordsQuery(query('fby_part=delta&fby_page_size=50&code=DC&fby_page=2&fby_after=%5B%22DC%22%5D&fby_format=csv&fby_change_set_id=9'), PARAMETERS))).toBe('code=DC&fby_after=%5B%22DC%22%5D&fby_page_size=50');
   });
 
   it("takes the format of an entity's records from the view, and not from the address", () => {
-    const address = query('fby_view=csv&code=DC&fby_page=2&fby_format=json');
-    expect(String(recordsQuery(address, PARAMETERS, 'csv'))).toBe('code=DC&fby_page=2&fby_format=csv');
-    expect(String(recordsQuery(address, PARAMETERS, 'json'))).toBe('code=DC&fby_page=2');
-    expect(String(recordsQuery(address, PARAMETERS, 'table'))).toBe('code=DC&fby_page=2');
+    const address = query('fby_view=csv&code=DC&fby_before=%5B%22GA%22%5D&fby_format=json');
+    expect(String(recordsQuery(address, PARAMETERS, 'csv'))).toBe('code=DC&fby_before=%5B%22GA%22%5D&fby_format=csv');
+    expect(String(recordsQuery(address, PARAMETERS, 'json'))).toBe('code=DC&fby_before=%5B%22GA%22%5D');
+    expect(String(recordsQuery(address, PARAMETERS, 'table'))).toBe('code=DC&fby_before=%5B%22GA%22%5D');
   });
 
   it('reads the open rows', () => {
@@ -75,6 +75,11 @@ describe('address', () => {
     expect(String(arrange(query('fby_view=csv&fby_part=delta&fby_page=2&code=DC'), PARAMETERS))).toBe('code=DC&fby_page=2&fby_part=delta&fby_view=csv');
   });
 
+  it('puts the key a page of records starts after or ends before in front of the paging', () => {
+    expect(String(arrange(query('fby_part=delta&fby_page_size=3&fby_page=2&fby_after=%5B%22DC%22%5D&code=DC'), PARAMETERS))).toBe('code=DC&fby_after=%5B%22DC%22%5D&fby_page=2&fby_page_size=3&fby_part=delta');
+    expect(String(arrange(query('fby_page=2&fby_before=%5B%22DC%22%5D'), PARAMETERS))).toBe('fby_before=%5B%22DC%22%5D&fby_page=2');
+  });
+
   it('builds the query Filby takes, without the view or the open rows', () => {
     expect(String(apiQuery(query('fby_open=1&fby_page=2&code=DC')))).toBe('code=DC&fby_page=2');
     expect(String(apiQuery(query('fby_view=json&code=DC')))).toBe('code=DC');
@@ -93,7 +98,7 @@ describe('address', () => {
   it('sends Filby the first value of a parameter that takes one value, which is the value the page shows', () => {
     expect(String(apiQuery(query('fby_page=3&code=DC&fby_page=2&fby_page_size=5&fby_page=3&fby_page_size=10&fby_at=b&fby_at=a')))).toBe('code=DC&fby_at=b&fby_page=3&fby_page_size=5');
     expect(String(apiQuery(query('fby_view=csv&fby_format=json&fby_format=csv&fby_change_set_id=7&fby_change_set_id=3')))).toBe('fby_format=csv');
-    expect(String(recordsQuery(query('fby_page=3&code=DC&fby_page=2&fby_page_size=5&fby_page_size=10&fby_format=json&fby_format=json&fby_change_set_id=7&fby_change_set_id=3'), PARAMETERS, 'csv'))).toBe('code=DC&fby_page=3&fby_page_size=5&fby_format=csv');
+    expect(String(recordsQuery(query('fby_after=a&code=DC&fby_after=b&fby_page_size=5&fby_page_size=10&fby_format=json&fby_format=json&fby_change_set_id=7&fby_change_set_id=3'), PARAMETERS, 'csv'))).toBe('code=DC&fby_after=a&fby_page_size=5&fby_format=csv');
   });
 
   it('builds the query Filby takes in alphabetical order, whatever the order of the address', () => {

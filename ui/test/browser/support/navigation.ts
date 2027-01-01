@@ -12,6 +12,8 @@ export const addresses = {
   timeline: (environment: Environment, entity: Versioned, key: FieldValue) => `${addresses.entity(environment, entity)}?${query(key)}`,
   aggregate: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.entity(environment, entity)}/change-sets/${changeSet}?${query(key)}`,
   delta: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.aggregate(environment, entity, changeSet, key)}&fby_part=delta`,
+  records: (environment: Environment, entity: Versioned, changeSet: number, pageSize: number, key?: FieldValue) => `${addresses.entity(environment, entity)}/change-sets/${changeSet}?${new URLSearchParams({ ...(key && { [key.field]: key.value }), fby_page_size: String(pageSize) })}`,
+  written: (environment: Environment, entity: Versioned, changeSet: number, pageSize: number) => `${addresses.records(environment, entity, changeSet, pageSize)}&fby_part=delta`,
   hook: (environment: Environment, hook: string) => `/${environment.id}/hooks/${encodeURIComponent(hook)}`,
   releases: (environment: Environment) => `/${environment.id}/releases`,
 };

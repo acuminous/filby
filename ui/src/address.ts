@@ -10,6 +10,8 @@ export const PARTS = ['delta', 'aggregate'] as const;
 export type Part = (typeof PARTS)[number];
 
 const PAGING = ['fby_page', 'fby_page_size'];
+export const KEYS = ['fby_after', 'fby_before'];
+const RECORDS = [...KEYS, 'fby_page_size'];
 // Filby rejects a declared parameter whose name begins with fby_, so the page's own parameters cannot be mistaken for a filter.
 const DOCUMENTS = ['fby_view', 'fby_open'];
 const OWN = ['fby_part', ...DOCUMENTS];
@@ -54,7 +56,7 @@ export function toggle(open: string[], key: string) {
 
 export function arrange(query: URLSearchParams, parameters: ProjectionParameter[]) {
   const declared = parameters.flatMap(keysOf);
-  const last = [...PAGING, ...OWN];
+  const last = [...KEYS, ...PAGING, ...OWN];
   const others = [...new Set(query.keys())].filter((key) => !declared.includes(key) && !last.includes(key));
   return new URLSearchParams([...declared, ...others, ...last].flatMap((key) => query.getAll(key).map((value) => [key, value])));
 }
@@ -92,7 +94,7 @@ export function keyQuery(query: URLSearchParams, parameters: ProjectionParameter
 
 // The view names the format, as it does for a projection's documents.
 export function recordsQuery(query: URLSearchParams, parameters: ProjectionParameter[], view: View = 'table') {
-  const next = new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || PAGING.includes(key)));
+  const next = new URLSearchParams([...arrange(query, parameters)].filter(([key]) => !key.startsWith('fby_') || RECORDS.includes(key)));
   if (view === 'csv') next.set('fby_format', 'csv');
-  return once(next, PAGING);
+  return once(next, RECORDS);
 }

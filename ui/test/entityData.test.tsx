@@ -53,14 +53,18 @@ function dataRoutes({ entity: { name, version, fields }, changeSets, deltas, agg
   const refused = (url: URL, accepted: string[]) => [...url.searchParams.keys()].find((parameter) => !accepted.includes(parameter));
   const matches = (url: URL) => (record: Document) => keys.every((key) => !url.searchParams.has(key) || record[key] === url.searchParams.get(key));
   const csv = (rows: Document[]) => [fields.map((column) => column.name), ...rows.map((row) => fields.map((column) => row[column.name]))].map((line) => `${line.join(',')}\r\n`).join('');
+  const keyOf = (row: unknown) => JSON.stringify(keys.map((key) => String(((row as DeltaEntry).record ?? (row as Document))[key])));
   const paged = (url: URL, rows: unknown[], formats: string[] = []): Stub => {
-    const unknown = refused(url, [...keys, 'fby_change_set_id', 'fby_page', 'fby_page_size', ...formats]);
+    const unknown = refused(url, [...keys, 'fby_change_set_id', 'fby_after', 'fby_before', 'fby_page_size', ...formats]);
     if (unknown) return { status: 400, body: { error: `Unknown parameter '${unknown}'` } };
-    const page = Number(url.searchParams.get('fby_page') ?? 1);
     const size = Number(url.searchParams.get('fby_page_size') ?? 100);
-    const links = [page > 1 && `<${url.pathname}?fby_page=${page - 1}>; rel="prev"`, page * size < rows.length && `<${url.pathname}?fby_page=${page + 1}>; rel="next"`].filter(Boolean);
-    const shown = rows.slice((page - 1) * size, page * size);
-    const paging = { 'X-Total-Count': String(rows.length), ...(links.length > 0 && { Link: links.join(', ') }) };
+    const [after, before] = ['fby_after', 'fby_before'].map((name) => url.searchParams.get(name));
+    const end = before === null ? rows.length : rows.findIndex((row) => keyOf(row) === before);
+    const start = after === null ? (before === null ? 0 : Math.max(end - size, 0)) : rows.findIndex((row) => keyOf(row) === after) + 1;
+    const shown = rows.slice(start, Math.min(start + size, end));
+    const link = (name: string, row: unknown, rel: string) => `<${url.pathname}?${new URLSearchParams({ [name]: keyOf(row) })}>; rel="${rel}"`;
+    const links = shown.length === 0 ? [] : [start > 0 && link('fby_before', shown[0], 'prev'), start + shown.length < rows.length && link('fby_after', shown.at(-1), 'next')].filter(Boolean);
+    const paging = { ...(after === null && before === null && { 'X-Total-Count': String(rows.length) }), ...(links.length > 0 && { Link: links.join(', ') }) };
     return url.searchParams.get('fby_format') === 'csv' ? { text: csv(shown as Document[]), headers: { 'Content-Type': 'text/csv; charset=utf-8', ...paging } } : { body: shown, headers: paging };
   };
   const frames = (url: URL, id: number) => (deltas[id] ?? []).filter(({ record }) => matches(url)(record));
@@ -365,7 +369,7 @@ describe('Entity data', () => {
   describe('change set picker', () => {
     it('steps to the newer change set with the up arrow and to the older with the down arrow, keeping the filter, the view and the page size', async () => {
       stub();
-      renderAt(`${AT}/5?code=Reduced&fby_page=2&fby_page_size=1&fby_part=delta`);
+      renderAt(`${AT}/5?code=Reduced&fby_after=%5B%22Family%22%5D&fby_page=2&fby_page_size=1&fby_part=delta`);
       const group = await picker();
       const [up, down] = group.getAllByRole('link');
       expect(up?.getAttribute('aria-label')).toBe('Newer change set');
@@ -592,7 +596,7 @@ describe('Entity data', () => {
 
     it('narrows the delta and its count to the matching record, back on the first page', async () => {
       const requests = stub();
-      renderAt(`${AT}/7?fby_page=2&fby_page_size=2&fby_part=delta`);
+      renderAt(`${AT}/7?fby_after=%5B%22Reduced%22%5D&fby_page=2&fby_page_size=2&fby_part=delta`);
       await waitFor(() => expect(summary()).toBe('3 set · 1 deleted'));
       await filterBy(/^code/, 'Reduced');
       await waitFor(() => expect(location.search).toBe('?code=Reduced&fby_page_size=2&fby_part=delta'));
@@ -602,7 +606,7 @@ describe('Entity data', () => {
         { row: 'updated', cells: ['Reduced', 'Reduced rate', '5.00'] },
         { row: 'old', cells: ['', '', '12.50'], marks: [null, null, 'Replaced'] },
       ]);
-      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=7&fby_page=2&fby_page_size=2', '?fby_change_set_id=7&code=Reduced&fby_page_size=2']);
+      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=7&fby_after=%5B%22Reduced%22%5D&fby_page_size=2', '?fby_change_set_id=7&fby_page_size=1', '?fby_change_set_id=7&code=Reduced&fby_page_size=2']);
       expect(sent(requests, 'change-sets')).toEqual(['', '?code=Reduced']);
     });
 
@@ -715,13 +719,13 @@ describe('Entity data', () => {
       expect(writeText).toHaveBeenCalledWith(JSON.stringify(AGGREGATES[7], null, 2));
     });
 
-    it('shows the aggregate as CSV as Filby returns it, with the filter, page and page size on screen, and downloads what is shown', async () => {
+    it('shows the aggregate as CSV as Filby returns it, with the filter and page size on screen, and downloads what is shown', async () => {
       const saved = captureDownloads();
       const requests = stub();
-      renderAt(`${AT}/2?code=Standard&fby_page=1&fby_page_size=50&fby_view=csv`);
+      renderAt(`${AT}/2?code=Standard&fby_page_size=50&fby_view=csv`);
       const body = await screen.findByLabelText('Response body');
       expect(body.textContent).toBe('code,name,rate\r\nStandard,Standard rate,20.00\r\n');
-      expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=2&code=Standard&fby_page=1&fby_page_size=50&fby_format=csv']);
+      expect(sent(requests, 'aggregate')).toEqual(['?fby_change_set_id=2&code=Standard&fby_page_size=50&fby_format=csv']);
       expect(total()).toBe('Page size1–1 of 1');
       expect(buttons()).toEqual(['Download CSV', 'Copy response body']);
       fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
@@ -741,8 +745,8 @@ describe('Entity data', () => {
       renderAt(`${AT}/7?fby_page_size=2&fby_view=json`);
       await screen.findByLabelText('Response body');
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      await waitFor(() => expect(location.search).toBe('?fby_page=2&fby_page_size=2&fby_view=json'));
-      expect((await views()).getByRole('link', { name: 'Table' }).getAttribute('href')).toBe(`${AT}/7?fby_page=2&fby_page_size=2`);
+      await waitFor(() => expect(location.search).toBe('?fby_after=%5B%22Reduced%22%5D&fby_page=2&fby_page_size=2&fby_view=json'));
+      expect((await views()).getByRole('link', { name: 'Table' }).getAttribute('href')).toBe(`${AT}/7?fby_after=%5B%22Reduced%22%5D&fby_page=2&fby_page_size=2`);
       fireEvent.click((await picker()).getByRole('link', { name: 'Older change set' }));
       await waitFor(() => expect(location.pathname).toBe(`${AT}/5`));
       expect(location.search).toBe('?fby_page_size=2&fby_view=json');
@@ -756,6 +760,43 @@ describe('Entity data', () => {
   });
 
   describe('paging', () => {
+    it('pages the aggregate by key from the Link header, forwards and back, and keeps the place and the total on each page', async () => {
+      const requests = stub();
+      renderAt(`${AT}/7?fby_page_size=1`);
+      await waitFor(() => expect(total()).toBe('Page size1–1 of 3'));
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(() => expect(location.search).toBe('?fby_after=%5B%22Family%22%5D&fby_page=2&fby_page_size=1'));
+      await waitFor(() => expect(total()).toBe('Page size2–2 of 3'));
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(() => expect(location.search).toBe('?fby_after=%5B%22Reduced%22%5D&fby_page=3&fby_page_size=1'));
+      await waitFor(() => expect(total()).toBe('Page size3–3 of 3'));
+      expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+      await waitFor(() => expect(location.search).toBe('?fby_before=%5B%22Standard%22%5D&fby_page=2&fby_page_size=1'));
+      await waitFor(() => expect(total()).toBe('Page size2–2 of 3'));
+      expect(screen.getByRole('cell', { name: 'Reduced' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+      await waitFor(() => expect(location.search).toBe('?fby_page_size=1'));
+      await waitFor(() => expect(total()).toBe('Page size1–1 of 3'));
+      expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(sent(requests, 'aggregate')).toEqual([
+        '?fby_change_set_id=7&fby_page_size=1',
+        '?fby_change_set_id=7&fby_after=%5B%22Family%22%5D&fby_page_size=1',
+        '?fby_change_set_id=7&fby_page_size=1',
+        '?fby_change_set_id=7&fby_after=%5B%22Reduced%22%5D&fby_page_size=1',
+        '?fby_change_set_id=7&fby_before=%5B%22Standard%22%5D&fby_page_size=1',
+        '?fby_change_set_id=7&fby_page_size=1',
+      ]);
+    });
+
+    it('shows the rows of a later page without a total when the records cannot be counted', async () => {
+      const route = '/servers/production/admin/entities/VAT%20Rate/v1/aggregate';
+      stub({ [route]: (url) => (url.searchParams.has('fby_after') ? { body: [STANDARD], headers: { Link: `<${route}?fby_before=%5B%22Standard%22%5D>; rel="prev"` } } : { status: 500, body: { error: 'The database is down' } }) });
+      renderAt(`${AT}/7?fby_after=%5B%22Reduced%22%5D&fby_page=3&fby_page_size=1`);
+      await waitFor(() => expect(total()).toBe('Page size3–3'));
+      expect(['Previous page', 'Next page'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([false, true]);
+    });
+
     it('pages the delta with the Link header and the total, a hundred entries at a time unless the address says otherwise', async () => {
       const requests = stub();
       renderAt(`${AT}/7?fby_page_size=3&fby_part=delta`);
@@ -763,12 +804,12 @@ describe('Entity data', () => {
       expect(document.querySelector('.pager')?.textContent).toContain('1–3 of 4');
       expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      await waitFor(() => expect(location.search).toBe('?fby_page=2&fby_page_size=3&fby_part=delta'));
+      await waitFor(() => expect(location.search).toBe('?fby_after=%5B%22Standard%22%5D&fby_page=2&fby_page_size=3&fby_part=delta'));
       await waitFor(() => expect(grid()).toEqual([{ row: 'deleted', cells: ['Zero', 'Zero rate', '0.00'] }]));
       expect(document.querySelector('.pager')?.textContent).toContain('4–4 of 4');
       expect(summary()).toBe('3 set · 1 deleted');
       expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
-      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=7&fby_page_size=3', '?fby_change_set_id=7&fby_page=2&fby_page_size=3']);
+      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=7&fby_page_size=3', '?fby_change_set_id=7&fby_after=%5B%22Standard%22%5D&fby_page_size=3', '?fby_change_set_id=7&fby_page_size=1']);
     });
 
     it('starts at a page size of 100 and takes at most 1000', async () => {
@@ -817,7 +858,7 @@ describe('Entity data', () => {
 
     it('goes back to the first page when the switch moves between the delta and the aggregate', async () => {
       stub();
-      renderAt(`${AT}/7?fby_page=2&fby_page_size=3&fby_part=delta`);
+      renderAt(`${AT}/7?fby_after=%5B%22Standard%22%5D&fby_page=2&fby_page_size=3&fby_part=delta`);
       await waitFor(() => expect(grid()).toHaveLength(1));
       expect((await parts()).getByRole('link', { name: 'Aggregate' }).getAttribute('href')).toBe(`${AT}/7?fby_page_size=3`);
     });
@@ -862,11 +903,11 @@ describe('Entity data', () => {
   describe('address', () => {
     it('restores the filter, the view, the page and the page size, and takes the change set from the path', async () => {
       const requests = stub();
-      renderAt(`${AT}/2?fby_format=csv&fby_part=delta&fby_change_set_id=7&fby_page_size=2&fby_page=2`);
+      renderAt(`${AT}/2?fby_format=csv&fby_part=delta&fby_change_set_id=7&fby_page_size=2&fby_page=2&fby_after=%5B%22Standard%22%5D`);
       await waitFor(() => expect(grid()).toEqual([{ row: 'new', cells: ['Zero', 'Zero rate', '0.00'] }]));
       expect(total()).toBe('Page size3–3 of 3');
       expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('2');
-      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=2&fby_page=2&fby_page_size=2']);
+      expect(sent(requests, 'delta')).toEqual(['?fby_change_set_id=2&fby_after=%5B%22Standard%22%5D&fby_page_size=2', '?fby_change_set_id=2&fby_page_size=1']);
       expect(sent(requests, 'aggregate')).toEqual([]);
       expect(sent(requests, 'change-sets')).toEqual(['']);
     });
