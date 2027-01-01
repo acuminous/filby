@@ -2,18 +2,28 @@ import path from 'node:path';
 
 import YAML from 'yaml';
 
-import { compileTemplate } from './compile-template.js';
 import { checkCsvLimits } from './csv-limits.js';
 import { canonicalise } from '../naming.js';
 import { toFunctionBody } from './projection-query.js';
 import { checkReferences, createCatalogue, toCompoundReference, toReferences } from './references.js';
+import { renderStatements } from './render-statements.js';
 import { nestPath } from './template-helpers.js';
 import { validateFieldTypes, validateMigration, validateTimeZones } from './validate-migration.js';
 
 const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
 const NUMBER_PRECISION = 15;
 
-export function renderMigration(migration, limits, catalogue = createCatalogue()) {
+export function renderMigration(migration, limits, catalogue) {
+  return [...renderMigrationStatements(migration, limits, catalogue)].join('');
+}
+
+export function checkMigration(migration, limits, catalogue) {
+  const statements = renderMigrationStatements(migration, limits, catalogue);
+  for (const _statement of statements);
+  return statements;
+}
+
+export function renderMigrationStatements(migration, limits, catalogue = createCatalogue()) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
   if (fileType === 'sql') throw new Error(`${migration.filename}: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool`);
   const document = parseMigration(migration);
@@ -22,7 +32,7 @@ export function renderMigration(migration, limits, catalogue = createCatalogue()
   const script = document.map(normalise);
   checkReferences(migration.filename, script, catalogue);
   checkCsvLimits(migration, script, limits);
-  return renderSql(migration, script);
+  return { [Symbol.iterator]: () => renderStatements(migration, script) };
 }
 
 export function parseMigration({ filename, script }) {
@@ -333,10 +343,4 @@ function exclusive(subject, alternatives) {
   const specified = Object.entries(alternatives).filter(([, value]) => value !== undefined);
   if (specified.length > 1) throw new Error(`${subject} must specify either '${specified[0][0]}' or '${specified[1][0]}', not both`);
   return specified[0][1];
-}
-
-function renderSql({ filename, directory }, script) {
-  const data = { filename: path.basename(filename), directory };
-  const render = compileTemplate(import.meta.dirname, 'template.hbs');
-  return render(script, { data });
 }

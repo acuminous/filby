@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import marv from 'marv/api/promise.js';
 
 import { Filby, UNRECORDED } from '../lib/Filby.js';
-import { renderMigration } from '../lib/migrations/render-migration.js';
+import { checkMigration } from '../lib/migrations/render-migration.js';
 import { createCatalogue, listFaults } from '../lib/migrations/references.js';
 
 const USAGE = [
@@ -134,7 +135,7 @@ async function scanDirectory(directory) {
 
 function tryRenderMigration(migration, options, catalogue) {
   try {
-    return { filename: migration.filename, sql: renderMigration(migration, options, catalogue) };
+    return { filename: migration.filename, statements: checkMigration(migration, options, catalogue) };
   } catch (err) {
     return { filename: migration.filename, error: describe(migration.filename, err) };
   }
@@ -154,10 +155,18 @@ function validate(results) {
   return errors.length === 0;
 }
 
-function preview(results) {
+async function preview(results) {
   if (!validate(results)) return false;
-  for (const result of results) process.stdout.write(`-- ${result.filename}\n${result.sql}\n`);
+  for (const result of results) {
+    await print(`-- ${result.filename}\n`);
+    for (const statement of result.statements) await print(statement);
+    await print('\n');
+  }
   return true;
+}
+
+async function print(text) {
+  if (!process.stdout.write(text)) await once(process.stdout, 'drain');
 }
 
 main();

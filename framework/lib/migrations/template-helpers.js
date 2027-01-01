@@ -3,7 +3,6 @@ import Handlebars from 'handlebars';
 
 import { canonicalise, v, table, aggregate, projectionFunction } from '../naming.js';
 import { dollarQuote } from './dollar-quote.js';
-import { frameChunks } from './frames.js';
 
 const { SafeString } = Handlebars;
 
@@ -133,7 +132,6 @@ export {
   integerRangeCheck,
   aggregate,
   isBareDate,
-  frameChunks,
   projectionFunction,
   fieldArray,
   nestPath,

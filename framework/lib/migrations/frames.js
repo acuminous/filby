@@ -1,15 +1,12 @@
-import fs from 'node:fs';
 import path from 'node:path';
 
-import papaparse from 'papaparse';
-
 import { canonicalise, v } from '../naming.js';
-import { csvDelimiter } from './csv-limits.js';
+import { csvBlocks } from './csv-reader.js';
 
 const CHUNK_SIZE = 1000;
 
-function frameChunks(frame, options) {
-  return frame.source ? csvChunks(frame, loadCsv(frame, options)) : dataChunks(frame);
+function frameChunks(frame, directory) {
+  return frame.source ? csvChunks(frame, path.resolve(directory, frame.source)) : dataChunks(frame);
 }
 
 function* dataChunks(frame) {
@@ -18,10 +15,23 @@ function* dataChunks(frame) {
   }
 }
 
-function* csvChunks(frame, { records, toRow }) {
-  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
-    yield toChunk(frame, records.slice(i, i + CHUNK_SIZE).map(toRow));
-    records.fill(undefined, i, i + CHUNK_SIZE);
+function* csvChunks(frame, csvPath) {
+  const toRow = rowReader(frame, csvPath);
+  let rows = [];
+  for (const record of bodyRecords(csvPath)) {
+    rows.push(toRow(record));
+    if (rows.length < CHUNK_SIZE) continue;
+    yield toChunk(frame, rows);
+    rows = [];
+  }
+  if (rows.length > 0) yield toChunk(frame, rows);
+}
+
+function* bodyRecords(csvPath) {
+  let header = true;
+  for (const { records } of csvBlocks(csvPath)) {
+    yield* header ? records.slice(1) : records;
+    header &&= records.length === 0;
   }
 }
 
@@ -51,56 +61,58 @@ function frameAction(action) {
   return canonicalAction === 'POST' ? 'SET' : canonicalAction;
 }
 
-function loadCsv(frame, options) {
-  const csvPath = path.resolve(options.data.directory, frame.source);
-  const { records, fields, errors } = parseCsv(csvPath);
-  if (errors[0]) throw new Error(`Error parsing ${csvPath}:${errors[0].row} - ${errors[0].message}`);
-  const actionColumn = findActionColumn(frame, fields);
+function rowReader(frame, csvPath) {
+  const { fields, actionColumn, fault, unspecified } = inspectCsv(frame, csvPath);
+  if (fault) throw new Error(`Error parsing ${csvPath}:${fault.row} - ${fault.message}`);
   const hasActionColumn = actionColumn !== undefined;
   if (frame.action !== undefined && hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' specifies action '${frame.action}' but ${csvPath} also has an fby_action column`);
   if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no fby_action column`);
+  if (unspecified !== undefined) throw new Error(`Error parsing ${csvPath}:${unspecified} - Missing action`);
   const toData = ({ values }) => Object.fromEntries(fields.map((field, index) => [field, values[index] === '' ? null : values[index]]));
-  if (frame.action !== undefined) return { records, toRow: (record) => ({ action: frame.action, data: toData(record), location: record.row }) };
-  const actionIndex = fields.indexOf(actionColumn);
-  const unspecified = records.find(({ values }) => values[actionIndex] === '');
-  if (unspecified) throw new Error(`Error parsing ${csvPath}:${unspecified.row} - Missing action`);
-  return {
-    records,
-    toRow: (record) => {
-      const { [actionColumn]: action, ...data } = toData(record);
-      return { action, data, location: record.row };
-    },
+  if (frame.action !== undefined) return (record) => ({ action: frame.action, data: toData(record), location: record.row });
+  return (record) => {
+    const { [actionColumn]: action, ...data } = toData(record);
+    return { action, data, location: record.row };
   };
+}
+
+function inspectCsv(frame, csvPath) {
+  let header;
+  let actionColumn;
+  let actionIndex = -1;
+  const first = {};
+  for (const { records, errors } of csvBlocks(csvPath)) {
+    first.unparsed ??= errors[0];
+    for (const { values, row } of records) {
+      if (header === undefined) {
+        header = { values, row };
+        actionColumn = findActionColumn(frame, values);
+        actionIndex = values.indexOf(actionColumn);
+      } else {
+        first.misshapen ??= shapeError(header.values, values, row);
+        if (values[actionIndex] === '') first.unspecified ??= row;
+      }
+    }
+  }
+  const fields = header?.values ?? [];
+  return { fields, actionColumn, fault: first.unparsed ?? duplicateError(fields, header?.row) ?? first.misshapen, unspecified: first.unspecified };
+}
+
+function duplicateError(fields, row) {
+  const duplicate = fields.find((field, index) => fields.indexOf(field) !== index);
+  return duplicate === undefined ? undefined : { message: `Duplicate column '${duplicate}'`, row };
+}
+
+function shapeError(fields, values, row) {
+  if (values.length < fields.length) return { message: `Too few fields: expected ${fields.length} fields but parsed ${values.length}`, row };
+  if (values.length > fields.length) return { message: `Too many fields: expected ${fields.length} fields but parsed ${values.length}`, row };
+  return undefined;
 }
 
 function findActionColumn(frame, fields) {
   const column = fields.find((field) => canonicalise(field) === 'fby_action');
   if (column !== undefined || frame.action !== undefined) return column;
   return fields.slice(0, 1).find((field) => canonicalise(field) === 'action');
-}
-
-function parseCsv(csvPath) {
-  const { data, errors } = papaparse.parse(fs.readFileSync(csvPath, 'utf8'), {
-    delimiter: csvDelimiter(csvPath),
-    dynamicTyping: false,
-  });
-  const [header = { values: [] }, ...records] = data.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== '');
-  return {
-    records,
-    fields: header.values,
-    errors: errors.map(({ message, row }) => ({ message, row: row + 1 })).concat(csvShapeErrors(header, records)),
-  };
-}
-
-function csvShapeErrors(header, body) {
-  const fields = header.values;
-  const duplicate = fields.find((field, index) => fields.indexOf(field) !== index);
-  const errors = duplicate === undefined ? [] : [{ message: `Duplicate column '${duplicate}'`, row: header.row }];
-  for (const { values, row } of body) {
-    if (values.length < fields.length) errors.push({ message: `Too few fields: expected ${fields.length} fields but parsed ${values.length}`, row });
-    if (values.length > fields.length) errors.push({ message: `Too many fields: expected ${fields.length} fields but parsed ${values.length}`, row });
-  }
-  return errors;
 }
 
 export { frameChunks };
