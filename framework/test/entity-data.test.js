@@ -1125,7 +1125,7 @@ describe('Entity data', () => {
       for (const view of VIEWS) {
         const operation = document.paths[`/entities/{name}/v{version}/${view}`].get;
         deq(operation.parameters.find(({ name }) => name === 'fby_page_size').schema, { type: 'integer', minimum: 1, default: 100, maximum: 1000 }, view);
-        deq(Object.keys(operation.responses), ['200', '400', '404'], view);
+        deq(Object.keys(operation.responses), ['200', '400', '404', '500'], view);
         deq(Object.keys(operation.responses['200'].headers), ['Cache-Control', 'X-Total-Count', 'Link'], view);
       }
 

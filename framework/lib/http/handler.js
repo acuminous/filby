@@ -14,6 +14,13 @@ class HttpError extends Error {
   }
 }
 
+class UnservableError extends HttpError {
+  constructor({ path, value }) {
+    super(500, `JSON cannot hold the value ${value} at /${path.join('/')}`);
+    this.detail = { path, value: String(value) };
+  }
+}
+
 async function handle(request, basePath, resolve) {
   const response = await respond(request, basePath.replace(/\/+$/, ''), resolve);
   return request.method === 'HEAD' ? new Response(null, { status: response.status, headers: response.headers }) : response;
@@ -28,7 +35,7 @@ async function respond(request, basePath, resolve) {
     if (!methods.includes(request.method)) throw new HttpError(405, `Method ${request.method} is not allowed`, { Allow: methods.join(', ') });
     return await route(url);
   } catch (err) {
-    if (err instanceof HttpError) return json(err.status, { error: err.message }, { ...err.headers, 'Cache-Control': 'no-cache' });
+    if (err instanceof HttpError) return json(err.status, { error: err.message, ...err.detail }, { ...err.headers, 'Cache-Control': 'no-cache' });
     if (typeof err.code === 'string' && err.code.startsWith('22')) return json(400, { error: err.message }, { 'Cache-Control': 'no-cache' });
     throw err;
   }
@@ -89,8 +96,25 @@ async function readJson(request, limit) {
   }
 }
 
-function json(status, body, headers) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+function findUnservable(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? undefined : { path: [], value };
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? { path: [], value } : undefined;
+  if (value === null || typeof value !== 'object') return undefined;
+  for (const [key, item] of Object.entries(value)) {
+    const found = findUnservable(item);
+    if (found) return { path: [Array.isArray(value) ? Number(key) : key, ...found.path], value: found.value };
+  }
+  return undefined;
 }
 
-export { HttpError, PROJECTION_PATH, handle, decode, findProjection, getValue, getInteger, getTimestamp, isTimestamp, readJson, json };
+function stringify(body, path = []) {
+  const found = findUnservable(body);
+  if (found) throw new UnservableError({ path: [...path, ...found.path], value: found.value });
+  return JSON.stringify(body);
+}
+
+function json(status, body, headers) {
+  return new Response(stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+}
+
+export { HttpError, stringify, PROJECTION_PATH, handle, decode, findProjection, getValue, getInteger, getTimestamp, isTimestamp, readJson, json };

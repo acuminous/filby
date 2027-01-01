@@ -1903,7 +1903,7 @@ describe('HTTP', () => {
         { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
         { name: 'If-None-Match', in: 'header', description: 'Entity tags from earlier responses, to revalidate against the ETag', schema: { type: 'string' } },
       ]);
-      deq(Object.keys(operation.responses), ['200', '304', '307', '400', '404', '410']);
+      deq(Object.keys(operation.responses), ['200', '304', '307', '400', '404', '410', '500']);
       deq(Object.keys(operation.responses['200'].headers), ['ETag', 'Last-Modified', 'Cache-Control', 'X-Total-Count', 'Link']);
       deq(Object.keys(operation.responses['304'].headers), ['ETag', 'Last-Modified', 'Cache-Control']);
       eq(operation.responses['304'].content, undefined);

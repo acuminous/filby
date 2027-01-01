@@ -1,5 +1,5 @@
 import { createFetch } from '../create-fetch.js';
-import { ENTITY_REFERENCE, PROJECTION_REFERENCE, ERROR } from '../openapi.js';
+import { ENTITY_REFERENCE, PROJECTION_REFERENCE, ERROR, UNSERVABLE_VALUE } from '../openapi.js';
 import * as projections from '../declarations/projections.js';
 import * as entities from '../declarations/entities.js';
 import * as entityChangeSets from '../entity-data/change-sets.js';
@@ -26,5 +26,5 @@ export const fetchAdmin = createFetch({
     { ...appliedMigrations, cacheControl: 'no-cache' },
     { ...instances, cacheControl: 'no-cache' },
   ],
-  schemas: { EntityReference: ENTITY_REFERENCE, ProjectionReference: PROJECTION_REFERENCE, Error: ERROR },
+  schemas: { EntityReference: ENTITY_REFERENCE, ProjectionReference: PROJECTION_REFERENCE, Error: ERROR, UnservableValue: UNSERVABLE_VALUE },
 });

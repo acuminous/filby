@@ -2,7 +2,7 @@ import { type Signal, signal } from '@preact/signals';
 
 import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax, preprocessRows } from '../../api/entities';
 import { listEnums } from '../../api/enums';
-import { ApiError } from '../../api/http';
+import { ApiError, UnservableError } from '../../api/http';
 import { createDraft, getAccess, getApplied, getUndeployed } from '../../api/releases';
 import { basePath } from '../../base';
 import { toApiError } from '../../hooks';
@@ -30,7 +30,7 @@ export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: numb
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'ends' };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'value'; entity: string; field: string; value: string } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'ends' };
 
 export type Later = { id: number; description: string; effective: string };
 
@@ -629,7 +629,10 @@ export class Workbook {
       this.remove(tab.key);
       this.#put({ refusal: { kind: 'limit', entity: titleOf(tab), total: loaded.total, limit: this.#limit } });
     } catch (err) {
-      show({ status: 'error', error: toApiError(err) });
+      if (!(err instanceof UnservableError)) return show({ status: 'error', error: toApiError(err) });
+      if (!current()) return;
+      this.remove(tab.key);
+      this.#put({ refusal: { kind: 'value', entity: titleOf(tab), field: String(err.path[1]), value: err.value } });
     }
   }
 }

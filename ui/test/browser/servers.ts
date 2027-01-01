@@ -25,6 +25,7 @@ export default async function start() {
     await recreate(database);
     stops.push(() => drop(database));
     await migrate(database);
+    await breakThermometer(database);
     const port = await freePort();
     const example = await startExample({ PORT: String(port), PGPORT: String(DATABASE_SERVER.port), PGDATABASE: database, WEBHOOK_URL: `http://127.0.0.1:${portOf(receiver)}` });
     stops.push(() => end(example));
@@ -63,12 +64,16 @@ async function migrate(database: string) {
   }
 }
 
+async function breakThermometer(database: string) {
+  await administer((client) => client.query("UPDATE pool_v1 SET temperature = 'NaN' WHERE code = 'LAGOON'"), database);
+}
+
 async function drop(database: string) {
   await administer((client) => client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`));
 }
 
-async function administer(fn: (client: Client) => Promise<unknown>) {
-  const client = new Client(DATABASE_SERVER);
+async function administer(fn: (client: Client) => Promise<unknown>, database = DATABASE_SERVER.database) {
+  const client = new Client({ ...DATABASE_SERVER, database });
   await client.connect().catch((err) => {
     throw new Error(`The browser tests need the fby_example PostgreSQL server on port ${DATABASE_SERVER.port}, and it cannot be reached: ${err.code ?? err.message}`);
   });

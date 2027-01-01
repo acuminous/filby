@@ -73,6 +73,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Answer: [/(Cancel|Discard|Remove|Sign out)/],
   Field: [/([a-z][a-z_]*)/],
   FieldType: [/([A-Z][A-Z ]*(?:\[\])*)/],
+  NotFinite: [/(NaN|-?Infinity)/],
   Fields: [/([a-z][a-z_]*(?:, [a-z][a-z_]*)* and [a-z][a-z_]*)/, async (text: string) => text.split(/, | and /)],
   Property: [/([a-z][a-z_]*(?:\.[a-z][a-z_]*)*)/],
   Properties: [/([a-z][a-z_]*(?:, [a-z][a-z_]*)* and [a-z][a-z_]*)/, async (text: string) => text.split(/, | and /)],

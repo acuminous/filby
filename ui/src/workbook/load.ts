@@ -1,3 +1,4 @@
+import { UnservableError } from '../api/http';
 import type { Document } from '../types';
 import type { Sheet } from './sheet';
 
@@ -88,7 +89,7 @@ async function tried<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T>
     try {
       return await read();
     } catch (err) {
-      if (signal.aborted || attempt === ATTEMPTS) throw err;
+      if (signal.aborted || attempt === ATTEMPTS || err instanceof UnservableError) throw err;
     }
   }
 }

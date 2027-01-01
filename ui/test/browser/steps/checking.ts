@@ -19,6 +19,9 @@ export default library()
   .then('$SheetCell is not marked as failing', async ({ page }, cell: SheetCell) => {
     await expect(await cellAt(page, cell), `The ${cell.field} of ${cell.key}`).not.toHaveAttribute('aria-invalid', 'true');
   })
+  .then('the $Field of row $RowNumber is marked as failing', async ({ page }, field: string, row: number) => {
+    await expect(await cellIn(page, field, row), `The ${field} of row ${row}`).toHaveAttribute('aria-invalid', 'true');
+  })
   .then('row $RowNumber is marked as failing', async ({ page }, row: number) => {
     await expect(numbered(page, row), `The number of row ${row}`).toHaveAttribute('aria-invalid', 'true');
   })

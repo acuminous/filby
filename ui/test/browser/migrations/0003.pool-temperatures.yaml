@@ -1,0 +1,25 @@
+- operation: ADD_ENTITY
+  name: Pool
+  description: The swimming pools, with the temperature of the water in degrees Celsius
+  fields:
+    Code: TEXT
+    Name:
+      type: TEXT
+      nullable: false
+    Temperature: REAL
+  key:
+    - Code
+
+- operation: ADD_CHANGE_SET
+  description: Pool temperatures
+  effective: 2027-03-03T00:00:00Z
+  changes:
+    - entity: Pool@1
+      action: SET
+      data:
+        - Code: LAGOON
+          Name: The Lagoon
+          Temperature: 28.5
+        - Code: SPLASH
+          Name: Splash Zone
+          Temperature: 29

@@ -13,6 +13,14 @@ import { table } from '../lib/naming.js';
 import { validateMigration } from '../lib/migrations/validate-migration.js';
 import { marvFilbyDriver as driver } from '../lib/migrations/marv-filby-driver.js';
 
+const NON_FINITE = [
+  { type: 'REAL', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'DOUBLE PRECISION', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'NUMERIC', json: 'string', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'NUMERIC(7,2)', json: 'number', values: ['NaN'] },
+  { type: 'TIMESTAMP WITH TIME ZONE', values: ['infinity', '-infinity'] },
+];
+
 const { INVALID_NAME, SYNTAX_ERROR, CHECK_VIOLATION, NOT_NULL_VIOLATION, FOREIGN_KEY_VIOLATION, INVALID_TEXT_REPRESENTATION, INVALID_DATETIME_FORMAT, DATA_EXCEPTION, UNSAFE_NEW_ENUM_VALUE_USAGE } = PostgresError;
 
 const config = {
@@ -6463,7 +6471,7 @@ describe('DSL', () => {
       ]);
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.0.data', [
         { type: 'standard', rate: '1.50', expires: '2027-03-01T00:00:00.000Z', opens: '10:00:00.0', code: 'ab', bands: [1.5, '2.50'] },
-        { type: 'higher', rate: 1.5, expires: 'infinity' },
+        { type: 'higher', rate: 1.5, expires: 'epoch' },
         { type: 'lower', rate: '1.500' },
       ]);
 
@@ -6585,6 +6593,107 @@ describe('DSL', () => {
       });
     });
 
+    for (const { type, json, values } of NON_FINITE) {
+      for (const value of values) {
+        it(`should reject ${value} for a ${type} field`, async (t) => {
+          const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'level', type, ...(json && { json }) }, 2);
+          const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.1.data.0', { level: value });
+
+          await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+            eq(err.code, DATA_EXCEPTION);
+            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/1/data/0 - Value '${value}' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a ${type} field needs`);
+            return true;
+          });
+
+          const changeSets = await getChangeSets('2020 VAT Rates');
+          eq(changeSets.length, 0);
+        });
+
+        it(`should reject ${value} in a ${type} array field`, async (t) => {
+          const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'levels', type: `${type}[]`, ...(json && { json }) }, 2);
+          const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { levels: `{NULL,${value}}` });
+
+          await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+            eq(err.code, DATA_EXCEPTION);
+            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 - Value '{NULL,${value}}' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a ${type}[] field needs`);
+            return true;
+          });
+        });
+      }
+    }
+
+    it('should reject a value that is not finite however it is spelled', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'level', type: 'REAL' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.2.data.0', { level: '+inf' });
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-value-that-is-not-finite-however-it-is-spelled.yaml: /1/frames/2/data/0 - Value '+inf' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        return true;
+      });
+    });
+
+    for (const written of ['.nan', '.inf', '-.inf']) {
+      it(`should reject the YAML number ${written} as it is written`, async (t) => {
+        const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'level', type: 'DOUBLE PRECISION' }, 2);
+        const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { level: 'WRITTEN' }).replace('WRITTEN', written);
+
+        await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+          eq(err.code, INVALID_TEXT_REPRESENTATION);
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 - invalid input syntax for type double precision: "${written}"`);
+          return true;
+        });
+      });
+    }
+
+    it('should reject a YAML number that is not finite in a list', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'levels', type: 'REAL[]' }, 2);
+      const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { levels: [1.5, 'WRITTEN'] }).replace('WRITTEN', '.nan');
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, `001.should-reject-a-yaml-number-that-is-not-finite-in-a-list.yaml: /1/frames/0/data/0 - Value '[1.5,"NaN"]' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a REAL[] field needs`);
+        return true;
+      });
+    });
+
+    it('should report the row of a value that is not finite beyond the first batch', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'level', type: 'REAL' }, 2);
+      const data = Array.from({ length: 1500 }, (_, i) => ({ type: `type-${i}`, rate: 0.1, level: 1.5 }));
+      data[1200].level = 'NaN';
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-report-the-row-of-a-value-that-is-not-finite-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value 'NaN' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        return true;
+      });
+    });
+
+    it('should reject a delete frame whose key is not finite', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.0.type', 'REAL');
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'NaN' }] }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-delete-frame-whose-key-is-not-finite.yaml: /1/frames/0/data/0 - Value 'NaN' for field 'type' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        return true;
+      });
+    });
+
+    it('should accept infinity for a field with a date or a timestamp with no time zone', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [
+        { name: 'type', type: 'TEXT' },
+        { name: 'opens', type: 'DATE' },
+        { name: 'starts', type: 'TIMESTAMP' },
+        { name: 'closures', type: 'DATE[]' },
+        { name: 'season', type: 'TSTZRANGE' },
+      ]);
+      const data = [{ type: 'open', opens: 'infinity', starts: '-infinity', closures: '{infinity}', season: '[2027-07-01T00:00:00Z,infinity)' }];
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data }]);
+
+      await filby.applyYaml(t.name, entity, changeSet);
+
+      const [frame] = await getDataFrames('2020 VAT Rates');
+      deq([frame.opens, frame.starts, frame.closures], ['infinity', '-infinity', ['infinity']]);
+    });
+
     it('should accept values that name a time zone or do not depend on one', async (t) => {
       const entity = transform(ADD_ENTITY).set('0.fields', [
         { name: 'type', type: 'TEXT' },
@@ -6593,11 +6702,10 @@ describe('DSL', () => {
         { name: 'local', type: 'TIMESTAMP' },
       ]);
       const data = [
-        { type: 'utc', expires: '2027-07-01T13:30:00Z', reviews: ['2027-07-01T13:30:00Z', 'infinity', null], local: '2027-07-01 13:30:00' },
-        { type: 'offset', expires: '2027-07-01 13:30:00+01:00', reviews: '{2027-07-01 13:30:00+01,-infinity}' },
+        { type: 'utc', expires: '2027-07-01T13:30:00Z', reviews: ['2027-07-01T13:30:00Z', 'epoch', null], local: '2027-07-01 13:30:00' },
+        { type: 'offset', expires: '2027-07-01 13:30:00+01:00', reviews: '{2027-07-01 13:30:00+01,epoch}' },
         { type: 'zone', expires: '2027-07-01 13:30:00 Europe/London', reviews: [] },
-        { type: 'infinity', expires: 'infinity' },
-        { type: '-infinity', expires: '-infinity' },
+        { type: 'epoch', expires: 'epoch' },
         { type: 'null', expires: null },
       ];
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data }]);
@@ -6605,7 +6713,7 @@ describe('DSL', () => {
       await filby.applyYaml(t.name, entity, changeSet);
 
       const frames = await getDataFrames('2020 VAT Rates');
-      deq(frames.slice(0, 5).map(({ expires }) => (expires instanceof Date ? expires.toISOString() : expires)), ['2027-07-01T13:30:00.000Z', '2027-07-01T12:30:00.000Z', '2027-07-01T12:30:00.000Z', Infinity, -Infinity]);
+      deq(frames.slice(0, 4).map(({ expires }) => expires.toISOString()), ['2027-07-01T13:30:00.000Z', '2027-07-01T12:30:00.000Z', '2027-07-01T12:30:00.000Z', '1970-01-01T00:00:00.000Z']);
     });
 
     it('should leave the session time zone as it was after checking values', async (t) => {
@@ -8308,6 +8416,25 @@ describe('DSL', () => {
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
         eq(err.message, "001.should-reject-a-csv-value-with-more-decimal-places-than-its-field-allows.yaml: ../dsl/datafiles/altered-value.csv:4 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        return true;
+      });
+    });
+    it('should reject a csv value that is not finite', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'level', type: 'DOUBLE PRECISION' });
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/value-that-is-not-finite.csv' }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.code, DATA_EXCEPTION);
+        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite.yaml: ../dsl/datafiles/value-that-is-not-finite.csv:3 - Value '-Infinity' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a DOUBLE PRECISION field needs");
+        return true;
+      });
+    });
+    it('should reject a csv value that is not finite in a list', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields.1', { name: 'levels', type: 'TIMESTAMPTZ[]' });
+      const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/list-that-is-not-finite.csv' }]);
+
+      await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
+        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite-in-a-list.yaml: ../dsl/datafiles/list-that-is-not-finite.csv:4 - Value '{2027-07-01T13:30:00Z,infinity}' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a TIMESTAMPTZ[] field needs");
         return true;
       });
     });

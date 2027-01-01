@@ -82,6 +82,8 @@ export async function open({ url = URL_OF.workbook, signedIn = true, entities = 
       if (hold) await new Promise<void>((release) => held.push({ entity: found.declaration.name, changeSetId: changeSetId ?? 0, page: page ?? 0, size, release }));
       if (failing(found.declaration.name, page ?? 0, attempt)) return answer({ error: 'The database is down' }, {}, 500);
       const records = all.slice(start, start + size);
+      const lost = records.flatMap((row, index) => Object.entries(row).flatMap(([name, value]) => (typeof value === 'number' && !Number.isFinite(value) ? [{ path: [index, name], value: String(value) }] : [])))[0];
+      if (lost) return answer({ error: `JSON cannot hold the value ${lost.value} at /${lost.path.join('/')}`, ...lost }, {}, 500);
       const next = new URLSearchParams({ fby_after: keyOf(records.at(-1) ?? {}), fby_change_set_id: String(changeSetId), fby_page_size: String(asking) });
       return answer(records, { ...(after === null && { 'X-Total-Count': String(all.length) }), ...(start + size < all.length && { Link: `<${pathname}?${next}>; rel="next"` }) });
     },

@@ -1,0 +1,4 @@
+fby_action,type,level
+SET,standard,0.1
+SET,reduced,-Infinity
+SET,zero,NaN

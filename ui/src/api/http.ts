@@ -11,6 +11,19 @@ export class ApiError extends Error {
   }
 }
 
+export type Unservable = { path: (string | number)[]; value: string };
+
+export class UnservableError extends ApiError {
+  path: (string | number)[];
+  value: string;
+
+  constructor(status: number, message: string, { path, value }: Unservable) {
+    super(status, message);
+    this.path = path;
+    this.value = value;
+  }
+}
+
 export function adminUrl(server: string, path: string) {
   return `${basePath()}/servers/${encodeURIComponent(server)}/admin${path}`;
 }
@@ -22,13 +35,13 @@ export function apiUrl(server: string, path: string) {
 export async function get(url: string, signal?: AbortSignal) {
   const response = await fetch(url, { headers: { Accept: 'application/json', 'X-Filby-UI-Idle': String(idleSeconds()) }, ...(signal && { signal }) });
   if (response.ok) return response;
-  throw new ApiError(response.status, await errorMessage(response));
+  throw await failure(response);
 }
 
 export async function post(url: string, body: unknown = {}, signal?: AbortSignal) {
   const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Filby-UI-Idle': String(idleSeconds()) }, body: JSON.stringify(body), ...(signal && { signal }) });
   if (response.ok) return response;
-  throw new ApiError(response.status, await errorMessage(response));
+  throw await failure(response);
 }
 
 export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -66,10 +79,8 @@ export function parseLink(header: string | null): Record<string, string> {
   );
 }
 
-async function errorMessage(response: Response) {
-  try {
-    const body = await response.json();
-    if (typeof body?.error === 'string') return body.error;
-  } catch {}
-  return response.statusText || `Request failed with status ${response.status}`;
+async function failure(response: Response) {
+  const body = await response.json().catch(() => undefined);
+  const message = typeof body?.error === 'string' ? body.error : response.statusText || `Request failed with status ${response.status}`;
+  return Array.isArray(body?.path) && typeof body.value === 'string' ? new UnservableError(response.status, message, body) : new ApiError(response.status, message);
 }

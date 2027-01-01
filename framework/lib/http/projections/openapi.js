@@ -1,6 +1,6 @@
 import { projectionFunction, projectionArguments } from '../../naming.js';
 import { loadProjections, documentPath } from '../../documents/projection-tree.js';
-import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, object, response, errorResponse, document } from '../openapi.js';
+import { STRING, INTEGER, CACHE_CONTROL, CACHE_CONTROL_HEADERS, ERROR, UNSERVABLE_VALUE, object, response, errorResponse, unservableResponse, document } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { carriedFields } from '../../documents/carried-fields.js';
 import { propertyPaths, shallowPaths } from '../../documents/relations.js';
@@ -83,7 +83,7 @@ export async function openapi(filby, { basePath = '', info = { title: 'Filby', v
     '/changeset': changeSetPath(),
     ...Object.fromEntries(projections.map((projection) => [`/projections/${encodeURIComponent(projection.name)}/v${projection.version}`, projectionPath(projection, enums)])),
   };
-  return document(basePath, info, paths, { Projection: PROJECTION, ChangeSet: CHANGE_SET, Error: ERROR });
+  return document(basePath, info, paths, { Projection: PROJECTION, ChangeSet: CHANGE_SET, Error: ERROR, UnservableValue: UNSERVABLE_VALUE });
 }
 
 async function load(filby) {
@@ -179,6 +179,7 @@ function projectionPath(projection, enums) {
         400: errorResponse(`A missing or malformed query parameter, a change set that does not exist, or fby_at with fby_change_set_id${properties.length ? ', or fby_include with fby_exclude, or a key field in fby_exclude' : ''}${projection.nests.length ? ', or fby_format=csv for a request that leaves a nest in the documents' : ''}`),
         404: errorResponse('The projection does not exist, or has no change set in force at the time'),
         410: errorResponse('The projection was dropped'),
+        500: unservableResponse(),
       },
     },
   };
