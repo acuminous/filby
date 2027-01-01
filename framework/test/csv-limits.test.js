@@ -230,9 +230,15 @@ describe('CSV limits', () => {
       it(`${command} accepts a migration that renderMigration refuses`, async () => {
         const migration = things();
         throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
-        const { stdout, stderr } = await run(process.execPath, [cli, command, directory]);
-        eq(stderr, '');
-        if (command === 'preview') eq(stdout.match(/"action":/g).length, ROWS);
+        const config = `${directory}.json`;
+        fs.writeFileSync(config, JSON.stringify({ migrations: [directory] }));
+        try {
+          const { stdout, stderr } = await run(process.execPath, [cli, command, '--config', config]);
+          eq(stderr, '');
+          if (command === 'preview') eq(stdout.match(/"action":/g).length, ROWS);
+        } finally {
+          fs.rmSync(config);
+        }
       });
     }
   });
