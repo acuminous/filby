@@ -191,6 +191,23 @@ describe('Quoted names', () => {
         deq(await fetchAdmin(`/hooks/${encodeURIComponent(hook)}`), { name: hook, description: text, event: 'ADD_CHANGE_SET', projection: { name: projection, version: 1 } });
         deq(await query('SELECT h.name FROM fby_notification n INNER JOIN fby_hook h ON h.id = n.hook_id'), [{ name: hook }]);
       });
+
+      it('should drop a hook, a projection, an entity and an enum by that name', async () => {
+        await apply(
+          { operation: 'ADD_ENUM', name: enumName, values: [text] },
+          addEntity({ name: entity }),
+          { operation: 'ADD_PROJECTION', name: projection, root: `${entity}@1` },
+          { operation: 'ADD_HOOK', name: hook, event: 'ADD_CHANGE_SET', projection, version: 1 },
+          { operation: 'DROP_HOOK', name: hook },
+          { operation: 'DROP_PROJECTION', name: projection, version: 1 },
+          { operation: 'DROP_ENTITY', name: entity, version: 1 },
+          { operation: 'DROP_ENUM', name: enumName },
+        );
+        deq(await fetchAdmin('/hooks'), []);
+        deq(await filby.getProjections(), []);
+        deq(await fetchAdmin('/entities'), []);
+        deq(await fetchAdmin('/enums'), []);
+      });
     });
   }
 
