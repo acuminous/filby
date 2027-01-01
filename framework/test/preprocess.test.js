@@ -409,6 +409,15 @@ describe('Preprocess', () => {
       ]);
     });
 
+    it('should report the rows in the order of the request, whichever effective date breaks each', async (t) => {
+      await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC)), changeSet('Closure', SCHEDULED, without('Park', { Code: 'DC' })));
+
+      deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'DC'], ['L2', 'ZZ']] }), [
+        { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2999 (change set 'Closure')." },
+        { row: 1, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." },
+      ]);
+    });
+
     it('should name the later change set that breaks the reference, and not another with the same effective date', async (t) => {
       await applyParks(t,
         changeSet('Parks', LONG_AGO, parks(DC, GA)),

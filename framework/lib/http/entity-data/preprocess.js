@@ -144,9 +144,10 @@ async function preprocess(filby, match, _instance, _url, request) {
     if (tested.failures.length) return { failures: tested.failures };
     if (!isTimestamp(body.effective)) return { failures: [] };
     const ending = until && { ...until, ...await test(tx, entity, until.upload) };
-    const unchecked = await listUnstorable(tx, others);
-    const broken = unchecked.length ? [] : await brokenReferences(tx, body.effective, { entity, upload, ...tested }, others, ending);
-    const failures = [...broken.filter((failure) => !failure.until), ...[...(ending?.failures ?? []), ...inOrder(broken.filter((failure) => failure.until), upload)].map((failure) => ({ ...failure, until: true }))];
+    const written = await testOthers(tx, others);
+    const unchecked = written.filter((other) => other.failed).map(({ name, version }) => ({ name, version }));
+    const broken = unchecked.length ? [] : await brokenReferences(tx, body.effective, { entity, upload, ...tested }, written, ending);
+    const failures = [...inOrder(broken.filter((failure) => !failure.until), upload), ...[...(ending?.failures ?? []), ...inOrder(broken.filter((failure) => failure.until), upload)].map((failure) => ({ ...failure, until: true }))];
     if (failures.length || unchecked.length || !compared) return { failures, ...(unchecked.length && { unchecked }) };
     return { failures, ...await compare(tx, entity, upload, tested.records, body.effective) };
   });
@@ -166,13 +167,14 @@ async function test(tx, entity, upload) {
   return { failures: inOrder(failures, upload), records: converted.records, removed: removed.records };
 }
 
-async function listUnstorable(tx, others) {
-  const unstorable = [];
-  for (const { name, version, entity, upload, until } of others) {
-    const failed = (await test(tx, entity, upload)).failures.length || (until && (await test(tx, entity, until.upload)).failures.length);
-    if (failed) unstorable.push({ name, version });
+async function testOthers(tx, others) {
+  const tested = [];
+  for (const other of others) {
+    const first = await test(tx, other.entity, other.upload);
+    const second = other.until && await test(tx, other.entity, other.until.upload);
+    tested.push({ ...other, ...first, ...(second && { until: { ...other.until, ...second } }), failed: first.failures.length > 0 || second?.failures.length > 0 });
   }
-  return unstorable;
+  return tested;
 }
 
 function getCompare({ compare: compared = true }) {
@@ -210,7 +212,7 @@ function getUntil(entity, { effective, fields, until }) {
   if (!isTimestamp(effective) || !isTimestamp(until.effective) || Date.parse(until.effective) <= Date.parse(effective)) throw new HttpError(400, "'until.effective' must be an ISO 8601 timestamp with a time zone offset, later than 'effective'");
   if (until.description !== undefined && typeof until.description !== 'string') throw new HttpError(400, "'until.description' must be a string");
   const upload = getUpload(entity, { fields, rows: until.rows, deleted: until.deleted });
-  return { effective: until.effective, description: until.description ?? '', entity, upload, records: toRecords(upload.fields, upload.rows) };
+  return { effective: until.effective, description: until.description ?? '', entity, upload };
 }
 
 async function getOthers(tx, entity, { others = [] }, until) {
@@ -228,7 +230,7 @@ async function getOthers(tx, entity, { others = [] }, until) {
     });
     const upload = getUpload(otherEntity, other);
     const ending = until && other.until !== undefined ? getUpload(otherEntity, { fields: other.fields, rows: other.until?.rows, deleted: other.until?.deleted }) : undefined;
-    loaded.push({ name: other.name, version: other.version, entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows), ...(ending && { until: { entity: otherEntity, upload: ending, records: toRecords(ending.fields, ending.rows) } }) });
+    loaded.push({ name: other.name, version: other.version, entity: otherEntity, upload, ...(ending && { until: { entity: otherEntity, upload: ending } }) });
   }
   return loaded;
 }
@@ -346,7 +348,7 @@ async function listBroken(tx, { id, frames }, effective, named) {
   });
 }
 
-async function writeTrial(tx, changeSetId, frames, { entity, upload: { fields, deleted, key }, records, removed = toRecords(key, deleted) }) {
+async function writeTrial(tx, changeSetId, frames, { entity, upload: { fields, key }, records, removed }) {
   return [...await writeFrames(tx, changeSetId, frames, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, frames, entity, 'DELETE', key, removed)];
 }
 

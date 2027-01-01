@@ -102,6 +102,17 @@ Rule: Check reads her changes on every sheet of the workbook
         When she checks the sheet
         Then the sheet reports no failures
 
+    Scenario: A manufacturer she adds on another sheet, and gives no name
+
+        Given she has turned to Manufacturer
+        And she has added a row for ZEP beneath VIC
+        And she has turned to Model
+        And she has changed the manufacturer_code of AMB to ZEP
+        When she checks the sheet
+        Then Manufacturer is the tab on show
+        And Manufacturer is marked as failing
+        And Model is not marked as failing
+
 Rule: A change that ends is checked when it ends too, with the rows it puts back
 
     Greenacres, GA, was sold on 1 July 2026, and has not been in force since.

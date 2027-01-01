@@ -318,7 +318,9 @@ export class Workbook {
   }
 
   async check(key: string) {
-    return (await this.#check(key)).failures;
+    const { failures, at } = await this.#check(key);
+    if (at !== key && this.state.value.active === key) this.select(at);
+    return failures;
   }
 
   async #check(key: string): Promise<{ failures: number | undefined; at: string }> {
