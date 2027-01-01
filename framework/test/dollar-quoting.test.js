@@ -214,6 +214,38 @@ describe('Dollar quoting', () => {
       });
     });
 
+    it('should refuse a row that names a row not in force, where the names and the value hold dollar signs', async (t) => {
+      const pitch = `dq pitch ${DOLLARS}`;
+      await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }));
+      const changes = [{ entity: `${DOLLAR_ENTITY}@1`, action: 'SET', data: [{ [FIELD]: DOLLARS }] }, { entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }, { code: 'P2', [`park ${DOLLARS}`]: `not ${DOLLARS}` }] }];
+      await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes }), (err) => {
+        eq(err.message, `${filename(t)}: /0/changes/1/data/1 - Value 'not ${DOLLARS}' for field 'park ${DOLLARS}' of entity '${pitch} v1' refers to no row of entity '${DOLLAR_ENTITY} v1' in force`);
+        return true;
+      });
+    });
+
+    it('should refuse to delete a row that another names, where the names and the value hold dollar signs', async (t) => {
+      const pitch = `dq pitch ${DOLLARS}`;
+      const changes = [{ entity: `${DOLLAR_ENTITY}@1`, action: 'SET', data: [{ [FIELD]: DOLLARS }] }, { entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }] }];
+      await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }), { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes });
+      await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: `later ${DOLLARS}`, effective: '2021-04-05T00:00:00.000Z', changes: [{ entity: `${DOLLAR_ENTITY}@1`, action: 'DELETE', data: [{ [FIELD]: DOLLARS }] }] }), (err) => {
+        eq(err.message, `${filename(t)}: /0/changes/0/data/0 - Value '${DOLLARS}' for field '${FIELD}' of entity '${DOLLAR_ENTITY} v1' is still referred to by 1 row of entity '${pitch} v1'`);
+        return true;
+      });
+    });
+
+    it('should refuse a change set that breaks a later one whose description holds dollar signs', async (t) => {
+      const pitch = `dq pitch ${DOLLARS}`;
+      const park = { entity: `${DOLLAR_ENTITY}@1`, action: 'SET', data: [{ [FIELD]: DOLLARS }] };
+      const later = { operation: 'ADD_CHANGE_SET', description: `later ${DOLLARS}`, effective: '2021-04-05T00:00:00.000Z', changes: [{ ...park, action: 'DELETE' }] };
+      await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }), { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes: [park] }, later);
+      const changes = [{ entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }] }];
+      await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: `between ${DOLLARS}`, effective: '2020-10-05T00:00:00.000Z', changes }), (err) => {
+        eq(err.message, `${filename(t)}: /0/changes/0/data/0 - Value '${DOLLARS}' for field 'park ${DOLLARS}' of entity '${pitch} v1' refers to no row of entity '${DOLLAR_ENTITY} v1' in force at the later change set 'later ${DOLLARS}'`);
+        return true;
+      });
+    });
+
     it('should refuse to drop an entity whose name holds dollar signs while another refers to it', async (t) => {
       await apply(t, referred(), referring({ name: `dq pitch ${DOLLARS}`, references: [REFERENCE] }));
       await rejects(() => applyLater(t, { operation: 'DROP_ENTITY', name: DOLLAR_ENTITY, version: 1 }), (err) => {

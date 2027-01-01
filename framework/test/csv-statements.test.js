@@ -81,9 +81,11 @@ describe('CSV statements', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': csv(2500) });
       const [begin, changeSet, ...rest] = statements('rates.yaml');
       const end = rest.pop();
+      const check = rest.pop();
       eq(begin, 'START TRANSACTION;\n');
       eq(rowsOf(changeSet).length, 0);
       deq(rest.map((statement) => rowsOf(statement).length), [1000, 1000, 500]);
+      eq(check, "SELECT fby_check_references(ARRAY[current_setting('fby.change_set_id')::INTEGER], current_setting('fby.change_set_id')::INTEGER);\n\n");
       eq(end, 'SELECT fby_reissue_change_sets();\nEND TRANSACTION;');
     });
 
@@ -94,12 +96,12 @@ describe('CSV statements', () => {
 
     it('should notify of the change set once, after the last rows of a csv file', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': csv(2500) });
-      deq(statements('rates.yaml').map((statement) => statement.includes('fby_notify_add_change_set')), [false, false, false, false, true, false]);
+      deq(statements('rates.yaml').map((statement) => statement.includes('fby_notify_add_change_set')), [false, false, false, false, true, false, false]);
     });
 
     it('should render a statement for a csv file with no rows', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': 'fby_action,type,rate\n' });
-      deq(statements('rates.yaml').map((statement) => statement.includes('fby_notify_add_change_set')), [false, false, true, false]);
+      deq(statements('rates.yaml').map((statement) => statement.includes('fby_notify_add_change_set')), [false, false, true, false, false]);
     });
 
     it('should render the same sql as a whole as it does statement by statement', () => {
