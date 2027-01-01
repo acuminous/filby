@@ -72,8 +72,9 @@ describe('choice', () => {
       expect(listed(['name', 'models', 'models.name'])).toEqual(['name', 'models', 'models.name']);
     });
 
-    it('labels the fby_shallow of a relation with its path and the word in brackets, and that of the root with the word alone', () => {
-      expect(['fby_shallow', 'seasons.fby_shallow', 'models.offers.fby_shallow', 'seasons', 'seasons.opens'].map(labelled)).toEqual(['(shallow)', 'seasons (shallow)', 'models.offers (shallow)', 'seasons', 'seasons.opens']);
+    it('labels the fby_shallow of a relation with its path and the word in brackets, and that of the root with the name of the projection', () => {
+      expect(['fby_shallow', 'seasons.fby_shallow', 'models.offers.fby_shallow', 'seasons', 'seasons.opens'].map((name) => labelled(name, 'Parks'))).toEqual(['Parks (shallow)', 'seasons (shallow)', 'models.offers (shallow)', 'seasons', 'seasons.opens']);
+      expect(labelled('fby_shallow', 'VAT Rates')).toBe('VAT Rates (shallow)');
     });
 
     it('drops a name beneath a relation that is named whole', () => {
