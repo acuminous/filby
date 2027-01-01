@@ -611,7 +611,7 @@ export class Workbook {
         return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });
       }
       const open = () => new Sheet({ entity, enums, zone: this.state.value.zone });
-      const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
+      const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal, lasting: (err) => err instanceof UnservableError });
       if (!current()) return;
       if (loaded.status === 'loaded') {
         const { sheet, base } = loaded;
