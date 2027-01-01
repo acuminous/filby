@@ -773,9 +773,9 @@ describe('HTTP', () => {
     it('should respond with 400 when the change set does not exist', async (t) => {
       await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, ADD_CHANGE_SET_1);
 
-      const response = await get('/projections/VAT%20Rates/v1?fby_change_set_id=999');
+      const response = await get('/projections/VAT%20Rates/v1?fby_change_set_id=999999');
       eq(response.status, 400);
-      deq(await response.json(), { error: 'Change set 999 does not exist' });
+      deq(await response.json(), { error: 'Change set 999999 does not exist' });
     });
 
     it('should respond with the documents for the change set', async (t) => {

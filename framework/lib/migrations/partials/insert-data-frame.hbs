@@ -34,11 +34,14 @@ BEGIN
 
   BEGIN
     WITH r AS (
-      SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id')) AS frame_id, (e.value->>'action')::fby_action_type AS action, {{#if csv}}fby_parse_json_cells(e.value->'data', v_json_fields){{else}}e.value->'data'{{/if}} AS data
+      SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id')) AS frame_id, e.ordinality, (e.value->>'location')::INTEGER AS location, (e.value->>'action')::fby_action_type AS action, {{#if csv}}fby_parse_json_cells(e.value->'data', v_json_fields){{else}}e.value->'data'{{/if}} AS data
       FROM json_array_elements(v_rows) WITH ORDINALITY e ORDER BY e.ordinality
     ), frames AS (
       INSERT INTO fby_data_frame (id, change_set_id, entity_id, action)
       SELECT r.frame_id, v_change_set_id, v_entity_id, r.action FROM r
+    ), locations AS (
+      INSERT INTO fby_frame_location (change_set_id, prefix, frame_ids, locations)
+      SELECT v_change_set_id, {{literal prefix}}, array_agg(r.frame_id ORDER BY r.ordinality), array_agg(r.location ORDER BY r.ordinality) FROM r
     )
     INSERT INTO {{identifier (table ../entity ../version)}} (fby_frame_id, fby_change_set_id, fby_action, {{#each fields}}{{identifier this}}{{#unless @last}}, {{/unless}}{{/each}})
     SELECT r.frame_id, v_change_set_id, r.action, {{#each fields}}d.{{identifier this}}{{#unless @last}}, {{/unless}}{{/each}}

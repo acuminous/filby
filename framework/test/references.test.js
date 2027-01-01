@@ -131,14 +131,6 @@ describe('References', () => {
       deq(await getReferences('Amenity'), [PARK_REFERENCE]);
     });
 
-    it('should not enforce a reference', async (t) => {
-      const changeSet = { operation: 'ADD_CHANGE_SET', description: 'Amenities', effective: '2020-01-01T00:00:00Z', changes: [{ entity: 'Park Amenity@1', action: 'SET', data: [{ 'Park Code': 'XX', 'Amenity Code': 'YY' }] }] };
-      await apply(t, PARK, AMENITY, PARK_AMENITY, changeSet);
-
-      const { rows } = await filby.withTransaction((tx) => tx.query('SELECT park_code, amenity_code FROM park_amenity_v1'));
-      deq(rows, [{ park_code: 'XX', amenity_code: 'YY' }]);
-    });
-
     describe('Refused from the file alone', () => {
 
       it('should refuse a reference on a field to an entity whose key has several fields', async (t) => {

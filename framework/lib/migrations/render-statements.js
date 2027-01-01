@@ -3,7 +3,7 @@ import path from 'node:path';
 import { compileTemplate } from './compile-template.js';
 import { frameChunks } from './frames.js';
 
-const [begin, operation, insertFrame, end] = ['begin', 'operation', 'insert-frame', 'end'].map((name) => compileTemplate(import.meta.dirname, `${name}.hbs`));
+const [begin, operation, insertFrame, checkReferences, end] = ['begin', 'operation', 'insert-frame', 'check-references', 'end'].map((name) => compileTemplate(import.meta.dirname, `${name}.hbs`));
 
 export function* renderStatements({ filename, directory }, script) {
   const options = { data: { filename: path.basename(filename), directory } };
@@ -11,6 +11,7 @@ export function* renderStatements({ filename, directory }, script) {
   for (const instruction of script) {
     yield operation(instruction, options);
     for (const frame of instruction.frames ?? []) yield* frameStatements(frame, options);
+    if (instruction.operation === 'ADD_CHANGE_SET') yield checkReferences({}, options);
   }
   yield end({}, options);
 }
