@@ -36,7 +36,7 @@ const paths = {
     post: {
       operationId: 'preprocessEntityRows',
       summary: 'Preprocess rows',
-      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set them, and writes nothing. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are none of those and effective is given, it reports every reference the change set would break, at the effective date and at each change set that takes effect later: a row that names a row not in force, and a deleted row that rows in force still name. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
+      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set and delete them, and keeps nothing: the rows are stored only to check references, in a transaction that is rolled back. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are none of those and effective is given, it reports every reference the change set would break, at the effective date and at each change set that takes effect later: a row that names a row not in force, and a deleted row that rows in force still name. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
       parameters: ENTITY_PARAMETERS,
       requestBody: requestBody('PreprocessRequest'),
       responses: responses('The failures, or the comparison when there are none', 'PreprocessResult'),
@@ -123,15 +123,17 @@ async function preprocess(filby, match, _instance, _url, request) {
     const compared = getCompare(body);
     if (compared && !isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
     const converted = await convert(tx, entity, upload);
+    const removed = await convert(tx, entity, { fields: upload.key, rows: upload.deleted });
     const failures = [
       ...converted.failures,
+      ...removed.failures.map((failure) => ({ ...failure, row: upload.rows.length + failure.row })),
       ...missingKeys(entity, upload),
       ...(await listValueFaults(tx, entity, converted.records)).map(({ row, field, value, fault }) => ({ row, field, message: `Value '${value}' ${fault}` })),
       ...await failedChecks(tx, entity, upload, converted),
-      ...await repeatedKeys(tx, entity, upload, converted.records),
+      ...await repeatedKeys(tx, entity, upload, converted.records, removed.records),
     ];
     if (failures.length) return { failures: inOrder(failures, upload) };
-    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records }, others) : [];
+    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records, removed: removed.records }, others) : [];
     if (broken.length || !compared) return { failures: inOrder(broken, upload) };
     return { failures, ...await compare(tx, entity, upload, converted.records, body.effective) };
   });
@@ -242,21 +244,22 @@ function checkMessage({ name, fields }) {
   return `Fails the check '${name.replace(/^chk_/, '')}'`;
 }
 
-async function repeatedKeys(tx, entity, { fields, rows: uploaded }, records) {
+async function repeatedKeys(tx, entity, { fields, rows: set, deleted, key: keyFields }, records, removed) {
   const keys = entity.key.map((field) => `c.${escapeIdentifier(field)}`);
+  const uploaded = [...set.map((row) => fields.map((field, index) => [field, row[index]])), ...deleted.map((row) => keyFields.map((field, index) => [field, row[index]]))].map(Object.fromEntries);
   const text = [
     'SELECT d.row_number',
     `FROM (SELECT r.ordinality AS row_number, COUNT(*) OVER (PARTITION BY ${keys.join(', ')}) AS copies`,
-    'FROM json_array_elements($1::json) WITH ORDINALITY r',
-    `CROSS JOIN LATERAL json_populate_record(null::${entity.table}, r.value) c`,
+    'FROM jsonb_array_elements($1::jsonb || $2::jsonb) WITH ORDINALITY r',
+    `CROSS JOIN LATERAL jsonb_populate_record(null::${entity.table}, r.value) c`,
     `WHERE ${keys.map((key) => `${key} IS NOT NULL`).join(' AND ')}) d`,
     'WHERE d.copies > 1',
     'ORDER BY d.row_number',
   ].join(' ');
-  const { rows } = await tx.query(text, [records]);
+  const { rows } = await tx.query(text, [records, removed]);
   return rows.map(({ row_number: rowNumber }) => {
     const row = Number(rowNumber) - 1;
-    return { row, message: `More than one row has the key (${entity.key.map((field) => `${field}=${uploaded[row][fields.indexOf(field)]}`).join(', ')})` };
+    return { row, message: `More than one row has the key (${entity.key.map((field) => `${field}=${uploaded[row][field]}`).join(', ')})` };
   });
 }
 
@@ -292,8 +295,8 @@ async function writeOthers(tx, changeSetId, others) {
   }
 }
 
-async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted, key }, records }) {
-  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', key, toRecords(key, deleted))];
+async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted, key }, records, removed = toRecords(key, deleted) }) {
+  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', key, removed)];
 }
 
 async function writeFrames(tx, changeSetId, entity, action, fields, records) {

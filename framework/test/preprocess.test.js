@@ -462,6 +462,35 @@ describe('Preprocess', () => {
       deq(await failures(REGION, { fields, rows: [], deleted: [['N'], ['NE']] }), []);
     });
 
+    it('should report the key of a deleted row that cannot be converted to the type of its field', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH);
+
+      deq(await failures(PITCH, { fields: ['park_code', 'number', 'pitch_name'], rows: [['DC', '1', 'One']], deleted: [['DC', '2'], ['DCX', 'seven']] }), [
+        { row: 2, field: 'park_code', message: 'value too long for type character varying(2)' },
+        { row: 2, field: 'number', message: 'invalid input syntax for type integer: "seven"' },
+      ]);
+    });
+
+    it('should report a deleted row whose key a row set or another deleted row has, comparing the converted values', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH);
+
+      deq(await failures(PITCH, { fields: ['park_code', 'number', 'pitch_name'], rows: [['DC', '1', 'One'], ['DC', '2', 'Two']], deleted: [['DC', '01'], ['DC', '3'], ['DC', '4'], ['DC', ' 4']] }), [
+        { row: 0, message: 'More than one row has the key (park_code=DC, number=1)' },
+        { row: 2, message: 'More than one row has the key (park_code=DC, number=01)' },
+        { row: 4, message: 'More than one row has the key (park_code=DC, number=4)' },
+        { row: 5, message: 'More than one row has the key (park_code=DC, number= 4)' },
+      ]);
+    });
+
+    it('should check references while a migration that is not yet committed holds the next change set', async (t) => {
+      await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC)));
+
+      await filby.withTransaction(async (tx) => {
+        await tx.query("INSERT INTO fby_change_set (id, effective, description) VALUES (fby_next_change_set_id(), '2026-06-01T00:00:00Z', 'In flight')");
+        deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'ZZ']] }), [{ row: 0, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." }]);
+      });
+    });
+
     it('should report the other failures alone when a row has one', async (t) => {
       await applyParks(t);
 

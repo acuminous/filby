@@ -1,4 +1,3 @@
 INSERT INTO fby_change_set (id, effective, description)
-SELECT last_id + 1, $1, ''
-FROM fby_change_set_counter
+VALUES (2147483647 - pg_backend_pid(), $1, '')
 RETURNING id;
