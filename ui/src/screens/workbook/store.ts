@@ -20,7 +20,7 @@ import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
 
-export type Checked = { status: 'checking' } | { status: 'passed'; version: number } | { status: 'failed'; error: ApiError; version: number };
+export type Checked = { status: 'checking' } | { status: 'passed'; version: number; others: string } | { status: 'failed'; error: ApiError; version: number };
 
 export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked?: Checked };
 
@@ -328,13 +328,26 @@ export class Workbook {
     };
     show({ status: 'checking' });
     try {
-      const failures = await checkSheet(sheet, { effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
-      show(failures === 0 ? { status: 'passed', version: sheet.version } : undefined);
+      const failures = await checkSheet(sheet, { effective, others: this.#others(key).map((other) => other.sheet), send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
+      show(failures === 0 ? { status: 'passed', version: sheet.version, others: this.#othersVersion(key) } : undefined);
       return failures;
     } catch (err) {
       show({ status: 'failed', error: toApiError(err), version: sheet.version });
       return undefined;
     }
+  }
+
+  checked(key: string): Checked | undefined {
+    const checked = this.state.value.tabs.find((each) => each.key === key)?.checked;
+    return checked?.status === 'passed' && checked.others !== this.#othersVersion(key) ? undefined : checked;
+  }
+
+  #others(key: string) {
+    return this.state.value.tabs.flatMap((other) => (other.key !== key && other.load.status === 'ready' ? [{ key: other.key, sheet: other.load.sheet }] : []));
+  }
+
+  #othersVersion(key: string) {
+    return this.#others(key).map((other) => `${other.key} ${other.sheet.version}`).join('\n');
   }
 
   get creatable() {
@@ -413,7 +426,8 @@ export class Workbook {
 
   async #passes(key: string) {
     const tab = this.state.value.tabs.find((each) => each.key === key);
-    if (tab?.load.status === 'ready' && tab.checked?.status === 'passed' && tab.checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return 0;
+    const checked = this.checked(key);
+    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return 0;
     return this.check(key);
   }
 

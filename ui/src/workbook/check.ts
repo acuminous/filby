@@ -1,21 +1,31 @@
 import type { Failed, Sheet } from './sheet';
 import type { Cell } from './values';
 
-export type Workbook = { effective: Date };
+export type Workbook = { effective: Date; others?: readonly Sheet[] };
 
-export type Rows = { effective: string; compare: false; fields: string[]; rows: Cell[][] };
+export type Written = { fields: string[]; rows: Cell[][]; deleted?: Cell[][] };
+
+export type Other = Written & { name: string; version: number };
+
+export type Rows = Written & { effective: string; compare: false; others?: Other[] };
 
 export type Answer = { failures: { row: number; field?: string; message: string }[] };
 
 export type CheckOptions = Workbook & { send: (rows: Rows) => Promise<Answer> };
 
-export function requestOf(sheet: Sheet, workbook: Workbook): { rows: number[]; body: Rows } {
-  const { set } = sheet.written();
-  const { columns } = sheet;
+export function requestOf(sheet: Sheet, { effective, others = [] }: Workbook): { rows: number[]; body: Rows } {
+  const { set, deleted } = sheet.written();
+  const written = others.flatMap((other) => (other.entity && other.changedRows().length > 0 ? [{ name: other.entity.name, version: other.entity.version, ...writtenOf(other) }] : []));
   return {
-    rows: set.map(({ row }) => row),
-    body: { effective: workbook.effective.toISOString(), compare: false, fields: columns.map(({ name }) => name), rows: set.map(({ cells }) => columns.map((_, index) => cells[index] ?? null)) },
+    rows: [...set, ...deleted].map(({ row }) => row),
+    body: { effective: effective.toISOString(), compare: false, ...writtenOf(sheet), ...(written.length > 0 && { others: written }) },
   };
+}
+
+function writtenOf(sheet: Sheet): Written {
+  const { set, deleted } = sheet.written();
+  const { columns } = sheet;
+  return { fields: columns.map(({ name }) => name), rows: set.map(({ cells }) => columns.map((_, index) => cells[index] ?? null)), ...(deleted.length > 0 && { deleted: deleted.map(({ key }) => key) }) };
 }
 
 export async function checkSheet(sheet: Sheet, { send, ...workbook }: CheckOptions): Promise<number> {

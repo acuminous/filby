@@ -14,7 +14,7 @@ const REQUIRED = 'A value is required';
 const FIELDS = { type: 'array', items: STRING, description: 'The names of the fields the rows hold, as the entity declaration lists them. Every key field of the entity must be present' };
 const ROWS = { type: 'array', items: { type: 'array', items: { type: ['string', 'null'] } }, description: 'One array for each row, holding a value for each of the fields in the same order. A value is the text to convert to the type of its field, or null' };
 
-const DELETED = { type: 'array', items: { type: 'array', items: STRING }, description: 'One array for each row the change set would delete, holding a value for each key field of the entity in the order of its key' };
+const DELETED = { type: 'array', items: { type: 'array', items: STRING }, description: 'One array for each row the change set would delete, holding a value for each key field of the entity, in the order those fields have in fields' };
 
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/preprocess\/questions$/, getQuestions, 'POST'],
@@ -156,7 +156,7 @@ function getUpload(entity, body) {
   if (!Array.isArray(rows)) throw new HttpError(400, "'rows' must be an array");
   const malformed = rows.findIndex((row) => !Array.isArray(row) || row.length !== fields.length || !row.every((value) => value === null || typeof value === 'string'));
   if (malformed !== -1) throw new HttpError(400, `Row ${malformed} must be an array of ${fields.length} values, each a string or null`);
-  return { fields, rows, deleted: getDeleted(entity, body) };
+  return { fields, rows, deleted: getDeleted(entity, body), key: fields.filter((field) => entity.key.includes(field)) };
 }
 
 function getDeleted(entity, { deleted = [] }) {
@@ -292,9 +292,8 @@ async function writeOthers(tx, changeSetId, others) {
   }
 }
 
-async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted }, records }) {
-  const keys = JSON.stringify(deleted.map((key) => Object.fromEntries(entity.key.map((field, index) => [field, key[index]]))));
-  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', entity.key, keys)];
+async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted, key }, records }) {
+  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', key, toRecords(key, deleted))];
 }
 
 async function writeFrames(tx, changeSetId, entity, action, fields, records) {

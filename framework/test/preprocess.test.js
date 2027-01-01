@@ -384,6 +384,17 @@ describe('Preprocess', () => {
       ]);
     });
 
+    it('should read the key of a deleted row in the order its fields have in the request', async (t) => {
+      await filby.applyYaml(t.name, ADD_PITCH, YAML.stringify([
+        { operation: 'ADD_ENTITY', name: 'Warden', version: 1, fields: { Code: 'TEXT', 'Park Code': 'VARCHAR(2)', Number: 'INTEGER' }, key: ['Code'], references: [{ entity: 'Pitch@1', on: { 'Park Code': 'Park Code', Number: 'Number' } }] },
+        changeSet('Pitches', LONG_AGO, { entity: 'Pitch', version: 1, action: 'SET', data: [{ 'Park Code': 'DC', Number: 7, 'Pitch Name': 'Seven' }] }, { entity: 'Warden', version: 1, action: 'SET', data: [{ Code: 'W1', 'Park Code': 'DC', Number: 7 }] }),
+      ]));
+
+      deq(await failures(PITCH, { fields: ['pitch_name', 'number', 'park_code'], rows: [], deleted: [['7', 'DC']] }), [
+        { row: 0, message: "Park Code 'DC' with Number '7' is still referenced by 1 Warden v1 record." },
+      ]);
+    });
+
     it('should report a deleted row once when rows of two entities still name it', async (t) => {
       await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC), lodges({ Code: 'L1', 'Park Code': 'DC' }), wardens({ Code: 'W1', 'Park Code': 'DC' })));
 

@@ -225,7 +225,7 @@ export class Sheet {
       this.#marks.clear();
       this.#rowMarks.clear();
       for (const { row, column, failure } of failed) {
-        if (!this.has(row) || this.#deleted.has(row) || (column !== undefined && !this.columns[column])) continue;
+        if (!this.has(row) || (column !== undefined && (this.#deleted.has(row) || !this.columns[column]))) continue;
         const [cells, whole] = [this.#marks.get(row), this.#rowMarks.get(row)];
         if (column === undefined) this.#rowMarks.set(row, whole ? { kind: whole.kind, message: `${whole.message}\n${failure.message}` } : failure);
         else if (cells) cells.set(column, failure);
