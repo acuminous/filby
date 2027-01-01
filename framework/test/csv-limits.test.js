@@ -291,50 +291,56 @@ describe('CSV limits', () => {
       }, (err) => err);
     }
 
+    function writeConfig(config) {
+      const file = path.join(directory, 'filby.json');
+      fs.writeFileSync(file, JSON.stringify({ migrations: ['test/cli/csv-rows'], ...config }));
+      return file;
+    }
+
     for (const command of ['validate', 'preview']) {
 
       it(`${command} accepts a csv file within the default limit`, async () => {
-        const { stderr } = await run(process.execPath, [cli, command, 'test/cli/csv-rows']);
+        const { stderr } = await run(process.execPath, [cli, command, '--config', writeConfig({})]);
         eq(stderr, '');
       });
 
-      it(`${command} exits 1 and prints no SQL for a csv file with more rows than --csv-row-limit`, async () => {
-        const { code, stdout, stderr } = await fails([command, '--csv-row-limit', '2', 'test/cli/csv-rows']);
+      it(`${command} exits 1 and prints no SQL for a csv file with more rows than the configured csv.rowLimit`, async () => {
+        const { code, stdout, stderr } = await fails([command, '--config', writeConfig({ csv: { rowLimit: 2 } })]);
         eq(code, 1);
         eq(stdout, '');
         eq(stderr, 'test/cli/csv-rows/001.rates.yaml: ./rates.csv has 3 rows. The limit is 2 (csv.rowLimit)\n');
       });
 
-      it(`${command} accepts a csv file with as many rows as --csv-row-limit`, async () => {
-        const { stderr } = await run(process.execPath, [cli, command, '--csv-row-limit', '3', 'test/cli/csv-rows']);
+      it(`${command} accepts a csv file with as many rows as the configured csv.rowLimit`, async () => {
+        const { stderr } = await run(process.execPath, [cli, command, '--config', writeConfig({ csv: { rowLimit: 3 } })]);
         eq(stderr, '');
       });
 
-      it(`${command} exits 1 and prints no SQL for a csv file with more bytes than --csv-byte-limit`, async () => {
-        const { code, stdout, stderr } = await fails([command, '--csv-byte-limit', '66', 'test/cli/csv-rows']);
+      it(`${command} exits 1 and prints no SQL for a csv file with more bytes than the configured csv.byteLimit`, async () => {
+        const { code, stdout, stderr } = await fails([command, '--config', writeConfig({ csv: { byteLimit: 66 } })]);
         eq(code, 1);
         eq(stdout, '');
         eq(stderr, 'test/cli/csv-rows/001.rates.yaml: ./rates.csv is 67 bytes. The limit is 66 (csv.byteLimit)\n');
       });
 
-      it(`${command} accepts a csv file with as many bytes as --csv-byte-limit`, async () => {
-        const { stderr } = await run(process.execPath, [cli, command, '--csv-byte-limit', '67', 'test/cli/csv-rows']);
+      it(`${command} accepts a csv file with as many bytes as the configured csv.byteLimit`, async () => {
+        const { stderr } = await run(process.execPath, [cli, command, '--config', writeConfig({ csv: { byteLimit: 67 } })]);
         eq(stderr, '');
       });
 
-      it(`${command} prints usage for a --csv-byte-limit that is not a whole number above zero`, async () => {
-        for (const value of ['0', '50MB', '1.5']) {
-          const { code, stderr } = await fails([command, '--csv-byte-limit', value, 'test/cli/csv-rows']);
+      it(`${command} exits 1 for a configured csv.byteLimit that is not a whole number above zero`, async () => {
+        for (const value of [0, '50MB', 1.5]) {
+          const { code, stderr } = await fails([command, '--config', writeConfig({ csv: { byteLimit: value } })]);
           eq(code, 1);
-          match(stderr, /^Option '--csv-byte-limit' must be a whole number above zero\nUsage: filby/);
+          match(stderr, /^Invalid config: \/csv\/byteLimit must be /);
         }
       });
 
-      it(`${command} prints usage for a --csv-row-limit that is not a whole number above zero`, async () => {
-        for (const value of ['0', 'many', '1.5']) {
-          const { code, stderr } = await fails([command, '--csv-row-limit', value, 'test/cli/csv-rows']);
+      it(`${command} exits 1 for a configured csv.rowLimit that is not a whole number above zero`, async () => {
+        for (const value of [0, 'many', 1.5]) {
+          const { code, stderr } = await fails([command, '--config', writeConfig({ csv: { rowLimit: value } })]);
           eq(code, 1);
-          match(stderr, /^Option '--csv-row-limit' must be a whole number above zero\nUsage: filby/);
+          match(stderr, /^Invalid config: \/csv\/rowLimit must be /);
         }
       });
     }
