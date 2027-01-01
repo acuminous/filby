@@ -219,7 +219,7 @@ describe('Dollar quoting', () => {
       await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }));
       const changes = [{ entity: `${DOLLAR_ENTITY}@1`, action: 'SET', data: [{ [FIELD]: DOLLARS }] }, { entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }, { code: 'P2', [`park ${DOLLARS}`]: `not ${DOLLARS}` }] }];
       await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes }), (err) => {
-        eq(err.message, `${filename(t)}: /0/changes/1/data/1 - Value 'not ${DOLLARS}' for field 'park ${DOLLARS}' of entity '${pitch} v1' refers to no row of entity '${DOLLAR_ENTITY} v1' in force`);
+        eq(err.message, `${filename(t)}: /0/changes/1/data/1 (${pitch} v1) - Unknown park ${DOLLARS} 'not ${DOLLARS}'. No ${DOLLAR_ENTITY} v1 record with this ${FIELD} exists.`);
         return true;
       });
     });
@@ -229,7 +229,7 @@ describe('Dollar quoting', () => {
       const changes = [{ entity: `${DOLLAR_ENTITY}@1`, action: 'SET', data: [{ [FIELD]: DOLLARS }] }, { entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }] }];
       await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }), { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes });
       await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: `later ${DOLLARS}`, effective: '2021-04-05T00:00:00.000Z', changes: [{ entity: `${DOLLAR_ENTITY}@1`, action: 'DELETE', data: [{ [FIELD]: DOLLARS }] }] }), (err) => {
-        eq(err.message, `${filename(t)}: /0/changes/0/data/0 - Value '${DOLLARS}' for field '${FIELD}' of entity '${DOLLAR_ENTITY} v1' is still referred to by 1 row of entity '${pitch} v1'`);
+        eq(err.message, `${filename(t)}: /0/changes/0/data/0 (${DOLLAR_ENTITY} v1) - ${FIELD} '${DOLLARS}' is still referenced by 1 ${pitch} v1 record.`);
         return true;
       });
     });
@@ -241,7 +241,7 @@ describe('Dollar quoting', () => {
       await apply(t, referred(), referring({ name: pitch, references: [REFERENCE] }), { operation: 'ADD_CHANGE_SET', description: DOLLARS, effective: EFFECTIVE, changes: [park] }, later);
       const changes = [{ entity: `${pitch}@1`, action: 'SET', data: [{ code: 'P1', [`park ${DOLLARS}`]: DOLLARS }] }];
       await rejects(() => applyLater(t, { operation: 'ADD_CHANGE_SET', description: `between ${DOLLARS}`, effective: '2020-10-05T00:00:00.000Z', changes }), (err) => {
-        eq(err.message, `${filename(t)}: /0/changes/0/data/0 - Value '${DOLLARS}' for field 'park ${DOLLARS}' of entity '${pitch} v1' refers to no row of entity '${DOLLAR_ENTITY} v1' in force at the later change set 'later ${DOLLARS}'`);
+        eq(err.message, `${filename(t)}: /0/changes/0/data/0 (${pitch} v1) - park ${DOLLARS} '${DOLLARS}' exists, but no ${DOLLAR_ENTITY} v1 record with this ${FIELD} is in force on 5 April 2021 (change set 'later ${DOLLARS}').`);
         return true;
       });
     });

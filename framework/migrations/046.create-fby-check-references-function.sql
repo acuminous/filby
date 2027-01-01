@@ -7,6 +7,7 @@ DECLARE
   v_latest CONSTANT TEXT := 'SELECT x.fby_frame_id, x.fby_action%s FROM %I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%s) = (%s) AND cs.superseded_by IS NULL AND cs.id <= $2 AND cs.effective <= $3 ORDER BY cs.effective DESC, cs.id DESC LIMIT 1';
   v_origin CONSTANT TEXT := 'COALESCE((SELECT o.fby_frame_id FROM %1$I o INNER JOIN fby_change_set c ON c.reissued_from = o.fby_change_set_id WHERE c.id = %2$s.fby_change_set_id AND (%3$s) = (%4$s)), %2$s.fby_frame_id)';
   v_at RECORD;
+  v_when TEXT;
   v_reference RECORD;
   v_standing TEXT;
   v_found RECORD;
@@ -17,6 +18,8 @@ BEGIN
   SELECT id, effective, description INTO v_at
   FROM fby_change_set
   WHERE id = p_at_change_set_id;
+
+  v_when := fby_reference_date(v_at.effective) || CASE WHEN v_later THEN format(' (change set ''%s'')', v_at.description) ELSE '' END;
 
   FOR v_reference IN
     SELECT
@@ -63,7 +66,7 @@ BEGIN
         '  ) n'
         '  WHERE COALESCE((SELECT l.fby_action FROM (%6$s) l), ''DELETE'') = ''DELETE'''
         ') '
-        'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values '
+        'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values, EXISTS (SELECT 1 FROM %8$I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%9$s) = (%2$s) AND cs.superseded_by IS NULL AND x.fby_action <> ''DELETE'') AS known '
         'FROM %1$I a '
         'WHERE EXISTS (SELECT 1 FROM missing)'
         '  AND a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)%4$s '
@@ -74,16 +77,19 @@ BEGIN
         v_standing,
         'a.' || array_to_string(v_reference.fields, '::TEXT, a.') || '::TEXT',
         format(v_latest, '', v_reference.referenced_table_name, 'x.' || array_to_string(v_reference.keys, ', x.'), 'n.' || array_to_string(v_reference.fields, ', n.')),
-        format(v_origin, v_reference.table_name, 'a', 'o.' || array_to_string(v_reference.identity, ', o.'), 'a.' || array_to_string(v_reference.identity, ', a.'))
+        format(v_origin, v_reference.table_name, 'a', 'o.' || array_to_string(v_reference.identity, ', o.'), 'a.' || array_to_string(v_reference.identity, ', a.')),
+        v_reference.referenced_table_name,
+        'x.' || array_to_string(v_reference.keys, ', x.')
       ) INTO v_found USING p_change_set_ids, v_at.id, v_at.effective;
 
       IF v_found.fby_frame_id IS NOT NULL AND (v_fault_frame_id IS NULL OR v_found.fby_frame_id < v_fault_frame_id) THEN
         SELECT
           v_found.fby_frame_id AS frame_id,
           v_reference.entity AS entity,
-          v_reference.given_fields AS fields,
-          v_found.values AS values,
-          format('refers to no row of entity ''%s'' in force', v_reference.referenced_entity) AS fault
+          CASE
+            WHEN v_found.known THEN format('%s exists, but no %s record with %s is in force on %s.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys), v_when)
+            ELSE format('Unknown %s. No %s record with %s exists.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys))
+          END AS fault
         INTO v_fault;
 
         v_fault_frame_id := v_found.fby_frame_id;
@@ -134,9 +140,7 @@ BEGIN
         SELECT
           v_found.fby_frame_id AS frame_id,
           v_reference.referenced_entity AS entity,
-          v_reference.given_keys AS fields,
-          v_found.values AS values,
-          format('is still referred to by %s %s of entity ''%s''', v_found.row_count, CASE WHEN v_found.row_count = 1 THEN 'row' ELSE 'rows' END, v_reference.entity) AS fault
+          format('%s is still referenced by %s %s %s%s.', fby_reference_values(v_reference.given_keys, v_found.values), v_found.row_count, v_reference.entity, CASE WHEN v_found.row_count = 1 THEN 'record' ELSE 'records' END, CASE WHEN v_later THEN ' on ' || v_when ELSE '' END) AS fault
         INTO v_fault;
 
         v_fault_frame_id := v_found.fby_frame_id;
@@ -152,14 +156,11 @@ BEGIN
   FROM fby_frame_location l
   WHERE v_fault.frame_id = ANY (l.frame_ids);
 
-  RAISE EXCEPTION '%: % - Value ''%'' for field ''%'' of entity ''%''% %',
+  RAISE EXCEPTION '%: % (%) - %',
     (SELECT cs.migration FROM fby_data_frame f INNER JOIN fby_change_set cs ON cs.id = f.change_set_id WHERE f.id = v_fault.frame_id),
     v_location,
-    v_fault.values[1],
-    v_fault.fields[1],
     v_fault.entity,
-    (SELECT COALESCE(' with ' || string_agg(format('%s ''%s''', o.field, o.value), ' and ' ORDER BY o.position), '') FROM unnest(v_fault.fields, v_fault.values) WITH ORDINALITY AS o (field, value, position) WHERE o.position > 1),
-    v_fault.fault || CASE WHEN v_later THEN format(' at the later change set ''%s''', v_at.description) ELSE '' END
+    v_fault.fault
     USING ERRCODE = 'data_exception';
 END;
 $$ LANGUAGE plpgsql;
