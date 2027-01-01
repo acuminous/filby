@@ -7,3 +7,6 @@
     - entity: VAT Rate@1
       action: SET
       source: ./csv/vat-rates/vat-rate-changes-2026-06-25.csv
+    - entity: Amenity@1
+      action: SET
+      source: ./csv/vat-rates/amenity-changes-2026-06-25.csv
