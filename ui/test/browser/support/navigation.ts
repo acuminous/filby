@@ -20,6 +20,18 @@ export async function chooseFromMenu(page: Page, environment: Environment, item:
   await page.getByRole('navigation', { name: 'Spaces' }).getByRole('region', { name: environment.space }).getByRole('list', { name: environment.name }).getByRole('link', { name: new RegExp(`^${item}\\b`) }).click();
 }
 
+export async function chooseWorkbook(page: Page, environment: Environment) {
+  await editOf(page, environment.space).getByRole('link', { name: 'Workbook', exact: true }).click();
+}
+
+export function spaceOf(page: Page, space: string) {
+  return page.getByRole('navigation', { name: 'Spaces' }).getByRole('region', { name: space });
+}
+
+export function editOf(page: Page, space: string) {
+  return spaceOf(page, space).getByRole('list', { name: 'Edit', exact: true });
+}
+
 function versioned({ name, version }: Versioned) {
   return `${encodeURIComponent(name)}/v${version}`;
 }

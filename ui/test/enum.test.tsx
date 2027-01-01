@@ -38,7 +38,7 @@ function read(table: HTMLElement) {
 }
 
 function links(parent: Awaited<ReturnType<typeof section>>) {
-  return parent.queryAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
+  return parent.queryAllByRole('link').map((link) => [link.innerHTML, link.getAttribute('href')]);
 }
 
 describe('Enum', () => {

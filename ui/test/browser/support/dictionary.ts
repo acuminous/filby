@@ -1,7 +1,7 @@
 import Yadda from 'yadda';
 
 import { momentOf } from './clock.js';
-import { ENVIRONMENTS, PEOPLE } from './holidayPark.js';
+import { ENVIRONMENTS, PEOPLE, SPACES } from './holidayPark.js';
 
 const { converters } = Yadda;
 
@@ -37,6 +37,7 @@ const COLUMNS = { name: 'Projection', description: 'Description', 'number of cha
 
 const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Person: [oneOf(PEOPLE.flatMap(({ name, firstName }) => [name, firstName])), async (text: string) => PEOPLE.find(({ name, firstName }) => text === name || text === firstName)],
+  Space: [oneOf(SPACES)],
   Environment: [oneOf(ENVIRONMENTS.map(({ called }) => called)), async (text: string) => ENVIRONMENTS.find(({ called }) => text === called)],
   Projection: [VERSIONED, versioned],
   Projections: [BLOCK, converters.table],
