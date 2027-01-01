@@ -52,8 +52,7 @@ async function check(args, command) {
 function readConfig(args) {
   const removed = Object.keys(REMOVED_OPTIONS).find((name) => args.some((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`)));
   if (removed) throw new UsageError(`Option '--${removed}' is not accepted. Set '${REMOVED_OPTIONS[removed]}' in a configuration file and pass it with --config <file>`);
-  const { positionals: [directory], values: { config: configFile } } = parseOptions(args, { allowPositionals: true, options: { config: { type: 'string' } } });
-  if (directory !== undefined) throw new UsageError(`Directory '${directory}' is not accepted. Without --config, ./migrations is read. To read other directories, list them under 'migrations' in a configuration file and pass it with --config <file>`);
+  const { values: { config: configFile } } = parseOptions(args, { options: { config: { type: 'string' } } });
   const config = configFile === undefined ? {} : readJson(configFile, 'config');
   validateConfig(config);
   return config;

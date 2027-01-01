@@ -239,17 +239,24 @@ describe('CLI', () => {
 
     describe(`${command} usage`, () => {
 
-      it('refuses a directory and says to list it in the configuration', async () => {
+      it('refuses a directory as it refuses any argument it does not take', async () => {
         const { code, stdout, stderr } = await fails([command, 'migrations']);
         eq(code, 1);
         eq(stdout, '');
-        match(stderr, /^Directory 'migrations' is not accepted\. Without --config, \.\/migrations is read\. To read other directories, list them under 'migrations' in a configuration file and pass it with --config <file>\nUsage: filby/);
+        match(stderr, /^Unexpected argument 'migrations'\. This command does not take positional arguments\nUsage: filby/);
       });
 
       it('refuses a directory given with a configuration', async () => {
         const { code, stderr } = await fails([command, ...configured('test/cli/references'), 'test/cli/references']);
         eq(code, 1);
-        match(stderr, /^Directory 'test\/cli\/references' is not accepted\. /);
+        match(stderr, /^Unexpected argument 'test\/cli\/references'\. /);
+      });
+
+      it('refuses an option it does not know', async () => {
+        const { code, stdout, stderr } = await fails([command, '--nope']);
+        eq(code, 1);
+        eq(stdout, '');
+        match(stderr, /^Unknown option '--nope'\nUsage: filby/);
       });
 
       it('refuses --csv-row-limit and says to set csv.rowLimit in the configuration', async () => {
