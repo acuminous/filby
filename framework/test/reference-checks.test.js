@@ -689,7 +689,6 @@ describe('Reference checks', () => {
     const LAST_LONG_AGO = '2001-04-01T00:00:00Z';
     const FAR_OFF = '2999-01-01T00:00:00Z';
     const LATER_FAR_OFF = '2999-02-01T00:00:00Z';
-    const LATER_STILL_FAR_OFF = '2999-03-01T00:00:00Z';
 
     it('should accept a reference that every change set keeps', async (t) => {
       await apply(t, PARK, UNREFERRING_LODGE,
