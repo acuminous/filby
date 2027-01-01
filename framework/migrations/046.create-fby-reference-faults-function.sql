@@ -1,6 +1,6 @@
 START TRANSACTION;
 
-CREATE FUNCTION fby_reference_faults(p_change_set_ids INTEGER[], p_at_change_set_id INTEGER, p_reference_id INTEGER, p_named BOOLEAN, p_all BOOLEAN) RETURNS TABLE (frame_id INTEGER, entity TEXT, field TEXT, key TEXT, fault TEXT)
+CREATE FUNCTION fby_reference_faults(p_change_set_ids INTEGER[], p_at_change_set_id INTEGER, p_reference_id INTEGER, p_named BOOLEAN, p_all BOOLEAN) RETURNS TABLE (frame_id INTEGER, entity TEXT, field TEXT, fault TEXT, unplaced_fault TEXT)
 AS $$
 #variable_conflict use_column
 DECLARE
@@ -10,6 +10,7 @@ DECLARE
   v_origin CONSTANT TEXT := 'COALESCE((SELECT o.fby_frame_id FROM %1$I o INNER JOIN fby_change_set c ON c.reissued_from = o.fby_change_set_id WHERE c.id = %2$s.fby_change_set_id AND (%3$s) = (%4$s)), %2$s.fby_frame_id)';
   v_at RECORD;
   v_when TEXT;
+  v_in TEXT;
   v_reference RECORD;
   v_standing TEXT;
   v_found RECORD;
@@ -20,6 +21,8 @@ BEGIN
 
   v_when := fby_reference_date(v_at.effective) || CASE WHEN p_named THEN format(' (change set ''%s'')', v_at.description) ELSE '' END;
 
+  v_in := format('In change set ''%s'' (%s), ', v_at.description, fby_reference_date(v_at.effective));
+
   FOR v_reference IN
     SELECT
       e.table_name,
@@ -29,7 +32,6 @@ BEGIN
       EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id = r.entity_id) AS touched,
       EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id = r.referenced_entity_id) AS referenced_touched,
       (SELECT array_agg(format('%I', f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS identity,
-      (SELECT array_agg(COALESCE(f.given_name, f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS given_identity,
       rf.names,
       rf.fields,
       rf.given_fields,
@@ -93,10 +95,13 @@ BEGIN
         frame_id := v_found.fby_frame_id;
         entity := v_reference.entity;
         field := v_reference.names[1];
-        key := fby_reference_values(v_reference.given_identity, v_found.key);
+        unplaced_fault := v_in || format('%s record %s refers to %s, but ', v_reference.entity, '''' || array_to_string(v_found.key, ''', ''') || '''', fby_reference_values(v_reference.given_fields, v_found.values)) || CASE
+          WHEN v_found.known THEN format('%s record %s is not in force when it takes effect', v_reference.referenced_entity, '''' || array_to_string(v_found.values, ''', ''') || '''')
+          ELSE format('no such %s record exists', v_reference.referenced_entity)
+        END;
         fault := CASE
           WHEN v_found.known THEN format('%s exists, but no %s record with %s is in force on %s.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys), v_when)
-          ELSE format('Unknown %s%s. No %s record with %s exists.', fby_reference_values(v_reference.given_fields, v_found.values), CASE WHEN p_named THEN ' on ' || v_when ELSE '' END, v_reference.referenced_entity, fby_reference_key(v_reference.given_keys))
+          ELSE format('Unknown %s. No %s record with %s exists.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys))
         END;
 
         RETURN NEXT;
@@ -147,8 +152,8 @@ BEGIN
         frame_id := v_found.fby_frame_id;
         entity := v_reference.referenced_entity;
         field := NULL;
-        key := fby_reference_values(v_reference.given_keys, v_found.values);
-        fault := format('%s is still referenced by %s %s %s%s.', key, v_found.row_count, v_reference.entity, CASE WHEN v_found.row_count = 1 THEN 'record' ELSE 'records' END, CASE WHEN p_named THEN ' on ' || v_when ELSE '' END);
+        unplaced_fault := v_in || format('%s record %s is deleted, but %s %s %s to it', v_reference.referenced_entity, '''' || array_to_string(v_found.values, ''', ''') || '''', v_found.row_count, v_reference.entity, CASE WHEN v_found.row_count = 1 THEN 'record still refers' ELSE 'records still refer' END);
+        fault := format('%s is still referenced by %s %s %s%s.', fby_reference_values(v_reference.given_keys, v_found.values), v_found.row_count, v_reference.entity, CASE WHEN v_found.row_count = 1 THEN 'record' ELSE 'records' END, CASE WHEN p_named THEN ' on ' || v_when ELSE '' END);
 
         RETURN NEXT;
       END LOOP;
