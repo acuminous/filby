@@ -240,6 +240,7 @@ describe('Preprocess', () => {
           { row: 0, field: 'read', message: "Value 'infinity' is not a finite value, which a TIMESTAMP WITH TIME ZONE field needs" },
           { row: 0, field: 'levels', message: "Value '{1.5,NaN}' is not a finite value, which a REAL[] field needs" },
           { row: 0, field: 'reads', message: "Value '{2027-03-01T09:00:00Z,-infinity}' is not a finite value, which a TIMESTAMPTZ[] field needs" },
+          { row: 0, field: 'installed', message: "Value 'infinity' is not a finite value, which a DATE field needs" },
         ],
       });
     });

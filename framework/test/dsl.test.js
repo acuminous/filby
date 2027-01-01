@@ -19,6 +19,8 @@ const NON_FINITE = [
   { type: 'NUMERIC', json: 'string', values: ['NaN', 'Infinity', '-Infinity'] },
   { type: 'NUMERIC(7,2)', json: 'number', values: ['NaN'] },
   { type: 'TIMESTAMP WITH TIME ZONE', values: ['infinity', '-infinity'] },
+  { type: 'TIMESTAMP', values: ['infinity', '-infinity'] },
+  { type: 'DATE', values: ['infinity', '-infinity'] },
 ];
 
 const { INVALID_NAME, SYNTAX_ERROR, CHECK_VIOLATION, NOT_NULL_VIOLATION, FOREIGN_KEY_VIOLATION, INVALID_TEXT_REPRESENTATION, INVALID_DATETIME_FORMAT, DATA_EXCEPTION, UNSAFE_NEW_ENUM_VALUE_USAGE } = PostgresError;
@@ -6677,21 +6679,19 @@ describe('DSL', () => {
       });
     });
 
-    it('should accept infinity for a field with a date or a timestamp with no time zone', async (t) => {
+    it('should accept a range that has no end', async (t) => {
       const entity = transform(ADD_ENTITY).set('0.fields', [
         { name: 'type', type: 'TEXT' },
-        { name: 'opens', type: 'DATE' },
-        { name: 'starts', type: 'TIMESTAMP' },
-        { name: 'closures', type: 'DATE[]' },
         { name: 'season', type: 'TSTZRANGE' },
+        { name: 'open', type: 'DATERANGE' },
       ]);
-      const data = [{ type: 'open', opens: 'infinity', starts: '-infinity', closures: '{infinity}', season: '[2027-07-01T00:00:00Z,infinity)' }];
+      const data = [{ type: 'open', season: '[2027-07-01T00:00:00Z,infinity)', open: '[2027-07-01,infinity)' }];
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', data }]);
 
       await filby.applyYaml(t.name, entity, changeSet);
 
       const [frame] = await getDataFrames('2020 VAT Rates');
-      deq([frame.opens, frame.starts, frame.closures], ['infinity', '-infinity', ['infinity']]);
+      deq([frame.season, frame.open], ['["2027-07-01 00:00:00+00",infinity)', '[2027-07-01,infinity)']);
     });
 
     it('should accept values that name a time zone or do not depend on one', async (t) => {

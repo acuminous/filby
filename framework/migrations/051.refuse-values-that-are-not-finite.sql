@@ -52,7 +52,9 @@ BEGIN
     ('float4'::regtype, $test$%s::text IN ('NaN', 'Infinity', '-Infinity')$test$),
     ('float8'::regtype, $test$%s::text IN ('NaN', 'Infinity', '-Infinity')$test$),
     ('numeric'::regtype, $test$%s::text IN ('NaN', 'Infinity', '-Infinity')$test$),
-    ('timestamptz'::regtype, 'NOT isfinite(%s)')
+    ('timestamptz'::regtype, 'NOT isfinite(%s)'),
+    ('timestamp'::regtype, 'NOT isfinite(%s)'),
+    ('date'::regtype, 'NOT isfinite(%s)')
   ) AS b (type, unbounded) ON b.type = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
   WHERE a.attrelid = to_regclass(quote_ident(v_table))
     AND NOT a.attisdropped;
