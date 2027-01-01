@@ -61,7 +61,7 @@
     "handlebars": "^4.7.10",
     "marv": "^7.1.0",
     "marv-pg-driver": "^6.0.1",
-    "papaparse": "^5.7.0",
+    "papaparse": "5.7.0",
     "parse-duration": "^2.1.9",
     "pg": "^8.23.1",
     "pipsqueak": "^3.0.0",

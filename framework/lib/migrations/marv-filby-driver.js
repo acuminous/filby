@@ -1,13 +1,15 @@
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 import marvPgDriver from 'marv-pg-driver';
 
-import { renderMigration } from './render-migration.js';
+import { checkMigration } from './render-migration.js';
 
 export const FILBY_MIGRATIONS = path.join(import.meta.dirname, '..', '..', 'migrations');
 
 export function marvFilbyDriver(config) {
   const pgDriver = marvPgDriver({ connection: config.database });
+  const run = promisify(pgDriver.runMigration);
 
   function getMigrations(cb) {
     pgDriver.getMigrations((err, migrations) => {
@@ -22,13 +24,16 @@ export function marvFilbyDriver(config) {
 
   function runMigration(migration, cb) {
     if (migration.directory === FILBY_MIGRATIONS) return pgDriver.runMigration(migration, cb);
+    runStatements(migration).then(() => cb(), cb);
+  }
+
+  async function runStatements(migration) {
     let script;
-    try {
-      script = renderMigration(migration, { csv: config.csv });
-    } catch (err) {
-      return cb(err);
+    for (const statement of checkMigration(migration, { csv: config.csv })) {
+      if (script !== undefined) await run({ ...migration, script, directives: { skip: migration.directives?.skip, audit: 'false' } });
+      script = statement;
     }
-    pgDriver.runMigration({ ...migration, script }, cb);
+    await run({ ...migration, script });
   }
 
   return { ...pgDriver, getMigrations, runMigration };
