@@ -1,0 +1,10 @@
+- operation: ADD_CHANGE_SET
+  description: A beach that no row refers to
+  effective: 2027-03-02T00:00:00Z
+  changes:
+    - entity: Beach@1
+      action: SET
+      data:
+        - Code: WINTERTON
+          Name: Winterton Beach
+          Surfaces: [Sandy]

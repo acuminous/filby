@@ -42,7 +42,7 @@ Rule: She is shown what the change set will change before it is created
         Given she has added Park and Beach
         And she has changed the name of HEADS_OF_AYR to Ayr Heads
         And she has changed the name of SANDY_BAY to Sandy Cove
-        And she has deleted the row of ROCKLEY_POINT
+        And she has deleted the row of WINTERTON
         And she has turned to Park
         And she has changed the name of DC to Devon Cliffs Resort
         When she asks for a change set
@@ -85,7 +85,7 @@ Rule: A change that ends is made as two change sets, and the second puts back wh
 
         Given she has added Beach
         And she has changed the name of HEADS_OF_AYR to Ayr Heads
-        And she has deleted the row of ROCKLEY_POINT
+        And she has deleted the row of WINTERTON
 
     Scenario: A change with no end is one change set
 
