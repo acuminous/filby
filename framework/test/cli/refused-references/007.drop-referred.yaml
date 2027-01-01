@@ -1,0 +1,3 @@
+- operation: DROP_ENTITY
+  name: Park
+  version: 1

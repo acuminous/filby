@@ -1,0 +1,9 @@
+- operation: ADD_ENTITY
+  name: Rate
+  fields:
+    Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Season@1
+  key:
+    - Code

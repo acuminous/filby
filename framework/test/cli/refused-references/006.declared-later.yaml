@@ -1,0 +1,10 @@
+- operation: ADD_ENTITY
+  name: Rate
+  version: 4
+  fields:
+    Code: TEXT
+    Region Code:
+      type: TEXT
+      references: Region@1
+  key:
+    - Code

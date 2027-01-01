@@ -1,0 +1,9 @@
+- operation: ADD_ENTITY
+  name: Pitch
+  fields:
+    Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
+  key:
+    - Code

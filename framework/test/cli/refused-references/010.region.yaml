@@ -1,0 +1,6 @@
+- operation: ADD_ENTITY
+  name: Region
+  fields:
+    Code: TEXT
+  key:
+    - Code

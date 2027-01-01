@@ -457,6 +457,26 @@ describe('API', () => {
     });
   });
 
+  describe('What an entity refers to', () => {
+    it('should report the park and the amenity that a park amenity refers to', async () => {
+      const entity = await (await get('/admin/entities/Park%20Amenity/v1')).json();
+      deq(entity.references, [
+        { entity: { name: 'Park', version: 1 }, on: [{ field: 'park_code', key: 'code' }] },
+        { entity: { name: 'Amenity', version: 1 }, on: [{ field: 'amenity_code', key: 'code' }] },
+      ]);
+    });
+
+    it('should report the park model that a park offer refers to by park and model', async () => {
+      const entity = await (await get('/admin/entities/Park%20Offer/v1')).json();
+      deq(entity.references, [{ entity: { name: 'Park Model', version: 1 }, on: [{ field: 'park_code', key: 'park_code' }, { field: 'model_code', key: 'model_code' }] }]);
+    });
+
+    it('should report every entity that refers to a park', async () => {
+      const entity = await (await get('/admin/entities/Park/v1')).json();
+      deq(entity.referencedBy.map((reference: any) => `${reference.entity.name} v${reference.entity.version}`), ['Beach Route v1', 'Park Amenity v1', 'Park Map Pin v1', 'Park Model v1', 'Park Season v1', 'Park Season v2']);
+    });
+  });
+
   describe('The catalogue as it stood on a date', () => {
     it('should list the change sets that affect the catalogue', async () => {
       const response = await get('/api/changelog?projection=Catalogue&version=1');

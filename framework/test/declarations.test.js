@@ -615,6 +615,8 @@ describe('Declarations', () => {
           { name: 'next_season_order', expression: '(next_season_start < next_season_end)' },
           { name: 'season_order', expression: '(current_season_start < current_season_end)' },
         ],
+        references: [],
+        referencedBy: [],
         projections: [],
       });
     });
@@ -642,6 +644,8 @@ describe('Declarations', () => {
           { name: 'rate', type: 'NUMERIC', json: 'string', key: false, nullable: true, since: null },
         ],
         checks: [],
+        references: [],
+        referencedBy: [],
         projections: [],
       });
     });

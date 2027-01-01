@@ -1,0 +1,7 @@
+- operation: ALTER_ENTITY
+  name: Pitch
+  version: 1
+  add:
+    Old Park Code:
+      type: TEXT
+      references: Old Park@1
