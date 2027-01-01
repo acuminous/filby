@@ -66,6 +66,7 @@ export class Sheet {
   #nextAdded = -1;
   #loading = true;
   #version = 0;
+  #content = 0;
   #zone: string;
 
   constructor({ entity, enums, zone = 'UTC' }: SheetOptions) {
@@ -82,6 +83,10 @@ export class Sheet {
 
   get version() {
     return this.#version;
+  }
+
+  get content() {
+    return this.#content;
   }
 
   get rows(): readonly number[] {
@@ -505,6 +510,7 @@ export class Sheet {
 
   #publish(step: Step): Change {
     if (step.rows.size > 0 || step.structure || step.marked) this.#version++;
+    if (!step.marked && (step.rows.size > 0 || step.structure)) this.#content++;
     for (const listener of this.#listeners) listener(step);
     return step;
   }

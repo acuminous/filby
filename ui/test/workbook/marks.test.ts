@@ -159,7 +159,7 @@ describe('the marks that Check leaves', () => {
     expect(sheet.failureCount).toBe(0);
   });
 
-  it('are not left on a row that has gone or is deleted, or in a column the sheet does not have', () => {
+  it('are not left on a row that has gone, on a cell of a deleted row, or in a column the sheet does not have', () => {
     const sheet = loadedSheet();
     const row = added(sheet, DC, { [CODE]: 'NQ', [SEASON]: '2026' });
     sheet.deleteRows([GS, row]);
@@ -167,10 +167,19 @@ describe('the marks that Check leaves', () => {
       { row, column: NAME, failure: TOO_LONG },
       { row, failure: ORDER },
       { row: GS, column: NAME, failure: TOO_LONG },
-      { row: GS, failure: ORDER },
       { row: DC, column: 99, failure: TOO_LONG },
       { row: 99, column: NAME, failure: TOO_LONG },
     ]);
+    expect(sheet.failureCount).toBe(0);
+  });
+
+  it('are left on the whole of a deleted row, and go when the row is brought back', () => {
+    const sheet = loadedSheet();
+    sheet.deleteRows([GS]);
+    sheet.mark([{ row: GS, failure: ORDER }]);
+    expect(sheet.rowFailure(GS)).toEqual(ORDER);
+    expect(sheet.failureCount).toBe(1);
+    sheet.undo();
     expect(sheet.failureCount).toBe(0);
   });
 });

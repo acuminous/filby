@@ -347,7 +347,7 @@ export class Workbook {
   }
 
   #othersVersion(key: string) {
-    return this.#others(key).map((other) => `${other.key} ${other.sheet.version}`).join('\n');
+    return this.#others(key).map((other) => `${other.key} ${other.sheet.content}`).join('\n');
   }
 
   get creatable() {

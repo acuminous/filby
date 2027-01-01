@@ -30,11 +30,11 @@ describe('the rows that Check sends', () => {
     });
   });
 
-  it('leave out a deleted row', () => {
+  it('give the key of each deleted row, after the rows that are set', () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
     sheet.deleteRows([DC, GS]);
-    expect(requestOf(sheet, LONDON)).toMatchObject({ rows: [], body: { rows: [] } });
+    expect(requestOf(sheet, LONDON)).toMatchObject({ rows: [DC, GS], body: { rows: [], deleted: [['DC', '2026'], ['GS', '2026']] } });
   });
 
   it('carry each date and time as its cell shows it, with its offset', () => {
@@ -58,9 +58,8 @@ describe('the rows that Check sends', () => {
 });
 
 describe('Check', () => {
-  it('sends nothing when nothing has been added or changed, and finds no failures', async () => {
+  it('sends nothing when nothing has been added, changed or deleted, and finds no failures', async () => {
     const sheet = loadedSheet();
-    sheet.deleteRows([PR]);
     const send = passing();
     expect(await checkSheet(sheet, { ...LONDON, send })).toBe(0);
     expect(send).not.toHaveBeenCalled();
