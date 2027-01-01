@@ -33,6 +33,7 @@ BEGIN
       NOT v_whole AND EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (ids.change_set_ids) AND ce.entity_id = r.referenced_entity_id) AS referenced_touched,
       (SELECT array_agg(format('%I', f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS identity,
       (SELECT array_agg(COALESCE(f.given_name, f.name) ORDER BY f.position) FROM fby_entity_field f WHERE f.entity_id = r.entity_id AND f.identity) AS given_identity,
+      rf.names,
       rf.fields,
       rf.given_fields,
       rf.keys,
@@ -42,6 +43,7 @@ BEGIN
     INNER JOIN fby_entity re ON re.id = r.referenced_entity_id
     CROSS JOIN LATERAL (
       SELECT
+        array_agg(rf.field ORDER BY rf.position) AS names,
         array_agg(format('%I', rf.field) ORDER BY rf.position) AS fields,
         array_agg(COALESCE(f.given_name, f.name) ORDER BY rf.position) AS given_fields,
         array_agg(format('%I', rf.referenced_field) ORDER BY rf.position) AS keys,
@@ -97,7 +99,7 @@ BEGIN
       LOOP
         frame_id := v_found.fby_frame_id;
         entity := v_reference.entity;
-        field := v_reference.given_fields[1];
+        field := v_reference.names[1];
         key := fby_reference_values(v_reference.given_identity, v_found.key);
         fault := CASE
           WHEN v_found.known THEN format('%s exists, but no %s record with %s is in force on %s.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys), v_when)

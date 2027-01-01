@@ -7,11 +7,14 @@ import { fieldReader } from '../../database/type-parsers.js';
 import { ENTITY_PARAMETERS, loadEntity, fieldValue, keyOrder } from './entity.js';
 
 const BODY_LIMIT = 32 * 1024 * 1024;
+const UNSTORABLE = /^(22|23)/;
 const TIME_ZONE_FAULT = /^has no time zone/;
 const REQUIRED = 'A value is required';
 
 const FIELDS = { type: 'array', items: STRING, description: 'The names of the fields the rows hold, as the entity declaration lists them. Every key field of the entity must be present' };
 const ROWS = { type: 'array', items: { type: 'array', items: { type: ['string', 'null'] } }, description: 'One array for each row, holding a value for each of the fields in the same order. A value is the text to convert to the type of its field, or null' };
+
+const DELETED = { type: 'array', items: { type: 'array', items: STRING }, description: 'One array for each row the change set would delete, holding a value for each key field of the entity in the order of its key' };
 
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/preprocess\/questions$/, getQuestions, 'POST'],
@@ -33,7 +36,7 @@ const paths = {
     post: {
       operationId: 'preprocessEntityRows',
       summary: 'Preprocess rows',
-      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set them, and writes nothing. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
+      description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set them, and writes nothing. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are none of those and effective is given, it reports every reference the change set would break, at the effective date and at each change set that takes effect later: a row that names a row not in force, and a deleted row that rows in force still name. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
       parameters: ENTITY_PARAMETERS,
       requestBody: requestBody('PreprocessRequest'),
       responses: responses('The failures, or the comparison when there are none', 'PreprocessResult'),
@@ -46,12 +49,20 @@ const schemas = {
   PreprocessRequest: {
     type: 'object',
     properties: {
-      effective: { type: 'string', format: 'date-time', description: 'When the rows would take effect, with a time zone offset. Required unless compare is false' },
+      effective: { type: 'string', format: 'date-time', description: 'When the rows would take effect, with a time zone offset. Required unless compare is false. References are checked only when it is given' },
       compare: { type: 'boolean', default: true, description: 'Whether to compare the rows with the entity when there are no failures' },
       fields: FIELDS,
       rows: ROWS,
+      deleted: DELETED,
+      others: { type: 'array', items: { $ref: '#/components/schemas/PreprocessOther' }, description: 'What the same change set would write to other entities, which the check of references takes into account. Failures in these rows are not reported' },
     },
     required: ['fields', 'rows'],
+    additionalProperties: false,
+  },
+  PreprocessOther: {
+    type: 'object',
+    properties: { name: STRING, version: INTEGER, fields: FIELDS, rows: ROWS, deleted: DELETED },
+    required: ['name', 'version', 'fields', 'rows'],
     additionalProperties: false,
   },
   PreprocessQuestions: object({ questions: { type: 'array', items: { $ref: '#/components/schemas/PreprocessQuestion' } } }),
@@ -69,7 +80,7 @@ const schemas = {
   PreprocessFailure: {
     type: 'object',
     properties: {
-      row: { ...INTEGER, description: 'The position of the row in the request, counted from zero' },
+      row: { ...INTEGER, description: 'The position of the row in the request, counted from zero. The deleted rows are counted on from the last of the rows' },
       field: { ...STRING, description: 'The field at fault. Absent when the failure belongs to the whole row' },
       message: STRING,
     },
@@ -108,6 +119,7 @@ async function preprocess(filby, match, _instance, _url, request) {
   return filby.withTransaction(async (tx) => {
     const entity = await loadEntity(tx, match);
     const upload = getUpload(entity, body);
+    const others = await getOthers(tx, entity, body);
     const compared = getCompare(body);
     if (compared && !isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
     const converted = await convert(tx, entity, upload);
@@ -119,7 +131,8 @@ async function preprocess(filby, match, _instance, _url, request) {
       ...await repeatedKeys(tx, entity, upload, converted.records),
     ];
     if (failures.length) return { failures: inOrder(failures, upload) };
-    if (!compared) return { failures };
+    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records }, others) : [];
+    if (broken.length || !compared) return { failures: inOrder(broken, upload) };
     return { failures, ...await compare(tx, entity, upload, converted.records, body.effective) };
   });
 }
@@ -143,7 +156,33 @@ function getUpload(entity, body) {
   if (!Array.isArray(rows)) throw new HttpError(400, "'rows' must be an array");
   const malformed = rows.findIndex((row) => !Array.isArray(row) || row.length !== fields.length || !row.every((value) => value === null || typeof value === 'string'));
   if (malformed !== -1) throw new HttpError(400, `Row ${malformed} must be an array of ${fields.length} values, each a string or null`);
-  return { fields, rows };
+  return { fields, rows, deleted: getDeleted(entity, body) };
+}
+
+function getDeleted(entity, { deleted = [] }) {
+  if (!Array.isArray(deleted)) throw new HttpError(400, "'deleted' must be an array");
+  const malformed = deleted.findIndex((key) => !Array.isArray(key) || key.length !== entity.key.length || !key.every((value) => typeof value === 'string'));
+  if (malformed !== -1) throw new HttpError(400, `Deleted row ${malformed} must be an array of ${entity.key.length} values, each a string`);
+  return deleted;
+}
+
+async function getOthers(tx, entity, { others = [] }) {
+  if (!Array.isArray(others) || !others.every((other) => other !== null && typeof other === 'object' && !Array.isArray(other))) throw new HttpError(400, "'others' must be an array of objects");
+  const labels = new Set([entity.label]);
+  const loaded = [];
+  for (const other of others) {
+    if (typeof other.name !== 'string' || !Number.isInteger(other.version)) throw new HttpError(400, "Each of 'others' must have a name and a version");
+    const label = `${other.name} v${other.version}`;
+    if (label === entity.label) throw new HttpError(400, `'others' lists '${label}', which is the entity of the request`);
+    if (labels.has(label)) throw new HttpError(400, `'others' lists '${label}' more than once`);
+    labels.add(label);
+    const otherEntity = await loadEntity(tx, [undefined, encodeURIComponent(other.name), other.version]).catch((err) => {
+      throw err instanceof HttpError ? new HttpError(400, err.message) : err;
+    });
+    const upload = getUpload(otherEntity, other);
+    loaded.push({ entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows) });
+  }
+  return loaded;
 }
 
 function quote(names) {
@@ -219,6 +258,55 @@ async function repeatedKeys(tx, entity, { fields, rows: uploaded }, records) {
     const row = Number(rowNumber) - 1;
     return { row, message: `More than one row has the key (${entity.key.map((field) => `${field}=${uploaded[row][fields.indexOf(field)]}`).join(', ')})` };
   });
+}
+
+async function brokenReferences(tx, effective, checked, others) {
+  const { rows: [{ referenced }] } = await tx.query(sql.entities.hasReferences, [checked.entity.id]);
+  if (!referenced) return [];
+  await tx.query(sql.transactions.savepoint);
+  try {
+    const { rows: [{ id }] } = await tx.query(sql.changeSets.addTrial, [effective]);
+    const frames = await writeTrial(tx, id, checked);
+    if (!await writeOthers(tx, id, others)) return [];
+    const { rows: faults } = await tx.query(sql.entities.listReferenceFaults, [id, effective]);
+    const rows = new Map(frames.map((frame, row) => [frame, row]));
+    const reported = new Set();
+    return faults.flatMap(({ frame_id: frame, field, fault }) => {
+      const failure = { row: rows.get(frame), ...(field !== null && { field }), message: fault };
+      if (failure.row === undefined || reported.has(cell(failure))) return [];
+      reported.add(cell(failure));
+      return [failure];
+    });
+  } finally {
+    await tx.query(sql.transactions.rollbackToSavepoint);
+  }
+}
+
+async function writeOthers(tx, changeSetId, others) {
+  try {
+    for (const other of others) await writeTrial(tx, changeSetId, other);
+    return true;
+  } catch (err) {
+    if (UNSTORABLE.test(err.code)) return false;
+    throw err;
+  }
+}
+
+async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted }, records }) {
+  const keys = JSON.stringify(deleted.map((key) => Object.fromEntries(entity.key.map((field, index) => [field, key[index]]))));
+  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', entity.key, keys)];
+}
+
+async function writeFrames(tx, changeSetId, entity, action, fields, records) {
+  const columns = fields.map(escapeIdentifier);
+  const text = [
+    "WITH r AS MATERIALIZED (SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id'))::INTEGER AS frame_id, e.ordinality, e.value FROM json_array_elements($1::json) WITH ORDINALITY e ORDER BY e.ordinality),",
+    'frames AS (INSERT INTO fby_data_frame (id, change_set_id, entity_id, action) SELECT r.frame_id, $2, $3, $4::fby_action_type FROM r),',
+    `written AS (INSERT INTO ${entity.table} (fby_frame_id, fby_change_set_id, fby_action, ${columns.join(', ')}) SELECT r.frame_id, $2, $4::fby_action_type, ${columns.map((column) => `d.${column}`).join(', ')} FROM r, json_populate_record(null::${entity.table}, r.value) d)`,
+    'SELECT r.frame_id FROM r ORDER BY r.ordinality',
+  ].join(' ');
+  const { rows } = await tx.query(text, [records, changeSetId, entity.id, action]);
+  return rows.map(({ frame_id: frame }) => frame);
 }
 
 function inOrder(failures, { fields }) {
