@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DEFAULT_CSV_ROW_LIMIT = 500000;
-const DEFAULT_CSV_BYTE_LIMIT = 50 * 1024 * 1024;
+const DEFAULT_CSV_ROW_LIMIT = 2000000;
+const DEFAULT_CSV_BYTE_LIMIT = 128 * 1024 * 1024;
 const BUFFER_SIZE = 1024 * 1024;
 const BYTE_ORDER_MARK = Buffer.from([0xef, 0xbb, 0xbf]);
 const QUOTE = 0x22;
