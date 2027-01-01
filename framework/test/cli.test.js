@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { strictEqual as eq, ok, match, doesNotMatch } from 'node:assert';
+import { strictEqual as eq, deepStrictEqual as deq, ok, match, doesNotMatch } from 'node:assert';
 import { describe, it, before, after } from 'node:test';
 import marv from 'marv/api/promise.js';
 
@@ -15,7 +15,7 @@ const REFUSED_TIME_ZONES = [
   "test/cli/time-zones/001.offset.yaml: /1/timezone '+01:00' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
   "test/cli/time-zones/002.abbreviation.yaml: /1/timezone 'CET' is not accepted. Use 'UTC' or a region name such as 'Europe/London'",
 ].join('\n');
-const usage = /^Usage: filby <validate\|preview\|migrate> --config <file>\n {7}filby export --config <file> --projection <name@version> --out <file>$/m;
+const usage = /^Usage: filby <validate\|preview> \[--config <file>\]\n {7}filby migrate --config <file>\n {7}filby export --config <file> --projection <name@version> --out <file>$/m;
 
 const REFUSED_QUERIES = [
   "test/cli/refused-query/001.no-query.yaml: /0 must have required property 'query'",
@@ -243,7 +243,7 @@ describe('CLI', () => {
         const { code, stdout, stderr } = await fails([command, 'migrations']);
         eq(code, 1);
         eq(stdout, '');
-        match(stderr, /^Directory 'migrations' is not accepted\. List the migration directories under 'migrations' in the configuration file and pass it with --config <file>\nUsage: filby/);
+        match(stderr, /^Directory 'migrations' is not accepted\. Without --config, \.\/migrations is read\. To read other directories, list them under 'migrations' in a configuration file and pass it with --config <file>\nUsage: filby/);
       });
 
       it('refuses a directory given with a configuration', async () => {
@@ -257,7 +257,7 @@ describe('CLI', () => {
           const { code, stdout, stderr } = await fails([command, ...args]);
           eq(code, 1);
           eq(stdout, '');
-          match(stderr, /^Option '--csv-row-limit' is not accepted\. Set 'csv\.rowLimit' in the configuration file and pass it with --config <file>\nUsage: filby/);
+          match(stderr, /^Option '--csv-row-limit' is not accepted\. Set 'csv\.rowLimit' in a configuration file and pass it with --config <file>\nUsage: filby/);
         }
       });
 
@@ -266,15 +266,36 @@ describe('CLI', () => {
           const { code, stdout, stderr } = await fails([command, ...args]);
           eq(code, 1);
           eq(stdout, '');
-          match(stderr, /^Option '--csv-byte-limit' is not accepted\. Set 'csv\.byteLimit' in the configuration file and pass it with --config <file>\nUsage: filby/);
+          match(stderr, /^Option '--csv-byte-limit' is not accepted\. Set 'csv\.byteLimit' in a configuration file and pass it with --config <file>\nUsage: filby/);
         }
       });
 
-      it('rejects a missing --config', async () => {
-        const { code, stderr } = await fails([command]);
+      it('reads the migrations directory of the working directory without --config, as with an empty configuration', async () => {
+        for (const cwd of ['test/cli/project', 'test/cli/defaults', 'test/cli/references'].map((relative) => path.resolve(relative))) {
+          const bare = await outcome([command], { cwd });
+          const empty = await outcome([command, '--config', writeConfig({})], { cwd });
+          deq(bare, empty);
+        }
+      });
+
+      it('refuses what the migrations directory of the working directory gets wrong without --config', async () => {
+        const { code, stdout, stderr } = await outcome([command], { cwd: path.resolve('test/cli/project') });
         eq(code, 1);
-        match(stderr, /^Missing option '--config'$/m);
-        match(stderr, usage);
+        eq(stdout, '');
+        match(stderr, /^migrations\/001\.broken\.yaml: \/0\/operation must be equal to one of the allowed values/m);
+      });
+
+      it('accepts a valid migrations directory of the working directory without --config', async () => {
+        const { code, stdout, stderr } = await outcome([command], { cwd: path.resolve('test/cli/defaults') });
+        eq(code, 0);
+        eq(stderr, '');
+        eq(stdout.startsWith('-- migrations/001.park.yaml\n'), command === 'preview');
+      });
+
+      it('reports a missing migrations directory of the working directory without --config', async () => {
+        const { code, stderr } = await outcome([command], { cwd: path.resolve('test/cli/references') });
+        eq(code, 1);
+        match(stderr, /^migrations: ENOENT/);
       });
 
       it('rejects an unreadable config', async () => {
@@ -312,6 +333,11 @@ describe('CLI', () => {
     const file = path.join(directory, `filby-${files++}.json`);
     fs.writeFileSync(file, JSON.stringify(config));
     return file;
+  }
+
+  async function outcome(args, options) {
+    const { code = 0, stdout, stderr } = await run(process.execPath, [filby, ...args], options).catch((err) => err);
+    return { code, stdout, stderr };
   }
 
   async function fails(args, options) {
