@@ -196,6 +196,8 @@ describe('CSV statements', () => {
         nukeCustomObjects: async (tx) => {
           await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
           await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
+          await tx.query('DROP TABLE IF EXISTS vat_note_v1');
+          await tx.query('DROP FUNCTION IF EXISTS get_vat_note_v1_aggregate');
         },
       });
       await filby.reset();
@@ -250,6 +252,13 @@ describe('CSV statements', () => {
       write({ 'rates.csv': csv(2500) });
       await migrate();
       deq(await query('SELECT count(*)::INT AS rows FROM vat_rate_v1'), [{ rows: 2500 }]);
+    });
+
+    it('should apply a migration that declares a reference and loads a csv file of several thousand rows', async () => {
+      const addNote = ['- operation: ADD_ENTITY', '  name: VAT Note', '  fields:', '    type:', '      type: TEXT', '      references: VAT Rate@1', '    note: TEXT', '  key:', '    - type'].join('\n');
+      write({ '001.rates.yaml': `${ADD_ENTITY}\n${addNote}\n${ADD_CHANGE_SET}`, 'rates.csv': csv(2500) });
+      await migrate();
+      deq(await query('SELECT (SELECT count(*)::INT FROM vat_rate_v1) AS rows, (SELECT count(*)::INT FROM fby_entity_reference) AS entity_references'), [{ rows: 2500, entity_references: 1 }]);
     });
 
     it('should warn of an unsupported directive once for a migration of many statements', async (t) => {
