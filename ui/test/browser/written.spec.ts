@@ -59,6 +59,36 @@ const PITCHES = `- operation: ADD_ENTITY
           Details:
             hookup: false
 
+- operation: ADD_CHANGE_SET
+  description: Parks and a beach that no row refers to
+  effective: 2026-01-01T00:00:00Z
+  changes:
+    - entity: Park@1
+      action: SET
+      data:
+        - Code: QA
+          Name: Quay Head
+          Address: Harbour Road
+          Town: Whitby
+          County: North Yorkshire
+          Postcode: YO21 1AB
+          Region: North East
+          Also Known As: []
+        - Code: QB
+          Name: Quarry Bank
+          Address: Mill Lane
+          Town: Whitby
+          County: North Yorkshire
+          Postcode: YO21 1AC
+          Region: North East
+          Also Known As: []
+    - entity: Beach@1
+      action: SET
+      data:
+        - Code: QUAY_SANDS
+          Name: Quay Sands
+          Surfaces: [Sandy]
+
 - operation: ADD_ENUM
   name: Plot Feature
   values:
@@ -238,7 +268,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
 
   set(parks, ['DC'], { name: 'Devon Cliffs, the "Sands"\nResort', opened: null });
   set(parks, ['CT'], { opened: '2027-05-31' });
-  remove(parks, ['SS']);
+  remove(parks, ['QA']);
   add(parks, { code: 'ZZ', name: '  Saltwick Bay', address: 'Cliff Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO22 4JX', region: 'North East', also_known_as: '{}', opened: '2027-06-01' });
   const [beach] = keysOf(beaches);
   set(beaches, beach, { surfaces: '{Shingle,Rocky}' });
@@ -267,7 +297,7 @@ test('the rows of a workbook are in force from its date, as the workbook showed 
   const [parksBefore, beachesBefore, modelsBefore, seasonsBefore] = before as [Cell[][], Cell[][], Cell[][], Cell[][]];
   expect(after[0], 'The parks in force').toEqual(
     sorted([
-      ...parksBefore.filter(([code]) => !['DC', 'CT', 'SS'].includes(code as string)),
+      ...parksBefore.filter(([code]) => !['DC', 'CT', 'QA'].includes(code as string)),
       [...(rowOf(parksBefore, ['DC']).slice(0, 1) as Cell[]), 'Devon Cliffs, the "Sands"\nResort', ...rowOf(parksBefore, ['DC']).slice(2, 8), null],
       [...rowOf(parksBefore, ['CT']).slice(0, 8), '2027-05-31'],
       ['ZZ', '  Saltwick Bay', 'Cliff Road', 'Whitby', 'North Yorkshire', 'YO22 4JX', 'North East', '{}', '2027-06-01'],
@@ -372,11 +402,13 @@ test('a workbook that ends puts back the rows that were in force before it, from
   const [parks, beaches, seasons, pitches] = (await opened(properties, names)) as unknown as [Tab, Tab, Tab, Tab];
   const before = await inForce(names, new Date(starts.getTime() - 1));
 
-  const [renamed, closed] = keysOf(parks);
+  const [renamed] = keysOf(parks);
+  const closed = ['QB'];
   set(parks, renamed, { name: 'Spring, the "offer"\nPark', opened: null });
   remove(parks, closed);
   add(parks, { code: 'YY', name: 'Filey Brigg', address: 'Brigg Road', town: 'Filey', county: 'North Yorkshire', postcode: 'YO14 9ET', region: 'North East', also_known_as: '{}', opened: '2028-03-01' });
-  const [beach, lost] = keysOf(beaches);
+  const [beach] = keysOf(beaches);
+  const lost = ['QUAY_SANDS'];
   set(beaches, beach, { surfaces: '{Sandy}' });
   remove(beaches, lost);
   const [season, ending] = keysOf(seasons);
@@ -443,7 +475,8 @@ test('a workbook that starts and ends before later change sets leaves the rows t
   const reissued = (await read<EntityChangeSet[]>('/entities/Park/v1/change-sets')).filter(({ effective }) => Date.parse(effective) > starts.getTime());
   expect(reissued.length, 'The change sets for parks that take effect after the workbook, which Filby re-issues').toBeGreaterThan(2);
 
-  const [renamed, closed] = keysOf(parks);
+  const [renamed] = keysOf(parks);
+  const closed = ['QB'];
   set(parks, renamed, { town: 'Pop-up town' });
   remove(parks, closed);
   add(parks, { code: 'XX', name: 'Winter pop-up', address: 'Ice Road', town: 'Whitby', county: 'North Yorkshire', postcode: 'YO21 1AA', region: 'North East', also_known_as: '{}', opened: '2026-01-10' });
