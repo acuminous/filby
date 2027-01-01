@@ -17,8 +17,6 @@ const USAGE = [
   '       filby export --config <file> --projection <name@version> --out <file>',
 ].join('\n');
 
-const REMOVED_OPTIONS = { 'csv-row-limit': 'csv.rowLimit', 'csv-byte-limit': 'csv.byteLimit' };
-
 const commands = {
   validate: (args) => check(args, validate),
   preview: (args) => check(args, preview),
@@ -50,8 +48,6 @@ async function check(args, command) {
 }
 
 function readConfig(args) {
-  const removed = Object.keys(REMOVED_OPTIONS).find((name) => args.some((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`)));
-  if (removed) throw new UsageError(`Option '--${removed}' is not accepted. Set '${REMOVED_OPTIONS[removed]}' in a configuration file and pass it with --config <file>`);
   const { values: { config: configFile } } = parseOptions(args, { options: { config: { type: 'string' } } });
   const config = configFile === undefined ? {} : readJson(configFile, 'config');
   validateConfig(config);

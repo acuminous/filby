@@ -259,23 +259,18 @@ describe('CLI', () => {
         match(stderr, /^Unknown option '--nope'\nUsage: filby/);
       });
 
-      it('refuses --csv-row-limit and says to set csv.rowLimit in the configuration', async () => {
-        for (const args of [['--csv-row-limit', '2', 'migrations'], ['--csv-row-limit=2'], ['--csv-row-limit']]) {
-          const { code, stdout, stderr } = await fails([command, ...args]);
-          eq(code, 1);
-          eq(stdout, '');
-          match(stderr, /^Option '--csv-row-limit' is not accepted\. Set 'csv\.rowLimit' in a configuration file and pass it with --config <file>\nUsage: filby/);
-        }
-      });
-
-      it('refuses --csv-byte-limit and says to set csv.byteLimit in the configuration', async () => {
-        for (const args of [['--csv-byte-limit', '66', 'migrations'], ['--csv-byte-limit=66'], ['--csv-byte-limit']]) {
-          const { code, stdout, stderr } = await fails([command, ...args]);
-          eq(code, 1);
-          eq(stdout, '');
-          match(stderr, /^Option '--csv-byte-limit' is not accepted\. Set 'csv\.byteLimit' in a configuration file and pass it with --config <file>\nUsage: filby/);
-        }
-      });
+      for (const option of ['--csv-row-limit', '--csv-byte-limit']) {
+        it(`refuses ${option} as it refuses any option it does not know`, async () => {
+          for (const args of [[option], [option, '10'], [`${option}=10`], [option, '10', 'migrations']]) {
+            const { code, stdout, stderr } = await fails([command, ...args]);
+            eq(code, 1);
+            eq(stdout, '');
+            eq(stderr.split('\n')[0], `Unknown option '${option}'`);
+            match(stderr, usage);
+            eq(stderr.split('\n').length, 5);
+          }
+        });
+      }
 
       it('reads the migrations directory of the working directory without --config, as with an empty configuration', async () => {
         for (const cwd of ['test/cli/project', 'test/cli/defaults', 'test/cli/references'].map((relative) => path.resolve(relative))) {
