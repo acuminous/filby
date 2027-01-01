@@ -194,6 +194,13 @@ describe('Reference checks', () => {
         "/0/changes/0/data/0 - Value 'YY' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force");
     });
 
+    it('should refuse to delete a row named by a row written before the reference was added', async (t) => {
+      const lodge = { ...LODGE, fields: { Code: 'TEXT', 'Park Code': 'TEXT' } };
+      await apply(t, PARK, lodge, changeSet('January', JANUARY, set('Park', DC), set('Lodge', { Code: 'L1', 'Park Code': 'DC' })), { operation: 'ALTER_ENTITY', name: 'Lodge', version: 1, references: { add: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] } });
+      await refusesLater(t, [changeSet('February', FEBRUARY, remove('Park', { Code: 'DC' }))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Code' of entity 'Park v1' is still referred to by 1 row of entity 'Lodge v1'");
+    });
+
     it('should not check rows written after a reference is dropped', async (t) => {
       await apply(t, PARK, LODGE, { operation: 'ALTER_ENTITY', name: 'Lodge', version: 1, references: { drop: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] } });
       await applyLater(t, changeSet('January', JANUARY, set('Lodge', { Code: 'L1', 'Park Code': 'ZZ' })));
