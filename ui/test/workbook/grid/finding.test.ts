@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { findingFor } from '../../../src/workbook/grid/editing';
 import { NOTHING, beside, columnsOf, foundIn, indexOf, matchAt, readable, replace, search, searching } from '../../../src/workbook/grid/finding';
@@ -284,53 +284,13 @@ describe('a search for a regular expression', () => {
   });
 });
 
-describe('a search for a regular expression that takes too long', () => {
-  const ticking = (step: number) => {
-    let now = 0;
-    return vi.spyOn(performance, 'now').mockImplementation(() => (now += step));
-  };
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it('pauses after every row, so that the page can answer between them', () => {
+describe('a search for a regular expression, a row at a time', () => {
+  it('pauses after every row, so that it can be stopped between them', () => {
     const sheet = loadedSheet(PARKS);
     const run = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' });
     let pauses = 0;
     while (!run.next().done) pauses++;
     expect(pauses).toBe(PARKS.length);
-  });
-
-  it('is given up once it has worked for two seconds, and finds nothing', () => {
-    const sheet = loadedSheet(PARKS);
-    ticking(800);
-    expect(search(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' })).toEqual({ codes: [], width: sheet.columns.length, abandoned: true });
-  });
-
-  it('is given up part of the way through a row', () => {
-    const sheet = loadedSheet(PARKS.slice(0, 1));
-    ticking(800);
-    const step = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' }).next();
-    expect(step).toEqual({ done: true, value: { codes: [], width: sheet.columns.length, abandoned: true } });
-  });
-
-  it('is not given up for the time the page spends elsewhere between rows', () => {
-    const sheet = loadedSheet(PARKS);
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    const run = searching(sheet, sheet.rows, { ...anyCase('sands'), kind: 'regex' });
-    let step = run.next();
-    while (!step.done) {
-      now += 1_000_000;
-      step = run.next();
-    }
-    expect(step.value.codes).toHaveLength(3);
-    expect(step.value.abandoned).toBeUndefined();
-  });
-
-  it('never gives up a search for text', () => {
-    const sheet = loadedSheet(PARKS);
-    ticking(10_000);
-    expect(search(sheet, sheet.rows, anyCase('sands')).codes).toHaveLength(3);
   });
 });
 

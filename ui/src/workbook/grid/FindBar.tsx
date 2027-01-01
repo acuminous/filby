@@ -5,7 +5,8 @@ import { usePopover } from '../../hooks';
 import type { Sheet } from '../sheet';
 import { findingFor } from './editing';
 import { shortcutFor, written } from './shortcuts';
-import { type Found, type Kind, type Match, type Query, type Replaced, beside, indexOf, matchAt, readable, replace, search, searching } from './finding';
+import { type Finder, createFinder } from './finder';
+import { type Found, type Kind, type Match, type Query, type Replaced, beside, indexOf, matchAt, put, readable, replace, search, searching, targetsOf } from './finding';
 
 export type Asked = { box: 'find' | 'replace' };
 
@@ -31,6 +32,10 @@ type Props = {
 
 type Held = Query & { rows: readonly number[]; version: number; found: Found };
 
+type Settled = { list: readonly number[]; version: number; matches: Found };
+
+type Seeking = Query & { rows: readonly number[]; version: number; answer: Promise<Found | undefined> };
+
 const ICON = 14;
 const BUDGET = 8;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
@@ -52,38 +57,101 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const count = found.codes.length;
 
+  const finder = useRef<Finder | undefined>(undefined);
+  const seeking = useRef<Seeking | null>(null);
+  const acting = useRef(false);
+  const latest = useRef({ text, columns, matchCase, kind, at });
+  latest.current = { text, columns, matchCase, kind, at };
+
+  const matching = (held: Query, query: Query) => held.text === query.text && held.columns === query.columns && held.matchCase === query.matchCase && held.kind === query.kind;
+
   const isHeld = (list: readonly number[], at: number, query: Query) => {
     const { current } = held;
-    return current !== null && current.rows === list && current.version === at && current.text === query.text && current.columns === query.columns && current.matchCase === query.matchCase && current.kind === query.kind;
+    return current !== null && current.rows === list && current.version === at && matching(current, query);
   };
 
-  const settle = (list: readonly number[], at: number, query: Query, next: Found) => {
+  const settle = (list: readonly number[], at: number, query: Query, next: Found, covered: boolean) => {
     clearTimeout(timer.current);
     held.current = { ...query, rows: list, version: at, found: next };
     onFound(next);
-    const covered = veiled();
-    if (!next.abandoned && covered.length > 0 && search(sheet, covered, query).codes.length > 0) onVeiled();
+    if (covered) onVeiled();
     return next;
+  };
+
+  const covers = (query: Query) => {
+    const covered = veiled();
+    return covered.length > 0 && search(sheet, covered, query).codes.length > 0;
   };
 
   const settled = () => {
     const query = { text, columns, matchCase, kind };
     for (;;) {
       const list = shown();
-      const matches = isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query));
+      const matches = isHeld(list, sheet.version, query) && held.current ? held.current.found : settle(list, sheet.version, query, search(sheet, list, query), covers(query));
       if (shown() === list) return { list, matches };
     }
   };
 
+  const worker = () => {
+    finder.current ??= createFinder(sheet);
+    return finder.current;
+  };
+
+  const sought = (list: readonly number[], at: number, query: Query) => {
+    const { current } = seeking;
+    if (current && current.rows === list && current.version === at && matching(current, query)) return current.answer;
+    const answer = worker()
+      .search(list, veiled(), query)
+      .then((looked) => {
+        if (looked && sheet.version === at && shown() === list && matching(latest.current, query)) return settle(list, at, query, looked.found, looked.veiled);
+        if (seeking.current?.answer === answer) seeking.current = null;
+        return undefined;
+      });
+    seeking.current = { ...query, rows: list, version: at, answer };
+    return answer;
+  };
+
+  const settledLater = async (): Promise<Settled | undefined> => {
+    const query = { text, columns, matchCase, kind };
+    for (;;) {
+      const list = shown();
+      const at = sheet.version;
+      if (isHeld(list, at, query) && held.current) return { list, version: at, matches: held.current.found };
+      const matches = await sought(list, at, query);
+      if (matches) return { list, version: at, matches };
+      if (!finder.current || !matching(latest.current, query) || (shown() === list && sheet.version === at)) return undefined;
+    }
+  };
+
+  const act = async (action: () => Promise<void>) => {
+    if (acting.current) return;
+    acting.current = true;
+    try {
+      await action();
+    } finally {
+      acting.current = false;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      finder.current?.close();
+      finder.current = undefined;
+      seeking.current = null;
+    },
+    [sheet],
+  );
+
   useEffect(() => {
     const query = { text, columns, matchCase, kind };
     if (isHeld(rows, version, query)) return;
+    if (kind === 'regex') return void sought(rows, version, query);
     const run = searching(sheet, rows, query);
     const slice = () => {
       const until = performance.now() + BUDGET;
       for (;;) {
         const step = run.next();
-        if (step.done) return void settle(rows, version, query, step.value);
+        if (step.done) return void settle(rows, version, query, step.value, covers(query));
         if (performance.now() >= until) break;
       }
       timer.current = setTimeout(slice);
@@ -114,27 +182,62 @@ export function FindBar({ sheet, rows, version, at, found, asked, mac, hidden, s
     box?.select();
   }, [asked]);
 
-  const go = (direction: 1 | -1) => {
-    const { matches } = settled();
-    const match = matchAt(matches, beside(matches, at, direction));
+  const step = (matches: Found, from: Match, direction: 1 | -1) => {
+    const match = matchAt(matches, beside(matches, from, direction));
     if (match) onGo(match);
+  };
+
+  const after = (left: Pick<Settled, 'list' | 'matches'>, list: readonly number[], from: Match) => step(left.matches, left.list[from.position] === list[from.position] ? from : { position: from.position, column: -1 }, 1);
+
+  const swapped = async ({ list, version: at, matches }: Settled, indexes: Iterable<number>) => {
+    const query = { text, columns, matchCase, kind };
+    if (sheet.version !== at) return false;
+    const targets = targetsOf(sheet, list, matches, indexes);
+    const values = await worker().replace(targets, query, replacement);
+    if (values === 'abandoned') settle(list, at, query, { codes: [], width: matches.width, abandoned: true }, false);
+    if (!values || values === 'abandoned' || sheet.version !== at) return false;
+    onReplaced(put(sheet, targets, values));
+    return true;
+  };
+
+  const go = (direction: 1 | -1) => {
+    if (kind !== 'regex') return step(settled().matches, at, direction);
+    void act(async () => {
+      const found = await settledLater();
+      if (found) step(found.matches, latest.current.at, direction);
+    });
   };
 
   const replaceOne = () => {
+    if (kind === 'regex') {
+      return void act(async () => {
+        const found = await settledLater();
+        if (!found) return;
+        const from = latest.current.at;
+        const index = indexOf(found.matches, from);
+        if (index === -1) return step(found.matches, from, 1);
+        if (!(await swapped(found, [index]))) return;
+        const left = await settledLater();
+        if (left) after(left, found.list, from);
+      });
+    }
     const { list, matches } = settled();
     const index = indexOf(matches, at);
     if (index === -1) return go(1);
-    onReplaced(replace(sheet, list, matches, [index], { text, matchCase, kind }, replacement));
-    const left = settled();
-    const from = left.list[at.position] === list[at.position] ? at : { position: at.position, column: -1 };
-    const match = matchAt(left.matches, beside(left.matches, from, 1));
-    if (match) onGo(match);
+    onReplaced(replace(sheet, list, matches, [index], { text, matchCase }, replacement));
+    after(settled(), list, at);
   };
 
   const replaceAll = () => {
+    if (kind === 'regex') {
+      return void act(async () => {
+        const found = await settledLater();
+        if (found && found.matches.codes.length > 0) await swapped(found, found.matches.codes.keys());
+      });
+    }
     const { list, matches } = settled();
     if (matches.codes.length === 0) return;
-    onReplaced(replace(sheet, list, matches, matches.codes.keys(), { text, matchCase, kind }, replacement));
+    onReplaced(replace(sheet, list, matches, matches.codes.keys(), { text, matchCase }, replacement));
     settled();
   };
 

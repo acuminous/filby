@@ -148,6 +148,48 @@ Rule: A cell is a match only where a regular expression matches some of its text
         And she replaces every match
         Then the town of DC reads Eksmouth
 
+Rule: A regular expression that takes too long does not hold her up, and finds nothing
+
+    Background:
+
+        Given she has added Park
+        And she has changed the address of CT to Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch
+
+    Scenario: She goes on working while it is looked for
+
+        When she looks for the regular expression ^(\w+\s?)+;$
+        And she enters Lane as the replacement
+        And she presses Escape
+        Then find has closed
+
+    Scenario: It finds nothing, and the next expression is looked for as usual
+
+        When she looks for the regular expression Road
+        Then the find bar reads 0 of 4
+        When she looks for the regular expression ^(\w+\s?)+;$
+        Then the find bar reads 0 of 0
+        When she looks for the regular expression Road
+        Then the find bar reads 0 of 4
+
+Rule: The page leaves every regular expression to a worker, and works out only text itself
+
+    Scenario: Finding, going to a match, replacing it and replacing every match
+
+        Given she has added Park
+        And the page notes each pattern that it works out itself
+        When she looks for Dunure
+        Then the find bar reads 0 of 2
+        And the page has worked out Dunure itself
+        When she looks for the regular expression Qu[e]bec|N[a]pier
+        And she presses Return
+        Then she is on the address of GS
+        When she enters Lane as the replacement
+        And she replaces the match she is on
+        Then the address of GS reads Lane Road
+        When she replaces every match
+        Then the address of RP reads Lane Road
+        But the page has not worked out Qu[e]bec|N[a]pier itself
+
 Rule: The replacement for a regular expression can hold what the expression captured
 
     Background:

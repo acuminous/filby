@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { SheetView } from '../../../src/workbook/grid';
 import { Sheet } from '../../../src/workbook/sheet';
@@ -467,21 +467,6 @@ describe('Find, with deleted rows hidden', () => {
     fireEvent.input(findBox(), { target: { value: 'Park' } });
     hide();
     expect(codes()).toEqual(['DC', 'PR', 'RP', 'TB']);
-  });
-
-  it('leaves the deleted rows hidden when a regular expression has taken too long, and looks no further', () => {
-    const sheet = shown();
-    remove(GS);
-    hide();
-    press('f', { ctrlKey: true });
-    fireEvent.change(within(bar()).getByRole('combobox', { name: 'Find as' }), { target: { value: 'regex' } });
-    let now = 0;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 3000));
-    const read = vi.spyOn(sheet, 'cells');
-    fireEvent.input(findBox(), { target: { value: 'Sands' } });
-    clock.mockRestore();
-    expect([codes(), matches()]).toEqual([['DC', 'PR', 'RP', 'TB'], '0 of 0']);
-    expect(read.mock.calls.map(([row]) => row)).not.toContain(GS);
   });
 
   it('leaves the deleted rows hidden while none holds a match', () => {

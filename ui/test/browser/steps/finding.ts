@@ -15,6 +15,23 @@ export default library()
     await bar(context.page).getByRole('combobox', { name: 'Find as', exact: true }).selectOption('Regular expression');
     await findBox(context.page).fill(sought);
   })
+  .given('the page notes each pattern that it works out itself', async ({ page }) => {
+    await page.evaluate(() => {
+      const worked: string[] = [];
+      const exec = RegExp.prototype.exec;
+      RegExp.prototype.exec = function (text: string) {
+        worked.push(this.source);
+        return exec.call(this, text);
+      };
+      Object.assign(window, { worked });
+    });
+  })
+  .then('the page has worked out $Sought itself', async ({ page }, sought: string) => {
+    expect(await workedOut(page), 'The patterns the page has worked out itself').toContain(sought);
+  })
+  .then('the page has not worked out $Sought itself', async ({ page }, sought: string) => {
+    expect(await workedOut(page), 'The patterns the page has worked out itself').not.toContain(sought);
+  })
   .when('she stops matching case', async ({ page }) => {
     await bar(page).getByRole('checkbox', { name: 'Match case', exact: true }).uncheck();
   })
@@ -82,6 +99,10 @@ async function openFind({ page }: Context) {
   if ((await bar(page).count()) === 0) await sheet(page).focus();
   await page.keyboard.press('ControlOrMeta+F');
   await expect(findBox(page), 'The box for what she is looking for').toBeFocused();
+}
+
+function workedOut(page: Page) {
+  return page.evaluate(() => (window as unknown as { worked: string[] }).worked);
 }
 
 async function columns(page: Page) {
