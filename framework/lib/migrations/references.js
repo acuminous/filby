@@ -25,8 +25,13 @@ const TYPES = [
 ];
 const TYPE_NAMES = new Map(TYPES.flatMap(([name, ...aliases]) => [name, ...aliases].map((alias) => [alias, name])));
 
-export function createCatalogue() {
-  return { entities: new Map(), unresolved: [], faults: [] };
+export function createCatalogue({ whole = false } = {}) {
+  return { whole, entities: new Map(), unresolved: [], faults: [] };
+}
+
+export function listFaults({ whole, unresolved, faults }) {
+  if (!whole) return faults;
+  return [...faults, ...unresolved.filter(({ declared }) => !declared).map(({ filename, message }) => ({ filename, message: `${message}; none of the migrations given declares it` }))];
 }
 
 export function toReferences(fields, references = []) {
@@ -65,7 +70,10 @@ function addEntity(context, { name, version, fields, identified_by, references }
   addFields(entity, fields);
   if (!catalogue.entities.has(key)) {
     const early = catalogue.unresolved.filter((reference) => reference.target === key);
-    catalogue.faults.push(...early.map((reference) => ({ filename: reference.filename, message: `${reference.message}; it is declared later, in ${filename}` })));
+    for (const reference of early) {
+      reference.declared = true;
+      catalogue.faults.push({ filename: reference.filename, message: `${reference.message}; it is declared later, in ${filename}` });
+    }
   }
   catalogue.entities.set(key, entity);
   for (const reference of references) addReference(context, entity, reference);

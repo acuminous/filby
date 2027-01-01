@@ -6,7 +6,7 @@ import marv from 'marv/api/promise.js';
 
 import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { renderMigration } from '../lib/migrations/render-migration.js';
-import { createCatalogue } from '../lib/migrations/references.js';
+import { createCatalogue, listFaults } from '../lib/migrations/references.js';
 
 const USAGE = [
   'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
@@ -105,7 +105,7 @@ function readJson(file, description) {
 }
 
 async function scan(directories, options) {
-  const catalogue = createCatalogue();
+  const catalogue = createCatalogue({ whole: true });
   const scanned = [];
   for (const directory of directories) {
     scanned.push(...await scanDirectory(path.resolve(directory)));
@@ -114,7 +114,7 @@ async function scan(directories, options) {
   const results = new Map(scanned.filter(({ error }) => error).map((failure) => [failure, failure]));
   const migrations = scanned.filter(({ error }) => !error).sort((a, b) => namespaces.indexOf(a.namespace) - namespaces.indexOf(b.namespace) || a.level - b.level);
   for (const migration of migrations) results.set(migration, tryRenderMigration(migration, options, catalogue));
-  for (const { filename, message } of catalogue.faults) {
+  for (const { filename, message } of listFaults(catalogue)) {
     const result = [...results.values()].find((candidate) => candidate.filename === filename);
     if (result) Object.assign(result, { error: result.error ?? message });
   }

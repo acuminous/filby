@@ -17,9 +17,6 @@
       - entity: Park@1
         on:
           Park Code: Code
-      - entity: Supplier@1
-        on:
-          Supplier Code: Code
     add:
       - entity: Park@2
         on:

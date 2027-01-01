@@ -7,9 +7,6 @@
     Amenity Code:
       type: character varying(20)
       references: Amenity@1
-    Supplier Code:
-      type: TEXT
-      references: Supplier@1
     Season Type: TEXT
     Season Start: DATE
   key:

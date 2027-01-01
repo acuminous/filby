@@ -32,6 +32,7 @@ const REFUSED_REFERENCES = [
   "test/cli/refused-references/007.drop-referred.yaml: Entity 'Park v1' cannot be dropped because entity 'Pitch v1' refers to it",
   "test/cli/refused-references/009.reference-dropped.yaml: Entity 'Pitch v1' references a non existent entity 'Old Park v1'; test/cli/refused-references/008.drop-old-park.yaml dropped it",
   "test/cli/refused-references/011.drop-missing-reference.yaml: Entity 'Pitch v1' has no reference to entity 'Region v1' on 'Park Code'",
+  "test/cli/refused-references/012.misspelt.yaml: Entity 'Rate v5' references a non existent entity 'Prak v1'; none of the migrations given declares it",
   '',
 ].join('\n');
 
@@ -74,7 +75,7 @@ describe('CLI', () => {
       eq(stderr, REFUSED_QUERIES);
     });
 
-    it('accepts references to entities declared in earlier files, and to entities it has not been shown', async () => {
+    it('accepts references to entities declared in earlier files', async () => {
       const { stdout, stderr } = await run(process.execPath, [filby, 'validate', 'test/cli/references']);
       eq(stdout, '');
       eq(stderr, '');
@@ -100,6 +101,12 @@ describe('CLI', () => {
 
       const { stderr: reversed } = await run(process.execPath, [filby, 'validate', 'test/cli/references-by-namespace/beta', 'test/cli/references-by-namespace/alpha']);
       eq(reversed, '');
+    });
+
+    it('refuses a reference to an entity declared in a directory it was not given', async () => {
+      const { code, stderr } = await fails(['validate', 'test/cli/references-by-namespace/alpha']);
+      eq(code, 1);
+      eq(stderr, "test/cli/references-by-namespace/alpha/002.pitch.yaml: Entity 'Pitch v1' references a non existent entity 'Park v1'; none of the migrations given declares it\n");
     });
 
     it('reports a SQL migration', async () => {
