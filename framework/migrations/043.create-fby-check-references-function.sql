@@ -60,7 +60,7 @@ BEGIN
         'WITH missing AS MATERIALIZED ('
         '  SELECT n.* FROM ('
         '    SELECT DISTINCT %2$s FROM %1$I a'
-        '    WHERE a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND %3$s%4$s'
+        '    WHERE a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND %3$s'
         '  ) n'
         '  WHERE COALESCE((SELECT l.fby_action FROM (%6$s) l), ''DELETE'') = ''DELETE'''
         ') '
