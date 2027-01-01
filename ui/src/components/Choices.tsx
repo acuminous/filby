@@ -5,11 +5,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import { type Choice, KINDS, type Kind, type Offered, covered, labelled, listed, settled } from '../choice';
 import { usePopover } from '../hooks';
 
-type Props = { offered: Offered; choices: Choice[]; refused: (kind: Kind, names: string[]) => boolean; onChange: (kind: Kind, names: string[]) => void };
+type Props = { projection: string; offered: Offered; choices: Choice[]; refused: (kind: Kind, names: string[]) => boolean; onChange: (kind: Kind, names: string[]) => void };
 
 const LABELS: Record<Kind, string> = { include: 'Include', exclude: 'Exclude' };
 
-export function Choices({ offered, choices, refused, onChange }: Props) {
+export function Choices({ projection, offered, choices, refused, onChange }: Props) {
   const names = (kind: Kind) => listed(offered[kind]).filter((name) => !refused(kind, [name]));
   const { open, anchor } = usePopover<HTMLSpanElement>();
   const editing = useSignal<Kind | undefined>(undefined);
@@ -36,22 +36,22 @@ export function Choices({ offered, choices, refused, onChange }: Props) {
         {choices.map(({ kind, names }) => (
           <span key={kind} class="pill">
             <button type="button" class="edit" aria-expanded={edited === kind} onClick={() => show(kind)}>
-              <span class="match">{kind}</span> <b class="mono">{names.map(labelled).join(', ')}</b>
+              <span class="match">{kind}</span> <b class="mono">{names.map((name) => labelled(name, projection)).join(', ')}</b>
             </button>
             <button type="button" class="remove" aria-label={`Remove ${kind}`} onClick={() => change(kind, [])}>
               <X size={12} aria-hidden="true" />
             </button>
           </span>
         ))}
-        {edited && <Editor key={edited} kind={edited} names={names(edited)} refused={(chosen) => refused(edited, chosen)} chosen={choices.find(({ kind }) => kind === edited)?.names ?? []} onApply={(names) => change(edited, names)} />}
+        {edited && <Editor key={edited} projection={projection} kind={edited} names={names(edited)} refused={(chosen) => refused(edited, chosen)} chosen={choices.find(({ kind }) => kind === edited)?.names ?? []} onApply={(names) => change(edited, names)} />}
       </span>
     </div>
   );
 }
 
-type EditorProps = { kind: Kind; names: string[]; chosen: string[]; refused: (names: string[]) => boolean; onApply: (names: string[]) => void };
+type EditorProps = { projection: string; kind: Kind; names: string[]; chosen: string[]; refused: (names: string[]) => boolean; onApply: (names: string[]) => void };
 
-function Editor({ kind, names, chosen, refused, onApply }: EditorProps) {
+function Editor({ projection, kind, names, chosen, refused, onApply }: EditorProps) {
   const draft = useSignal(settled(names.filter((name) => chosen.includes(name))));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.querySelector<HTMLElement>('input')?.focus(), []);
@@ -70,7 +70,7 @@ function Editor({ kind, names, chosen, refused, onApply }: EditorProps) {
         {names.map((name) => (
           <label key={name}>
             <input type="checkbox" class="checkbox checkbox-xs" checked={draft.value.includes(name)} disabled={fixed(name)} onChange={() => (draft.value = ticked(name))} />
-            <span class="mono">{labelled(name)}</span>
+            <span class="mono">{labelled(name, projection)}</span>
           </label>
         ))}
       </div>

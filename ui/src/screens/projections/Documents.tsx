@@ -126,7 +126,7 @@ function Results({ server, changeSetId, declaration, changeSets, entities, enums
       {(parameters.length > 0 || choosing) && (
         <div class="documents-filters">
           {parameters.length > 0 && <Filters parameters={parameters} filters={readFilters(parameters, query)} options={(parameter) => optionsFor(parameter, declaration, entities, enums)} onChange={filter} />}
-          {choosing && <Choices offered={offered} choices={choices} refused={(kind, names) => !!declared && refuses(declared, [{ kind, names }])} onChange={choose} />}
+          {choosing && <Choices projection={name} offered={offered} choices={choices} refused={(kind, names) => !!declared && refuses(declared, [{ kind, names }])} onChange={choose} />}
         </div>
       )}
       {!listed && (
