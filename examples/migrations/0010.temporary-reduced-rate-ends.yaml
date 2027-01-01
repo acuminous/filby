@@ -4,6 +4,9 @@
   effective: 2026-09-02
   timezone: Europe/London
   changes:
+    - entity: Amenity@1
+      action: SET
+      source: ./csv/vat-rates/amenity-changes-2026-09-02.csv
     - entity: VAT Rate@1
       action: DELETE
       source: ./csv/vat-rates/vat-rate-changes-2026-09-02.csv

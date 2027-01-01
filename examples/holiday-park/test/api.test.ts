@@ -13,7 +13,7 @@ import { startWebhookReceiver } from './webhooks';
 
 const earlierThan = (date: string) => Date.now() < Date.parse(date);
 const CURRENT_CATALOGUE_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 7 : 12;
-const CURRENT_PARKS_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 10 : earlierThan('2027-02-01T00:00:00Z') ? 12 : 13;
+const CURRENT_PARKS_CHANGE_SET = earlierThan('2027-01-01T00:00:00Z') ? 11 : earlierThan('2027-02-01T00:00:00Z') ? 12 : 13;
 
 describe('API', () => {
 
@@ -438,16 +438,38 @@ describe('API', () => {
   });
 
   describe('What an amenity is', () => {
-    it('should redirect to the change set that loaded the amenities', async () => {
+    it('should redirect to the change set that last changed the amenities', async () => {
       const response = await get('/api/projections/Amenities/v1');
       eq(response.status, 307);
-      eq(response.headers.get('Location'), '/api/projections/Amenities/v1?fby_change_set_id=3');
+      eq(response.headers.get('Location'), '/api/projections/Amenities/v1?fby_change_set_id=11');
     });
 
     it('should respond with the amenity', async () => {
       const response = await get('/api/projections/Amenities/v1?fby_change_set_id=3&code=KIDS_CLUB');
       eq(response.status, 200);
-      deq(await response.json(), [{ code: 'KIDS_CLUB', name: 'Kids Club', category: 'Entertainment', age_group: 'Children', charge: 'Free', vat_code: 'Family Attraction' }]);
+      deq(await response.json(), [{ code: 'KIDS_CLUB', name: 'Kids Club', category: 'Entertainment', age_group: 'Children', charge: 'Free', vat_code: 'Standard' }]);
+    });
+
+    it('should charge the family attraction rate on an attraction only while the rate is in force', async () => {
+      const codes = await Promise.all([8, 9, 10, 11].map(async (id) => {
+        const [amenity] = await (await get(`/api/projections/Amenities/v1?fby_change_set_id=${id}&code=CRAZY_GOLF`)).json();
+        return amenity.vat_code;
+      }));
+      deq(codes, ['Standard', 'Family Attraction', 'Family Attraction', 'Standard']);
+    });
+
+    it('should leave an amenity that is not an attraction at the standard rate while the family attraction rate is in force', async () => {
+      const [restaurant] = await (await get('/api/projections/Amenities/v1?fby_change_set_id=9&code=RESTAURANT')).json();
+      eq(restaurant.vat_code, 'Standard');
+    });
+
+    it('should list the change sets that change what an amenity is', async () => {
+      const changeLog = await (await get('/api/changelog?projection=Amenities&version=1')).json();
+      deq(changeLog.map(({ id, description }: any) => ({ id, description })), [
+        { id: 3, description: 'Parks' },
+        { id: 9, description: 'Add family attraction rate' },
+        { id: 11, description: 'Temporary attraction rate ends' },
+      ]);
     });
 
     it('should filter the amenities by a list of categories in name order', async () => {
@@ -469,6 +491,21 @@ describe('API', () => {
     it('should report the park model that a park offer refers to by park and model', async () => {
       const entity = await (await get('/admin/entities/Park%20Offer/v1')).json();
       deq(entity.references, [{ entity: { name: 'Park Model', version: 1 }, on: [{ field: 'park_code', key: 'park_code' }, { field: 'model_code', key: 'model_code' }] }]);
+    });
+
+    it('should report the VAT rate that an amenity and a model refer to', async () => {
+      const amenity = await (await get('/admin/entities/Amenity/v1')).json();
+      const model = await (await get('/admin/entities/Model/v1')).json();
+      deq(amenity.references, [{ entity: { name: 'VAT Rate', version: 1 }, on: [{ field: 'vat_code', key: 'code' }] }]);
+      deq(model.references, [
+        { entity: { name: 'Manufacturer', version: 1 }, on: [{ field: 'manufacturer_code', key: 'code' }] },
+        { entity: { name: 'VAT Rate', version: 1 }, on: [{ field: 'vat_code', key: 'code' }] },
+      ]);
+    });
+
+    it('should report every entity that refers to a VAT rate', async () => {
+      const entity = await (await get('/admin/entities/VAT%20Rate/v1')).json();
+      deq(entity.referencedBy.map((reference: any) => `${reference.entity.name} v${reference.entity.version}`), ['Amenity v1', 'Model v1']);
     });
 
     it('should report every entity that refers to a park', async () => {
@@ -529,14 +566,16 @@ describe('API', () => {
       const after = await (await get('/api/projections/VAT%20Rates/v1?fby_change_set_id=11')).json();
       const reduced = { code: 'Reduced', name: 'Reduced rate', rate: 5 };
       const standard = { code: 'Standard', name: 'Standard rate', rate: 20 };
-      deq(initial, [reduced, { ...standard, rate: 17.5 }]);
-      deq(standardIncrease, [reduced, standard]);
+      const zero = { code: 'Zero', name: 'Zero rate', rate: 0 };
+      deq(initial, [reduced, { ...standard, rate: 17.5 }, zero]);
+      deq(standardIncrease, [reduced, standard, zero]);
       deq(during, [
         { code: 'Family Attraction', name: 'Admission to qualifying attractions', rate: 5 },
         reduced,
         standard,
+        zero,
       ]);
-      deq(after, [reduced, standard]);
+      deq(after, [reduced, standard, zero]);
     });
 
     it('should serve the rates as CSV', async () => {
@@ -548,6 +587,7 @@ describe('API', () => {
         'Family Attraction,Admission to qualifying attractions,5',
         'Reduced,Reduced rate,5',
         'Standard,Standard rate,20',
+        'Zero,Zero rate,0',
         '',
       ].join('\r\n'));
     });
@@ -714,6 +754,11 @@ describe('API', () => {
       eq(models[0].double_glazed, true);
       eq(models[0].vat_code, 'Standard');
     });
+
+    it('should give a holiday caravan the reduced rate and a residential lodge the zero rate', async () => {
+      const models = await (await get('/api/projections/Models/v1?fby_change_set_id=12&manufacturer=WIL')).json();
+      deq(models.map((model: any) => `${model.name}: ${model.vat_code}`), ['Willerby Avonmore: Reduced', 'Willerby Clearwater Lodge: Zero', 'Willerby Rio: Reduced']);
+    });
   });
 
   describe('GET /api/projections/Parks/v1', () => {
@@ -765,6 +810,7 @@ describe('API', () => {
       deq(Object.keys(amenity.properties), ['code', 'name', 'category', 'age_group', 'charge', 'vat_code']);
       deq(amenity.required, ['code', 'name', 'category', 'age_group', 'charge', 'vat_code']);
       deq(amenity.properties.age_group, { type: 'string', enum: ['All Ages', 'Children', 'Adults'] });
+      deq(amenity.properties.vat_code, { type: 'string' });
       deq(Object.keys(detailed.properties.beach_routes.items.properties), ['name', 'distance_metres', 'accessibility', 'beach']);
       deq(detailed.properties.beach_routes.items.properties.accessibility, { type: 'string', enum: ['Step Free', 'Steps', 'Steep Steps'] });
       const [beach, beachNull] = detailed.properties.beach_routes.items.properties.beach.anyOf;
@@ -806,6 +852,7 @@ describe('API', () => {
       deq(models.properties.berths, { type: 'integer' });
       deq(models.properties.length, { type: 'number' });
       deq(models.properties.double_glazed, { type: 'boolean' });
+      deq(models.properties.vat_code, { type: 'string' });
       deq(models.required, ['code', 'name', 'berths', 'bedrooms', 'length', 'width', 'heating', 'double_glazed', 'vat_code', 'description', 'prices', 'accessories', 'manufacturer']);
       deq(Object.keys(models.properties.manufacturer.anyOf[0].properties), ['code', 'name']);
 
