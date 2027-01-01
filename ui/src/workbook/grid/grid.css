@@ -61,6 +61,11 @@
   max-width: 12rem;
 }
 
+.sheet-find select {
+  flex: none;
+  width: auto;
+}
+
 .sheet-find .anchor {
   position: relative;
   display: inline-flex;
