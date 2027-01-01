@@ -7,14 +7,18 @@ import { sql } from '../database/sql.js';
 
 const MIGRATION_LOCK_KEY = 102105108098121;
 
-async function scanMigrations(config) {
-  const directories = new Map([[FILBY_MIGRATIONS, undefined]]);
+function listMigrationDirectories(config, directories = new Map()) {
   for (const entry of config.migrations || ['migrations']) {
     const { path: directory, url } = typeof entry === 'string' ? { path: entry } : entry;
     const resolved = path.resolve(directory);
     directories.set(resolved, directories.get(resolved) ?? url);
   }
-  const migrations = await Promise.all([...directories].map(async ([directory, url]) => {
+  return [...directories].map(([directory, url]) => ({ directory, url }));
+}
+
+async function scanMigrations(config) {
+  const directories = listMigrationDirectories(config, new Map([[FILBY_MIGRATIONS, undefined]]));
+  const migrations = await Promise.all(directories.map(async ({ directory, url }) => {
     const scanned = await marv.scan(directory, { filter: /\.(ya?ml|json|sql)$/ });
     return scanned.map((migration) => ({ ...migration, directory, url })).sort((a, b) => a.level - b.level);
   }));
@@ -72,4 +76,4 @@ function audited({ directives }) {
 
 function noop() {}
 
-export { MIGRATION_LOCK_KEY, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations };
+export { MIGRATION_LOCK_KEY, listMigrationDirectories, scanMigrations, locateMigrations, indexMigrationFiles, runMigrations, checkMigrations };

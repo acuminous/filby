@@ -8,9 +8,11 @@ import marv from 'marv/api/promise.js';
 import { Filby, UNRECORDED } from '../lib/Filby.js';
 import { checkMigration } from '../lib/migrations/render-migration.js';
 import { createCatalogue, listFaults } from '../lib/migrations/references.js';
+import { listMigrationDirectories } from '../lib/migrations/run-migrations.js';
+import { validateConfig } from '../lib/validate-config.js';
 
 const USAGE = [
-  'Usage: filby <validate|preview> [--csv-row-limit <rows>] [--csv-byte-limit <bytes>] [directory ...]',
+  'Usage: filby <validate|preview> [--config <file>]',
   '       filby migrate --config <file>',
   '       filby export --config <file> --projection <name@version> --out <file>',
 ].join('\n');
@@ -40,9 +42,16 @@ async function main() {
 }
 
 async function check(args, command) {
-  const { positionals: directories, values } = parseOptions(args, { allowPositionals: true, options: { 'csv-row-limit': { type: 'string' }, 'csv-byte-limit': { type: 'string' } } });
-  const results = await scan(directories.length > 0 ? directories : ['migrations'], { csv: { rowLimit: toLimit(values, 'csv-row-limit'), byteLimit: toLimit(values, 'csv-byte-limit') } });
-  return command(results);
+  const config = readConfig(args);
+  const directories = listMigrationDirectories(config).map(({ directory }) => directory);
+  return command(await scan(directories, config));
+}
+
+function readConfig(args) {
+  const { values: { config: configFile } } = parseOptions(args, { options: { config: { type: 'string' } } });
+  const config = configFile === undefined ? {} : readJson(configFile, 'config');
+  validateConfig(config);
+  return config;
 }
 
 async function migrateCommand(args) {
@@ -75,13 +84,6 @@ async function exportCommand(args) {
   return true;
 }
 
-function toLimit(values, name) {
-  const value = values[name];
-  if (value === undefined) return undefined;
-  if (!/^[1-9]\d*$/.test(value)) throw new UsageError(`Option '--${name}' must be a whole number above zero`);
-  return Number(value);
-}
-
 function parseOptions(args, config) {
   try {
     return parseArgs({ args, ...config });
@@ -109,7 +111,7 @@ async function scan(directories, options) {
   const catalogue = createCatalogue({ whole: true });
   const scanned = [];
   for (const directory of directories) {
-    scanned.push(...await scanDirectory(path.resolve(directory)));
+    scanned.push(...await scanDirectory(directory));
   }
   const namespaces = [...new Set(scanned.map(({ namespace }) => namespace))];
   const results = new Map(scanned.filter(({ error }) => error).map((failure) => [failure, failure]));
