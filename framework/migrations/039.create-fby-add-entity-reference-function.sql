@@ -1,6 +1,6 @@
 START TRANSACTION;
 
-CREATE FUNCTION fby_add_entity_reference(p_filename TEXT, p_entity_id INTEGER, p_referenced_name TEXT, p_referenced_version INTEGER, p_fields TEXT[], p_given_fields TEXT[], p_key_fields TEXT[], p_given_key_fields TEXT[]) RETURNS VOID
+CREATE FUNCTION fby_add_entity_reference(p_filename TEXT, p_entity_id INTEGER, p_referenced_name TEXT, p_referenced_version INTEGER, p_fields TEXT[], p_given_fields TEXT[], p_key_fields TEXT[], p_given_key_fields TEXT[]) RETURNS INTEGER
 AS $$
 DECLARE
   v_entity RECORD;
@@ -89,8 +89,8 @@ BEGIN
     RAISE EXCEPTION '%: Entity ''%'' already references entity ''%'' on ''%''', p_filename, v_entity.key, v_referenced.key, array_to_string(p_given_fields, ''', ''');
   END IF;
 
-  INSERT INTO fby_entity_reference (entity_id, position, referenced_entity_id)
-  SELECT p_entity_id, COALESCE(max(position), 0) + 1, v_referenced.id
+  INSERT INTO fby_entity_reference (entity_id, position, referenced_entity_id, since)
+  SELECT p_entity_id, COALESCE(max(position), 0) + 1, v_referenced.id, (SELECT last_id + 1 FROM fby_change_set_counter)
   FROM fby_entity_reference
   WHERE entity_id = p_entity_id
   RETURNING id INTO v_reference_id;
@@ -99,6 +99,8 @@ BEGIN
   SELECT v_reference_id, row_number() OVER (ORDER BY k.position), o.field, o.key_field
   FROM unnest(p_fields, v_key_fields) AS o (field, key_field)
   INNER JOIN fby_entity_field k ON k.entity_id = v_referenced.id AND k.name = o.key_field;
+
+  RETURN v_reference_id;
 END;
 $$ LANGUAGE plpgsql;
 

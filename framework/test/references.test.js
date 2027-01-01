@@ -321,7 +321,7 @@ describe('References', () => {
     });
 
     it('should leave the fields and data of the entity as they were when only its references change', async (t) => {
-      const changeSet = { operation: 'ADD_CHANGE_SET', description: 'Amenities', effective: '2020-01-01T00:00:00Z', changes: [{ entity: 'Amenity@1', action: 'SET', data: [{ Code: 'POOL', Name: 'Pool', 'Park Code': 'DC' }] }] };
+      const changeSet = { operation: 'ADD_CHANGE_SET', description: 'Amenities', effective: '2020-01-01T00:00:00Z', changes: [{ entity: 'Park@1', action: 'SET', data: [{ Code: 'DC' }] }, { entity: 'Amenity@1', action: 'SET', data: [{ Code: 'POOL', Name: 'Pool', 'Park Code': 'DC' }] }] };
       await apply(t, PARK, withField(AMENITY, 'Park Code', 'TEXT'), changeSet);
 
       await applyLater(t, { ...ALTER_AMENITY, references: { add: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] } });
