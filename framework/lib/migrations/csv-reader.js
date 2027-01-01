@@ -53,4 +53,4 @@ function withoutByteOrderMark(text) {
   return text.replace(/^\ufeff/, '');
 }
 
-export { csvBlocks };
+export { BLOCK_SIZE, csvBlocks };

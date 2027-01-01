@@ -5,10 +5,9 @@ import { deepStrictEqual as deq, strictEqual as eq, rejects, throws } from 'node
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 
 import { Filby, renderMigrationFile } from '../index.js';
+import { BLOCK_SIZE } from '../lib/migrations/csv-reader.js';
 import { renderMigrationStatements } from '../lib/migrations/render-migration.js';
 import TestFilby from './TestFilby.js';
-
-const BLOCK_SIZE = 256 * 1024;
 
 const ADD_ENTITY = [
   '- operation: ADD_ENTITY',
