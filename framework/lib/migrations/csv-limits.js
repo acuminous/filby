@@ -1,15 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DEFAULT_CSV_ROW_LIMIT = 500000;
-const DEFAULT_CSV_BYTE_LIMIT = 50 * 1024 * 1024;
+const DEFAULT_CSV_ROW_LIMIT = 2000000;
+const DEFAULT_CSV_BYTE_LIMIT = 128 * 1024 * 1024;
 const BUFFER_SIZE = 1024 * 1024;
 const BYTE_ORDER_MARK = Buffer.from([0xef, 0xbb, 0xbf]);
 const QUOTE = 0x22;
 const LF = 0x0a;
 const CR = 0x0d;
 
-function checkCsvLimits({ filename, directory }, script, { csv: { rowLimit = DEFAULT_CSV_ROW_LIMIT, byteLimit = DEFAULT_CSV_BYTE_LIMIT } = {} } = {}) {
+function resolveCsvLimits({ csv: { rowLimit = DEFAULT_CSV_ROW_LIMIT, byteLimit = DEFAULT_CSV_BYTE_LIMIT } = {} } = {}) {
+  return { rowLimit, byteLimit };
+}
+
+function checkCsvLimits({ filename, directory }, script, limits) {
+  const { rowLimit, byteLimit } = resolveCsvLimits(limits);
   const sources = script.flatMap(({ frames = [] }) => frames).map(({ source }) => source).filter(Boolean);
   for (const source of sources) {
     const csvPath = path.resolve(directory, source);
@@ -101,4 +106,4 @@ function recordCounter(delimiter) {
   return { scan, end };
 }
 
-export { checkCsvLimits, csvDelimiter };
+export { checkCsvLimits, csvDelimiter, resolveCsvLimits };
