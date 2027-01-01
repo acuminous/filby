@@ -3,10 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { strictEqual as eq, match, throws, rejects, doesNotThrow } from 'node:assert';
+import { strictEqual as eq, deepStrictEqual as deq, match, throws, rejects, doesNotThrow } from 'node:assert';
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 
 import { Filby, renderMigrationFile } from '../index.js';
+import { resolveCsvLimits } from '../lib/migrations/csv-limits.js';
+import { checkMigration, renderMigration } from '../lib/migrations/render-migration.js';
 import TestFilby from './TestFilby.js';
 
 const run = promisify(execFile);
@@ -32,6 +34,12 @@ const ADD_CHANGE_SET = [
 ].join('\n');
 
 const THREE_ROWS = 'fby_action,type,rate\nSET,standard,0.20\nSET,reduced,0.05\nSET,zero,0\n';
+
+const MANY_FIELDS = Array.from({ length: 19 }, (_, i) => `field_${i + 1}`);
+const ADD_MANY = ['- operation: ADD_ENTITY', '  name: Thing', '  fields:', '    code: TEXT', ...MANY_FIELDS.map((name) => `    ${name}: TEXT`), '  key:', '    - code'].join('\n');
+const ADD_MANY_ROWS = ['- operation: ADD_CHANGE_SET', '  description: Things', '  effective: 2024-04-05T00:00:00Z', '  changes:', '    - entity: Thing@1', '      source: ./things.csv'].join('\n');
+const ROWS = 2500;
+const MANY_ROWS = `fby_action,code,${MANY_FIELDS.join(',')}\n${Array.from({ length: ROWS }, (_, i) => `POST,${String(i).padStart(8, '0')}${',a'.repeat(19)}\n`).join('')}`;
 
 describe('CSV limits', () => {
 
@@ -63,21 +71,6 @@ describe('CSV limits', () => {
     it('should refuse a csv file with more rows than the limit', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
       throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { rowLimit: 2 } }), { message: 'rates.yaml: ./rates.csv has 3 rows. The limit is 2 (csv.rowLimit)' });
-    });
-
-    it('should refuse a csv file with more than 500000 rows unless the limit is raised', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\n${'SET,standard,0.20\n'.repeat(500001)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv has 500001 rows. The limit is 500000 (csv.rowLimit)' });
-    });
-
-    it('should keep the default row limit when only the byte limit is given', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\n${'SET,standard,0.20\n'.repeat(500001)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { byteLimit: 52428800 } }), { message: 'rates.yaml: ./rates.csv has 500001 rows. The limit is 500000 (csv.rowLimit)' });
-    });
-
-    it('should read a csv file of 500000 rows', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\nSET,standard\n${'SET,standard,0.20\n'.repeat(499999)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 3 fields but parsed 2` });
     });
 
     it('should count each csv file of a change set by itself', () => {
@@ -174,23 +167,74 @@ describe('CSV limits', () => {
       eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csv: { byteLimit: SIZE } })), 6);
     });
 
-    it('should refuse a csv file of more than 52428800 bytes unless the limit is raised', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': '' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 52428801);
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv is 52428801 bytes. The limit is 52428800 (csv.byteLimit)' });
+  });
+
+  describe('defaults', () => {
+
+    it('should limit a csv file to 2000000 rows and 134217728 bytes', () => {
+      deq(resolveCsvLimits(), { rowLimit: 2000000, byteLimit: 134217728 });
+      deq(resolveCsvLimits({}), { rowLimit: 2000000, byteLimit: 134217728 });
+      deq(resolveCsvLimits({ csv: {} }), { rowLimit: 2000000, byteLimit: 134217728 });
+    });
+
+    it('should keep the default row limit when only the byte limit is given', () => {
+      deq(resolveCsvLimits({ csv: { byteLimit: 38 } }), { rowLimit: 2000000, byteLimit: 38 });
     });
 
     it('should keep the default byte limit when only the row limit is given', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': '' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 52428801);
-      throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { rowLimit: 500000 } }), { message: 'rates.yaml: ./rates.csv is 52428801 bytes. The limit is 52428800 (csv.byteLimit)' });
+      deq(resolveCsvLimits({ csv: { rowLimit: 3 } }), { rowLimit: 3, byteLimit: 134217728 });
     });
 
-    it('should read a csv file of 52428800 bytes', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': 'type,rate\n' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 52428800);
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 2 fields but parsed 1` });
+    it('should use both limits when both are given', () => {
+      deq(resolveCsvLimits({ csv: { rowLimit: 3, byteLimit: 38 } }), { rowLimit: 3, byteLimit: 38 });
     });
+  });
+
+  describe('SQL too long for one string', () => {
+
+    function things({ keep } = {}) {
+      write({ '001.things.yaml': `${ADD_MANY}\n${ADD_MANY_ROWS}`, ...(keep ? {} : { 'things.csv': MANY_ROWS }) });
+      return { directory, filename: '001.things.yaml', script: fs.readFileSync(path.join(directory, '001.things.yaml'), 'utf8') };
+    }
+
+    function lengthOf(migration) {
+      let length = 0;
+      for (const statement of checkMigration(migration)) length += statement.length;
+      return length;
+    }
+
+    it('should return sql exactly as long as one string may be', () => {
+      const migration = things();
+      eq(renderMigration(migration, undefined, undefined, lengthOf(migration)).length, lengthOf(migration));
+    });
+
+    it('should refuse to return sql longer than one string may be', () => {
+      const migration = things();
+      throws(() => renderMigration(migration, undefined, undefined, 1000), { name: 'Error', message: '001.things.yaml: The SQL is longer than the longest string JavaScript allows (1000 characters). Split the data into smaller files' });
+      throws(() => renderMigration(migration, undefined, undefined, lengthOf(migration) - 1), /The SQL is longer than the longest string JavaScript allows/);
+    });
+
+    it('should refuse as soon as the sql is too long, without reading the rest of the file', () => {
+      write({ 'things.csv': `${MANY_ROWS}POST,short\n` });
+      const migration = things({ keep: 'things.csv' });
+      throws(() => lengthOf(migration), /Too few fields/);
+      throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
+    });
+
+    it('should go on checking a migration whose sql is longer than one string may be', () => {
+      const migration = things();
+      eq([...checkMigration(migration)].filter((statement) => statement.includes('"action":')).length, 3);
+    });
+
+    for (const command of ['validate', 'preview']) {
+      it(`${command} accepts a migration that renderMigration refuses`, async () => {
+        const migration = things();
+        throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
+        const { stdout, stderr } = await run(process.execPath, [cli, command, directory]);
+        eq(stderr, '');
+        if (command === 'preview') eq(stdout.match(/"action":/g).length, ROWS);
+      });
+    }
   });
 
   describe('migrations', () => {
@@ -202,6 +246,8 @@ describe('CSV limits', () => {
         nukeCustomObjects: async (tx) => {
           await tx.query('DROP TABLE IF EXISTS vat_rate_v1');
           await tx.query('DROP FUNCTION IF EXISTS get_vat_rate_v1_aggregate');
+          await tx.query('DROP TABLE IF EXISTS thing_v1');
+          await tx.query('DROP FUNCTION IF EXISTS get_thing_v1_aggregate');
         },
       });
       await filby.reset();

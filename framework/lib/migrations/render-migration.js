@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import path from 'node:path';
 
 import YAML from 'yaml';
@@ -13,8 +14,23 @@ import { validateFieldTypes, validateMigration, validateTimeZones } from './vali
 const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
 const NUMBER_PRECISION = 15;
 
-export function renderMigration(migration, limits, catalogue) {
-  return [...renderMigrationStatements(migration, limits, catalogue)].join('');
+export function renderMigration(migration, limits, catalogue, maxLength = constants.MAX_STRING_LENGTH) {
+  const statements = [];
+  let length = 0;
+  for (const statement of renderMigrationStatements(migration, limits, catalogue)) {
+    length += statement.length;
+    if (length > maxLength) throw tooLong(migration, maxLength);
+    statements.push(statement);
+  }
+  try {
+    return statements.join('');
+  } catch (err) {
+    throw err instanceof RangeError ? tooLong(migration, maxLength) : err;
+  }
+}
+
+function tooLong({ filename }, maxLength) {
+  return new Error(`${filename}: The SQL is longer than the longest string JavaScript allows (${maxLength} characters). Split the data into smaller files`);
 }
 
 export function checkMigration(migration, limits, catalogue) {
