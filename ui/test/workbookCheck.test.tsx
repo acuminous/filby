@@ -58,6 +58,105 @@ describe('checking a tab of the workbook', () => {
     expect(marker('Park')).toBe('Has changes');
   });
 
+  it('sends the keys of the rows she deleted after the rows she set, and what she changed on the other tabs', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    sheetOf(workbook(), 'Park').deleteRows([2]);
+    add('Beach');
+    await loaded('Beach');
+    await screen.findByRole('grid', { name: 'Beach' });
+    type(0, 1, 'Sands');
+    sheetOf(workbook(), 'Beach').deleteRows([1]);
+    await turnTo('Park');
+    fireEvent.click(check());
+    await waitFor(() => expect(checked()).toBe('0 failures'));
+    expect(preprocess.mock.calls[0]).toEqual([
+      'Park',
+      { effective: '2027-01-01T00:00:00.000Z', compare: false, fields: ['code', 'name'], rows: [['P002', 'Golden Sands']], deleted: [['P003']], others: [{ name: 'Beach', version: 1, fields: ['code', 'name'], rows: [['B001', 'Sands']], deleted: [['B002']] }] },
+    ]);
+  });
+
+  it('leaves out a tab she has not changed, and asks the server about a tab where she only deleted a row', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { workbook } = await opened({ preprocess });
+    add('Beach');
+    await loaded('Beach');
+    await turnTo('Park');
+    sheetOf(workbook(), 'Park').deleteRows([0]);
+    expect(await workbook().check('Park@1')).toBe(0);
+    expect(preprocess.mock.calls[0]).toEqual(['Park', { effective: '2027-01-01T00:00:00.000Z', compare: false, fields: ['code', 'name'], rows: [], deleted: [['P001']] }]);
+  });
+
+  it('marks a row she deleted that the server fails, counting the deleted rows on from the rows she set', async () => {
+    const { workbook } = await opened({ preprocess: () => answer({ failures: [{ row: 2, message: "Code 'P003' is still referenced by 2 Lodge v1 records." }] }) });
+    type(0, 1, 'Devon');
+    sheetOf(workbook(), 'Park').deleteRows([1, 2]);
+    fireEvent.click(check());
+    await waitFor(() => expect(count()).toBe('1 of 1'));
+    expect(message()).toBe("Code 'P003' is still referenced by 2 Lodge v1 records.");
+    expect(number(2).getAttribute('aria-invalid')).toBe('true');
+    expect(number(1).getAttribute('aria-invalid')).toBeNull();
+    expect(marker('Park')).toBe('Has failures');
+    sheetOf(workbook(), 'Park').undo();
+    expect(sheetOf(workbook(), 'Park').failureCount).toBe(0);
+  });
+
+  it('sends what the change set that ends the change would put back, and marks the whole of a row the server fails there', async () => {
+    const message = "Park Code 'P009' exists, but no Park v1 record with this code is in force on 1 March 2027 (change set '2027 prices expiry').";
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [{ row: 0, field: 'name', message, until: true }] }));
+    const { workbook } = await opened({ preprocess });
+    workbook().end({ endDate: '2027-03-01' });
+    type(1, 1, 'Golden Sands');
+    fireEvent.click(check());
+    await waitFor(() => expect(count()).toBe('1 of 1'));
+    expect(preprocess.mock.calls[0]?.[1]).toMatchObject({ rows: [['P002', 'Golden Sands']], until: { effective: '2027-03-01T00:00:00.000Z', description: '2027 prices expiry', rows: [['P002', sheetOf(workbook(), 'Park').reversed().set[0]?.cells[1]]] } });
+    expect(number(1).getAttribute('aria-invalid')).toBe('true');
+    expect(cell(1, 1).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('no longer counts a tab as passed once she changes when the change ends', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    fireEvent.click(check());
+    await waitFor(() => expect(checked()).toBe('0 failures'));
+    workbook().end({ endDate: '2027-03-01' });
+    expect(workbook().checked('Park@1')).toBeUndefined();
+  });
+
+  it('no longer counts a tab as passed once she changes another tab', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    add('Beach');
+    await loaded('Beach');
+    expect(await workbook().check('Park@1')).toBe(0);
+    expect(workbook().checked('Park@1')?.status).toBe('passed');
+    sheetOf(workbook(), 'Beach').deleteRows([0]);
+    expect(workbook().checked('Park@1')).toBeUndefined();
+    await turnTo('Park');
+    expect(checked()).toBeUndefined();
+  });
+
+  it('checks another tab whose rows kept the server from checking this one, turns to it, and does not count this one as passed', async () => {
+    const preprocess = vi.fn<Preprocess>((name) => answer(name === 'Park' ? { failures: [], unchecked: [{ name: 'Beach', version: 1 }] } : { failures: [TOO_LONG] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    add('Beach');
+    await loaded('Beach');
+    await screen.findByRole('grid', { name: 'Beach' });
+    type(0, 1, 'Sands');
+    await turnTo('Park');
+    fireEvent.click(check());
+    await waitFor(() => expect(tab('Beach').getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(message()).toBe(TOO_LONG.message));
+    expect(preprocess.mock.calls.map(([name]) => name)).toEqual(['Park', 'Beach']);
+    expect(marker('Beach')).toBe('Has failures');
+    expect(marker('Park')).toBe('Has changes');
+    expect(workbook().checked('Park@1')).toBeUndefined();
+  });
+
   it('asks the server nothing when nothing was added or changed', async () => {
     const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
     await opened({ preprocess });

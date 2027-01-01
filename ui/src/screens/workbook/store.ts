@@ -9,7 +9,7 @@ import { toApiError } from '../../hooks';
 import { resolveChangeSet } from '../../resolveChangeSet';
 import { setUser, userOf } from '../../session';
 import type { ChangeSet, EntityDeclaration, Reference } from '../../types';
-import { checkSheet } from '../../workbook/check';
+import { type Rows, type Unchecked, checkSheet } from '../../workbook/check';
 import { type Progress, type Source, createQueue, loadSheet } from '../../workbook/load';
 import { type Counts, Sheet, type StoredSheet } from '../../workbook/sheet';
 import { type Holder, type Kept, type Owner, SHAPE, type StoredTab, type Work, type WorkStore, createStash, indexedDbStore, rowsIn } from '../../workbook/stash';
@@ -20,7 +20,7 @@ import { instantOf, isAcceptedZone } from '../../workbook/zones';
 
 export type TabLoad = ({ status: 'loading' } & Progress) | { status: 'ready'; sheet: Sheet; base: number | null } | { status: 'error'; error: ApiError };
 
-export type Checked = { status: 'checking' } | { status: 'passed'; version: number } | { status: 'failed'; error: ApiError; version: number };
+export type Checked = { status: 'checking' } | { status: 'passed'; version: number; others: string } | { status: 'failed'; error: ApiError; version: number };
 
 export type Tab = Reference & { key: string; load: TabLoad; kept?: Kept; checked?: Checked };
 
@@ -318,23 +318,57 @@ export class Workbook {
   }
 
   async check(key: string) {
+    const { failures, at } = await this.#check(key);
+    if (at !== key && this.state.value.active === key) this.select(at);
+    return failures;
+  }
+
+  async #check(key: string): Promise<{ failures: number | undefined; at: string }> {
     const tab = this.state.value.tabs.find((each) => each.key === key);
-    const { effective } = this;
-    if (tab?.load.status !== 'ready' || tab.checked?.status === 'checking' || !effective) return undefined;
+    const { effective, ending } = this;
+    if (tab?.load.status !== 'ready' || tab.checked?.status === 'checking' || !effective) return { failures: undefined, at: key };
     const { sheet } = tab.load;
     const show = (checked?: Checked) => {
       const shown = ({ checked: _, ...other }: Tab): Tab => ({ ...other, ...(checked && { checked }) });
       this.#put({ tabs: this.state.value.tabs.map((other) => (other.load.status === 'ready' && other.load.sheet === sheet ? shown(other) : other)) });
     };
     show({ status: 'checking' });
+    const unchecked: Unchecked[] = [];
+    const send = async (rows: Rows) => {
+      const answer = await preprocessRows(this.#server, tab.name, tab.version, rows);
+      unchecked.splice(0, unchecked.length, ...(Array.isArray(answer?.unchecked) ? answer.unchecked : []));
+      return answer;
+    };
     try {
-      const failures = await checkSheet(sheet, { effective, send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
-      show(failures === 0 ? { status: 'passed', version: sheet.version } : undefined);
-      return failures;
+      const failures = await checkSheet(sheet, { effective, others: this.#others(key).map((other) => other.sheet), ...(ending && { until: { effective: ending, description: `${this.state.value.description.trim()} ${EXPIRY}` } }), send });
+      show(failures === 0 && unchecked.length === 0 ? { status: 'passed', version: sheet.version, others: this.#othersVersion(key) } : undefined);
+      if (failures > 0 || unchecked.length === 0) return { failures, at: key };
+      return { failures: undefined, at: (await this.#checkEach(unchecked)) ?? key };
     } catch (err) {
       show({ status: 'failed', error: toApiError(err), version: sheet.version });
-      return undefined;
+      return { failures: undefined, at: key };
     }
+  }
+
+  async #checkEach(entities: Unchecked[]) {
+    let failing: string | undefined;
+    for (const { key } of this.state.value.tabs.filter((tab) => entities.some(({ name, version }) => name === tab.name && version === tab.version))) {
+      if ((await this.check(key)) !== 0) failing ??= key;
+    }
+    return failing;
+  }
+
+  checked(key: string): Checked | undefined {
+    const checked = this.state.value.tabs.find((each) => each.key === key)?.checked;
+    return checked?.status === 'passed' && checked.others !== this.#othersVersion(key) ? undefined : checked;
+  }
+
+  #others(key: string) {
+    return this.state.value.tabs.flatMap((other) => (other.key !== key && other.load.status === 'ready' ? [{ key: other.key, sheet: other.load.sheet }] : []));
+  }
+
+  #othersVersion(key: string) {
+    return [`${this.ending?.getTime()}`, ...this.#others(key).map((other) => `${other.key} ${other.sheet.content}`)].join('\n');
   }
 
   get creatable() {
@@ -373,8 +407,9 @@ export class Workbook {
     const properties = { date, time, zone, description, endDate, endTime };
     try {
       for (const { key } of this.state.value.tabs) {
-        if ((await this.#passes(key)) !== 0) {
-          this.select(key);
+        const { failures, at } = await this.#passes(key);
+        if (failures !== 0) {
+          this.select(at);
           return undefined;
         }
       }
@@ -413,8 +448,9 @@ export class Workbook {
 
   async #passes(key: string) {
     const tab = this.state.value.tabs.find((each) => each.key === key);
-    if (tab?.load.status === 'ready' && tab.checked?.status === 'passed' && tab.checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return 0;
-    return this.check(key);
+    const checked = this.checked(key);
+    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return { failures: 0, at: key };
+    return this.#check(key);
   }
 
   dismiss() {

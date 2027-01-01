@@ -66,6 +66,7 @@ export class Sheet {
   #nextAdded = -1;
   #loading = true;
   #version = 0;
+  #content = 0;
   #zone: string;
 
   constructor({ entity, enums, zone = 'UTC' }: SheetOptions) {
@@ -82,6 +83,10 @@ export class Sheet {
 
   get version() {
     return this.#version;
+  }
+
+  get content() {
+    return this.#content;
   }
 
   get rows(): readonly number[] {
@@ -225,7 +230,7 @@ export class Sheet {
       this.#marks.clear();
       this.#rowMarks.clear();
       for (const { row, column, failure } of failed) {
-        if (!this.has(row) || this.#deleted.has(row) || (column !== undefined && !this.columns[column])) continue;
+        if (!this.has(row) || (column !== undefined && (this.#deleted.has(row) || !this.columns[column]))) continue;
         const [cells, whole] = [this.#marks.get(row), this.#rowMarks.get(row)];
         if (column === undefined) this.#rowMarks.set(row, whole ? { kind: whole.kind, message: `${whole.message}\n${failure.message}` } : failure);
         else if (cells) cells.set(column, failure);
@@ -505,6 +510,7 @@ export class Sheet {
 
   #publish(step: Step): Change {
     if (step.rows.size > 0 || step.structure || step.marked) this.#version++;
+    if (!step.marked && (step.rows.size > 0 || step.structure)) this.#content++;
     for (const listener of this.#listeners) listener(step);
     return step;
   }

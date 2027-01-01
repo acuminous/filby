@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 
-import { cellAt, sheet } from '../support/cells.js';
+import { cellAt, numberOf, sheet } from '../support/cells.js';
 import type { SheetCell } from '../support/dictionary.js';
 import { library } from '../support/library.js';
 import { type Context, tabWidthsOf } from '../support/world.js';
@@ -21,6 +21,9 @@ export default library()
   })
   .then('row $RowNumber is marked as failing', async ({ page }, row: number) => {
     await expect(numbered(page, row), `The number of row ${row}`).toHaveAttribute('aria-invalid', 'true');
+  })
+  .then('the row of $RowKey is marked as failing', async ({ page }, key: string) => {
+    await expect(await numberOf(page, key), `The number of the row of ${key}`).toHaveAttribute('aria-invalid', 'true');
   })
   .then('row $RowNumber is not marked as failing', async ({ page }, row: number) => {
     await expect(numbered(page, row), `The number of row ${row}`).toBeVisible();

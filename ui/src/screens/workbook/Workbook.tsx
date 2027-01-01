@@ -17,7 +17,7 @@ import { useServer } from '../../server';
 import { useDrivers } from '../../session';
 import type { EntitySummary } from '../../types';
 import { Create } from './Create';
-import { MIDNIGHT, type Refusal, type Summary, type Tab, type Workbook, changesIn, dropFailed, keyOf, shownZone, titleOf, workbookOf } from './store';
+import { type Checked, MIDNIGHT, type Refusal, type Summary, type Tab, type Workbook, changesIn, dropFailed, keyOf, shownZone, titleOf, workbookOf } from './store';
 import { SheetView } from '../../workbook/grid';
 import { zoneNamed, zoneNames } from '../../workbook/zones';
 
@@ -185,7 +185,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
           {maxed.value ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         </button>
       </div>
-      {active && <Body key={active.key} tab={active} onCheck={() => workbook.check(active.key)} />}
+      {active && <Body key={active.key} tab={active} checked={workbook.checked(active.key)} onCheck={() => workbook.check(active.key)} />}
     </div>
   );
 }
@@ -373,7 +373,7 @@ function Ring({ tab, loaded, total }: { tab: Tab; loaded: number; total: number 
   );
 }
 
-function Body({ tab, onCheck }: { tab: Tab; onCheck: () => void }) {
+function Body({ tab, checked, onCheck }: { tab: Tab; checked: Checked | undefined; onCheck: () => void }) {
   const { load } = tab;
   return (
     <div class="workbook-body" role="tabpanel" aria-label={titleOf(tab)}>
@@ -390,7 +390,7 @@ function Body({ tab, onCheck }: { tab: Tab; onCheck: () => void }) {
       {load.status === 'error' && <ErrorMessage error={load.error} />}
       {load.status === 'ready' && (
         <div class="workbook-sheet">
-          <SheetView sheet={load.sheet} check={{ run: onCheck, ...(tab.checked && { state: tab.checked }) }} />
+          <SheetView sheet={load.sheet} check={{ run: onCheck, ...(checked && { state: checked }) }} />
         </div>
       )}
     </div>
