@@ -102,6 +102,29 @@ describe('checking a tab of the workbook', () => {
     expect(sheetOf(workbook(), 'Park').failureCount).toBe(0);
   });
 
+  it('sends what the change set that ends the change would put back, and marks the whole of a row the server fails there', async () => {
+    const message = "Park Code 'P009' exists, but no Park v1 record with this code is in force on 1 March 2027 (change set '2027 prices expiry').";
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [{ row: 0, field: 'name', message, until: true }] }));
+    const { workbook } = await opened({ preprocess });
+    workbook().end({ endDate: '2027-03-01' });
+    type(1, 1, 'Golden Sands');
+    fireEvent.click(check());
+    await waitFor(() => expect(count()).toBe('1 of 1'));
+    expect(preprocess.mock.calls[0]?.[1]).toMatchObject({ rows: [['P002', 'Golden Sands']], until: { effective: '2027-03-01T00:00:00.000Z', description: '2027 prices expiry', rows: [['P002', sheetOf(workbook(), 'Park').reversed().set[0]?.cells[1]]] } });
+    expect(number(1).getAttribute('aria-invalid')).toBe('true');
+    expect(cell(1, 1).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('no longer counts a tab as passed once she changes when the change ends', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    fireEvent.click(check());
+    await waitFor(() => expect(checked()).toBe('0 failures'));
+    workbook().end({ endDate: '2027-03-01' });
+    expect(workbook().checked('Park@1')).toBeUndefined();
+  });
+
   it('no longer counts a tab as passed once she changes another tab', async () => {
     const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
     const { workbook } = await opened({ preprocess });

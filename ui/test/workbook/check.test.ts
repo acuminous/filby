@@ -18,6 +18,7 @@ describe('the rows that Check sends', () => {
     const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027', [TAGS]: '{sea,"surf, wind"}' });
     expect(requestOf(sheet, LONDON)).toEqual({
       rows: [GS, row],
+      restored: [GS, row],
       body: {
         effective: '2027-05-31T23:00:00.000Z',
         compare: false,
@@ -35,6 +36,25 @@ describe('the rows that Check sends', () => {
     sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
     sheet.deleteRows([DC, GS]);
     expect(requestOf(sheet, LONDON)).toMatchObject({ rows: [DC, GS], body: { rows: [], deleted: [['DC', '2026'], ['GS', '2026']] } });
+  });
+
+  it('give what the change set that ends the change would put back and delete, when the change ends', () => {
+    const sheet = loadedSheet();
+    sheet.edit([{ row: GS, column: NAME, value: 'Sands' }]);
+    sheet.deleteRows([DC]);
+    const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027' });
+    const other = loadedSheet();
+    other.edit([{ row: PR, column: NAME, value: 'Rose' }]);
+    const until = { effective: new Date('2027-09-01T00:00:00+01:00'), description: 'Summer expiry' };
+    const request = requestOf(sheet, { ...LONDON, until, others: [Object.assign(other, { entity: { name: 'Beach', version: 1 } })] });
+    expect(request.restored).toEqual([DC, GS, row]);
+    expect(request.body.until).toMatchObject({ effective: '2027-08-31T23:00:00.000Z', description: 'Summer expiry', deleted: [['NQ', '2027']] });
+    expect(request.body.until?.rows.map((cells) => cells.slice(0, 3))).toEqual([
+      ['DC', '2026', 'Devon Cliffs'],
+      ['GS', '2026', 'Golden Sands'],
+    ]);
+    expect(request.body.others?.[0]?.until?.rows.map((cells) => cells.slice(0, 3))).toEqual([['PR', '2026', null]]);
+    expect(requestOf(sheet, LONDON).body.until).toBeUndefined();
   });
 
   it('carry each date and time as its cell shows it, with its offset', () => {

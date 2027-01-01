@@ -511,6 +511,89 @@ describe('Preprocess', () => {
       for (const effective of [undefined, null, 'whenever']) deq(await failures(LODGE, { effective, fields: LODGE_FIELDS, rows: [['L1', 'ZZ']] }), [], effective);
     });
 
+    describe('A second change set that ends the change', () => {
+
+      const JUNE = '2027-06-01T00:00:00Z';
+      const JULY = '2027-07-01T00:00:00Z';
+      const SEPTEMBER = '2027-09-01T00:00:00Z';
+      const PV = { Code: 'PV', Name: 'Primrose Valley' };
+      const L1_AT_DC = { Code: 'L1', 'Park Code': 'DC' };
+      const ending = (rest) => ({ effective: SEPTEMBER, description: 'Summer expiry', ...rest });
+
+      it('should report a row the second change set puts back, which names a row that is no longer in force when the change ends', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA, PV), lodges(L1_AT_DC)), changeSet('July', JULY, without('Park', { Code: 'DC' }), lodges({ Code: 'L1', 'Park Code': 'GA' })));
+
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']] }), []);
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']], until: ending({ rows: [['L1', 'DC']] }) }), [
+          { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 September 2027 (change set 'Summer expiry').", until: true },
+        ]);
+      });
+
+      it('should pass a second change set that puts back rows which name rows in force when the change ends', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA, PV), lodges(L1_AT_DC)), changeSet('July', JULY, without('Park', { Code: 'GA' })));
+
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']], until: ending({ rows: [['L1', 'DC']] }) }), []);
+      });
+
+      it('should report the failures of the first change set before those of the second', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA), lodges(L1_AT_DC)), changeSet('July', JULY, without('Park', { Code: 'DC' }), lodges({ Code: 'L1', 'Park Code': 'GA' })));
+
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'ZZ']], until: ending({ rows: [['L1', 'DC']] }) }), [
+          { row: 0, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." },
+          { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 September 2027 (change set 'Summer expiry').", until: true },
+        ]);
+      });
+
+      it('should report a row the second change set deletes, which a row in force still names when the change ends, counted on from the rows it sets', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC)));
+        const lodge = { name: 'Lodge', version: 1, fields: LODGE_FIELDS, rows: [['L9', 'PV']] };
+
+        deq(await failures(PARK, { effective: JUNE, fields: PARK_FIELDS, rows: [['PV', 'Primrose Valley'], ['DC', 'Cliffs']], others: [lodge], until: ending({ rows: [['DC', 'Devon Cliffs']], deleted: [['PV']] }) }), [
+          { row: 1, message: "Code 'PV' is still referenced by 1 Lodge v1 record on 1 September 2027 (change set 'Summer expiry').", until: true },
+        ]);
+      });
+
+      it('should take into account what the second change set writes to other entities', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC)));
+        const lodge = { name: 'Lodge', version: 1, fields: LODGE_FIELDS, rows: [['L9', 'PV']], until: { rows: [], deleted: [['L9']] } };
+
+        deq(await failures(PARK, { effective: JUNE, fields: PARK_FIELDS, rows: [['PV', 'Primrose Valley']], others: [lodge], until: ending({ rows: [], deleted: [['PV']] }) }), []);
+      });
+
+      it('should report a row the second change set puts back, which a later change set leaves naming a row not in force', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA, PV), lodges(L1_AT_DC)), changeSet('July', JULY, lodges({ Code: 'L1', 'Park Code': 'GA' })), changeSet('Closure', SCHEDULED, without('Park', { Code: 'DC' })));
+
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']] }), []);
+        deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']], until: ending({ rows: [['L1', 'DC']] }) }), [
+          { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2999 (change set 'Closure').", until: true },
+        ]);
+      });
+
+      it('should respond with 400 for a second change set of the wrong shape, or one that does not take effect later than the first', async (t) => {
+        await applyParks(t);
+        const request = (until, rest) => post(LODGE, { compare: false, effective: JUNE, fields: LODGE_FIELDS, rows: [], until, ...rest });
+
+        eq((await request('September')).status, 400);
+        eq((await request({ effective: JUNE, rows: [] })).status, 400);
+        eq((await request({ effective: 'September', rows: [] })).status, 400);
+        eq((await request({ effective: SEPTEMBER })).status, 400);
+        eq((await request({ effective: SEPTEMBER, rows: [['L1']] })).status, 400);
+        eq((await request({ effective: SEPTEMBER, rows: [], description: 1 })).status, 400);
+        eq((await request({ effective: SEPTEMBER, rows: [] }, { effective: undefined })).status, 400);
+        eq((await request({ effective: SEPTEMBER, rows: [] }, { others: [{ name: 'Park', version: 1, fields: PARK_FIELDS, rows: [], until: { rows: [['DC']] } }] })).status, 400);
+      });
+
+      it('should write nothing', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA), lodges(L1_AT_DC)));
+        const written = () => filby.withTransaction((tx) => tx.query('SELECT (SELECT COUNT(*) FROM lodge_v1) AS lodges, (SELECT COUNT(*) FROM fby_data_frame) AS frames, (SELECT COUNT(*) FROM fby_change_set) AS change_sets').then(({ rows }) => rows[0]));
+        const before = await written();
+
+        await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'GA']], until: ending({ rows: [['L1', 'DC']] }) });
+
+        deq(await written(), before);
+      });
+    });
+
     it('should write nothing when it checks references', async (t) => {
       await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC), lodges({ Code: 'L1', 'Park Code': 'DC' })));
       const written = () => filby.withTransaction((tx) => tx.query('SELECT (SELECT COUNT(*) FROM park_v1) AS parks, (SELECT COUNT(*) FROM lodge_v1) AS lodges, (SELECT COUNT(*) FROM fby_data_frame) AS frames, (SELECT COUNT(*) FROM fby_change_set) AS change_sets, (SELECT COUNT(*) FROM fby_change_set_entity) AS entities, (SELECT last_id FROM fby_change_set_counter) AS last_id')).then(({ rows }) => rows[0]);

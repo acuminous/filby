@@ -16,6 +16,8 @@ const ROWS = { type: 'array', items: { type: 'array', items: { type: ['string', 
 
 const DELETED = { type: 'array', items: { type: 'array', items: STRING }, description: 'One array for each row the change set would delete, holding a value for each key field of the entity, in the order those fields have in fields' };
 
+const UNTIL_ROWS = { rows: { ...ROWS, description: 'The rows the second change set would set, in the fields of the request' }, deleted: { ...DELETED, description: 'The key of each row the second change set would delete' } };
+
 const routes = [
   [/^\/entities\/([^/]+)\/v(\d+)\/preprocess\/questions$/, getQuestions, 'POST'],
   [/^\/entities\/([^/]+)\/v(\d+)\/preprocess$/, preprocess, 'POST'],
@@ -55,14 +57,26 @@ const schemas = {
       rows: ROWS,
       deleted: DELETED,
       others: { type: 'array', items: { $ref: '#/components/schemas/PreprocessOther' }, description: 'What the same change set would write to other entities, which the check of references takes into account. Failures in these rows are not reported' },
+      until: { $ref: '#/components/schemas/PreprocessUntil' },
     },
     required: ['fields', 'rows'],
     additionalProperties: false,
   },
   PreprocessOther: {
     type: 'object',
-    properties: { name: STRING, version: INTEGER, fields: FIELDS, rows: ROWS, deleted: DELETED },
+    properties: { name: STRING, version: INTEGER, fields: FIELDS, rows: ROWS, deleted: DELETED, until: { type: 'object', properties: UNTIL_ROWS, required: ['rows'], additionalProperties: false, description: 'What the second change set would write to this entity. Read only when the request has until' } },
     required: ['name', 'version', 'fields', 'rows'],
+    additionalProperties: false,
+  },
+  PreprocessUntil: {
+    type: 'object',
+    description: 'A second change set, which takes effect later and ends the change. Its references are checked as those of the first are. Its values are not otherwise tested',
+    properties: {
+      effective: { type: 'string', format: 'date-time', description: 'When the second change set would take effect, with a time zone offset. Later than effective' },
+      description: { ...STRING, description: 'The description the second change set would have, by which a broken reference names it' },
+      ...UNTIL_ROWS,
+    },
+    required: ['effective', 'rows'],
     additionalProperties: false,
   },
   PreprocessQuestions: object({ questions: { type: 'array', items: { $ref: '#/components/schemas/PreprocessQuestion' } } }),
@@ -83,6 +97,7 @@ const schemas = {
       row: { ...INTEGER, description: 'The position of the row in the request, counted from zero. The deleted rows are counted on from the last of the rows' },
       field: { ...STRING, description: 'The field at fault. Absent when the failure belongs to the whole row' },
       message: STRING,
+      until: { type: 'boolean', description: 'Present and true when the failure is in the rows of until. The row is then its position among those rows, with the deleted rows counted on from the last of them' },
     },
     required: ['row', 'message'],
     additionalProperties: false,
@@ -119,7 +134,8 @@ async function preprocess(filby, match, _instance, _url, request) {
   return filby.withTransaction(async (tx) => {
     const entity = await loadEntity(tx, match);
     const upload = getUpload(entity, body);
-    const others = await getOthers(tx, entity, body);
+    const until = getUntil(entity, body);
+    const others = await getOthers(tx, entity, body, until);
     const compared = getCompare(body);
     if (compared && !isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
     const converted = await convert(tx, entity, upload);
@@ -133,8 +149,8 @@ async function preprocess(filby, match, _instance, _url, request) {
       ...await repeatedKeys(tx, entity, upload, converted.records, removed.records),
     ];
     if (failures.length) return { failures: inOrder(failures, upload) };
-    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records, removed: removed.records }, others) : [];
-    if (broken.length || !compared) return { failures: inOrder(broken, upload) };
+    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records, removed: removed.records }, others, until) : [];
+    if (broken.length || !compared) return { failures: [...inOrder(broken.filter((failure) => !failure.until), upload), ...inOrder(broken.filter((failure) => failure.until), upload)] };
     return { failures, ...await compare(tx, entity, upload, converted.records, body.effective) };
   });
 }
@@ -168,7 +184,16 @@ function getDeleted(entity, { deleted = [] }) {
   return deleted;
 }
 
-async function getOthers(tx, entity, { others = [] }) {
+function getUntil(entity, { effective, fields, until }) {
+  if (until === undefined) return undefined;
+  if (until === null || typeof until !== 'object' || Array.isArray(until)) throw new HttpError(400, "'until' must be an object");
+  if (!isTimestamp(effective) || !isTimestamp(until.effective) || Date.parse(until.effective) <= Date.parse(effective)) throw new HttpError(400, "'until.effective' must be an ISO 8601 timestamp with a time zone offset, later than 'effective'");
+  if (until.description !== undefined && typeof until.description !== 'string') throw new HttpError(400, "'until.description' must be a string");
+  const upload = getUpload(entity, { fields, rows: until.rows, deleted: until.deleted });
+  return { effective: until.effective, description: until.description ?? '', entity, upload, records: toRecords(upload.fields, upload.rows) };
+}
+
+async function getOthers(tx, entity, { others = [] }, until) {
   if (!Array.isArray(others) || !others.every((other) => other !== null && typeof other === 'object' && !Array.isArray(other))) throw new HttpError(400, "'others' must be an array of objects");
   const labels = new Set([entity.label]);
   const loaded = [];
@@ -182,7 +207,8 @@ async function getOthers(tx, entity, { others = [] }) {
       throw err instanceof HttpError ? new HttpError(400, err.message) : err;
     });
     const upload = getUpload(otherEntity, other);
-    loaded.push({ entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows) });
+    const ending = until && other.until !== undefined ? getUpload(otherEntity, { fields: other.fields, rows: other.until?.rows, deleted: other.until?.deleted }) : undefined;
+    loaded.push({ entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows), ...(ending && { until: { entity: otherEntity, upload: ending, records: toRecords(ending.fields, ending.rows) } }) });
   }
   return loaded;
 }
@@ -263,36 +289,43 @@ async function repeatedKeys(tx, entity, { fields, rows: set, deleted, key: keyFi
   });
 }
 
-async function brokenReferences(tx, effective, checked, others) {
+async function brokenReferences(tx, effective, checked, others, until) {
   const { rows: [{ referenced }] } = await tx.query(sql.entities.hasReferences, [checked.entity.id]);
   if (!referenced) return [];
   await tx.query(sql.transactions.savepoint);
   try {
-    const { rows: [{ id }] } = await tx.query(sql.changeSets.addTrial, [effective]);
-    const frames = await writeTrial(tx, id, checked);
-    if (!await writeOthers(tx, id, others)) return [];
-    const { rows: faults } = await tx.query(sql.entities.listReferenceFaults, [id, effective]);
-    const rows = new Map(frames.map((frame, row) => [frame, row]));
-    const reported = new Set();
-    return faults.flatMap(({ frame_id: frame, field, fault }) => {
-      const failure = { row: rows.get(frame), ...(field !== null && { field }), message: fault };
-      if (failure.row === undefined || reported.has(cell(failure))) return [];
-      reported.add(cell(failure));
-      return [failure];
-    });
+    const first = await writeChangeSet(tx, [effective, '', 0], checked, others);
+    if (!first) return [];
+    const second = until && await writeChangeSet(tx, [until.effective, until.description, 1], until, others.flatMap((other) => (other.until ? [other.until] : [])));
+    if (second === false) return [];
+    return [...await listBroken(tx, first, effective, false), ...(second ? (await listBroken(tx, second, until.effective, true)).map((failure) => ({ ...failure, until: true })) : [])];
   } finally {
     await tx.query(sql.transactions.rollbackToSavepoint);
   }
 }
 
-async function writeOthers(tx, changeSetId, others) {
+async function writeChangeSet(tx, trial, checked, others) {
+  const { rows: [{ id }] } = await tx.query(sql.changeSets.addTrial, trial);
   try {
-    for (const other of others) await writeTrial(tx, changeSetId, other);
-    return true;
+    const frames = await writeTrial(tx, id, checked);
+    for (const other of others) await writeTrial(tx, id, other);
+    return { id, frames };
   } catch (err) {
     if (UNSTORABLE.test(err.code)) return false;
     throw err;
   }
+}
+
+async function listBroken(tx, { id, frames }, effective, named) {
+  const { rows: faults } = await tx.query(sql.entities.listReferenceFaults, [id, effective, named]);
+  const rows = new Map(frames.map((frame, row) => [frame, row]));
+  const reported = new Set();
+  return faults.flatMap(({ frame_id: frame, field, fault }) => {
+    const failure = { row: rows.get(frame), ...(field !== null && { field }), message: fault };
+    if (failure.row === undefined || reported.has(cell(failure))) return [];
+    reported.add(cell(failure));
+    return [failure];
+  });
 }
 
 async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted, key }, records, removed = toRecords(key, deleted) }) {

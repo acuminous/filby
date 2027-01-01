@@ -101,3 +101,36 @@ Rule: Check reads her changes on every sheet of the workbook
         And she has deleted the row of ATL
         When she checks the sheet
         Then the sheet reports no failures
+
+Rule: A change that ends is checked when it ends too, with the rows it puts back
+
+    Greenacres, GA, was sold on 1 July 2026, and has not been in force since.
+    Its map pin names it, and a change that takes the pin away until a later day puts it back on that day.
+
+    Background:
+
+        Given she has said that the workbook takes effect on 1 June 2026
+        And she has described the workbook as Summer pins
+        And she has added Park Map Pin
+        And she has deleted the row of GA
+
+    Scenario: A change with no end puts nothing back
+
+        When she checks the sheet
+        Then the sheet reports no failures
+        And nothing is marked as failing
+
+    Scenario: A change that ends while the park its pin names is still in force
+
+        Given she has said that the change ends on 15 June 2026
+        When she checks the sheet
+        Then the sheet reports no failures
+        And nothing is marked as failing
+
+    Scenario: A change that ends after the park its pin names was sold
+
+        Given she has said that the change ends on 1 September 2026
+        When she checks the sheet
+        Then the row of GA is marked as failing
+        And she is on failure 1 of 1
+        And the reason given is Park Code 'GA' exists, but no Park v1 record with this code is in force on 31 August 2026 at 23:00 UTC (change set 'Summer pins expiry').

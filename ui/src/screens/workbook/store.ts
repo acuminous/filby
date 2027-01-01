@@ -319,7 +319,7 @@ export class Workbook {
 
   async check(key: string) {
     const tab = this.state.value.tabs.find((each) => each.key === key);
-    const { effective } = this;
+    const { effective, ending } = this;
     if (tab?.load.status !== 'ready' || tab.checked?.status === 'checking' || !effective) return undefined;
     const { sheet } = tab.load;
     const show = (checked?: Checked) => {
@@ -328,7 +328,7 @@ export class Workbook {
     };
     show({ status: 'checking' });
     try {
-      const failures = await checkSheet(sheet, { effective, others: this.#others(key).map((other) => other.sheet), send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
+      const failures = await checkSheet(sheet, { effective, others: this.#others(key).map((other) => other.sheet), ...(ending && { until: { effective: ending, description: `${this.state.value.description.trim()} ${EXPIRY}` } }), send: (rows) => preprocessRows(this.#server, tab.name, tab.version, rows) });
       show(failures === 0 ? { status: 'passed', version: sheet.version, others: this.#othersVersion(key) } : undefined);
       return failures;
     } catch (err) {
@@ -347,7 +347,7 @@ export class Workbook {
   }
 
   #othersVersion(key: string) {
-    return this.#others(key).map((other) => `${other.key} ${other.sheet.content}`).join('\n');
+    return [`${this.ending?.getTime()}`, ...this.#others(key).map((other) => `${other.key} ${other.sheet.content}`)].join('\n');
   }
 
   get creatable() {
