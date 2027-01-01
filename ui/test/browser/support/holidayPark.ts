@@ -13,4 +13,6 @@ export type Environment = { id: string; name: string; space: string; called: str
 
 export const PEOPLE: Person[] = CONFIG.drivers[DRIVER].users.map((user: { userName: string; password: string; name: string }) => ({ ...user, firstName: user.name.split(' ')[0] }));
 
+export const SPACES: string[] = CONFIG.spaces.map(({ name }: { name: string }) => name);
+
 export const ENVIRONMENTS: Environment[] = CONFIG.spaces.flatMap((space: { name: string; environments: { name: string }[] }) => space.environments.map(({ name }) => ({ id: toId(fullName(space.name, name)), name, space: space.name, called: `${name} environment of ${space.name}` })));

@@ -177,6 +177,52 @@ describe('Dollar quoting', () => {
     });
   });
 
+  describe('Reference', () => {
+    const REFERRING = 'dq pitch';
+    const REFERENCE = { entity: `${DOLLAR_ENTITY}@1`, on: { [`park ${DOLLARS}`]: FIELD } };
+    const referred = () => addEntity({ name: DOLLAR_ENTITY, fields: [{ name: FIELD, type: 'TEXT' }], key: [FIELD] });
+    const referring = (overrides) => addEntity({ name: REFERRING, fields: [{ name: 'code', type: 'TEXT' }, { name: `park ${DOLLARS}`, type: 'TEXT' }], key: ['code'], ...overrides });
+    const stored = [{ field: `park_${DOLLARS.replaceAll(' ', '_')}`, referenced_field: COLUMN }];
+
+    it('should add an entity that refers on a field to an entity, where the names of both and of the fields hold dollar signs', async (t) => {
+      const fields = [{ name: 'code', type: 'TEXT' }, { name: `park ${DOLLARS}`, type: 'TEXT', references: `${DOLLAR_ENTITY}@1` }];
+      await apply(t, referred(), referring({ name: `dq pitch ${DOLLARS}`, fields }));
+      deq(await getReferenceFields(), stored);
+    });
+
+    it('should add an entity that refers on the entity by fields whose names hold dollar signs', async (t) => {
+      await apply(t, referred(), referring({ references: [REFERENCE] }));
+      deq(await getReferenceFields(), stored);
+    });
+
+    it('should alter an entity to add a reference on fields whose names hold dollar signs', async (t) => {
+      await apply(t, referred(), referring(), { operation: 'ALTER_ENTITY', name: REFERRING, version: 1, references: { add: [REFERENCE] } });
+      deq(await getReferenceFields(), stored);
+    });
+
+    it('should alter an entity to drop a reference on fields whose names hold dollar signs', async (t) => {
+      await apply(t, referred(), referring({ references: [REFERENCE] }));
+      await applyLater(t, { operation: 'ALTER_ENTITY', name: REFERRING, version: 1, references: { drop: [REFERENCE] } });
+      deq(await getReferenceFields(), []);
+    });
+
+    it('should refuse to drop a reference that is not there, naming the fields that hold dollar signs', async (t) => {
+      await apply(t, referred(), referring());
+      await rejects(() => applyLater(t, { operation: 'ALTER_ENTITY', name: REFERRING, version: 1, references: { drop: [REFERENCE] } }), (err) => {
+        eq(err.message, `${filename(t)}: Entity '${REFERRING} v1' has no reference to entity '${DOLLAR_ENTITY} v1' on 'park ${DOLLARS}'`);
+        return true;
+      });
+    });
+
+    it('should refuse to drop an entity whose name holds dollar signs while another refers to it', async (t) => {
+      await apply(t, referred(), referring({ name: `dq pitch ${DOLLARS}`, references: [REFERENCE] }));
+      await rejects(() => applyLater(t, { operation: 'DROP_ENTITY', name: DOLLAR_ENTITY, version: 1 }), (err) => {
+        eq(err.message, `Entity '${DOLLAR_ENTITY} v1' cannot be dropped because entity 'dq pitch ${DOLLARS} v1' refers to it`);
+        return true;
+      });
+    });
+  });
+
   describe('Projection', () => {
     it('should add a projection whose name holds dollar signs', async (t) => {
       await apply(t, addEntity(), { operation: 'ADD_PROJECTION', name: DOLLAR_PROJECTION, root: `${ENTITY}@1` }, addChangeSet());
@@ -330,6 +376,20 @@ describe('Dollar quoting', () => {
 
   async function apply(t, ...operations) {
     return filby.applyYaml(t.name, YAML.stringify(operations));
+  }
+
+  async function applyLater(t, ...operations) {
+    fs.rmSync(path.join(import.meta.dirname, 'migrations', filename(t, 1)), { force: true });
+    fs.writeFileSync(path.join(import.meta.dirname, 'migrations', filename(t)), YAML.stringify(operations));
+    return filby.init();
+  }
+
+  function filename(t, level = 2) {
+    return `00${level}.${t.name.replace(/ /g, '-').toLowerCase()}.yaml`;
+  }
+
+  async function getReferenceFields() {
+    return query('SELECT field, referenced_field FROM fby_entity_reference_field ORDER BY reference_id, position');
   }
 
   function writeCsv(name, text) {

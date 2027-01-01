@@ -46,6 +46,11 @@ describe('renderMigrationFile', () => {
     ok(renderMigrationFile(directory, 'rates.yaml').includes(`v_rows CONSTANT json := ${pg.escapeLiteral(JSON.stringify(rows))};`));
   });
 
+  it('should render a file that refers to an entity no other file is there to declare', () => {
+    write({ 'pitches.yaml': "- operation: ADD_ENTITY\n  name: Pitch\n  fields:\n    Code: TEXT\n    Park Code:\n      type: TEXT\n      references: Park@1\n  key:\n    - Code\n" });
+    match(renderMigrationFile(directory, 'pitches.yaml'), /fby_add_entity_reference\('pitches\.yaml', e\.id, 'Park', '1'/);
+  });
+
   it('should refuse a sql migration', () => {
     write({ 'custom.sql': 'DELETE FROM vat_rate_v1;' });
     throws(() => renderMigrationFile(directory, 'custom.sql'), { message: 'custom.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool' });

@@ -128,7 +128,7 @@ describe('Hook', () => {
     stubApi(production());
     renderAt(EVERY_PATH);
     const found = within(await main().findByRole('region', { name: 'Notifications' }));
-    expect(found.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    expect(found.getAllByRole('link').map((link) => [link.innerHTML, link.getAttribute('href')])).toEqual([
       ['VAT Rates v1', '/production/projections/VAT%20Rates/v1'],
       ['Parks (Detailed) v3', '/production/projections/Parks%20(Detailed)/v3'],
       ['Amenities v1', '/production/projections/Amenities/v1'],
@@ -196,6 +196,7 @@ describe('Hook', () => {
     ]);
     const found = within(main().getByRole('region', { name: 'Notifications' }));
     expect(found.queryByRole('link', { name: 'Seasons' })).toBeNull();
+    expect(found.getByText('Seasons v1').tagName).toBe('TD');
   });
 
   it('reads the declaration with the name encoded as one path segment', async () => {

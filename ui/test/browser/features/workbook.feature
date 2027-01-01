@@ -7,18 +7,36 @@ Background:
 
     Given Rose is using the Staging environment of Park DB
 
-Rule: The Workbook is offered in the first environment of a space, to someone who has signed in
+Rule: The Workbook is offered under Edit, above the environments of a space, to someone who has signed in
 
     Scenario: Someone who has not signed in is not offered the Workbook
 
         Given she has not signed in
-        Then the Staging environment of Park DB does not offer her the Workbook
+        Then Park DB does not offer her the Workbook
 
-    Scenario: Signing in offers the Workbook in the first environment only
+    Scenario: Signing in offers the Workbook under Edit, and in no environment
 
         When she signs in
-        Then the Staging environment of Park DB offers her the Workbook
-        But the Production environment of Park DB does not offer her the Workbook
+        Then Park DB offers her the Workbook under Edit, above its environments
+        But the Staging environment of Park DB does not list the Workbook
+        And the Production environment of Park DB does not list the Workbook
+
+    Scenario: Edit closes and opens as an environment does
+
+        Given she has signed in
+        When she closes Edit
+        Then Park DB keeps the Workbook out of sight
+        When she opens Edit
+        Then Park DB offers her the Workbook under Edit, above its environments
+
+    Scenario: She reaches the Workbook with the keyboard alone
+
+        Given she has signed in
+        When she closes Edit with the keyboard
+        Then Park DB keeps the Workbook out of sight
+        When she opens Edit with the keyboard
+        And she chooses the Workbook with the keyboard
+        Then she is in the Workbook
 
 Rule: A new workbook is in the drafting time zone, whatever time her computer keeps
 

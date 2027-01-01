@@ -66,9 +66,9 @@ describe('API', () => {
   describe('Change Sets', () => {
 
     it('should yield current change set for the given projection', async () => {
-      const currentYear = new Date().getFullYear();
-      const previousYear = currentYear - 1;
-      const nextYear = currentYear + 1;
+      const lastYear = fromNow(-365);
+      const yesterday = fromNow(-1);
+      const nextYear = fromNow(365);
 
       await filby.withTransaction(async (tx) => {
         await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
@@ -82,12 +82,12 @@ describe('API', () => {
             (1, 1),
             (2, 2)`);
         await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
-            (1, '${previousYear}-01-05T00:00:00.000Z', '${previousYear} VAT Rates'),
-            (2, '${previousYear}-01-05T00:00:00.000Z', '${previousYear} CGT Rates'),
-            (3, '${currentYear}-01-05T00:00:00.000Z', '${currentYear} VAT Rates'),
-            (4, '${currentYear}-01-05T00:00:00.000Z', '${currentYear} CGT Rates'),
-            (5, '${nextYear}-01-01T00:00:00.000Z', '${nextYear} VAT Rates'),
-            (6, '${nextYear}-01-01T00:00:00.000Z', '${nextYear} CGT Rates')`);
+            (1, '${lastYear}', 'Last year VAT Rates'),
+            (2, '${lastYear}', 'Last year CGT Rates'),
+            (3, '${yesterday}', 'Current VAT Rates'),
+            (4, '${yesterday}', 'Current CGT Rates'),
+            (5, '${nextYear}', 'Next year VAT Rates'),
+            (6, '${nextYear}', 'Next year CGT Rates')`);
         await tx.query(`INSERT INTO fby_data_frame (change_set_id, entity_id, action) VALUES
             (1, 1, 'SET'),
             (2, 2, 'SET'),
@@ -103,9 +103,9 @@ describe('API', () => {
     });
 
     it('should not assume change sets are in order of effective date', async () => {
-      const currentYear = new Date().getFullYear();
-      const previousYear = currentYear - 1;
-      const nextYear = currentYear + 1;
+      const lastYear = fromNow(-365);
+      const yesterday = fromNow(-1);
+      const nextYear = fromNow(365);
 
       await filby.withTransaction(async (tx) => {
         await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
@@ -119,12 +119,12 @@ describe('API', () => {
             (1, 1),
             (2, 2)`);
         await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
-            (1, '${nextYear}-01-01T00:00:00.000Z', '${nextYear} CGT Rates'),
-            (2, '${nextYear}-01-01T00:00:00.000Z', '${nextYear} VAT Rates'),
-            (3, '${currentYear}-01-05T00:00:00.000Z', '${currentYear} CGT Rates'),
-            (4, '${currentYear}-01-05T00:00:00.000Z', '${currentYear} VAT Rates'),
-            (5, '${previousYear}-01-05T00:00:00.000Z', '${previousYear} CGT Rates'),
-            (6, '${previousYear}-01-05T00:00:00.000Z', '${previousYear} VAT Rates')`);
+            (1, '${nextYear}', 'Next year CGT Rates'),
+            (2, '${nextYear}', 'Next year VAT Rates'),
+            (3, '${yesterday}', 'Current CGT Rates'),
+            (4, '${yesterday}', 'Current VAT Rates'),
+            (5, '${lastYear}', 'Last year CGT Rates'),
+            (6, '${lastYear}', 'Last year VAT Rates')`);
         await tx.query(`INSERT INTO fby_data_frame (change_set_id, entity_id, action) VALUES
             (1, 1, 'SET'),
             (2, 2, 'SET'),
@@ -264,9 +264,8 @@ describe('API', () => {
     });
 
     it('should not yield a superseded change set as current', async () => {
-      const currentYear = new Date().getFullYear();
-      const previousYear = currentYear - 1;
-      const nextYear = currentYear + 1;
+      const previousYear = new Date().getFullYear() - 1;
+      const nextYear = fromNow(365);
 
       await filby.withTransaction(async (tx) => {
         await tx.query(`INSERT INTO fby_projection (id, name, version, function_name) VALUES
@@ -278,7 +277,7 @@ describe('API', () => {
         await tx.query(`INSERT INTO fby_change_set (id, effective, description) VALUES
           (1, '${previousYear}-01-01T00:00:00.000Z', 'January VAT Rates'),
           (2, '${previousYear}-06-01T00:00:00.000Z', 'June VAT Rates'),
-          (3, '${nextYear}-01-01T00:00:00.000Z', 'Next Year VAT Rates')`);
+          (3, '${nextYear}', 'Next Year VAT Rates')`);
         await tx.query(`INSERT INTO fby_data_frame (change_set_id, entity_id, action) VALUES
           (1, 1, 'SET'),
           (2, 1, 'SET'),
@@ -612,6 +611,10 @@ describe('API', () => {
         (5, 1, 'SET')`);
       await tx.query('UPDATE fby_change_set SET superseded_by = 5 WHERE id = 3');
     });
+  }
+
+  function fromNow(days) {
+    return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
   }
 
   function vatRate(year, rate) {

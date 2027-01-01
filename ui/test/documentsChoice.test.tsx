@@ -127,11 +127,11 @@ describe('Documents with fields, nests and lookups chosen', () => {
       expect(await pills()).toEqual([]);
     });
 
-    it('offers to include the names Filby publishes, with each fby_shallow at the head of its level, labelled (shallow)', async () => {
+    it('offers to include the names Filby publishes, with each fby_shallow at the head of its level, labelled (shallow) after the name of the projection or the relation', async () => {
       stub();
       renderAt(`${AT}/2`);
       const editor = await edit('Include');
-      expect(names(editor)).toEqual(['(shallow)', 'code', 'name', 'region', 'seasons', 'seasons (shallow)', 'seasons.year', 'seasons.opens', 'beach', 'beach (shallow)', 'beach.name', 'beach.surface']);
+      expect(names(editor)).toEqual(['Parks (shallow)', 'code', 'name', 'region', 'seasons', 'seasons (shallow)', 'seasons.year', 'seasons.opens', 'beach', 'beach (shallow)', 'beach.name', 'beach.surface']);
       expect(editor.queryAllByRole('checkbox', { checked: true })).toEqual([]);
     });
 
@@ -148,7 +148,7 @@ describe('Documents with fields, nests and lookups chosen', () => {
       fireEvent.click(bar.getByRole('button', { name: 'Exclude' }));
       expect(names(within(bar.getByRole('form')))).toEqual(['name', 'region', 'pin', 'models']);
       fireEvent.click(bar.getByRole('button', { name: 'Include' }));
-      expect(names(within(bar.getByRole('form')))).toEqual(['(shallow)', 'code', 'name', 'region', 'pin', 'pin (shallow)', 'pin.marker', 'models', 'models.model', 'models.model (shallow)', 'models.model.name']);
+      expect(names(within(bar.getByRole('form')))).toEqual(['Parks (shallow)', 'code', 'name', 'region', 'pin', 'pin (shallow)', 'pin.marker', 'models', 'models.model', 'models.model (shallow)', 'models.model.name']);
     });
 
     it('offers them for a projection that declares no parameters', async () => {
@@ -218,10 +218,10 @@ describe('Documents with fields, nests and lookups chosen', () => {
       const requests = stub();
       renderAt(`${AT}/2?fby_view=json`);
       const editor = await edit('Include');
-      tick(editor, 'seasons (shallow)', 'name', '(shallow)');
+      tick(editor, 'seasons (shallow)', 'name', 'Parks (shallow)');
       apply(editor);
       await waitFor(() => expect(location.search).toBe('?fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow&fby_view=json'));
-      expect(await pills()).toEqual(['include (shallow), name, seasons (shallow)']);
+      expect(await pills()).toEqual(['include Parks (shallow), name, seasons (shallow)']);
       await waitFor(() => expect(shown()).toEqual(['GET', '/projections/Parks/v1?fby_change_set_id=2&fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow']));
       expect(sent(requests)).toContain(request('fby_change_set_id=2&fby_include=fby_shallow&fby_include=name&fby_include=seasons.fby_shallow'));
     });

@@ -1,0 +1,10 @@
+- operation: ADD_ENTITY
+  name: Rate
+  version: 3
+  fields:
+    Code: TEXT
+    Park Code:
+      type: INTEGER
+      references: Park@1
+  key:
+    - Code

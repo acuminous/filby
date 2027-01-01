@@ -1,0 +1,8 @@
+- operation: ALTER_ENTITY
+  name: Pitch
+  version: 1
+  references:
+    drop:
+      - entity: Region@1
+        on:
+          Park Code: Code

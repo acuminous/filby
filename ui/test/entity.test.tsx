@@ -233,6 +233,15 @@ describe('Entity', () => {
       expect(screen.getByRole('heading', { level: 1 }).parentElement?.textContent).toBe('Park Photov1');
     });
 
+    it('shows a single version as the switcher shows the selected one, with nothing to click', async () => {
+      stubApi(production());
+      renderAt('/production/entities/Park%20Photo/v1/design');
+      await section('Fields');
+      const lone = screen.getByRole('heading', { level: 1 }).nextElementSibling as HTMLElement;
+      expect([lone.className, lone.innerHTML]).toEqual(['versions', '<span>v1</span>']);
+      expect(main().queryByRole('link', { name: 'v1' })).toBeNull();
+    });
+
     it('reads the entity from the server in the address', async () => {
       const requests = stubApi({ ...production(), ...serverRoutes('staging', { entities: [entity({ name: 'Beach', projections: [] })] }) });
       renderAt('/staging/entities/Beach/v1/design');
@@ -477,7 +486,7 @@ describe('Entity', () => {
       stubApi(production());
       renderAt('/production/entities/Park%20Season/v2/design');
       const usedBy = await section('Used by');
-      expect(usedBy.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      expect(usedBy.getAllByRole('link').map((link) => [link.innerHTML, link.getAttribute('href')])).toEqual([
         ['Parks v1', '/production/projections/Parks/v1'],
         ['Parks v2', '/production/projections/Parks/v2'],
         ['Parks (Detailed) v1', '/production/projections/Parks%20(Detailed)/v1'],

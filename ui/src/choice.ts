@@ -29,9 +29,9 @@ export function listed(names: string[]) {
   return [...shallows.filter((name) => name === SHALLOW), ...rest.flatMap((name) => [name, ...shallows.filter((shallow) => shallow === join(name, SHALLOW))])];
 }
 
-export function labelled(name: string) {
+export function labelled(name: string, projection: string) {
   if (!isShallow(name)) return name;
-  return name === SHALLOW ? '(shallow)' : `${name.slice(0, -SHALLOW.length - 1)} (shallow)`;
+  return name === SHALLOW ? `${projection} (shallow)` : `${name.slice(0, -SHALLOW.length - 1)} (shallow)`;
 }
 
 export function settled(names: string[]) {

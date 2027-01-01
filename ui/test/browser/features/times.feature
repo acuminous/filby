@@ -39,6 +39,11 @@ Rule: A date and time in force is shown in the time zone of the workbook, with i
         When she looks for 2027-10-31 01:52:00+00:00
         Then the find bar reads 0 of 1
 
+    Scenario: A regular expression is matched against a time as it is shown
+
+        When she looks for the regular expression ^2027-10-31 01:52:00\+0[01]:00$
+        Then the find bar reads 0 of 2
+
 Rule: Another time zone shows the same moments on its own clock, and changes nothing
 
     Background:

@@ -99,3 +99,10 @@ BEGIN
   PERFORM fby_create_aggregate_function(v_entity_id);
 END;
 {{/quoted}} LANGUAGE plpgsql;
+{{#references}}
+
+SELECT fby_add_entity_reference({{literal @filename}}, e.id, {{literal entity}}, {{literal version}}, {{fieldArray fields 'name'}}, {{fieldArray fields 'given'}}, {{fieldArray keys 'name'}}, {{fieldArray keys 'given'}})
+FROM fby_entity e
+WHERE e.name = {{literal ../name}}
+  AND e.version = {{literal ../version}};
+{{/references}}

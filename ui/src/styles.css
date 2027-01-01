@@ -177,7 +177,8 @@ code,
   flex: none;
 }
 
-.sidebar .server {
+.sidebar .server,
+.sidebar .edit {
   display: flex;
   align-items: center;
   gap: 0.5625rem;
@@ -201,11 +202,13 @@ code,
   border-top: 1px solid var(--color-base-300);
 }
 
-.sidebar .server svg {
+.sidebar .server svg,
+.sidebar .edit svg {
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
-.sidebar .server > svg:last-child {
+.sidebar .server > svg:last-child,
+.sidebar .edit > svg:last-child {
   margin-left: auto;
 }
 
@@ -237,6 +240,7 @@ code,
 }
 
 .sidebar .server:hover,
+.sidebar .edit:hover,
 .sidebar li a:hover {
   background: color-mix(in oklab, var(--color-base-300) 60%, transparent);
 }
@@ -522,13 +526,6 @@ main {
   line-height: 1.2;
 }
 
-.page-header h1 .version {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-}
-
 .page-header .description {
   margin-top: 0.25rem;
   color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
@@ -557,15 +554,9 @@ main {
   gap: 0.25rem 0.75rem;
 }
 
-.page-header .title > .version {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-}
-
 .versions {
   display: inline-flex;
+  align-self: center;
   padding: 0.125rem;
   border-radius: var(--radius-field);
   background: var(--color-base-200);
@@ -574,7 +565,12 @@ main {
   font-weight: 500;
 }
 
-.versions a {
+span.versions {
+  background: none;
+}
+
+.versions > a,
+.versions > span {
   padding: 0.1875rem 0.625rem;
   border-radius: 0.25rem;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
@@ -584,7 +580,8 @@ main {
   color: var(--color-base-content);
 }
 
-.versions a[aria-current='page'] {
+.versions a[aria-current='page'],
+.versions > span {
   background: var(--color-base-100);
   box-shadow: 0 0 0 1px var(--color-base-300);
   color: var(--color-base-content);
@@ -613,16 +610,7 @@ main {
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box);
   font-size: 0.8125rem;
-}
-
-.entity-design .used-by .name {
   font-weight: 600;
-}
-
-.entity-design .used-by .version {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
 .entity-design th:first-child,
@@ -677,12 +665,6 @@ table.index tr.row:hover a.name,
 .history .reissued a:hover,
 .entity-design .used-by a:hover {
   text-decoration: underline;
-}
-
-a .version,
-table.index a .version,
-.entity-design .used-by a .version {
-  color: inherit;
 }
 
 .page-header .title > .type {
@@ -785,16 +767,6 @@ dialog.confirm .name {
 
 table.index .name.mono {
   font-weight: 500;
-}
-
-table.index .name .version {
-  font-weight: 400;
-}
-
-table.index .version {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
 }
 
 table.index tr.row {

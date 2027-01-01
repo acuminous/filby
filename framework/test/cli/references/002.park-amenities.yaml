@@ -1,0 +1,20 @@
+- operation: ADD_ENTITY
+  name: Park Amenity
+  fields:
+    Park Code:
+      type: TEXT
+      references: Park@1
+    Amenity Code:
+      type: character varying(20)
+      references: Amenity@1
+    Season Type: TEXT
+    Season Start: DATE
+  key:
+    - Park Code
+    - Amenity Code
+  references:
+    - entity: Season@1
+      on:
+        Season Start: Start
+        Park Code: Park Code
+        Season Type: Type
