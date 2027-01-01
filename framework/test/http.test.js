@@ -662,8 +662,8 @@ describe('HTTP', () => {
     });
 
     it('should respond with 404 when there is no current change set', async (t) => {
-      const nextYear = new Date().getFullYear() + 1;
-      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, transform(ADD_CHANGE_SET_1).set('0.effective', `${nextYear}-01-01T00:00:00.000Z`));
+      const nextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+      await filby.applyYaml(t.name, ADD_ENTITY, ADD_ROOT_PROJECTION, transform(ADD_CHANGE_SET_1).set('0.effective', nextYear));
 
       const response = await get('/projections/VAT%20Rates/v1');
       eq(response.status, 404);
