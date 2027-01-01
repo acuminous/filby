@@ -120,6 +120,19 @@ describe('Migration Directories', () => {
     deq(await getEntityNames(), ['Yml']);
   });
 
+  it('should not read files that are not migrations', async () => {
+    const directory = await createDirectory({
+      '.marvrc': marvrc(),
+      '001.add-yml.yaml': addEntity('Yml'),
+    });
+    await fs.symlink(path.join(directory, 'missing'), path.join(directory, 'parks.csv'));
+    await fs.symlink(path.join(directory, 'missing'), path.join(directory, '0002.parks.csv'));
+
+    await withFilby({ database, migrations: [directory] }, (instance) => instance.init());
+
+    deq(await getEntityNames(), ['Yml']);
+  });
+
   it('should resolve csv sources relative to the migration file', async () => {
     const directory = await createDirectory({
       '.marvrc': marvrc(),
