@@ -4,7 +4,7 @@ CREATE FUNCTION fby_reference_faults(p_change_set_ids INTEGER[], p_at_change_set
 AS $$
 #variable_conflict use_column
 DECLARE
-  v_later CONSTANT BOOLEAN := p_at_change_set_id <> ALL (p_change_set_ids);
+  v_later CONSTANT BOOLEAN := p_change_set_ids <> ARRAY[p_at_change_set_id];
   v_limit CONSTANT TEXT := CASE WHEN p_all THEN '' ELSE ' LIMIT 1' END;
   v_latest CONSTANT TEXT := 'SELECT x.fby_frame_id, x.fby_action%s FROM %I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%s) = (%s) AND cs.superseded_by IS NULL AND (cs.effective, cs.id) <= ($3, $2) ORDER BY cs.effective DESC, cs.id DESC LIMIT 1';
   v_origin CONSTANT TEXT := 'COALESCE((SELECT o.fby_frame_id FROM %1$I o INNER JOIN fby_change_set c ON c.reissued_from = o.fby_change_set_id WHERE c.id = %2$s.fby_change_set_id AND (%3$s) = (%4$s)), %2$s.fby_frame_id)';
@@ -52,7 +52,7 @@ BEGIN
     ) rf
     WHERE (p_reference_id IS NULL OR r.id = p_reference_id)
       AND EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = ANY (p_change_set_ids) AND ce.entity_id IN (r.entity_id, r.referenced_entity_id))
-      AND (NOT v_later OR EXISTS (SELECT 1 FROM fby_change_set_entity ce WHERE ce.change_set_id = p_at_change_set_id AND ce.entity_id IN (r.entity_id, r.referenced_entity_id)))
+      AND (NOT v_later OR EXISTS (SELECT 1 FROM fby_change_set_entity ce INNER JOIN fby_change_set c ON c.id = ce.change_set_id INNER JOIN fby_change_set a ON a.effective = c.effective WHERE a.id = p_at_change_set_id AND c.superseded_by IS NULL AND ce.entity_id IN (r.entity_id, r.referenced_entity_id)))
     ORDER BY r.entity_id, r.position
   LOOP
     IF v_reference.touched THEN
@@ -96,7 +96,7 @@ BEGIN
         key := fby_reference_values(v_reference.given_identity, v_found.key);
         fault := CASE
           WHEN v_found.known THEN format('%s exists, but no %s record with %s is in force on %s.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys), v_when)
-          ELSE format('Unknown %s. No %s record with %s exists.', fby_reference_values(v_reference.given_fields, v_found.values), v_reference.referenced_entity, fby_reference_key(v_reference.given_keys))
+          ELSE format('Unknown %s%s. No %s record with %s exists.', fby_reference_values(v_reference.given_fields, v_found.values), CASE WHEN p_named THEN ' on ' || v_when ELSE '' END, v_reference.referenced_entity, fby_reference_key(v_reference.given_keys))
         END;
 
         RETURN NEXT;

@@ -66,12 +66,13 @@ BEGIN
       SELECT cs.id, cs.effective, cs.reissued_from
       FROM fby_change_set cs
       WHERE cs.id > v_last_id
+        AND NOT EXISTS (SELECT 1 FROM fby_change_set l WHERE l.superseded_by IS NULL AND l.effective = cs.effective AND l.id > cs.id)
       ORDER BY cs.id
     LOOP
       SELECT array_agg(COALESCE(cs.superseded_by, cs.id)) INTO v_earlier
       FROM fby_change_set cs
       WHERE cs.id <= v_last_id
-        AND cs.id > v_reissued.reissued_from
+        AND cs.id > (SELECT min(d.reissued_from) FROM fby_change_set d WHERE d.id > v_last_id AND d.effective = v_reissued.effective)
         AND cs.effective < v_reissued.effective
         AND (cs.superseded_by IS NULL OR cs.superseded_by > v_last_id);
 

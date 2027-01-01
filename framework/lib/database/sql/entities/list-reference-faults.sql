@@ -6,6 +6,7 @@ FROM (
   FROM fby_change_set cs
   WHERE cs.superseded_by IS NULL
     AND cs.effective > $2::TIMESTAMP WITH TIME ZONE
+    AND NOT EXISTS (SELECT 1 FROM fby_change_set n WHERE n.superseded_by IS NULL AND n.effective = cs.effective AND n.id > cs.id)
 ) l
 CROSS JOIN LATERAL fby_reference_faults(ARRAY[$1::INTEGER], l.id, NULL, l.id <> $1::INTEGER, TRUE) WITH ORDINALITY AS f (frame_id, entity, field, key, fault, position)
 ORDER BY l.position, f.frame_id, f.position;
