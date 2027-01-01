@@ -65,6 +65,41 @@ const CHANGE_RATES = addChangeSet('2021 Rates', '2021-01-01T00:00:00.000Z', [
   { entity: 'rate', version: 1, action: 'DELETE', data: [{ park_code: 'DC', season_type: 'Owners', band: 'A' }] },
 ]);
 
+const REVISE_VAT_RATES = addChangeSet('2021 VAT Rates', '2021-04-05T00:00:00.000Z', [
+  { entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'f', rate: 9 }, { type: 'c', rate: 9 }] },
+  { entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'g' }, { type: 'b' }] },
+]);
+
+const ADD_OWNER_RATES = addChangeSet('2022 Rates', '2022-01-01T00:00:00.000Z', [
+  { entity: 'rate', version: 1, action: 'SET', data: [
+    { park_code: 'PV', season_type: 'Owners', band: 'A', amount: 110 },
+    { park_code: 'KC', season_type: 'Owners', band: 'A', amount: 75 },
+  ] },
+]);
+
+const FAST_PAGES = [
+  {
+    key: 'a key of one field',
+    setUp: [loadYaml('ADD_ENTITY'), setRates(['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']), REVISE_VAT_RATES],
+    entity: 'VAT Rate',
+    description: '2021 VAT Rates',
+    fn: 'get_vat_rate_v1_aggregate',
+    after: ['c'],
+    first: [['a'], ['c']],
+    middle: [['d'], ['e']],
+  },
+  {
+    key: 'a key of several fields',
+    setUp: [loadYaml('ADD_PARK_ENTITIES'), ADD_RATES, CHANGE_RATES, ADD_OWNER_RATES],
+    entity: 'rate',
+    description: '2022 Rates',
+    fn: 'get_rate_v1_aggregate',
+    after: ['DC', 'Guests', 'B'],
+    first: [['DC', 'Guests', 'A'], ['DC', 'Guests', 'B']],
+    middle: [['DC', 'Owners', 'B'], ['KC', 'Guests', 'A']],
+  },
+];
+
 const KEY_TYPES = [
   { type: 'TEXT', values: ['a', 'b', 'c'] },
   { type: 'INTEGER', values: [-5, 9, 10, 100] },
@@ -757,15 +792,45 @@ describe('Entity data', () => {
         const route = `/entities/rate/v1/aggregate?fby_change_set_id=${await getChangeSetId('2021 Rates')}`;
         const whole = await (await get(route)).json();
         eq(whole.length, 5);
-        await filby.withTransaction(async (tx) => {
-          const { rows: [{ result }] } = await tx.query("SELECT pg_get_function_result('get_rate_v1_aggregate'::regproc) AS result");
-          await tx.query('ALTER FUNCTION get_rate_v1_aggregate RENAME TO get_rate_v1_aggregate_in_key_order');
-          await tx.query(`CREATE FUNCTION get_rate_v1_aggregate(p_change_set_id INTEGER) RETURNS ${result} AS $$ SELECT * FROM get_rate_v1_aggregate_in_key_order(p_change_set_id) ORDER BY park_code DESC, season_type DESC, band DESC $$ LANGUAGE sql STABLE`);
-        });
+        await reverseAggregate('get_rate_v1_aggregate', 'park_code DESC, season_type DESC, band DESC');
 
         const { forwards, backwards } = await walk(`${route}&fby_page_size=${size}`);
         deq(forwards, whole);
         deq(backwards, whole.toReversed());
+      });
+    }
+
+    for (const { key, setUp, entity, description, fn, after, first, middle } of FAST_PAGES) {
+      for (const [where, cursor, statements, expected] of [['first', '', 3, first], ['middle', `&fby_after=${encodeURIComponent(JSON.stringify(after))}`, 2, middle]]) {
+        it(`should read the ${where} page of an aggregate with ${key} once, because its function returns the records in key order`, async (t) => {
+          await filby.applyYaml(t.name, ...setUp);
+          const route = `/entities/${encodeURIComponent(entity)}/v1/aggregate?fby_change_set_id=${await getChangeSetId(description)}&fby_page_size=2${cursor}`;
+          const issued = watchStatements(t);
+
+          const page = await (await get(route)).json();
+
+          deq(page.map((record) => Object.values(record).slice(0, after.length)), expected);
+          const onFunction = issued.filter((text) => text.includes(fn));
+          eq(onFunction.length, statements, `Paging found the records of ${fn} out of key order and read the page again by ORDER BY key LIMIT:\n${onFunction.join('\n')}`);
+        });
+      }
+    }
+
+    function watchStatements(t) {
+      const { query } = pg.Client.prototype;
+      const issued = [];
+      t.mock.method(pg.Client.prototype, 'query', function watch(...args) {
+        issued.push(typeof args[0] === 'string' ? args[0] : args[0]?.text ?? '');
+        return query.apply(this, args);
+      });
+      return issued;
+    }
+
+    function reverseAggregate(fn, order) {
+      return filby.withTransaction(async (tx) => {
+        const { rows: [{ result }] } = await tx.query('SELECT pg_get_function_result($1::regproc) AS result', [fn]);
+        await tx.query(`ALTER FUNCTION ${fn} RENAME TO ${fn}_in_key_order`);
+        await tx.query(`CREATE FUNCTION ${fn}(p_change_set_id INTEGER) RETURNS ${result} AS $$ SELECT * FROM ${fn}_in_key_order(p_change_set_id) ORDER BY ${order} $$ LANGUAGE sql STABLE`);
       });
     }
 
