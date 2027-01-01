@@ -70,9 +70,31 @@ function toDate(time: string | undefined): Date | null {
   return time === undefined ? null : new Date(time);
 }
 
+type Connected = (error: Error | null) => void;
+
+class IsoDateClient extends pg.Client {
+  override connect(): Promise<pg.Client>;
+  override connect(callback: Connected): void;
+  override connect(callback?: Connected): Promise<pg.Client> | undefined {
+    if (!callback) {
+      return new Promise((resolve, reject) => {
+        this.connect((error) => (error ? reject(error) : resolve(this)));
+      });
+    }
+    super.connect((error: Error | null) => {
+      if (error) return callback(error);
+      this.query('SET datestyle = ISO', (failure) => {
+        if (!failure) return callback(null);
+        this.end(() => callback(failure));
+      });
+    });
+    return undefined;
+  }
+}
+
 export function createSessionStore(options: FactoryOptions = {}, environment: Environment = {}): PgSessionStore {
   const { table, connection } = configure(options);
-  const pool = environment.pool ?? new pg.Pool({ ...connection, ...(typeof environment.password === 'string' && environment.password.trim() !== '' && { password: environment.password }) }).on('error', (error) => console.error('The PostgreSQL session store lost a connection', error));
+  const pool = environment.pool ?? new pg.Pool({ ...connection, ...(typeof environment.password === 'string' && environment.password.trim() !== '' && { password: environment.password }), Client: IsoDateClient }).on('error', (error) => console.error('The PostgreSQL session store lost a connection', error));
   let prepared: Promise<void> | undefined;
 
   async function prepare() {
