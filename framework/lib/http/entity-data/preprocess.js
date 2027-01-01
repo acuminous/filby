@@ -41,7 +41,7 @@ const paths = {
       description: 'The second step of preprocessing. It tests rows for the entity as if a change set were to set and delete them, and keeps nothing: the rows are stored only to check references, in a transaction that is rolled back. It reports every value that does not fit its field, every check constraint a row fails and every key that is missing or repeated. When there are none of those and effective is given, it reports every reference the change set would break, at the effective date and at each change set that takes effect later: a row that names a row not in force, and a deleted row that rows in force still name. When there are no failures it compares each row with the entity as it stands at the effective date, unless compare is false',
       parameters: ENTITY_PARAMETERS,
       requestBody: requestBody('PreprocessRequest'),
-      responses: responses('The failures, or the comparison when there are none', 'PreprocessResult'),
+      responses: responses('The failures, or the comparison when there are none', 'PreprocessResult', { 422: errorResponse('Rows that pass every test of their values and still cannot be stored to check their references') }),
     },
   },
 };
@@ -86,6 +86,7 @@ const schemas = {
     properties: {
       failures: { type: 'array', items: { $ref: '#/components/schemas/PreprocessFailure' }, description: 'Ordered by row, then by the order of the fields in the request' },
       rows: { type: 'array', items: { enum: ['new', 'changed', 'identical'] }, description: 'How each row of the request compares with the entity, in the order of the request. Present when there are no failures and the rows were compared' },
+      unchecked: { type: 'array', items: object({ name: STRING, version: INTEGER }), description: 'The entities of others whose rows have failures of their own. Present when there is one, and then no reference was checked' },
       missing: { type: 'array', items: { type: 'object' }, description: 'The key of each record of the entity that no row of the request has, ordered by key. Present when there are no failures and the rows were compared' },
     },
     required: ['failures'],
@@ -108,12 +109,13 @@ function requestBody(schema) {
   return { required: true, content: { 'application/json': { schema: { $ref: `#/components/schemas/${schema}` } } } };
 }
 
-function responses(description, schema) {
+function responses(description, schema, others = {}) {
   return {
     200: response(description, { $ref: `#/components/schemas/${schema}` }, CACHE_CONTROL_HEADERS),
     400: errorResponse('A body that is not JSON or does not have the shape described, a field the entity does not have, a key field left out, an entity name that cannot be URL-decoded, or a version that is too large'),
     404: errorResponse('The entity does not exist'),
     413: errorResponse(`A body larger than ${BODY_LIMIT} bytes`),
+    ...others,
   };
 }
 
@@ -138,21 +140,39 @@ async function preprocess(filby, match, _instance, _url, request) {
     const others = await getOthers(tx, entity, body, until);
     const compared = getCompare(body);
     if (compared && !isTimestamp(body.effective)) throw new HttpError(400, "'effective' must be an ISO 8601 timestamp with a time zone offset");
-    const converted = await convert(tx, entity, upload);
-    const removed = await convert(tx, entity, { fields: upload.key, rows: upload.deleted });
-    const failures = [
-      ...converted.failures,
-      ...removed.failures.map((failure) => ({ ...failure, row: upload.rows.length + failure.row })),
-      ...missingKeys(entity, upload),
-      ...(await listValueFaults(tx, entity, converted.records)).map(({ row, field, value, fault }) => ({ row, field, message: `Value '${value}' ${fault}` })),
-      ...await failedChecks(tx, entity, upload, converted),
-      ...await repeatedKeys(tx, entity, upload, converted.records, removed.records),
-    ];
-    if (failures.length) return { failures: inOrder(failures, upload) };
-    const broken = isTimestamp(body.effective) ? await brokenReferences(tx, body.effective, { entity, upload, records: converted.records, removed: removed.records }, others, until) : [];
-    if (broken.length || !compared) return { failures: [...inOrder(broken.filter((failure) => !failure.until), upload), ...inOrder(broken.filter((failure) => failure.until), upload)] };
-    return { failures, ...await compare(tx, entity, upload, converted.records, body.effective) };
+    const tested = await test(tx, entity, upload);
+    if (tested.failures.length) return { failures: tested.failures };
+    if (!isTimestamp(body.effective)) return { failures: [] };
+    const ending = until && { ...until, ...await test(tx, entity, until.upload) };
+    const unchecked = await listUnstorable(tx, others);
+    const broken = unchecked.length ? [] : await brokenReferences(tx, body.effective, { entity, upload, ...tested }, others, ending);
+    const failures = [...broken.filter((failure) => !failure.until), ...[...(ending?.failures ?? []), ...inOrder(broken.filter((failure) => failure.until), upload)].map((failure) => ({ ...failure, until: true }))];
+    if (failures.length || unchecked.length || !compared) return { failures, ...(unchecked.length && { unchecked }) };
+    return { failures, ...await compare(tx, entity, upload, tested.records, body.effective) };
   });
+}
+
+async function test(tx, entity, upload) {
+  const converted = await convert(tx, entity, upload);
+  const removed = await convert(tx, entity, { fields: upload.key, rows: upload.deleted });
+  const failures = [
+    ...converted.failures,
+    ...removed.failures.map((failure) => ({ ...failure, row: upload.rows.length + failure.row })),
+    ...missingKeys(entity, upload),
+    ...(await listValueFaults(tx, entity, converted.records)).map(({ row, field, value, fault }) => ({ row, field, message: `Value '${value}' ${fault}` })),
+    ...await failedChecks(tx, entity, upload, converted),
+    ...await repeatedKeys(tx, entity, upload, converted.records, removed.records),
+  ];
+  return { failures: inOrder(failures, upload), records: converted.records, removed: removed.records };
+}
+
+async function listUnstorable(tx, others) {
+  const unstorable = [];
+  for (const { name, version, entity, upload, until } of others) {
+    const failed = (await test(tx, entity, upload)).failures.length || (until && (await test(tx, entity, until.upload)).failures.length);
+    if (failed) unstorable.push({ name, version });
+  }
+  return unstorable;
 }
 
 function getCompare({ compare: compared = true }) {
@@ -208,7 +228,7 @@ async function getOthers(tx, entity, { others = [] }, until) {
     });
     const upload = getUpload(otherEntity, other);
     const ending = until && other.until !== undefined ? getUpload(otherEntity, { fields: other.fields, rows: other.until?.rows, deleted: other.until?.deleted }) : undefined;
-    loaded.push({ entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows), ...(ending && { until: { entity: otherEntity, upload: ending, records: toRecords(ending.fields, ending.rows) } }) });
+    loaded.push({ name: other.name, version: other.version, entity: otherEntity, upload, records: toRecords(upload.fields, upload.rows), ...(ending && { until: { entity: otherEntity, upload: ending, records: toRecords(ending.fields, ending.rows) } }) });
   }
   return loaded;
 }
@@ -294,26 +314,24 @@ async function brokenReferences(tx, effective, checked, others, until) {
   if (!referenced) return [];
   await tx.query(sql.transactions.savepoint);
   try {
-    const first = await writeChangeSet(tx, [effective, '', 0], checked, others);
-    if (!first) return [];
-    const second = until && await writeChangeSet(tx, [until.effective, until.description, 1], until, others.flatMap((other) => (other.until ? [other.until] : [])));
-    if (second === false) return [];
+    const frames = { next: undefined };
+    const first = await writeChangeSet(tx, [effective, '', 0], frames, checked, others);
+    const second = until && !until.failures.length && await writeChangeSet(tx, [until.effective, until.description, 1], frames, until, others.flatMap((other) => (other.until ? [other.until] : [])));
     return [...await listBroken(tx, first, effective, false), ...(second ? (await listBroken(tx, second, until.effective, true)).map((failure) => ({ ...failure, until: true })) : [])];
+  } catch (err) {
+    if (UNSTORABLE.test(err.code)) throw new HttpError(422, `The rows cannot be stored to check their references: ${err.message}`);
+    throw err;
   } finally {
     await tx.query(sql.transactions.rollbackToSavepoint);
   }
 }
 
-async function writeChangeSet(tx, trial, checked, others) {
-  const { rows: [{ id }] } = await tx.query(sql.changeSets.addTrial, trial);
-  try {
-    const frames = await writeTrial(tx, id, checked);
-    for (const other of others) await writeTrial(tx, id, other);
-    return { id, frames };
-  } catch (err) {
-    if (UNSTORABLE.test(err.code)) return false;
-    throw err;
-  }
+async function writeChangeSet(tx, trial, frames, checked, others) {
+  const { rows: [{ id, first_frame_id: first }] } = await tx.query(sql.changeSets.addTrial, trial);
+  frames.next ??= first;
+  const written = await writeTrial(tx, id, frames, checked);
+  for (const other of others) await writeTrial(tx, id, frames, other);
+  return { id, frames: written };
 }
 
 async function listBroken(tx, { id, frames }, effective, named) {
@@ -328,19 +346,20 @@ async function listBroken(tx, { id, frames }, effective, named) {
   });
 }
 
-async function writeTrial(tx, changeSetId, { entity, upload: { fields, deleted, key }, records, removed = toRecords(key, deleted) }) {
-  return [...await writeFrames(tx, changeSetId, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, entity, 'DELETE', key, removed)];
+async function writeTrial(tx, changeSetId, frames, { entity, upload: { fields, deleted, key }, records, removed = toRecords(key, deleted) }) {
+  return [...await writeFrames(tx, changeSetId, frames, entity, 'SET', fields, records), ...await writeFrames(tx, changeSetId, frames, entity, 'DELETE', key, removed)];
 }
 
-async function writeFrames(tx, changeSetId, entity, action, fields, records) {
+async function writeFrames(tx, changeSetId, frames, entity, action, fields, records) {
   const columns = fields.map(escapeIdentifier);
   const text = [
-    "WITH r AS MATERIALIZED (SELECT nextval(pg_get_serial_sequence('fby_data_frame', 'id'))::INTEGER AS frame_id, e.ordinality, e.value FROM json_array_elements($1::json) WITH ORDINALITY e ORDER BY e.ordinality),",
+    'WITH r AS MATERIALIZED (SELECT $5::INTEGER + e.ordinality::INTEGER AS frame_id, e.ordinality, e.value FROM json_array_elements($1::json) WITH ORDINALITY e ORDER BY e.ordinality),',
     'frames AS (INSERT INTO fby_data_frame (id, change_set_id, entity_id, action) SELECT r.frame_id, $2, $3, $4::fby_action_type FROM r),',
     `written AS (INSERT INTO ${entity.table} (fby_frame_id, fby_change_set_id, fby_action, ${columns.join(', ')}) SELECT r.frame_id, $2, $4::fby_action_type, ${columns.map((column) => `d.${column}`).join(', ')} FROM r, json_populate_record(null::${entity.table}, r.value) d)`,
     'SELECT r.frame_id FROM r ORDER BY r.ordinality',
   ].join(' ');
-  const { rows } = await tx.query(text, [records, changeSetId, entity.id, action]);
+  const { rows } = await tx.query(text, [records, changeSetId, entity.id, action, frames.next]);
+  frames.next += rows.length;
   return rows.map(({ frame_id: frame }) => frame);
 }
 

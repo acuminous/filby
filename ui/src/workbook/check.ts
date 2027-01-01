@@ -13,7 +13,9 @@ export type Other = Written & { name: string; version: number; until?: Restored 
 
 export type Rows = Written & { effective: string; compare: false; others?: Other[]; until?: Restored & { effective: string; description: string } };
 
-export type Answer = { failures: { row: number; field?: string; message: string; until?: boolean }[] };
+export type Unchecked = { name: string; version: number };
+
+export type Answer = { failures: { row: number; field?: string; message: string; until?: boolean }[]; unchecked?: Unchecked[] };
 
 export type CheckOptions = Workbook & { send: (rows: Rows) => Promise<Answer> };
 

@@ -143,6 +143,17 @@ describe('creating a change set from the workbook', () => {
       expect(refusal()).toBeUndefined();
     });
 
+    it('opens the tab whose rows kept the server from checking an earlier one, and shows no dialogue', async () => {
+      const preprocess = vi.fn<Preprocess>((name) => answer(name === 'Park' ? { failures: [], unchecked: [{ name: 'Beach', version: 1 }] } : { failures: [{ row: 0, field: 'name', message: 'A value is required' }] }));
+      await worked({ preprocess });
+      fireEvent.click(tab('Park'));
+      fireEvent.click(creator());
+      await waitFor(() => expect(tab('Beach').getAttribute('aria-selected')).toBe('true'));
+      await waitFor(() => expect(within(screen.getByRole('group', { name: 'Failures' })).getByRole('status', { name: 'Failure' }).textContent).toBe('A value is required'));
+      expect(preprocess.mock.calls.map(([name]) => name)).toEqual(['Park', 'Beach']);
+      expect(dialogue()).toBeNull();
+    });
+
     it('opens a tab whose check the browser fails, without asking the server', async () => {
       const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
       const { workbook } = await worked({ preprocess });

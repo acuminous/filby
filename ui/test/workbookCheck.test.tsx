@@ -139,6 +139,25 @@ describe('checking a tab of the workbook', () => {
     expect(checked()).toBeUndefined();
   });
 
+  it('checks another tab whose rows kept the server from checking this one, and does not count this one as passed', async () => {
+    const preprocess = vi.fn<Preprocess>((name) => answer(name === 'Park' ? { failures: [], unchecked: [{ name: 'Beach', version: 1 }] } : { failures: [TOO_LONG] }));
+    const { workbook } = await opened({ preprocess });
+    type(1, 1, 'Golden Sands');
+    add('Beach');
+    await loaded('Beach');
+    await screen.findByRole('grid', { name: 'Beach' });
+    type(0, 1, 'Sands');
+    await turnTo('Park');
+    fireEvent.click(check());
+    await waitFor(() => expect(marker('Beach')).toBe('Has failures'));
+    await waitFor(() => expect(check().disabled).toBe(false));
+    expect(preprocess.mock.calls.map(([name]) => name)).toEqual(['Park', 'Beach']);
+    expect(workbook().checked('Park@1')).toBeUndefined();
+    expect(checked()).toBeUndefined();
+    expect(marker('Park')).toBe('Has changes');
+    expect(tab('Park').getAttribute('aria-selected')).toBe('true');
+  });
+
   it('asks the server nothing when nothing was added or changed', async () => {
     const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
     await opened({ preprocess });

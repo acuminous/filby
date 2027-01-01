@@ -409,6 +409,20 @@ describe('Preprocess', () => {
       ]);
     });
 
+    it('should name the later change set that breaks the reference, and not another with the same effective date', async (t) => {
+      await applyParks(t,
+        changeSet('Parks', LONG_AGO, parks(DC, GA)),
+        changeSet('Closure', SCHEDULED, without('Park', { Code: 'DC' }), lodges({ Code: 'L9', 'Park Code': 'GA' })),
+        changeSet('Also scheduled', SCHEDULED, parks({ Code: 'PV', Name: 'Primrose Valley' })));
+
+      deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'DC']] }), [
+        { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2999 (change set 'Closure')." },
+      ]);
+      deq(await failures(PARK, { fields: PARK_FIELDS, rows: [], deleted: [['GA']] }), [
+        { row: 0, message: "Code 'GA' is still referenced by 1 Lodge v1 record on 1 March 2999 (change set 'Closure')." },
+      ]);
+    });
+
     it('should pass a deleted row that only rows no longer in force name', async (t) => {
       await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC), lodges({ Code: 'L1', 'Park Code': 'DC' })), changeSet('Moved', '2026-06-01T00:00:00Z', parks(GA), lodges({ Code: 'L1', 'Park Code': 'GA' })));
 
@@ -444,12 +458,34 @@ describe('Preprocess', () => {
       deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L2', null]], others: [{ name: 'Park', version: 1, fields: ['code'], rows: [], deleted: [['DC']] }] }), []);
     });
 
-    it('should check no reference when a row of another entity cannot be stored', async (t) => {
+    it('should check no reference, and say which other entity has failures of its own, when its rows cannot be stored', async (t) => {
       await applyParks(t);
-      const others = [{ name: 'Warden', version: 1, fields: ['code', 'park_code'], rows: [['W1', 'DC'], ['W1', 'DC']] }];
+      const result = async (route, body) => (await post(route, { compare: false, effective: EFFECTIVE, ...body })).json();
 
-      deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'ZZ']], others }), []);
-      deq(await failures(PARK, { fields: PARK_FIELDS, rows: [['DC', 'Devon Cliffs']], others: [{ name: 'Lodge', version: 1, fields: ['code', 'sleeps'], rows: [['L2', 'four']] }] }), []);
+      deq(await result(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'ZZ']], others: [{ name: 'Warden', version: 1, fields: ['code', 'park_code'], rows: [['W1', 'DC'], ['W1', 'DC']] }] }), { failures: [], unchecked: [{ name: 'Warden', version: 1 }] });
+      deq(await result(PARK, { fields: PARK_FIELDS, rows: [['DC', 'Devon Cliffs']], others: [{ name: 'Lodge', version: 1, fields: ['code', 'sleeps'], rows: [['L2', 'four']] }, { name: 'Warden', version: 1, fields: ['code'], rows: [['W1']] }] }), {
+        failures: [],
+        unchecked: [{ name: 'Lodge', version: 1 }],
+      });
+    });
+
+    it('should leave the sequence of frame ids as it was', async (t) => {
+      await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC, GA), lodges({ Code: 'L1', 'Park Code': 'DC' })));
+      const sequence = () => filby.withTransaction((tx) => tx.query("SELECT last_value, is_called FROM pg_sequences s, LATERAL (SELECT is_called FROM fby_data_frame_id_seq) c WHERE s.sequencename = 'fby_data_frame_id_seq'").then(({ rows }) => rows[0]));
+      const before = await sequence();
+      const until = { effective: SCHEDULED, rows: [['L1', 'DC']], deleted: [['L2']] };
+      const park = { name: 'Park', version: 1, fields: PARK_FIELDS, rows: [['PV', 'Primrose Valley']], deleted: [['GA']], until: { rows: [['GA', 'Greenacres']], deleted: [['PV']] } };
+
+      deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'PV'], ['L2', 'ZZ']], deleted: [['L3']], others: [park], until }), [{ row: 1, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." }]);
+      deq(await failures(LODGE, { fields: LODGE_FIELDS, rows: [['L1', 'PV']], others: [{ ...park, rows: [['PV', 'Primrose Valley'], ['PV', 'Primrose']] }], until }), []);
+      deq(await failures(LODGE, { fields: ['code', 'sleeps', 'park_code'], rows: [['L1', '4', 'PV']], until: { effective: SCHEDULED, rows: [['L1', 'four', 'DC']] } }).then((found) => found.length), 2);
+
+      await filby.withTransaction((tx) => tx.query("CREATE UNIQUE INDEX one_name ON park_v1 (name)"));
+      const unstorable = await post(LODGE, { compare: false, effective: EFFECTIVE, fields: LODGE_FIELDS, rows: [['L1', 'PV']], others: [{ ...park, rows: [['PV', 'Devon Cliffs']] }], until });
+      eq(unstorable.status, 422);
+      deq(await unstorable.json(), { error: 'The rows cannot be stored to check their references: duplicate key value violates unique constraint "one_name"' });
+
+      deq(await sequence(), before);
     });
 
     it('should check a row against the rows of its own entity in the request', async (t) => {
@@ -567,6 +603,22 @@ describe('Preprocess', () => {
         deq(await failures(LODGE, { effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'PV']], until: ending({ rows: [['L1', 'DC']] }) }), [
           { row: 0, field: 'park_code', message: "Park Code 'DC' exists, but no Park v1 record with this code is in force on 1 March 2999 (change set 'Closure').", until: true },
         ]);
+      });
+
+      it('should report the references the first change set breaks, and each value of the second that cannot be stored, when the second cannot be stored', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC), lodges(L1_AT_DC)));
+
+        deq(await failures(LODGE, { effective: JUNE, fields: ['code', 'sleeps', 'park_code'], rows: [['L1', '4', 'ZZ']], until: ending({ rows: [['L1', 'four', 'DC']] }) }), [
+          { row: 0, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." },
+          { row: 0, field: 'sleeps', message: 'invalid input syntax for type integer: "four"', until: true },
+        ]);
+      });
+
+      it('should check no reference, and say which other entity has failures of its own, when what the second change set writes to it cannot be stored', async (t) => {
+        await applyParks(t, changeSet('Parks', LONG_AGO, parks(DC), lodges(L1_AT_DC)));
+        const park = { name: 'Park', version: 1, fields: PARK_FIELDS, rows: [], until: { rows: [['PV', 'Primrose Valley'], ['PV', 'Primrose']] } };
+
+        deq(await (await post(LODGE, { compare: false, effective: JUNE, fields: LODGE_FIELDS, rows: [['L1', 'ZZ']], others: [park], until: ending({ rows: [['L1', 'DC']] }) })).json(), { failures: [], unchecked: [{ name: 'Park', version: 1 }] });
       });
 
       it('should respond with 400 for a second change set of the wrong shape, or one that does not take effect later than the first', async (t) => {
@@ -886,7 +938,7 @@ describe('Preprocess', () => {
         const path = document.paths[`/entities/{name}/v{version}/${route}`];
         deq(Object.keys(path), ['post'], route);
         deq(path.post.parameters.map(({ name }) => name), ['name', 'version'], route);
-        deq(Object.keys(path.post.responses), ['200', '400', '404', '413'], route);
+        deq(Object.keys(path.post.responses), route.endsWith('/questions') ? ['200', '400', '404', '413'] : ['200', '400', '404', '413', '422'], route);
         eq(path.post.requestBody.required, true, route);
       }
 
