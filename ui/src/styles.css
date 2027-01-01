@@ -614,8 +614,13 @@ span.versions {
 }
 
 .entity-design th:first-child,
-.entity-design .fields th:nth-child(2) {
+.entity-design .fields th:nth-child(2),
+.entity-design .references th:nth-child(2) {
   width: 26%;
+}
+
+.entity-design .refers a {
+  font-family: var(--font-sans);
 }
 
 .entity-design .fields th:nth-child(3),

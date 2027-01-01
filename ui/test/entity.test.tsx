@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Model, type Routes, SERVERS, entity, enumeration, field, migration, mountUnder, projection, serverRoutes, stubApi, touching } from './fixtures';
@@ -630,6 +630,181 @@ describe('Entity', () => {
       await section('Fields');
       expect(main().queryByRole('region', { name: 'Checks' })).toBeNull();
       expect(main().queryByText('Checks')).toBeNull();
+    });
+
+    describe('references', () => {
+      const PARK = entity({ referencedBy: [refers('Park Model', { park_code: 'code' }), refers('Park Season', { park_code: 'code' }, 2)] });
+      const MODEL = entity({ name: 'Model', fields: [field('code', 'TEXT', { key: true }), field('vat_code', 'vat_code')], references: [refers('VAT Rate', { vat_code: 'code' })], referencedBy: [refers('Park Model', { model_code: 'code' })], projections: [] });
+      const PARK_MODEL = entity({
+        name: 'Park Model',
+        fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true })],
+        references: [refers('Park', { park_code: 'code' }), refers('Model', { model_code: 'code' })],
+        referencedBy: [refers('Park Offer', { park_code: 'park_code', model_code: 'model_code' })],
+        projections: [],
+      });
+      const PARK_OFFER = entity({
+        name: 'Park Offer',
+        fields: [field('park_code', 'TEXT', { key: true }), field('model_code', 'TEXT', { key: true }), field('year', 'INTEGER', { key: true })],
+        checks: [CURRENT_ORDER],
+        references: [refers('Park Model', { park_code: 'park_code', model_code: 'model_code' }), refers('Park', { park_code: 'code' })],
+        referencedBy: [],
+        projections: [],
+      });
+      const REGION = entity({ name: 'Region', fields: [field('code', 'TEXT', { key: true }), field('parent_code', 'TEXT', { nullable: true })], references: [refers('Region', { parent_code: 'code' })], referencedBy: [refers('Region', { parent_code: 'code' })], projections: [] });
+      const MANUFACTURER = entity({ name: 'Manufacturer', references: [], referencedBy: [], projections: [] });
+
+      function refers(name: string, on: Record<string, string>, version = 1) {
+        return { entity: { name, version }, on: Object.entries(on).map(([field, key]) => ({ field, key })) };
+      }
+
+      function related() {
+        return production({ entities: [PARK, MODEL, PARK_MODEL, PARK_OFFER, REGION, MANUFACTURER], enums: [enumeration('vat_code', ['S', 'Z'], 'VAT Code')] });
+      }
+
+      function lines(table: HTMLElement) {
+        return Array.from(table.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((td) => (td.children.length > 0 ? Array.from(td.children).map((line) => line.textContent) : td.textContent)));
+      }
+
+      function links(region: ReturnType<typeof within>) {
+        return region.getAllByRole('link').map((link: HTMLElement) => [link.textContent, link.getAttribute('href')]);
+      }
+
+      function headings() {
+        return main()
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => heading.textContent);
+      }
+
+      it('lists the entities it refers to and those that refer to it between its fields and its checks', async () => {
+        stubApi({ ...related(), '/servers/production/admin/entities/Park%20Model/v1': { body: { ...PARK_MODEL, checks: [CURRENT_ORDER] } } });
+        renderAt('/production/entities/Park%20Model/v1/design');
+        await section('Fields');
+        expect(headings()).toEqual(['Used by', 'Fields', 'References', 'Referenced by', 'Checks']);
+      });
+
+      it('shows each entity it refers to with the field that refers and the key it names, each a link to the design of that entity', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park%20Model/v1/design');
+        const references = await section('References');
+        expect(read(references.getByRole('table'))).toEqual({
+          headers: ['Entity', 'Field', 'Key'],
+          rows: [
+            ['Park v1', 'park_code', 'code'],
+            ['Model v1', 'model_code', 'code'],
+          ],
+        });
+        expect(links(references)).toEqual([
+          ['Park v1', '/production/entities/Park/v1/design'],
+          ['Model v1', '/production/entities/Model/v1/design'],
+        ]);
+      });
+
+      it('shows each entity that refers to it with the field that refers and the key it names, each a link to the design of that entity', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park/v1/design');
+        const referencedBy = await section('Referenced by');
+        expect(read(referencedBy.getByRole('table'))).toEqual({
+          headers: ['Entity', 'Field', 'Key'],
+          rows: [
+            ['Park Model v1', 'park_code', 'code'],
+            ['Park Season v2', 'park_code', 'code'],
+          ],
+        });
+        expect(links(referencedBy)).toEqual([
+          ['Park Model v1', '/production/entities/Park%20Model/v1/design'],
+          ['Park Season v2', '/production/entities/Park%20Season/v2/design'],
+        ]);
+      });
+
+      it('gives each field of a reference on several fields a line of its own, beside the key it names', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park%20Offer/v1/design');
+        const references = await section('References');
+        expect(lines(references.getByRole('table'))).toEqual([
+          [['Park Model v1'], ['park_code', 'model_code'], ['park_code', 'model_code']],
+          [['Park v1'], ['park_code'], ['code']],
+        ]);
+      });
+
+      it('names beside the type of a field each entity the field refers to, a link to the design of that entity', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park%20Offer/v1/design');
+        const fields = await section('Fields');
+        expect(read(fields.getByRole('table')).rows.map(([name, type]) => [name, type])).toEqual([
+          ['park_code', 'TEXT → Park Model v1 → Park v1'],
+          ['model_code', 'TEXT → Park Model v1'],
+          ['year', 'INTEGER'],
+        ]);
+        expect(links(fields)).toEqual([
+          ['Park Model v1', '/production/entities/Park%20Model/v1/design'],
+          ['Park v1', '/production/entities/Park/v1/design'],
+          ['Park Model v1', '/production/entities/Park%20Model/v1/design'],
+        ]);
+      });
+
+      it('links the type of an enum field that refers to an entity to the enum, and the entity beside it to the entity', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Model/v1/design');
+        const fields = await section('Fields');
+        await fields.findByRole('link', { name: 'vat_code' });
+        expect(links(fields)).toEqual([
+          ['vat_code', '/production/enums/vat_code'],
+          ['VAT Rate v1', '/production/entities/VAT%20Rate/v1/design'],
+        ]);
+      });
+
+      it('shows an entity that refers to itself among those it refers to and among those that refer to it', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Region/v1/design');
+        expect(read((await section('References')).getByRole('table')).rows).toEqual([['Region v1', 'parent_code', 'code']]);
+        expect(read((await section('Referenced by')).getByRole('table')).rows).toEqual([['Region v1', 'parent_code', 'code']]);
+        expect(read((await section('Fields')).getByRole('table')).rows.map(([name, type]) => [name, type])).toEqual([
+          ['code', 'TEXT'],
+          ['parent_code', 'TEXT → Region v1'],
+        ]);
+      });
+
+      it('has no References section for an entity that refers to none, and no Referenced by section for one that none refers to', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park/v1/design');
+        await section('Referenced by');
+        expect(headings()).toEqual(['Used by', 'Fields', 'Referenced by']);
+        cleanup();
+        renderAt('/production/entities/Park%20Offer/v1/design');
+        await section('References');
+        expect(headings()).toEqual(['Used by', 'Fields', 'References', 'Checks']);
+      });
+
+      it('shows nothing about references for an entity that neither refers to another nor is referred to', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Manufacturer/v1/design');
+        const fields = await section('Fields');
+        expect(headings()).toEqual(['Used by', 'Fields']);
+        expect(fields.queryAllByRole('link')).toEqual([]);
+      });
+
+      it('shows nothing about references when the server does not say what the entity refers to', async () => {
+        stubApi(production());
+        renderAt('/production/entities/Park%20Season/v2/design');
+        await section('Fields');
+        expect(headings()).toEqual(['Used by', 'Fields', 'Checks']);
+      });
+
+      it('opens the design of an entity from the list of those that refer to it', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park/v1/design');
+        fireEvent.click((await section('Referenced by')).getByRole('link', { name: 'Park Model v1' }));
+        await waitFor(() => expect(location.pathname).toBe('/production/entities/Park%20Model/v1/design'));
+        expect(read((await section('References')).getByRole('table')).rows.map(([name]) => name)).toEqual(['Park v1', 'Model v1']);
+      });
+
+      it('opens the design of an entity from the type of a field that refers to it', async () => {
+        stubApi(related());
+        renderAt('/production/entities/Park%20Model/v1/design');
+        fireEvent.click((await section('Fields')).getByRole('link', { name: 'Model v1' }));
+        await waitFor(() => expect(location.pathname).toBe('/production/entities/Model/v1/design'));
+        expect(await screen.findByRole('heading', { level: 1, name: 'Model' })).toBeTruthy();
+      });
     });
 
     it('does not wait for the change sets', async () => {

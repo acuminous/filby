@@ -49,6 +49,7 @@ const TERMS: Record<string, [RegExp, Yadda.Converter?]> = {
   Request: [/([A-Z]+) (\/[^\s?]*)(?:\?(\S+))?/, async (verb: string, path: string, query: string): Promise<Request> => ({ verb, path, query })],
   Entity: [VERSIONED, versioned],
   Records: [BLOCK, converters.table],
+  References: [BLOCK, converters.table],
   FieldValue: [/the (\w+) (\S+)/, async (field: string, value: string): Promise<FieldValue> => ({ field, value })],
   ChangeSet: [/(\d+)/, converters.integer],
   ChangeSets: [BLOCK, converters.table],
