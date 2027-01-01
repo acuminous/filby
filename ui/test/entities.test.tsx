@@ -63,6 +63,13 @@ describe('Entities', () => {
     expect((await table()).rows).toEqual([['Beach v1', 'code', '2', 'None']]);
   });
 
+  it('names each entity with its version in the text of its link', async () => {
+    stubApi(production());
+    renderAt('/production/entities');
+    await table();
+    expect(main().getByRole('link', { name: 'Park Season v2' }).innerHTML).toBe('Park Season v2');
+  });
+
   it('links each row to the page of the latest version of its entity', async () => {
     stubApi(production());
     renderAt('/production/entities');

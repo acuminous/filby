@@ -17,7 +17,7 @@ export function Design({ server, entity }: { server: string; entity: EntityDecla
             {entity.projections.map(({ name, version }) => (
               <li key={`${name} v${version}`}>
                 <a href={changeSetsPath(server, name, version)}>
-                  <span class="name">{name}</span> <span class="version">v{version}</span>
+                  {name} v{version}
                 </a>
               </li>
             ))}

@@ -1,7 +1,13 @@
 type Props = { version: number; versions: number[]; href: (version: number) => string };
 
 export function VersionSwitcher({ version, versions, href }: Props) {
-  if (versions.length < 2) return <span class="version">v{version}</span>;
+  if (versions.length < 2) {
+    return (
+      <span class="versions">
+        <span>v{version}</span>
+      </span>
+    );
+  }
   return (
     <nav class="versions" aria-label="Version">
       {versions.map((candidate) => (

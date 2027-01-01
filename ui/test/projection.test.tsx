@@ -70,6 +70,15 @@ describe('Projection', () => {
       expect(screen.queryByRole('navigation', { name: 'Version' })).toBeNull();
     });
 
+    it('shows a single version as the switcher shows the selected one, with nothing to click', async () => {
+      stubApi(serverRoutes('production', { projections: [projection({ name: 'VAT Rates' })], changeLogs: { 'VAT Rates v1': CHANGE_SETS } }));
+      renderAt('/production/projections/VAT%20Rates/v1');
+      await history();
+      const lone = screen.getByRole('heading', { level: 1 }).nextElementSibling as HTMLElement;
+      expect([lone.className, lone.innerHTML]).toEqual(['versions', '<span>v1</span>']);
+      expect(screen.queryByRole('link', { name: 'v1' })).toBeNull();
+    });
+
     it('offers each version beside the title when there are several, keeping the tab', async () => {
       stubApi(serverRoutes('production', { projections: [projection(), projection({ version: 2 }), projection({ version: 3, description: 'The third' }), projection({ name: 'Parks (Detailed)' })] }));
       renderAt('/production/projections/Parks/v3/hooks');
