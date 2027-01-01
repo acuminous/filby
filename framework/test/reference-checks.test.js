@@ -526,6 +526,118 @@ describe('Reference checks', () => {
       await refusesLater(t, [changeSet('February', FEBRUARY, remove('Park', { Code: 'DC' }))],
         "/0/changes/0/data/0 - Value 'DC' for field 'Code' of entity 'Park v1' is still referred to by 1 row of entity 'Lodge v1' at the later change set 'March'");
     });
+
+    it('should report the first broken reference in the order of the file when its first change set is issued again', async (t) => {
+      await apply(t, PARK, LODGE, changeSet('January', JANUARY, set('Park', DC)), changeSet('May', MAY, remove('Park', { Code: 'DC' })));
+      await refusesLater(t, [changeSet('March', MARCH, set('Lodge', { Code: 'L1', 'Park Code': 'DC' })), changeSet('February', FEBRUARY, set('Lodge', { Code: 'L2', 'Park Code': 'DC' }))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force at the later change set 'May'");
+    });
+
+    it('should report the first broken reference in the order of the file when a change set issued again holds rows of two entities', async (t) => {
+      await apply(t, PARK, AMENITY, PARK_AMENITY, LODGE, changeSet('January', JANUARY, set('Park', DC), set('Amenity', POOL)), changeSet('May', MAY, remove('Park', { Code: 'DC' })));
+      await refusesLater(t, [changeSet('March', MARCH, set('Lodge', { Code: 'L1', 'Park Code': 'DC' }), set('Park Amenity', { 'Park Code': 'DC', 'Amenity Code': 'POOL' })), changeSet('February', FEBRUARY, set('Amenity', POOL))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force at the later change set 'May'");
+    });
+
+    it('should refuse a change set that breaks a later one which an earlier migration had already caused to be issued again', async (t) => {
+      await apply(t, PARK, LODGE, changeSet('January', JANUARY, set('Park', DC, GA)), changeSet('April', APRIL, remove('Park', { Code: 'DC' })));
+      await applyLater(t, changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'GA' })));
+      await refusesThird(t, [changeSet('March', MARCH, set('Lodge', { Code: 'L2', 'Park Code': 'DC' }))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force at the later change set 'April'");
+    });
+
+    it('should accept a change set that breaks no later one which an earlier migration had already caused to be issued again', async (t) => {
+      await apply(t, PARK, LODGE, changeSet('January', JANUARY, set('Park', DC, GA)), changeSet('April', APRIL, remove('Park', { Code: 'DC' })));
+      await applyLater(t, changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'GA' })));
+      await applyThird(t, changeSet('March', MARCH, set('Lodge', { Code: 'L2', 'Park Code': 'GA' })));
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'GA' }, { code: 'L2', park_code: 'GA' }]);
+      deq(await getTimeline(), ['January', 'February', 'March', 'April']);
+    });
+
+    it('should refuse a row that names a row of its own entity which a later change set deletes', async (t) => {
+      await apply(t, REGION, changeSet('January', JANUARY, set('Region', { Code: 'SW' })), changeSet('March', MARCH, remove('Region', { Code: 'SW' })));
+      await refusesLater(t, [changeSet('February', FEBRUARY, set('Region', { Code: 'DEVON', 'Parent Code': 'SW' }))],
+        "/0/changes/0/data/0 - Value 'SW' for field 'Parent Code' of entity 'Region v1' refers to no row of entity 'Region v1' in force at the later change set 'March'");
+    });
+
+    it('should refuse to delete a row that a row of its own entity names at a later change set', async (t) => {
+      await apply(t, REGION, changeSet('January', JANUARY, set('Region', { Code: 'SW' })), changeSet('March', MARCH, set('Region', { Code: 'DEVON', 'Parent Code': 'SW' })));
+      await refusesLater(t, [changeSet('February', FEBRUARY, remove('Region', { Code: 'SW' }))],
+        "/0/changes/0/data/0 - Value 'SW' for field 'Code' of entity 'Region v1' is still referred to by 1 row of entity 'Region v1' at the later change set 'March'");
+    });
+
+    it('should refuse a row whose fields together name a row which a later change set deletes', async (t) => {
+      await apply(t, SEASON, RATE, changeSet('January', JANUARY, set('Season', PEAK)), changeSet('March', MARCH, remove('Season', { 'Park Code': 'DC', Type: 'Peak', Start: '2027-06-01' })));
+      await refusesLater(t, [changeSet('February', FEBRUARY, set('Rate', { Band: 'A', 'Park Code': 'DC', 'Season Type': 'Peak', 'Season Start': '2027-06-01' }))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Rate v1' with Season Type 'Peak' and Season Start '2027-06-01' refers to no row of entity 'Season v1' in force at the later change set 'March'");
+    });
+
+    it('should refuse to delete a row with a compound key that a later change set names', async (t) => {
+      await apply(t, SEASON, RATE, changeSet('January', JANUARY, set('Season', PEAK)), changeSet('March', MARCH, set('Rate', { Band: 'A', 'Park Code': 'DC', 'Season Type': 'Peak', 'Season Start': '2027-06-01' })));
+      await refusesLater(t, [changeSet('February', FEBRUARY, remove('Season', { 'Park Code': 'DC', Type: 'Peak', Start: '2027-06-01' }))],
+        "/0/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Season v1' with Type 'Peak' and Start '2027-06-01' is still referred to by 1 row of entity 'Rate v1' at the later change set 'March'");
+    });
+
+    it('should not check a compound reference with an empty field against a later change set', async (t) => {
+      await apply(t, SEASON, RATE, changeSet('January', JANUARY, set('Season', PEAK)), changeSet('March', MARCH, remove('Season', { 'Park Code': 'DC', Type: 'Peak', Start: '2027-06-01' })));
+      await applyLater(t, changeSet('February', FEBRUARY, set('Rate', { Band: 'A', 'Park Code': 'DC', 'Season Type': 'Peak' })));
+
+      deq((await getInForce('Rate')).map(({ band }) => band), ['A']);
+      deq(await getTimeline(), ['January', 'February', 'March']);
+    });
+
+    it('should refuse a change set that breaks one later than every other, which the same migration added before it', async (t) => {
+      await apply(t, PARK, AMENITY, LODGE, changeSet('January', JANUARY, set('Park', DC)), changeSet('March', MARCH, set('Amenity', POOL)));
+      await refusesLater(t, [changeSet('May', MAY, remove('Park', { Code: 'DC' })), changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'DC' }))],
+        "/1/changes/0/data/0 - Value 'DC' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force at the later change set 'May'");
+    });
+
+    it('should accept a change set that breaks neither the later ones nor one later than every other, which the same migration added before it', async (t) => {
+      await apply(t, PARK, AMENITY, LODGE, changeSet('January', JANUARY, set('Park', DC)), changeSet('March', MARCH, set('Amenity', POOL)));
+      await applyLater(t, changeSet('May', MAY, set('Park', GA)), changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'DC' })));
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }]);
+      deq(await getTimeline(), ['January', 'February', 'March', 'May']);
+    });
+
+    it('should accept a change set when the later ones that touch neither entity are followed by one that leaves the reference whole', async (t) => {
+      await apply(t, PARK, AMENITY, LODGE,
+        changeSet('January', JANUARY, set('Park', DC)),
+        changeSet('March', MARCH, set('Amenity', POOL)),
+        changeSet('April', APRIL, set('Amenity', POOL)),
+        changeSet('May', MAY, set('Park', GA)));
+      await applyLater(t, changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'DC' })));
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'DC' }]);
+      deq(await getTimeline(), ['January', 'February', 'March', 'April', 'May']);
+    });
+  });
+
+  describe('A reference added to an entity that has data: the third cut of #744 replaces these', () => {
+
+    const UNREFERRING_LODGE = { ...LODGE, fields: { Code: 'TEXT', 'Park Code': 'TEXT' } };
+    const REFER_TO_PARK = { operation: 'ALTER_ENTITY', name: 'Lodge', version: 1, references: { add: [{ entity: 'Park@1', on: { 'Park Code': 'Code' } }] } };
+
+    it('should refuse a change set with an earlier effective date, when the same migration then adds the reference its row breaks and a later change set touched either entity', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('January', JANUARY, set('Park', DC)), changeSet('March', MARCH, set('Lodge', { Code: 'L9' })));
+      await refusesLater(t, [changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'ZZ' })), REFER_TO_PARK],
+        "/0/changes/0/data/0 - Value 'ZZ' for field 'Park Code' of entity 'Lodge v1' refers to no row of entity 'Park v1' in force at the later change set 'March'");
+    });
+
+    it('should accept a change set with an earlier effective date, when the same migration then adds the reference its row breaks and no later change set touched either entity', async (t) => {
+      await apply(t, PARK, AMENITY, UNREFERRING_LODGE, changeSet('January', JANUARY, set('Park', DC)), changeSet('March', MARCH, set('Amenity', POOL)));
+      await applyLater(t, changeSet('February', FEBRUARY, set('Lodge', { Code: 'L1', 'Park Code': 'ZZ' })), REFER_TO_PARK);
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'ZZ' }]);
+    });
+
+    it('should leave unchecked a row that named nothing in force before the reference was added', async (t) => {
+      await apply(t, PARK, UNREFERRING_LODGE, changeSet('January', JANUARY, set('Lodge', { Code: 'L1', 'Park Code': 'ZZ' })), REFER_TO_PARK);
+      await applyLater(t, changeSet('February', FEBRUARY, set('Park', DC)));
+
+      deq(await getInForce('Lodge'), [{ code: 'L1', park_code: 'ZZ' }]);
+    });
   });
 
   function changeSet(description, effective, ...changes) {
@@ -576,6 +688,19 @@ describe('Reference checks', () => {
     await fs.promises.rm(path.join(import.meta.dirname, 'migrations', filename(t)), { force: true });
     await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', filename(t, 2)), YAML.stringify(instructions), { encoding: 'utf-8' });
     return filby.init();
+  }
+
+  async function applyThird(t, ...instructions) {
+    await fs.promises.rm(path.join(import.meta.dirname, 'migrations', filename(t, 2)), { force: true });
+    await fs.promises.writeFile(path.join(import.meta.dirname, 'migrations', filename(t, 3)), YAML.stringify(instructions), { encoding: 'utf-8' });
+    return filby.init();
+  }
+
+  async function refusesThird(t, instructions, message) {
+    await rejects(() => applyThird(t, ...instructions), (err) => {
+      eq(err.message, `${filename(t, 3)}: ${message}`);
+      return true;
+    });
   }
 
   async function refuses(t, instructions, message) {

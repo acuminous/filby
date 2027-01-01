@@ -5,14 +5,13 @@ AS $$
 DECLARE
   v_later CONSTANT BOOLEAN := p_at_change_set_id <> ALL (p_change_set_ids);
   v_latest CONSTANT TEXT := 'SELECT x.fby_frame_id, x.fby_action%s FROM %I x INNER JOIN fby_change_set cs ON cs.id = x.fby_change_set_id WHERE (%s) = (%s) AND cs.superseded_by IS NULL AND cs.id <= $2 AND cs.effective <= $3 ORDER BY cs.effective DESC, cs.id DESC LIMIT 1';
+  v_origin CONSTANT TEXT := 'COALESCE((SELECT o.fby_frame_id FROM %1$I o INNER JOIN fby_change_set c ON c.reissued_from = o.fby_change_set_id WHERE c.id = %2$s.fby_change_set_id AND (%3$s) = (%4$s)), %2$s.fby_frame_id)';
   v_at RECORD;
   v_reference RECORD;
   v_standing TEXT;
   v_found RECORD;
   v_fault RECORD;
   v_fault_frame_id INTEGER;
-  v_frame RECORD;
-  v_frame_id INTEGER;
   v_location TEXT;
 BEGIN
   SELECT id, effective, description INTO v_at
@@ -64,24 +63,23 @@ BEGIN
         '  ) n'
         '  WHERE COALESCE((SELECT l.fby_action FROM (%6$s) l), ''DELETE'') = ''DELETE'''
         ') '
-        'SELECT a.fby_frame_id, ARRAY[%5$s] AS values '
+        'SELECT %7$s AS fby_frame_id, ARRAY[%5$s] AS values '
         'FROM %1$I a '
         'WHERE EXISTS (SELECT 1 FROM missing)'
         '  AND a.fby_change_set_id = ANY ($1) AND a.fby_action <> ''DELETE'' AND (%2$s) IN (SELECT * FROM missing)%4$s '
-        'ORDER BY a.fby_frame_id LIMIT 1',
+        'ORDER BY 1 LIMIT 1',
         v_reference.table_name,
         'a.' || array_to_string(v_reference.fields, ', a.'),
         'a.' || array_to_string(v_reference.fields, ' IS NOT NULL AND a.') || ' IS NOT NULL',
         v_standing,
         'a.' || array_to_string(v_reference.fields, '::TEXT, a.') || '::TEXT',
-        format(v_latest, '', v_reference.referenced_table_name, 'x.' || array_to_string(v_reference.keys, ', x.'), 'n.' || array_to_string(v_reference.fields, ', n.'))
+        format(v_latest, '', v_reference.referenced_table_name, 'x.' || array_to_string(v_reference.keys, ', x.'), 'n.' || array_to_string(v_reference.fields, ', n.')),
+        format(v_origin, v_reference.table_name, 'a', 'o.' || array_to_string(v_reference.identity, ', o.'), 'a.' || array_to_string(v_reference.identity, ', a.'))
       ) INTO v_found USING p_change_set_ids, v_at.id, v_at.effective;
 
       IF v_found.fby_frame_id IS NOT NULL AND (v_fault_frame_id IS NULL OR v_found.fby_frame_id < v_fault_frame_id) THEN
         SELECT
           v_found.fby_frame_id AS frame_id,
-          v_reference.table_name AS table_name,
-          v_reference.identity AS identity,
           v_reference.entity AS entity,
           v_reference.given_fields AS fields,
           v_found.values AS values,
@@ -100,7 +98,7 @@ BEGIN
 
       EXECUTE format(
         'WITH deleted AS MATERIALIZED ('
-        '  SELECT b.fby_frame_id, %3$s FROM %2$I b'
+        '  SELECT b.fby_frame_id, b.fby_change_set_id, %3$s FROM %2$I b'
         '  WHERE b.fby_change_set_id = ANY ($1) AND b.fby_action = ''DELETE''%4$s'
         '), candidate AS ('
         '  SELECT DISTINCT d.fby_frame_id, %5$s'
@@ -115,10 +113,10 @@ BEGIN
         '  WHERE l.fby_action <> ''DELETE'' AND (%8$s) = (%7$s)'
         '  GROUP BY d.fby_frame_id'
         ') '
-        'SELECT d.fby_frame_id, ARRAY[%9$s] AS values, n.row_count '
+        'SELECT %11$s AS fby_frame_id, ARRAY[%9$s] AS values, n.row_count '
         'FROM named n '
         'INNER JOIN deleted d ON d.fby_frame_id = n.fby_frame_id '
-        'ORDER BY d.fby_frame_id LIMIT 1',
+        'ORDER BY 1 LIMIT 1',
         v_reference.table_name,
         v_reference.referenced_table_name,
         'b.' || array_to_string(v_reference.keys, ', b.'),
@@ -128,14 +126,13 @@ BEGIN
         'd.' || array_to_string(v_reference.keys, ', d.'),
         'l.' || array_to_string(v_reference.fields, ', l.'),
         'd.' || array_to_string(v_reference.keys, '::TEXT, d.') || '::TEXT',
-        format(v_latest, ', x.' || array_to_string(v_reference.fields, ', x.'), v_reference.table_name, 'x.' || array_to_string(v_reference.identity, ', x.'), 'c.' || array_to_string(v_reference.identity, ', c.'))
+        format(v_latest, ', x.' || array_to_string(v_reference.fields, ', x.'), v_reference.table_name, 'x.' || array_to_string(v_reference.identity, ', x.'), 'c.' || array_to_string(v_reference.identity, ', c.')),
+        format(v_origin, v_reference.referenced_table_name, 'd', 'o.' || array_to_string(v_reference.keys, ', o.'), 'd.' || array_to_string(v_reference.keys, ', d.'))
       ) INTO v_found USING p_change_set_ids, v_at.id, v_at.effective;
 
       IF v_found.fby_frame_id IS NOT NULL AND (v_fault_frame_id IS NULL OR v_found.fby_frame_id < v_fault_frame_id) THEN
         SELECT
           v_found.fby_frame_id AS frame_id,
-          v_reference.referenced_table_name AS table_name,
-          v_reference.keys AS identity,
           v_reference.referenced_entity AS entity,
           v_reference.given_keys AS fields,
           v_found.values AS values,
@@ -151,26 +148,12 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT cs.migration, cs.reissued_from INTO v_frame
-  FROM fby_data_frame f
-  INNER JOIN fby_change_set cs ON cs.id = f.change_set_id
-  WHERE f.id = v_fault.frame_id;
-
-  v_frame_id := v_fault.frame_id;
-
-  IF v_frame.reissued_from IS NOT NULL THEN
-    EXECUTE format(
-      'SELECT o.fby_frame_id FROM %1$I n INNER JOIN %1$I o ON (%2$s) = (%3$s) WHERE n.fby_frame_id = $1 AND o.fby_change_set_id = $2',
-      v_fault.table_name, 'o.' || array_to_string(v_fault.identity, ', o.'), 'n.' || array_to_string(v_fault.identity, ', n.')
-    ) INTO v_frame_id USING v_fault.frame_id, v_frame.reissued_from;
-  END IF;
-
-  SELECT l.prefix || l.locations[array_position(l.frame_ids, v_frame_id)] INTO v_location
+  SELECT l.prefix || l.locations[array_position(l.frame_ids, v_fault.frame_id)] INTO v_location
   FROM fby_frame_location l
-  WHERE v_frame_id = ANY (l.frame_ids);
+  WHERE v_fault.frame_id = ANY (l.frame_ids);
 
   RAISE EXCEPTION '%: % - Value ''%'' for field ''%'' of entity ''%''% %',
-    v_frame.migration,
+    (SELECT cs.migration FROM fby_data_frame f INNER JOIN fby_change_set cs ON cs.id = f.change_set_id WHERE f.id = v_fault.frame_id),
     v_location,
     v_fault.values[1],
     v_fault.fields[1],
