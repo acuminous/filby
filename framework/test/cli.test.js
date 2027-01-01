@@ -186,7 +186,7 @@ describe('CLI', () => {
       ok(stdout.startsWith('-- ../examples/migrations/0000.define-schema.yaml'));
     });
 
-    it('prints the SQL in the order of the directories it was given', async () => {
+    it('prints the SQL in the order of the directories the configuration lists', async () => {
       const { stdout } = await run(process.execPath, [filby, 'preview', ...configured('test/cli/references-by-level/first', 'test/cli/references-by-level/second')]);
       ok(stdout.indexOf('-- test/cli/references-by-level/first/002.pitch.yaml') < stdout.indexOf('-- test/cli/references-by-level/second/001.park.yaml'));
     });
