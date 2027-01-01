@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PATIENCE, createFinder } from '../../../src/workbook/grid/finder';
+import { GRACE, PATIENCE, createFinder } from '../../../src/workbook/grid/finder';
+import { Sheet } from '../../../src/workbook/sheet';
 import type { Answered, Asked } from '../../../src/workbook/grid/findingWork';
 import { NAME, TAGS, loadedSheet } from '../fixtures';
 
@@ -21,7 +22,7 @@ class Silent {
   }
 
   postMessage(asked: Asked) {
-    this.posted.push(asked);
+    this.posted.push(structuredClone(asked));
   }
 
   terminate() {
@@ -75,6 +76,9 @@ describe('the finder', () => {
     const second = finder.search(sheet.rows, [], pattern('Sands'));
     expect(await first).toBeUndefined();
     made[0]?.says({ kind: 'found', id: 1, found: { codes: [1, 2, 3], width: 8 }, veiled: true });
+    vi.advanceTimersByTime(GRACE - 1);
+    made[0]?.says({ kind: 'started', id: 2 });
+    vi.advanceTimersByTime(PATIENCE - 1);
     made[0]?.says({ ...SANDS, id: 2 });
     expect(await second).toEqual({ found: SANDS.found, veiled: false });
     expect([made.length, made[0]?.terminated]).toEqual([1, false]);
@@ -118,20 +122,57 @@ describe('the finder', () => {
     expect(await next).toEqual({ found: SANDS.found, veiled: false });
   });
 
-  it('stops a worker that is still on an earlier search after two seconds, and asks a new worker for the later one', async () => {
+  it('stops a worker that does not start on a later search within a quarter of a second, and asks a new worker for it', async () => {
     const { sheet, finder, made } = finding();
     const slow = finder.search(sheet.rows, [], pattern('(a+)+$'));
     made[0]?.says({ kind: 'started', id: 1 });
     vi.advanceTimersByTime(500);
     const later = finder.search(sheet.rows, [], pattern('Sands'));
     expect(await slow).toBeUndefined();
-    vi.advanceTimersByTime(1500);
-    expect([made[0]?.terminated, made.length]).toEqual([true, 2]);
+    vi.advanceTimersByTime(GRACE - 1);
+    expect(made[0]?.terminated).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect([made[0]?.terminated, made.length, GRACE]).toEqual([true, 2, 250]);
     expect(made[1]?.posted[0]).toMatchObject({ id: 2, query: { text: 'Sands' }, load: { rows: sheet.rows } });
     made[0]?.says({ ...SANDS, id: 2 });
     made[1]?.says({ kind: 'started', id: 2 });
+    vi.advanceTimersByTime(PATIENCE - 1);
     made[1]?.says({ ...SANDS, id: 2 });
     expect(await later).toEqual({ found: SANDS.found, veiled: false });
+    expect(made[1]?.terminated).toBe(false);
+  });
+
+  it('does not wait longer for a worker that is stuck because she goes on typing', () => {
+    const { sheet, finder, made } = finding();
+    void finder.search(sheet.rows, [], pattern('(a+)+$'));
+    made[0]?.says({ kind: 'started', id: 1 });
+    void finder.search(sheet.rows, [], pattern('S'));
+    vi.advanceTimersByTime(GRACE - 50);
+    void finder.search(sheet.rows, [], pattern('Sa'));
+    vi.advanceTimersByTime(50);
+    expect([made[0]?.terminated, made[1]?.posted.map(({ id }) => id)]).toEqual([true, [3]]);
+  });
+
+  it('gives a new worker the whole two seconds to take the cells and start', () => {
+    const { sheet, finder, made } = finding();
+    void finder.search(sheet.rows, [], pattern('(a+)+$'));
+    made[0]?.says({ kind: 'started', id: 1 });
+    void finder.search(sheet.rows, [], pattern('Sands'));
+    vi.advanceTimersByTime(GRACE);
+    vi.advanceTimersByTime(PATIENCE - 1);
+    expect([made.length, made[1]?.terminated]).toEqual([2, false]);
+  });
+
+  it('gives the cells again once the time zone of the sheet has changed what it shows', () => {
+    const field = (name: string, type: string, key = false) => ({ name, type, key, nullable: !key, since: null });
+    const sheet = new Sheet({ entity: { fields: [field('Code', 'TEXT', true), field('At', 'TIMESTAMP WITH TIME ZONE')] }, enums: [], zone: 'UTC' });
+    sheet.append([{ Code: 'A', At: '2027-03-28T05:38:00.000Z' }]);
+    sheet.finish();
+    const { finder, made } = finding(sheet);
+    void finder.search(sheet.rows, [], { ...pattern('05:38'), columns: [1] });
+    sheet.rezone('America/New_York');
+    void finder.search(sheet.rows, [], { ...pattern('05:38'), columns: [1] });
+    expect(made[0]?.posted.map(({ load }) => load?.cells[0]?.[1])).toEqual(['2027-03-28 05:38:00+00:00', '2027-03-28 01:38:00-04:00']);
   });
 
   it('never asks the worker about a pattern that cannot be read, or about no text', async () => {

@@ -102,7 +102,7 @@ async function openFind({ page }: Context) {
 }
 
 function workedOut(page: Page) {
-  return page.evaluate(() => (window as unknown as { worked: string[] }).worked);
+  return page.evaluate(() => [...new Set((window as unknown as { worked: string[] }).worked)]);
 }
 
 async function columns(page: Page) {

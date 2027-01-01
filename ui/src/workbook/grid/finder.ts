@@ -19,6 +19,7 @@ type Request = Asked extends infer Each ? (Each extends Asked ? Omit<Each, 'id' 
 type Job = { id: number; request: Request; settle: (answer: Answered | 'abandoned' | undefined) => void };
 
 export const PATIENCE = 2000;
+export const GRACE = 250;
 
 function newWorker(): Working {
   return new Worker(new URL('./findWorker.ts', import.meta.url), { type: 'module' });
@@ -35,10 +36,16 @@ export function createFinder(sheet: Sheet, spawn: Spawn = newWorker): Finder {
   let started = 0;
   let next = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let due = Number.POSITIVE_INFINITY;
 
-  const stop = () => {
+  const rest = () => {
     clearTimeout(timer);
     timer = undefined;
+    due = Number.POSITIVE_INFINITY;
+  };
+
+  const stop = () => {
+    rest();
     worker?.terminate();
     worker = undefined;
     loaded = undefined;
@@ -48,31 +55,31 @@ export function createFinder(sheet: Sheet, spawn: Spawn = newWorker): Finder {
     const stuck = job;
     stop();
     if (!stuck) return;
-    if (started !== stuck.id) return post(stuck);
+    if (started !== stuck.id) return post(stuck, false);
     job = undefined;
     stuck.settle('abandoned');
   };
 
-  const watch = () => {
+  const watch = (time: number) => {
     clearTimeout(timer);
-    timer = setTimeout(overrun, PATIENCE);
+    timer = setTimeout(overrun, time);
+    due = Date.now() + time;
   };
 
   const hear = (from: Working, answer: Answered) => {
     if (from !== worker) return;
     if (answer.kind === 'started') {
       started = answer.id;
-      return watch();
+      return watch(PATIENCE);
     }
     if (answer.id !== job?.id) return;
     const done = job;
     job = undefined;
-    clearTimeout(timer);
-    timer = undefined;
+    rest();
     done.settle(answer);
   };
 
-  const post = ({ id, request }: Job) => {
+  const post = ({ id, request }: Job, overtaking: boolean) => {
     if (!worker) {
       const made = spawn();
       made.addEventListener('message', ({ data }) => hear(made, data));
@@ -81,14 +88,17 @@ export function createFinder(sheet: Sheet, spawn: Spawn = newWorker): Finder {
     const load = loaded === sheet.version ? undefined : snapshot(sheet);
     loaded = sheet.version;
     worker.postMessage({ ...request, id, ...(load && { load }) });
-    if (timer === undefined) watch();
+    if (overtaking && !load) {
+      if (Date.now() + GRACE < due) watch(GRACE);
+    } else if (timer === undefined) watch(PATIENCE);
   };
 
   const ask = (request: Request) =>
     new Promise<Answered | 'abandoned' | undefined>((settle) => {
-      job?.settle(undefined);
+      const overtaken = job;
+      overtaken?.settle(undefined);
       job = { id: ++next, request, settle };
-      post(job);
+      post(job, overtaken !== undefined);
     });
 
   const drop = () => {
