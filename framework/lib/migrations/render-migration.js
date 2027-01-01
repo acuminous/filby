@@ -5,6 +5,7 @@ import YAML from 'yaml';
 import { checkCsvLimits } from './csv-limits.js';
 import { canonicalise } from '../naming.js';
 import { toFunctionBody } from './projection-query.js';
+import { checkReferences, createCatalogue, toCompoundReference, toReferences } from './references.js';
 import { renderStatements } from './render-statements.js';
 import { nestPath } from './template-helpers.js';
 import { validateFieldTypes, validateMigration, validateTimeZones } from './validate-migration.js';
@@ -12,23 +13,24 @@ import { validateFieldTypes, validateMigration, validateTimeZones } from './vali
 const SERVED_TYPE = /^(bigint|int8|numeric|decimal)\s*(?:\(\s*(\d+)\s*(?:,\s*\d+\s*)?\))?((?:\s*\[\])*)$/i;
 const NUMBER_PRECISION = 15;
 
-export function renderMigration(migration, limits) {
-  return [...renderMigrationStatements(migration, limits)].join('');
+export function renderMigration(migration, limits, catalogue) {
+  return [...renderMigrationStatements(migration, limits, catalogue)].join('');
 }
 
-export function checkMigration(migration, limits) {
-  const statements = renderMigrationStatements(migration, limits);
+export function checkMigration(migration, limits, catalogue) {
+  const statements = renderMigrationStatements(migration, limits, catalogue);
   for (const _statement of statements);
   return statements;
 }
 
-export function renderMigrationStatements(migration, limits) {
+export function renderMigrationStatements(migration, limits, catalogue = createCatalogue()) {
   const fileType = path.extname(migration.filename).replace(/^\./, '');
   if (fileType === 'sql') throw new Error(`${migration.filename}: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool`);
   const document = parseMigration(migration);
   validateTimeZones(migration.filename, document);
   validateFieldTypes(migration.filename, document);
   const script = document.map(normalise);
+  checkReferences(migration.filename, script, catalogue);
   checkCsvLimits(migration, script, limits);
   return { [Symbol.iterator]: () => renderStatements(migration, script) };
 }
@@ -111,7 +113,7 @@ function normalise(instruction, index) {
   }
 }
 
-function normaliseEntity({ version = 1, fields, key, identified_by, ...instruction }) {
+function normaliseEntity({ version = 1, fields, key, identified_by, references, ...instruction }) {
   const keyNames = exclusive(`Entity '${instruction.name}'`, { key, identified_by });
   const fieldList = toFieldList(fields).map((field) => ({ ...field, nullable: field.nullable && !keyNames.includes(field.name) }));
   checkFields(`Entity '${instruction.name} v${version}'`, fieldList);
@@ -120,13 +122,13 @@ function normaliseEntity({ version = 1, fields, key, identified_by, ...instructi
     if (!field) throw new Error(`Identifier '${name}' does not match one of the '${instruction.name}' entity field names`);
     return field;
   });
-  return { ...instruction, version, fields: fieldList, identified_by: identityFields };
+  return { ...instruction, version, fields: fieldList, identified_by: identityFields, references: toReferences(fieldList, references) };
 }
 
-function normaliseAlterEntity({ add, ...instruction }) {
+function normaliseAlterEntity({ add = [], references = {}, ...instruction }) {
   const fieldList = toFieldList(add);
   checkFields(`Entity '${instruction.name} v${instruction.version}'`, fieldList);
-  return { ...instruction, add: fieldList };
+  return { ...instruction, add: fieldList, references: { drop: (references.drop ?? []).map(toCompoundReference), add: toReferences(fieldList, references.add) } };
 }
 
 function checkFields(subject, fieldList) {

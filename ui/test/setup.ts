@@ -6,11 +6,15 @@ import { reset as resetWorkbooks } from '../src/screens/workbook/store';
 import { reset as resetSession } from '../src/session';
 import { reset } from '../src/store';
 import { reset as resetTour } from '../src/tour';
+import { SameThreadWorker } from './support/sameThreadWorker';
 
 process.env.TZ = 'UTC';
 
+Object.defineProperty(globalThis, 'Worker', { value: SameThreadWorker, configurable: true, writable: true });
+
 afterEach(() => {
   cleanup();
+  SameThreadWorker.made = [];
   vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();

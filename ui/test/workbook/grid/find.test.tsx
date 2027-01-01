@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SheetView } from '../../../src/workbook/grid';
 import { Sheet } from '../../../src/workbook/sheet';
+import { SameThreadWorker } from '../../support/sameThreadWorker';
 import { CODE, ENUMS, FIELDS, GRADE, NAME, PRICE, TAGS } from '../fixtures';
 
 const PARK = { name: 'Park', version: 1, fields: FIELDS };
@@ -412,6 +413,286 @@ describe('Match case', () => {
     fireEvent.input(replaceBox(), { target: { value: 'Bay' } });
     fireEvent.click(button('Replace all'));
     expect([sheet.value(GS, NAME), sheet.value(4, NAME), sheet.value(RP, TAGS)]).toEqual(['Golden Bay', 'Bay by the sands', '{sands}']);
+  });
+});
+
+describe('A regular expression', () => {
+  const kind = () => inBar().getByRole('combobox', { name: 'Find as' }) as HTMLSelectElement;
+  const asPattern = () => fireEvent.change(kind(), { target: { value: 'regex' } });
+  const kinds = () => [...kind().options].map((option) => option.textContent);
+  const worked = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+  const seek = async (text: string, replacement?: string) => {
+    fireEvent.input(findBox(), { target: { value: text } });
+    if (replacement !== undefined) fireEvent.input(replaceBox(), { target: { value: replacement } });
+    await worked();
+  };
+
+  function stalling(stalled: 'search' | 'replace') {
+    class Stalling extends SameThreadWorker {
+      postMessage(asked: Parameters<SameThreadWorker['postMessage']>[0]) {
+        if (asked.kind !== stalled) return super.postMessage(asked);
+        this.posted.push(asked);
+        this.says({ kind: 'started', id: asked.id });
+      }
+    }
+    vi.stubGlobal('Worker', Stalling);
+  }
+
+  const pass = (time: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(time);
+    });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('is offered beside plain text, which find starts with each time it is opened', () => {
+    shown();
+    open();
+    expect([kinds(), kind().value]).toEqual([['Text', 'Regular expression'], 'text']);
+    asPattern();
+    fireEvent.keyDown(findBox(), { key: 'Escape' });
+    open();
+    expect(kind().value).toBe('text');
+  });
+
+  it('makes no worker while she looks for text, one when she chooses a regular expression, and stops it when find closes', async () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: 'Sands' } });
+    expect(SameThreadWorker.made).toHaveLength(0);
+    asPattern();
+    await worked();
+    expect(SameThreadWorker.made.map(({ terminated }) => terminated)).toEqual([false]);
+    fireEvent.keyDown(findBox(), { key: 'Escape' });
+    expect(SameThreadWorker.made.map(({ terminated }) => terminated)).toEqual([true]);
+  });
+
+  it('reads what she has already typed as a pattern as soon as she chooses it, and as text again when she goes back', async () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: '^(Golden|Rockley)' } });
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+    asPattern();
+    await worked();
+    expect([count(), lit()]).toEqual(['0 of 2', [`${GS}:${NAME}`, `${RP}:${NAME}`]]);
+    fireEvent.change(kind(), { target: { value: 'text' } });
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+  });
+
+  it('keeps to text when she goes back to it before the worker has answered', async () => {
+    shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: 'S[a-z]+s' } });
+    fireEvent.change(kind(), { target: { value: 'text' } });
+    await worked();
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+  });
+
+  it('follows Match case', async () => {
+    shown();
+    open();
+    asPattern();
+    await seek('s[a-z]+s');
+    expect(lit()).toEqual([`${RP}:${TAGS}`]);
+    fireEvent.click(matchCase());
+    await worked();
+    expect(lit()).toEqual([`${GS}:${NAME}`, `${PR}:${NAME}`, `${RP}:${TAGS}`]);
+  });
+
+  it('turns on and off with Alt and R from anywhere in the bar', () => {
+    shown();
+    open();
+    expect(fireEvent.keyDown(findBox(), { key: 'r', altKey: true })).toBe(false);
+    expect(kind().value).toBe('regex');
+    fireEvent.keyDown(replaceBox(), { key: 'r', altKey: true });
+    expect(kind().value).toBe('text');
+    fireEvent.keyDown(kind(), { key: 'r', altKey: true });
+    expect(kind().value).toBe('regex');
+  });
+
+  it('marks the find box when the pattern cannot be read, finds nothing, has nothing to replace and asks no worker', async () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    await seek('(sands', 'Bay');
+    expect(findBox().getAttribute('aria-invalid')).toBe('true');
+    expect([count(), lit()]).toEqual(['0 of 0', []]);
+    expect([button('Replace').disabled, button('Replace all').disabled, button('Next match').disabled]).toEqual([true, true, true]);
+    next();
+    fireEvent.keyDown(replaceBox(), { key: 'Enter' });
+    await worked();
+    expect([active(), sheet.canUndo]).toEqual([`${DC}:${CODE}`, false]);
+    expect(SameThreadWorker.made.flatMap(({ posted }) => posted)).toEqual([]);
+    await seek('(sands)');
+    expect(findBox().hasAttribute('aria-invalid')).toBe(false);
+    expect(count()).toBe('0 of 1');
+  });
+
+  it('never marks the find box for plain text, or for no text', async () => {
+    shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: '(sands' } });
+    expect(findBox().hasAttribute('aria-invalid')).toBe(false);
+    asPattern();
+    await seek('');
+    expect([findBox().hasAttribute('aria-invalid'), count()]).toEqual([false, '']);
+  });
+
+  it('counts no cell for a pattern that matches nothing at all', async () => {
+    shown();
+    open();
+    asPattern();
+    await seek('^');
+    expect([count(), lit(), button('Replace all').disabled, findBox().hasAttribute('aria-invalid')]).toEqual(['0 of 0', [], true, false]);
+  });
+
+  it('gives the worker the cells once, and again only when the sheet has changed', async () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    await seek('Sands');
+    await seek('Sand');
+    act(() => {
+      sheet.edit([{ row: GS, column: NAME, value: 'Golden Beach' }]);
+    });
+    await worked();
+    const [worker] = SameThreadWorker.made;
+    expect(SameThreadWorker.made).toHaveLength(1);
+    expect(worker?.posted.map(({ load }) => load?.cells[GS]?.[NAME])).toEqual(['Golden Sands', undefined, 'Golden Beach']);
+    expect(lit()).toEqual([`${PR}:${NAME}`]);
+  });
+
+  it('marks the find box when the worker has been on the pattern for two seconds, finds nothing, and looks again with a new worker', async () => {
+    stalling('search');
+    shown();
+    open();
+    asPattern();
+    vi.useFakeTimers();
+    fireEvent.input(findBox(), { target: { value: 'sands' } });
+    await pass(1999);
+    expect([findBox().hasAttribute('aria-invalid'), SameThreadWorker.made.map(({ terminated }) => terminated)]).toEqual([false, [false]]);
+    await pass(1);
+    expect([findBox().getAttribute('aria-invalid'), count(), lit(), button('Replace all').disabled]).toEqual(['true', '0 of 0', [], true]);
+    expect(SameThreadWorker.made.map(({ terminated }) => terminated)).toEqual([true]);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    await seek('sand');
+    expect([findBox().hasAttribute('aria-invalid'), count(), SameThreadWorker.made.length]).toEqual([false, '0 of 1', 2]);
+  });
+
+  it('goes to the first match with Return pressed before the worker has answered', async () => {
+    shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: 'S[a-z]+s' } });
+    next();
+    next();
+    expect(active()).toBe(`${DC}:${CODE}`);
+    await worked();
+    expect([active(), count()]).toEqual([`${GS}:${NAME}`, '1 of 2']);
+  });
+
+  it('shows the deleted rows she has hidden when one of them holds a match', async () => {
+    shown();
+    select(GS, NAME);
+    fireEvent.click(tool('Delete row'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 1 deleted row' }));
+    open();
+    asPattern();
+    await seek('Rockley');
+    expect(screen.queryByRole('button', { name: 'Show 1 deleted row' })).not.toBeNull();
+    await seek('G[a-z]+ Sands');
+    await worked();
+    expect([screen.queryByRole('button', { name: 'Hide 1 deleted row' }) !== null, count()]).toEqual([true, '0 of 1']);
+  });
+
+  it('replaces the match she is on with what the pattern captured, and goes to the next', async () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    lookIn('Name');
+    await seek('^(\\w+) (\\w+)$', '$2, $1');
+    next();
+    await worked();
+    fireEvent.click(button('Replace'));
+    await worked();
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME), active()]).toEqual(['Cliffs, Devon', 'Golden Sands', `${GS}:${NAME}`]);
+  });
+
+  it('replaces every match with what the pattern captured in each, in one step', async () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    lookIn('Name');
+    await seek('^(\\w+) (\\w+)$', '$2, $1');
+    fireEvent.click(button('Replace all'));
+    await worked();
+    expect([sheet.value(DC, NAME), sheet.value(GS, NAME), sheet.value(RP, NAME), replaced()]).toEqual(['Cliffs, Devon', 'Sands, Golden', 'Park, Rockley', undefined]);
+    act(() => {
+      sheet.undo();
+    });
+    expect([sheet.value(DC, NAME), sheet.canUndo]).toEqual(['Devon Cliffs', false]);
+  });
+
+  it('replaces every match with Replace all pressed before the worker has answered the search, and only once for two presses', async () => {
+    const sheet = shown();
+    open();
+    asPattern();
+    fireEvent.input(findBox(), { target: { value: 'S[a-z]+s' } });
+    fireEvent.input(replaceBox(), { target: { value: '<$&>' } });
+    fireEvent.click(button('Next match'), { detail: 1 });
+    await worked();
+    fireEvent.click(button('Replace all'));
+    fireEvent.click(button('Replace all'));
+    await worked();
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME)]).toEqual(['Golden <Sands>', 'Primrose Valley (<Sands>)']);
+    act(() => {
+      sheet.undo();
+    });
+    expect([sheet.value(GS, NAME), sheet.canUndo]).toEqual(['Golden Sands', false]);
+  });
+
+  it('changes no cell when the worker has been on a Replace all for two seconds, leaves nothing to undo, and marks the find box', async () => {
+    stalling('replace');
+    const sheet = shown();
+    open();
+    asPattern();
+    await seek('S[a-z]+s', 'Bay');
+    expect(count()).toBe('0 of 2');
+    vi.useFakeTimers();
+    fireEvent.click(button('Replace all'));
+    await pass(2000);
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.canUndo]).toEqual(['Golden Sands', 'Primrose Valley (Sands)', false]);
+    expect([findBox().getAttribute('aria-invalid'), count(), SameThreadWorker.made.map(({ terminated }) => terminated)]).toEqual(['true', '0 of 0', [true]]);
+  });
+
+  it('changes no cell with an answer to a replacement that arrives after she has changed the sheet', async () => {
+    stalling('replace');
+    const sheet = shown();
+    open();
+    asPattern();
+    await seek('S[a-z]+s', 'Bay');
+    fireEvent.click(button('Replace all'));
+    await worked();
+    const [worker] = SameThreadWorker.made;
+    const asked = worker?.posted.at(-1);
+    expect(asked).toMatchObject({ kind: 'replace', targets: [{ row: GS, column: NAME }, { row: PR, column: NAME }] });
+    act(() => {
+      sheet.edit([{ row: DC, column: NAME, value: 'Dorset Cliffs' }]);
+    });
+    worker?.says({ kind: 'replaced', id: asked?.id as number, values: ['Golden Bay', 'Primrose Valley (Bay)'] });
+    await worked();
+    expect([sheet.value(GS, NAME), sheet.value(PR, NAME), sheet.value(DC, NAME)]).toEqual(['Golden Sands', 'Primrose Valley (Sands)', 'Dorset Cliffs']);
+  });
+
+  it('writes a dollar and a digit as they are typed when she replaces plain text', () => {
+    const sheet = shown();
+    open();
+    fireEvent.input(findBox(), { target: { value: 'Golden' } });
+    fireEvent.input(replaceBox(), { target: { value: '$& $1' } });
+    fireEvent.click(button('Replace all'));
+    expect(sheet.value(GS, NAME)).toBe('$& $1 Sands');
   });
 });
 

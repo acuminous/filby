@@ -136,7 +136,9 @@
 - operation: ADD_ENTITY
   name: Park Map Pin
   fields:
-    Park Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
     Marker:
       type: JSONB
       nullable: false
@@ -168,8 +170,12 @@
 - operation: ADD_ENTITY
   name: Park Amenity
   fields:
-    Park Code: TEXT
-    Amenity Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
+    Amenity Code:
+      type: TEXT
+      references: Amenity@1
   key:
     - Park Code
     - Amenity Code
@@ -190,7 +196,9 @@
 - operation: ADD_ENTITY
   name: Beach Tide
   fields:
-    Beach Code: TEXT
+    Beach Code:
+      type: TEXT
+      references: Beach@1
     At: TIMESTAMP WITH TIME ZONE
     Tide:
       type: Tide
@@ -206,8 +214,12 @@
 - operation: ADD_ENTITY
   name: Beach Route
   fields:
-    Park Code: TEXT
-    Beach Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
+    Beach Code:
+      type: TEXT
+      references: Beach@1
     Name: TEXT
     Distance Metres:
       type: INTEGER
@@ -223,7 +235,9 @@
 - operation: ADD_ENTITY
   name: Park Season
   fields:
-    Park Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
     Customer Type: Customer Type
     Current Season Start:
       type: DATE
@@ -241,43 +255,6 @@
     park_season_next_order: (next_season_start IS NULL OR next_season_start < next_season_end)
 
 - operation: ADD_ENTITY
-  name: Park Offer
-  fields:
-    Park Code: TEXT
-    Model Code: TEXT
-    Year: INTEGER
-    Offer Type:
-      type: Offer Type
-      nullable: false
-    Offer Price:
-      type: NUMERIC(10,2)
-      json: string
-    Discount Percent:
-      type: NUMERIC(5,2)
-      json: number
-    Discount Amount:
-      type: NUMERIC(10,2)
-      json: string
-  key:
-    - Park Code
-    - Model Code
-    - Year
-  checks:
-    park_offer_value: >-
-      (offer_type = 'Offer Price' AND offer_price IS NOT NULL AND discount_percent IS NULL AND discount_amount IS NULL)
-      OR (offer_type = 'Percent Off' AND discount_percent IS NOT NULL AND offer_price IS NULL AND discount_amount IS NULL)
-      OR (offer_type = 'Amount Off' AND discount_amount IS NOT NULL AND offer_price IS NULL AND discount_percent IS NULL)
-
-- operation: ADD_ENTITY
-  name: Park Model
-  fields:
-    Park Code: TEXT
-    Model Code: TEXT
-  key:
-    - Park Code
-    - Model Code
-
-- operation: ADD_ENTITY
   name: Manufacturer
   fields:
     Code: TEXT
@@ -293,6 +270,7 @@
     Code: TEXT
     Manufacturer Code:
       type: TEXT
+      references: Manufacturer@1
       nullable: false
     Name:
       type: TEXT
@@ -327,11 +305,58 @@
     - Code
 
 - operation: ADD_ENTITY
+  name: Park Model
+  fields:
+    Park Code:
+      type: TEXT
+      references: Park@1
+    Model Code:
+      type: TEXT
+      references: Model@1
+  key:
+    - Park Code
+    - Model Code
+
+- operation: ADD_ENTITY
+  name: Park Offer
+  fields:
+    Park Code: TEXT
+    Model Code: TEXT
+    Year: INTEGER
+    Offer Type:
+      type: Offer Type
+      nullable: false
+    Offer Price:
+      type: NUMERIC(10,2)
+      json: string
+    Discount Percent:
+      type: NUMERIC(5,2)
+      json: number
+    Discount Amount:
+      type: NUMERIC(10,2)
+      json: string
+  key:
+    - Park Code
+    - Model Code
+    - Year
+  references:
+    - entity: Park Model@1
+      on:
+        Park Code: Park Code
+        Model Code: Model Code
+  checks:
+    park_offer_value: >-
+      (offer_type = 'Offer Price' AND offer_price IS NOT NULL AND discount_percent IS NULL AND discount_amount IS NULL)
+      OR (offer_type = 'Percent Off' AND discount_percent IS NOT NULL AND offer_price IS NULL AND discount_amount IS NULL)
+      OR (offer_type = 'Amount Off' AND discount_amount IS NOT NULL AND offer_price IS NULL AND discount_percent IS NULL)
+
+- operation: ADD_ENTITY
   name: Accessory
   fields:
     Code: TEXT
     Model Code:
       type: TEXT
+      references: Model@1
       nullable: false
     Name:
       type: TEXT
@@ -353,7 +378,9 @@
 - operation: ADD_ENTITY
   name: Grade Attribute
   fields:
-    Grade Code: Grade Code
+    Grade Code:
+      type: Grade Code
+      references: Grade@1
     Attribute: Attribute
   key:
     - Grade Code
@@ -364,8 +391,11 @@
   fields:
     Grade Code:
       type: Grade Code
+      references: Grade@1
       nullable: false
-    Model Code: TEXT
+    Model Code:
+      type: TEXT
+      references: Model@1
     Year: INTEGER
   key:
     - Model Code
@@ -374,7 +404,9 @@
 - operation: ADD_ENTITY
   name: Price
   fields:
-    Model Code: TEXT
+    Model Code:
+      type: TEXT
+      references: Model@1
     Year: INTEGER
     List Price:
       type: NUMERIC(10,2)

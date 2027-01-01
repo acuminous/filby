@@ -3,7 +3,9 @@
   name: Park Season
   version: 2
   fields:
-    Park Code: TEXT
+    Park Code:
+      type: TEXT
+      references: Park@1
     Customer Type: Customer Type
     Year: INTEGER
     Opens:

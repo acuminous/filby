@@ -58,6 +58,165 @@ Rule: Find matches the case she types, until she says that case does not matter
         Then the name of RI reads Skeggy
         And the town of RI reads Skeggy
 
+Rule: She says whether what she types is text or a regular expression, and to begin with it is text
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: Text is looked for as she typed it
+
+        When she looks for Road|Drive
+        Then the find bar reads 0 of 0
+
+    Scenario: A regular expression finds every cell it matches
+
+        When she looks for the regular expression Road|Drive
+        Then the find bar reads 0 of 7
+        And the address of CT is lit as a match
+        And the address of SS is lit as a match
+
+    Scenario: A regular expression matches the case she types, until she says that case does not matter
+
+        When she looks for the regular expression ^[a-z]+ road$
+        Then the find bar reads 0 of 0
+        When she stops matching case
+        Then the find bar reads 0 of 4
+        And the address of CT is lit as a match
+        But the address of PV is not lit
+
+    Scenario: Each value of a list is matched by itself
+
+        When she looks for the regular expression ^Dunure
+        Then the find bar reads 0 of 2
+        And the address of CT is lit as a match
+        And the also_known_as of CT is lit as a match
+
+    Scenario: On [Computer], [Keys] changes between text and a regular expression
+
+        Given her computer is [Computer]
+        When she looks for Road|Drive
+        And she presses [Keys]
+        Then the find bar reads 0 of 7
+        When she presses [Keys]
+        Then the find bar reads 0 of 0
+
+        Where:
+            Computer     | Keys
+            a Mac        | Control with R
+            a Windows PC | Alt with R
+
+Rule: A regular expression that cannot be read is marked, and finds nothing
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: A bracket left open
+
+        When she looks for the regular expression (Road
+        Then the expression is marked as one that cannot be read
+        And the find bar reads 0 of 0
+        And she cannot replace
+        When she looks for the regular expression (Road)
+        Then the expression is not marked
+        And the find bar reads 0 of 5
+
+    Scenario: The same characters are not marked when they are text
+
+        When she looks for (Road
+        Then the expression is not marked
+        And the find bar reads 0 of 0
+
+Rule: A cell is a match only where a regular expression matches some of its text
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: The start of every value is not a match
+
+        When she looks for the regular expression ^
+        Then the find bar reads 0 of 0
+        And she cannot replace
+
+    Scenario: An expression that matches some text or none is replaced only where it matches some
+
+        When she looks for the regular expression x*
+        Then the find bar reads 0 of 1
+        When she enters ks as the replacement
+        And she replaces every match
+        Then the town of DC reads Eksmouth
+
+Rule: A regular expression that takes too long does not hold her up, and finds nothing
+
+    Background:
+
+        Given she has added Park
+        And she has changed the address of CT to Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch
+
+    Scenario: She goes on working while it is looked for
+
+        When she looks for the regular expression ^(\w+\s?)+;$
+        And she enters Lane as the replacement
+        And she presses Escape
+        Then find has closed
+
+    Scenario: It finds nothing, and the next expression is looked for as usual
+
+        When she looks for the regular expression Road
+        Then the find bar reads 0 of 4
+        When she looks for the regular expression ^(\w+\s?)+;$
+        Then the find bar reads 0 of 0
+        When she looks for the regular expression Road
+        Then the find bar reads 0 of 4
+
+Rule: The page leaves every regular expression to a worker, and works out only text itself
+
+    Scenario: Finding, going to a match, replacing it and replacing every match
+
+        Given she has added Park
+        And the page notes each pattern that it works out itself
+        When she looks for Dunure
+        Then the find bar reads 0 of 2
+        And the page has worked out Dunure itself
+        When she looks for the regular expression Qu[e]bec|N[a]pier
+        And she presses Return
+        Then she is on the address of GS
+        When she enters Lane as the replacement
+        And she replaces the match she is on
+        Then the address of GS reads Lane Road
+        When she replaces every match
+        Then the address of RP reads Lane Road
+        But the page has not worked out Qu[e]bec|N[a]pier itself
+
+Rule: The replacement for a regular expression can hold what the expression captured
+
+    Background:
+
+        Given she has added Park
+
+    Scenario: [Replacement] is written with what was captured from each match
+
+        When she looks for the regular expression ^(\w+) (Road)$
+        And she enters [Replacement] as the replacement
+        And she replaces every match
+        Then the address of CT reads [Dunure Road]
+        And the address of GS reads [Quebec Road]
+        And the address of PV reads Primrose Valley Road
+
+        Where:
+            Replacement | Dunure Road       | Quebec Road
+            $2, $1      | Road, Dunure      | Road, Quebec
+            $& North    | Dunure Road North | Quebec Road North
+
+    Scenario: The replacement for text is written as she typed it
+
+        When she looks for Dunure Road
+        And she enters $& and $1 as the replacement
+        And she replaces every match
+        Then the address of CT reads $& and $1
+
 Rule: She chooses the columns to look in, and to begin with they are the columns she can see
 
     Background:

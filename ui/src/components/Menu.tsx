@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, CircleAlert, ChevronRight, Layers, Layers2, List, PanelLeftClose, PanelLeftOpen, RadioTower, Rocket, Server as ServerIcon, Sheet, Table2, TriangleAlert } from 'lucide-preact';
+import { ChevronDown, CircleAlert, ChevronRight, Layers, Layers2, List, PanelLeftClose, PanelLeftOpen, Pencil, RadioTower, Rocket, Server as ServerIcon, Sheet, Table2, TriangleAlert } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 
 import { worstOf } from '../hookStatus';
@@ -28,6 +28,7 @@ export function Menu({ servers, viewed, section }: Props) {
     if (viewed) chosen.value = { ...chosen.value, [viewed.id]: true };
   }, [viewed?.id]);
   const isOpen = (server: Server) => chosen.value[server.id] ?? server.id === viewed?.id;
+  const editing = useSignal<Record<string, boolean>>({});
   const accounts = useAccounts(servers);
   if (isCollapsed()) {
     return (
@@ -55,6 +56,7 @@ export function Menu({ servers, viewed, section }: Props) {
           return (
             <section key={space} class="space" aria-label={space}>
               <h2>{space}</h2>
+              {members[0]?.workbook && <Edit server={members[0]} open={editing.value[space] ?? true} current={members[0].id === viewed?.id && section === 'workbook'} onToggle={(open) => (editing.value = { ...editing.value, [space]: open })} />}
               {entries}
             </section>
           );
@@ -67,6 +69,36 @@ export function Menu({ servers, viewed, section }: Props) {
         <SignInAgain servers={servers} />
       </div>
     </aside>
+  );
+}
+
+function Edit({ server, open, current, onToggle }: { server: Server; open: boolean; current: boolean; onToggle: (open: boolean) => void }) {
+  const [session] = useDrivers([server]);
+  if (session?.state.status !== 'ready' || !session.state.user) return null;
+  return <Editing server={server} open={open} current={current} onToggle={onToggle} />;
+}
+
+function Editing({ server, open, current, onToggle }: { server: Server; open: boolean; current: boolean; onToggle: (open: boolean) => void }) {
+  const lists = useLists(server.id);
+  if (lists.status !== 'ready' || latest(lists.data.entities).length === 0) return null;
+  return (
+    <div>
+      <button type="button" class="edit" aria-expanded={open} onClick={() => onToggle(!open)}>
+        <Pencil size={18} aria-hidden="true" />
+        <span>Edit</span>
+        {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+      </button>
+      {open && (
+        <ul aria-label="Edit">
+          <li>
+            <a href={workbookPath(server.id)} aria-current={current ? 'page' : undefined}>
+              <Sheet size={18} aria-hidden="true" />
+              <span>Workbook</span>
+            </a>
+          </li>
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -92,7 +124,7 @@ function Entry({ server, open, current, onToggle }: { server: Server; open: bool
         {marker && <span class="sr-only">{MARKERS[marker]}</span>}
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
-      {open && <Kinds server={server} current={current} trouble={trouble} releases={releases} signedIn={Boolean(user)} />}
+      {open && <Kinds server={server} current={current} trouble={trouble} releases={releases} />}
     </div>
   );
 }
@@ -128,7 +160,7 @@ function Sign({ kind, size }: { kind: keyof typeof MARKERS; size: number }) {
   return <Icon size={size} strokeWidth={2.2} aria-hidden="true" />;
 }
 
-function Kinds({ server, current, trouble, releases, signedIn }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined; signedIn: boolean }) {
+function Kinds({ server, current, trouble, releases }: { server: Server; current: Section | undefined; trouble: boolean; releases: ReleasesMarker | undefined }) {
   const lists = useLists(server.id);
   const counts = lists.status === 'ready' && { projections: latest(lists.data.projections).length, entities: latest(lists.data.entities).length, enums: lists.data.enums.length, hooks: lists.data.hooks.length };
   const item = (kind: Kind) => {
@@ -145,14 +177,6 @@ function Kinds({ server, current, trouble, releases, signedIn }: { server: Serve
   };
   return (
     <ul aria-label={server.environment}>
-      {server.workbook && signedIn && counts && counts.entities > 0 && (
-        <li>
-          <a href={workbookPath(server.id)} aria-current={current === 'workbook' ? 'page' : undefined}>
-            <Sheet size={18} aria-hidden="true" />
-            <span>Workbook</span>
-          </a>
-        </li>
-      )}
       {BEFORE_RELEASES.map(item)}
       {server.driver && (
         <li>

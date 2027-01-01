@@ -46,6 +46,7 @@ export default class TestFilby extends Filby {
     await tx.query('DELETE FROM fby_change_set');
     await tx.query('DELETE FROM fby_projection_entity');
     await tx.query('DELETE FROM fby_projection');
+    await tx.query('DELETE FROM fby_entity_reference');
     await tx.query('DELETE FROM fby_entity');
     await tx.query('DELETE FROM fby_enum');
   }

@@ -1,5 +1,5 @@
 import { HttpError, decode } from '../handler.js';
-import { STRING, INTEGER, CACHE_CONTROL_HEADERS, PROJECTION_REFERENCE, object, response, errorResponse } from '../openapi.js';
+import { STRING, INTEGER, CACHE_CONTROL_HEADERS, ENTITY_REFERENCE, PROJECTION_REFERENCE, object, response, errorResponse } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 
 const ENTITY_PATH = /^\/entities\/([^/]+)\/v(\d+)$/;
@@ -49,10 +49,13 @@ const schemas = {
     description: DESCRIPTION,
     fields: { type: 'array', items: { $ref: '#/components/schemas/EntityField' } },
     checks: { type: 'array', items: { $ref: '#/components/schemas/EntityCheck' } },
+    references: { type: 'array', items: { $ref: '#/components/schemas/EntityFieldReference' } },
+    referencedBy: { type: 'array', items: { $ref: '#/components/schemas/EntityFieldReference' } },
     projections: { type: 'array', items: { $ref: '#/components/schemas/ProjectionReference' } },
   }),
   EntityField: object({ name: STRING, type: STRING, json: { enum: ['string', 'number', null] }, key: BOOLEAN, nullable: BOOLEAN, since: { type: ['integer', 'null'] } }),
   EntityCheck: object({ name: STRING, expression: STRING }),
+  EntityFieldReference: object({ entity: ENTITY_REFERENCE, on: { type: 'array', items: object({ field: STRING, key: STRING }) } }),
   ProjectionReference: PROJECTION_REFERENCE,
 };
 
@@ -66,9 +69,15 @@ async function getEntity(filby, [, name, version]) {
     const entity = await findEntity(tx, decode(name, 'entity'), Number(version));
     const { rows: fields } = await tx.query(sql.entities.listFields, [entity.id]);
     const { rows: checks } = await tx.query(sql.entities.listChecks, [entity.id]);
+    const { rows: references } = await tx.query(sql.entities.listReferences, [entity.id]);
+    const { rows: referencedBy } = await tx.query(sql.entities.listReferencedBy, [entity.id]);
     const { rows: projections } = await tx.query(sql.entities.listProjections, [entity.id]);
-    return { name: entity.name, version: entity.version, description: entity.description, fields, checks, projections };
+    return { name: entity.name, version: entity.version, description: entity.description, fields, checks, references: references.map(toReference), referencedBy: referencedBy.map(toReference), projections };
   });
+}
+
+function toReference({ name, version, fields, keys }) {
+  return { entity: { name, version }, on: fields.map((field, position) => ({ field, key: keys[position] })) };
 }
 
 async function findEntity(tx, name, version) {

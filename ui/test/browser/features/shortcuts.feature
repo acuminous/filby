@@ -57,38 +57,40 @@ Rule: Each shortcut is written with the keys of her computer
         Given her computer is a Mac
         When she asks for the keyboard shortcuts
         Then they include
-        ----------------------------------
-        Shortcut         | Keys
-        Edge of the data | ⌘ ↑ ↓ ← →
-        Undo             | ⌘ Z
-        Redo             | ⇧ ⌘ Z or ⌘ Y
-        Clear            | Delete
-        Revert           | ⌥ Delete
-        Paste            | ⌘ V
-        New line         | ⌥ Return
-        Replace with     | ⇧ ⌘ H
-        Columns          | ⌥ ↓
-        Match case       | ⌃ C
-        ----------------------------------
+        ------------------------------------
+        Shortcut           | Keys
+        Edge of the data   | ⌘ ↑ ↓ ← →
+        Undo               | ⌘ Z
+        Redo               | ⇧ ⌘ Z or ⌘ Y
+        Clear              | Delete
+        Revert             | ⌥ Delete
+        Paste              | ⌘ V
+        New line           | ⌥ Return
+        Replace with       | ⇧ ⌘ H
+        Columns            | ⌥ ↓
+        Match case         | ⌃ C
+        Regular expression | ⌃ R
+        ------------------------------------
 
     Scenario: On a Windows PC they are the words on its keys
 
         Given her computer is a Windows PC
         When she asks for the keyboard shortcuts
         Then they include
-        -----------------------------------------------
-        Shortcut         | Keys
-        Edge of the data | Ctrl ↑ ↓ ← →
-        Undo             | Ctrl Z
-        Redo             | Ctrl Y or Ctrl Shift Z
-        Clear            | Del or Backspace
-        Revert           | Alt Del or Alt Backspace
-        Paste            | Ctrl V
-        New line         | Alt Enter
-        Replace with     | Ctrl H
-        Columns          | Alt ↓
-        Match case       | Alt C
-        -----------------------------------------------
+        -------------------------------------------------
+        Shortcut           | Keys
+        Edge of the data   | Ctrl ↑ ↓ ← →
+        Undo               | Ctrl Z
+        Redo               | Ctrl Y or Ctrl Shift Z
+        Clear              | Del or Backspace
+        Revert             | Alt Del or Alt Backspace
+        Paste              | Ctrl V
+        New line           | Alt Enter
+        Replace with       | Ctrl H
+        Columns            | Alt ↓
+        Match case         | Alt C
+        Regular expression | Alt R
+        -------------------------------------------------
 
 Rule: The key for Revert puts back what she has selected
 
