@@ -83,14 +83,6 @@
     - None
 
 - operation: ADD_ENUM
-  name: VAT Code
-  values:
-    - Standard
-    - Holiday Caravan
-    - Residential Caravan
-    - Family Attraction
-
-- operation: ADD_ENUM
   name: Offer Type
   values:
     - Offer Price
@@ -102,6 +94,20 @@
   values:
     - High
     - Low
+
+- operation: ADD_ENTITY
+  name: VAT Rate
+  fields:
+    Code: TEXT
+    Name:
+      type: TEXT
+      nullable: false
+    Rate:
+      type: NUMERIC(5,2)
+      json: number
+      nullable: false
+  key:
+    - Code
 
 - operation: ADD_ENTITY
   name: Park
@@ -162,7 +168,8 @@
       type: Charge
       nullable: false
     VAT Code:
-      type: VAT Code
+      type: TEXT
+      references: VAT Rate@1
       nullable: false
   key:
     - Code
@@ -296,7 +303,8 @@
       type: BOOLEAN
       nullable: false
     VAT Code:
-      type: VAT Code
+      type: TEXT
+      references: VAT Rate@1
       nullable: false
     Description:
       type: TEXT
@@ -415,20 +423,6 @@
   key:
     - Model Code
     - Year
-
-- operation: ADD_ENTITY
-  name: VAT Rate
-  fields:
-    Code: TEXT
-    Name:
-      type: TEXT
-      nullable: false
-    Rate:
-      type: NUMERIC(5,2)
-      json: number
-      nullable: false
-  key:
-    - Code
 
 - operation: ADD_PROJECTION
   name: Amenities
@@ -705,7 +699,7 @@
 
 - operation: ADD_PROJECTION
   name: VAT Rates
-  description: Standard, reduced and temporary family attraction VAT rates
+  description: Standard, reduced, zero and temporary family attraction VAT rates
   root: VAT Rate@1
   order:
     - field: Code
