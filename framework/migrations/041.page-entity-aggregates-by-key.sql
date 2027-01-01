@@ -30,9 +30,11 @@ BEGIN
   WHERE entity_id = v_entity.id
     AND identity;
 
-  EXECUTE format($function$
-    CREATE OR REPLACE FUNCTION %I(p_change_set_id INTEGER) RETURNS TABLE (%s)
-    AS $body$
+  EXECUTE format(
+    'CREATE OR REPLACE FUNCTION %I(p_change_set_id INTEGER) RETURNS TABLE (%s) AS %L LANGUAGE sql STABLE',
+    v_entity.aggregate_function,
+    v_columns,
+    format($function$
       WITH specified_change_set AS (
         SELECT * FROM fby_change_set cs
         WHERE cs.id = p_change_set_id
@@ -56,8 +58,8 @@ BEGIN
       SELECT %s
       FROM aggregated a
       WHERE a.fby_action <> 'DELETE';
-    $body$ LANGUAGE sql STABLE
-  $function$, v_entity.aggregate_function, v_columns, v_keys, v_fields, v_entity.table_name, v_key_order, v_outputs);
+    $function$, v_keys, v_fields, v_entity.table_name, v_key_order, v_outputs)
+  );
 END;
 $$ LANGUAGE plpgsql;
 
