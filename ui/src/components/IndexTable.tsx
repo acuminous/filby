@@ -31,11 +31,7 @@ function openRow(event: MouseEvent) {
 type NameProps = { name: string; version: number; versions: number; href?: string };
 
 export function Name({ name, version, versions, href }: NameProps) {
-  const versioned = (
-    <>
-      {name} <span class="version">v{version}</span>
-    </>
-  );
+  const versioned = `${name} v${version}`;
   return (
     <>
       {href ? (
