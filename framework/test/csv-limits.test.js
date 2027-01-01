@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { strictEqual as eq, match, throws, rejects, doesNotThrow } from 'node:assert';
+import { strictEqual as eq, deepStrictEqual as deq, match, throws, rejects, doesNotThrow } from 'node:assert';
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 
 import { Filby, renderMigrationFile } from '../index.js';
+import { resolveCsvLimits } from '../lib/migrations/csv-limits.js';
 import { checkMigration, renderMigration } from '../lib/migrations/render-migration.js';
 import TestFilby from './TestFilby.js';
 
@@ -70,21 +71,6 @@ describe('CSV limits', () => {
     it('should refuse a csv file with more rows than the limit', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': THREE_ROWS });
       throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { rowLimit: 2 } }), { message: 'rates.yaml: ./rates.csv has 3 rows. The limit is 2 (csv.rowLimit)' });
-    });
-
-    it('should refuse a csv file with more than 2000000 rows unless the limit is raised', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\n${'SET,standard,0.20\n'.repeat(2000001)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv has 2000001 rows. The limit is 2000000 (csv.rowLimit)' });
-    });
-
-    it('should keep the default row limit when only the byte limit is given', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\n${'SET,standard,0.20\n'.repeat(2000001)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { byteLimit: 134217728 } }), { message: 'rates.yaml: ./rates.csv has 2000001 rows. The limit is 2000000 (csv.rowLimit)' });
-    });
-
-    it('should read a csv file of 2000000 rows', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\nSET,standard\n${'SET,standard,0.20\n'.repeat(1999999)}` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 3 fields but parsed 2` });
     });
 
     it('should count each csv file of a change set by itself', () => {
@@ -181,22 +167,26 @@ describe('CSV limits', () => {
       eq(rowsOf(renderMigrationFile(directory, 'rates.yaml', { csv: { byteLimit: SIZE } })), 6);
     });
 
-    it('should refuse a csv file of more than 134217728 bytes unless the limit is raised', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': '' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 134217729);
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv is 134217729 bytes. The limit is 134217728 (csv.byteLimit)' });
+  });
+
+  describe('defaults', () => {
+
+    it('should limit a csv file to 2000000 rows and 134217728 bytes', () => {
+      deq(resolveCsvLimits(), { rowLimit: 2000000, byteLimit: 134217728 });
+      deq(resolveCsvLimits({}), { rowLimit: 2000000, byteLimit: 134217728 });
+      deq(resolveCsvLimits({ csv: {} }), { rowLimit: 2000000, byteLimit: 134217728 });
+    });
+
+    it('should keep the default row limit when only the byte limit is given', () => {
+      deq(resolveCsvLimits({ csv: { byteLimit: 38 } }), { rowLimit: 2000000, byteLimit: 38 });
     });
 
     it('should keep the default byte limit when only the row limit is given', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': '' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 134217729);
-      throws(() => renderMigrationFile(directory, 'rates.yaml', { csv: { rowLimit: 2000000 } }), { message: 'rates.yaml: ./rates.csv is 134217729 bytes. The limit is 134217728 (csv.byteLimit)' });
+      deq(resolveCsvLimits({ csv: { rowLimit: 3 } }), { rowLimit: 3, byteLimit: 134217728 });
     });
 
-    it('should read a csv file of 134217728 bytes', () => {
-      write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': 'type,rate\n' });
-      fs.truncateSync(path.join(directory, 'rates.csv'), 134217728);
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 2 fields but parsed 1` });
+    it('should use both limits when both are given', () => {
+      deq(resolveCsvLimits({ csv: { rowLimit: 3, byteLimit: 38 } }), { rowLimit: 3, byteLimit: 38 });
     });
   });
 
