@@ -1,10 +1,10 @@
 import pipsqueak from 'pipsqueak';
-import { Client } from 'pg';
 import parseDuration from 'parse-duration';
 
 import { MIGRATION_LOCK_KEY } from '../migrations/run-migrations.js';
 import { toProjection } from '../mappers.js';
 import { sql } from '../database/sql.js';
+import { SessionClient } from '../database/session-client.js';
 
 class Notifier {
 
@@ -101,7 +101,7 @@ class Notifier {
   }
 
   async #startListener() {
-    const client = new Client(this.#config.database);
+    const client = new SessionClient(this.#config.database);
     this.#listener = client;
     client.on('notification', () => this.#poke());
     client.once('error', (error) => this.#onError({ error }));

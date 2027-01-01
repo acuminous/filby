@@ -72,7 +72,13 @@ function toDate(time: string | undefined): Date | null {
 
 export function createSessionStore(options: FactoryOptions = {}, environment: Environment = {}): PgSessionStore {
   const { table, connection } = configure(options);
-  const pool = environment.pool ?? new pg.Pool({ ...connection, ...(typeof environment.password === 'string' && environment.password.trim() !== '' && { password: environment.password }) }).on('error', (error) => console.error('The PostgreSQL session store lost a connection', error));
+  const pool =
+    environment.pool ??
+    new pg.Pool({ ...connection, ...(typeof environment.password === 'string' && environment.password.trim() !== '' && { password: environment.password }) })
+      .on('error', (error) => console.error('The PostgreSQL session store lost a connection', error))
+      .on('connect', (client) => {
+        client.query('SET datestyle = ISO').catch(() => {});
+      });
   let prepared: Promise<void> | undefined;
 
   async function prepare() {

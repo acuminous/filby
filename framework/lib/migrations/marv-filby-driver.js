@@ -4,11 +4,12 @@ import { promisify } from 'node:util';
 import marvPgDriver from 'marv-pg-driver';
 
 import { checkMigration } from './render-migration.js';
+import { SessionClient } from '../database/session-client.js';
 
 export const FILBY_MIGRATIONS = path.join(import.meta.dirname, '..', '..', 'migrations');
 
 export function marvFilbyDriver(config) {
-  const pgDriver = marvPgDriver({ connection: config.database });
+  const pgDriver = marvPgDriver({ connection: config.database, pg: { Client: SessionClient } });
   const run = promisify(pgDriver.runMigration);
 
   function getMigrations(cb) {
