@@ -203,7 +203,7 @@ describe('Projection design', () => {
       stubApi(production());
       renderAt('/production/projections/Parks%20(Detailed)/v3/design');
       expect((await boxes())['Park v1']).toEqual({
-        title: ['Park v1', 'root'],
+        title: ['Park v1'],
         sub: [],
         fields: [
           ['code', 'KEY', 'TEXT'],
@@ -225,8 +225,8 @@ describe('Projection design', () => {
       expect(found.amenity).toMatchObject({ title: ['amenity', 'lookup'], sub: ['Amenity v1', 'on code = amenity_code'] });
       expect(found.model).toMatchObject({ title: ['model', 'lookup'], sub: ['Model v2', 'on code = model_code'] });
       expect(found.offers).toMatchObject({ title: ['offers', 'since #11', 'nest'], sub: ['Park Offer v1', 'on park_code = park_code', 'and model_code = model_code'] });
-      expect(main().getByText('nest', { selector: '[aria-label=amenities] .chip' }).className).toBe('chip nest');
-      expect(main().getByText('lookup', { selector: '[aria-label=amenity] .chip' }).className).toBe('chip lookup');
+      expect(main().getByText('nest', { selector: '[aria-label=amenities] .chip' }).className).toBe('chip');
+      expect(main().getByText('lookup', { selector: '[aria-label=amenity] .chip' }).className).toBe('chip');
     });
 
     it('leaves the fields a nest or lookup joins on out of a level that carries every field', async () => {

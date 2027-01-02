@@ -1033,15 +1033,8 @@ dialog.confirm a.file svg {
 
 .structure {
   --line: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
-  --lookup: #6b4aa0;
   padding: 0.125rem 0.125rem 0.625rem;
   overflow-x: auto;
-}
-
-@media (prefers-color-scheme: dark) {
-  .structure {
-    --lookup: #b9a2e8;
-  }
 }
 
 .structure .node {
@@ -1138,18 +1131,6 @@ dialog.confirm a.file svg {
   font-size: 0.625rem;
   font-weight: 500;
   color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
-}
-
-.structure .chip.nest {
-  border-color: color-mix(in oklab, var(--color-info) 30%, transparent);
-  background: color-mix(in oklab, var(--color-info) 8%, var(--color-base-100));
-  color: var(--color-info);
-}
-
-.structure .chip.lookup {
-  border-color: color-mix(in oklab, var(--lookup) 30%, transparent);
-  background: color-mix(in oklab, var(--lookup) 8%, var(--color-base-100));
-  color: var(--lookup);
 }
 
 .structure .box .sub {

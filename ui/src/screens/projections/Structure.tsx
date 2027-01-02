@@ -40,7 +40,7 @@ function Box({ server, level: { kind, name, entity, on, since, fields, order, pa
         <div class="title">
           {name === undefined ? <a href={href}>{reads}</a> : <span class="mono">{name}</span>}
           {since !== null && <span class="since">since #{since}</span>}
-          <span class={`chip ${kind}`}>{kind}</span>
+          {kind !== 'root' && <span class="chip">{kind}</span>}
         </div>
         {name !== undefined && (
           <div class="sub">
