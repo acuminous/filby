@@ -43,6 +43,7 @@
     "coverage": "vitest run --coverage",
     "pretest:browser": "node ../scripts/database.js check && npm run drivers && npm run build",
     "test:browser": "playwright test --config test/browser/playwright.config.ts",
+    "record:tour": "node ../scripts/database.js check && node test/recordHolidayPark.js",
     "prestart": "npm run interface",
     "start": "node bin/filby-ui.js",
     "prepack": "npm run drivers && npm run build"
