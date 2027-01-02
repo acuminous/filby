@@ -9,6 +9,7 @@ export const addresses = {
   design: (environment: Environment, projection: Versioned) => `${addresses.projection(environment, projection)}/design`,
   documents: (environment: Environment, projection: Versioned, changeSet: number, filter: FieldValue) => `${addresses.projection(environment, projection)}/change-sets/${changeSet}?${query(filter)}`,
   entity: (environment: Environment, entity: Versioned) => `/${environment.id}/entities/${versioned(entity)}`,
+  entityDesign: (environment: Environment, entity: Versioned) => `${addresses.entity(environment, entity)}/design`,
   timeline: (environment: Environment, entity: Versioned, key: FieldValue) => `${addresses.entity(environment, entity)}?${query(key)}`,
   aggregate: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.entity(environment, entity)}/change-sets/${changeSet}?${query(key)}`,
   delta: (environment: Environment, entity: Versioned, changeSet: number, key: FieldValue) => `${addresses.aggregate(environment, entity, changeSet, key)}&fby_part=delta`,
