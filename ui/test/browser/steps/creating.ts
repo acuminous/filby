@@ -115,7 +115,7 @@ async function confirm(page: Page, button: string) {
 }
 
 function creator(page: Page) {
-  return page.getByRole('button', { name: 'Create change set', exact: true }).last();
+  return page.getByRole('button', { name: 'Create', exact: true }).and(page.locator('.create')).last();
 }
 
 function asked(page: Page) {

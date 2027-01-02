@@ -230,7 +230,7 @@ describe('checking a tab of the workbook', () => {
     expect(sheetOf(workbook(), 'Park').failureCount).toBe(1);
   });
 
-  it('checks a tab that is not on screen when it is asked to, as Create change set will', async () => {
+  it('checks a tab that is not on screen when it is asked to, as Create will', async () => {
     const { workbook } = await opened({ preprocess: (name) => answer({ failures: name === 'Park' ? [TOO_LONG] : [] }) });
     type(0, 1, 'Devon Cliffs Holiday Park');
     add('Beach');

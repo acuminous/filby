@@ -12,7 +12,7 @@ const MIGRATION = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices"'
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-const creator = () => screen.getByRole('button', { name: 'Create change set' }) as HTMLButtonElement;
+const creator = () => screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
 const dialogue = () => document.querySelector('dialog.workbook-create') as HTMLDialogElement | null;
 const shown = async () =>
   waitFor(() => {
@@ -115,9 +115,9 @@ describe('creating a change set from the workbook', () => {
     it('stays in reach when the workbook is maximised', async () => {
       await worked();
       fireEvent.click(screen.getByRole('button', { name: 'Maximise' }));
-      expect(screen.getAllByRole('button', { name: 'Create change set' }).map((button) => button.parentElement?.className)).toEqual(['acts', 'workbook-tabs']);
+      expect(screen.getAllByRole('button', { name: 'Create' }).map((button) => button.parentElement?.className)).toEqual(['acts', 'workbook-tabs']);
       fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-      expect(screen.getAllByRole('button', { name: 'Create change set' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Create' })).toHaveLength(1);
     });
   });
 
