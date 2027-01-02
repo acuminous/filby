@@ -18,7 +18,9 @@ export type EntitySummary = Reference & { description: string | null };
 
 export type EntityField = { name: string; type: string; json?: 'string' | 'number' | null; key: boolean; nullable: boolean; since: number | null };
 
-export type EntityDeclaration = EntitySummary & { fields: EntityField[]; checks: { name: string; expression: string }[]; projections: Reference[] };
+export type EntityReference = { entity: Reference; on: { field: string; key: string }[] };
+
+export type EntityDeclaration = EntitySummary & { fields: EntityField[]; checks: { name: string; expression: string }[]; references?: EntityReference[]; referencedBy?: EntityReference[]; projections: Reference[] };
 
 export type EnumDeclaration = { name: string; declaredName?: string; values: { value: string; since: number | null }[] };
 
