@@ -306,11 +306,11 @@ describe('the box that edits a list of an enum', () => {
   it('keeps a value the enum does not list where a paste put one, marked, until it is changed', () => {
     const sheet = shown();
     sheet.paste({ rows: [AYR], column: SURFACES }, [['{Sandy,Mud}']]);
-    expect(sheet.failure(AYR, SURFACES)?.message).toBe('"Mud" is not one of Sandy, Shingle, Rocky, Sand, with shells');
+    expect(sheet.failure(AYR, SURFACES)?.message).toBe("Surfaces '{Sandy,Mud}' has a value that is not one of Sandy, Shingle, Rocky, Sand, with shells.");
     open(AYR, SURFACES);
     expect([options(2), value(2).getAttribute('aria-invalid')]).toEqual([['Mud', 'Sandy', 'Shingle', 'Rocky', 'Sand, with shells'], 'true']);
     done();
-    expect(inBox().getByRole('alert').textContent).toBe('"Mud" is not one of Sandy, Shingle, Rocky, Sand, with shells');
+    expect(inBox().getByRole('alert').textContent).toBe("Surfaces '{Sandy,Mud}' has a value that is not one of Sandy, Shingle, Rocky, Sand, with shells.");
     fireEvent.change(value(2), { target: { value: 'Rocky' } });
     expect(inBox().queryByRole('alert')).toBeNull();
     done();

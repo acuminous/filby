@@ -147,7 +147,7 @@ describe('cells', () => {
     ]);
     expect(sheet.value(DC, GRADE)).toBe('A');
     expect(sheet.value(GS, GRADE)).toBe('C');
-    expect(change.refused).toEqual([{ row: DC, column: GRADE, reason: 'enum', message: '"D" is not one of A, B, C' }]);
+    expect(change.refused).toEqual([{ row: DC, column: GRADE, reason: 'enum', message: "Grade 'D' is not one of A, B, C." }]);
     expect(sheet.failureCount).toBe(0);
   });
 
@@ -156,7 +156,7 @@ describe('cells', () => {
     const change = sheet.edit([{ row: DC, column: GRADE, value: 'D' }], 'pasted');
     expect(change.refused).toEqual([]);
     expect(sheet.value(DC, GRADE)).toBe('D');
-    expect(sheet.failure(DC, GRADE)).toEqual({ kind: 'enum', message: '"D" is not one of A, B, C' });
+    expect(sheet.failure(DC, GRADE)).toEqual({ kind: 'enum', message: "Grade 'D' is not one of A, B, C." });
     expect(sheet.failureCount).toBe(1);
     sheet.edit([{ row: DC, column: GRADE, value: 'B' }]);
     expect(sheet.failure(DC, GRADE)).toBeUndefined();
@@ -280,7 +280,7 @@ describe('rows', () => {
     expect(sheet.status(GS)).toBe('inForce');
     expect(sheet.status(row)).toBe('added');
     expect(change.rows).toEqual(new Set([row, GS]));
-    expect(sheet.failure(row, CODE)).toEqual({ kind: 'duplicate', message: 'Another row has this key' });
+    expect(sheet.failure(row, CODE)).toEqual({ kind: 'duplicate', message: "Code 'GS' with Season '2026' is in more than one row of this change set." });
     expect(sheet.failure(GS, SEASON)?.kind).toBe('duplicate');
     expect(sheet.failure(GS, NAME)).toBeUndefined();
     expect(sheet.failureCount).toBe(4);
@@ -603,10 +603,10 @@ describe('the checks the browser can make', () => {
     const sheet = loadedSheet();
     const row = added(sheet, DC, { [CODE]: 'DC', [SEASON]: '2026' });
     expect(sheet.check()).toEqual([
-      { row: DC, column: CODE, failure: { kind: 'duplicate', message: 'Another row has this key' } },
-      { row: DC, column: SEASON, failure: { kind: 'duplicate', message: 'Another row has this key' } },
-      { row, column: CODE, failure: { kind: 'duplicate', message: 'Another row has this key' } },
-      { row, column: SEASON, failure: { kind: 'duplicate', message: 'Another row has this key' } },
+      { row: DC, column: CODE, failure: { kind: 'duplicate', message: "Code 'DC' with Season '2026' is in more than one row of this change set." } },
+      { row: DC, column: SEASON, failure: { kind: 'duplicate', message: "Code 'DC' with Season '2026' is in more than one row of this change set." } },
+      { row, column: CODE, failure: { kind: 'duplicate', message: "Code 'DC' with Season '2026' is in more than one row of this change set." } },
+      { row, column: SEASON, failure: { kind: 'duplicate', message: "Code 'DC' with Season '2026' is in more than one row of this change set." } },
     ]);
   });
 
@@ -615,7 +615,7 @@ describe('the checks the browser can make', () => {
     const row = added(sheet, DC, { [CODE]: 'NQ' });
     expect(sheet.failed()).toEqual([]);
     expect(sheet.failure(row, SEASON)).toBeUndefined();
-    expect(sheet.check()).toEqual([{ row, column: SEASON, failure: { kind: 'nullKey', message: 'Season is empty' } }]);
+    expect(sheet.check()).toEqual([{ row, column: SEASON, failure: { kind: 'nullKey', message: 'Season needs a value.' } }]);
   });
 
   it('finds a value outside the list of an enum, and text that is not valid JSON', () => {

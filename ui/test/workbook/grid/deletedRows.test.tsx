@@ -14,7 +14,7 @@ const PARKS = [
   { Code: 'RP', Season: 2026, Name: 'Rockley Park', Grade: 'C', Price: '7.00' },
   { Code: 'TB', Season: 2026, Name: 'Thorpe Park', Grade: 'B', Price: '6.00' },
 ];
-const ORDER = { kind: 'check', message: "Fails the check 'park_season_order'" } as const;
+const ORDER = { kind: 'check', message: "This row fails the check 'park_season_order'." } as const;
 
 function loaded() {
   localStorage.clear();

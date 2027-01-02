@@ -1850,9 +1850,9 @@ describe('DSL', () => {
 
       const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields, [
-        { name: 'code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
-        { name: 'name', type: 'TEXT', json: null, key: false, nullable: true, since: null },
-        { name: 'opened', type: 'DATE', json: null, key: false, nullable: true, since },
+        { name: 'code', declaredName: 'code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
+        { name: 'name', declaredName: 'name', type: 'TEXT', json: null, key: false, nullable: true, since: null },
+        { name: 'opened', declaredName: 'opened', type: 'DATE', json: null, key: false, nullable: true, since },
       ]);
     });
 
@@ -7083,6 +7083,106 @@ describe('DSL', () => {
       });
     });
 
+    for (const { title, field, value, cell = value, fault } of [
+      { title: 'text for a whole number', field: { name: 'sleeps', type: 'INTEGER' }, value: 'four', fault: "sleeps 'four' is not a valid whole number." },
+      { title: 'text for a date', field: { name: 'opened', type: 'DATE' }, value: 'next week', fault: "opened 'next week' is not a valid date." },
+      { title: 'a day its month does not have', field: { name: 'opened', type: 'DATE' }, value: '1968-04-31', fault: "opened '1968-04-31' is not a valid date." },
+      { title: 'text for a date and time', field: { name: 'expires', type: 'TIMESTAMPTZ' }, value: 'wombat', fault: "expires 'wombat' is not a valid date and time." },
+      { title: 'text for a time', field: { name: 'opens', type: 'TIME' }, value: 'noon-ish', fault: "opens 'noon-ish' is not a valid time." },
+      { title: 'text for a boolean', field: { name: 'open', type: 'BOOLEAN' }, value: 'maybe', fault: "open 'maybe' is not true or false." },
+      { title: 'a value another type refuses', field: { name: 'dates', type: 'DATERANGE' }, value: '[2027-07-01', fault: "dates '[2027-07-01' is not a valid DATERANGE." },
+      { title: 'text longer than its field', field: { name: 'code', type: 'VARCHAR(2)' }, value: 'DCX', fault: "code 'DCX' is longer than 2 characters." },
+      { title: 'text longer than a field of one character', field: { name: 'code', type: 'VARCHAR(1)' }, value: 'DC', fault: "code 'DC' is longer than 1 character." },
+      { title: 'a whole number too large for its field', field: { name: 'sleeps', type: 'INTEGER' }, value: 99999999999, fault: "sleeps '99999999999' is not between -2147483648 and 2147483647." },
+      { title: 'a whole number too large for a smallint field', field: { name: 'sleeps', type: 'SMALLINT' }, value: 99999, fault: "sleeps '99999' is not between -32768 and 32767." },
+      { title: 'a whole number too large for a bigint field', field: { name: 'sleeps', type: 'BIGINT', json: 'string' }, value: '99999999999999999999', fault: "sleeps '99999999999999999999' is not between -9223372036854775808 and 9223372036854775807." },
+      { title: 'a number with too many digits', field: { name: 'width', type: 'NUMERIC(4,1)', json: 'string' }, value: 123456.7, fault: "width '123456.7' is not between -999.9 and 999.9." },
+      { title: 'a number too large for a real field', field: { name: 'width', type: 'REAL' }, value: '1e40', fault: "width '1e40' is not between -3.4028235e+38 and 3.4028235e+38." },
+      { title: 'a time more precise than its field', field: { name: 'expires', type: 'TIMESTAMPTZ(3)' }, value: '2027-03-01T00:00:00.1234Z', fault: "expires '2027-03-01T00:00:00.1234Z' has more than 3 decimal places in its seconds." },
+      { title: 'a time more precise than a field of one decimal place', field: { name: 'opens', type: 'TIME(1)' }, value: '10:00:00.12', fault: "opens '10:00:00.12' has more than 1 decimal place in its seconds." },
+      { title: 'a decimal for a numeric field with no decimal places', field: { name: 'sleeps', type: 'NUMERIC(3)', json: 'string' }, value: 1.5, fault: "sleeps '1.5' is not a valid whole number." },
+      { title: 'a value an interval field would alter', field: { name: 'stay', type: 'INTERVAL DAY' }, value: '1 day 2 hours', fault: "stay '1 day 2 hours' is not a valid INTERVAL DAY." },
+      { title: 'text that is not a list', field: { name: 'sizes', type: 'INTEGER[]' }, value: 'four', fault: "sizes 'four' is not a valid INTEGER[]." },
+      { title: 'a list with text for a whole number', field: { name: 'sizes', type: 'INTEGER[]' }, value: [1, 'four'], cell: '"{1,four}"', fault: { yaml: `sizes '[1,"four"]' has a value that is not a valid whole number.`, csv: "sizes '{1,four}' has a value that is not a valid whole number." } },
+      { title: 'a list with text longer than its field', field: { name: 'codes', type: 'VARCHAR(2)[]' }, value: ['DC', 'DCX'], cell: '"{DC,DCX}"', fault: { yaml: `codes '["DC","DCX"]' has a value longer than 2 characters.`, csv: "codes '{DC,DCX}' has a value longer than 2 characters." } },
+      { title: 'a list with a whole number too large for its field', field: { name: 'sizes', type: 'INTEGER[]' }, value: [1, 99999999999], cell: '"{1,99999999999}"', fault: { yaml: "sizes '[1,99999999999]' has a value that is not between -2147483648 and 2147483647.", csv: "sizes '{1,99999999999}' has a value that is not between -2147483648 and 2147483647." } },
+      { title: 'a list with a time more precise than its field', field: { name: 'opens', type: 'TIME(0)[]' }, value: ['10:00:00', '10:00:00.6'], cell: '"{10:00:00,10:00:00.6}"', fault: { yaml: `opens '["10:00:00","10:00:00.6"]' has a value that is not in whole seconds.`, csv: "opens '{10:00:00,10:00:00.6}' has a value that is not in whole seconds." } },
+      { title: 'a list with text its field would shorten', field: { name: 'codes', type: 'VARCHAR(2)[]' }, value: ['DC', 'PV  '], cell: '"{DC,""PV  ""}"', fault: { yaml: `codes '["DC","PV  "]' has a value longer than 2 characters.`, csv: `codes '{DC,"PV  "}' has a value longer than 2 characters.` } },
+    ]) {
+      it(`should say what is wrong with ${title} in inline data`, async (t) => {
+        const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2 }, { type: 'reduced', rate: 0.1, [field.name]: value }] }];
+
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', field, 2), transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/1 (VAT Rate v1) - ${fault.yaml ?? fault}`);
+          return true;
+        });
+      });
+
+      it(`should say what is wrong with ${title} in a csv file`, async (t) => {
+        const source = await writeCsvText(t.name, [`fby_action,type,rate,${field.name}`, 'SET,standard,0.2,', `SET,reduced,0.1,${cell}`].join('\n'));
+
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', field, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:3 (VAT Rate v1) - ${fault.csv ?? fault}`);
+          return true;
+        });
+      });
+    }
+
+    it('should say what is wrong with a csv value the enum does not list', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [{ name: 'type', type: 'vat_tax_rate' }, { name: 'rate', type: 'NUMERIC', json: 'string' }]);
+      const source = await writeCsvText(t.name, ['fby_action,type,rate', 'SET,standard,0.2', 'SET,wombat,0.1'].join('\n'));
+
+      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, entity, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+        eq(err.message, `001.should-say-what-is-wrong-with-a-csv-value-the-enum-does-not-list.yaml: ${source}:3 (VAT Rate v1) - type 'wombat' is not one of standard, reduced, zero.`);
+        return true;
+      });
+    });
+
+    it('should say what is wrong with a list holding a value the enum does not list', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'types', type: 'vat_tax_rate[]' }, 2);
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2, types: ['zero', 'wombat'] }] }];
+
+      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, entity, transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+        eq(err.message, `001.should-say-what-is-wrong-with-a-list-holding-a-value-the-enum-does-not-list.yaml: /2/frames/0/data/0 (VAT Rate v1) - types '["zero","wombat"]' has a value that is not one of standard, reduced, zero.`);
+        return true;
+      });
+    });
+
+    it('should report a key of several fields that more than one row has', async (t) => {
+      const entity = transform(transform(ADD_ENTITY).insert('0.fields', { name: 'Band', type: 'INTEGER' }, 1)).set('0.identified_by', ['type', 'Band']);
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', band: 1, rate: 0.2 }, { type: 'standard', band: 2, rate: 0.1 }, { type: 'standard', band: 1, rate: 0.3 }] }];
+
+      await rejects(() => filby.applyYaml(t.name, entity, transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+        eq(err.message, "001.should-report-a-key-of-several-fields-that-more-than-one-row-has.yaml: /1/frames/0/data/2 (VAT Rate v1) - type 'standard' with Band '1' is in more than one row of this change set.");
+        return true;
+      });
+    });
+
+    it('should pass on what PostgreSQL says of a row it refuses for a reason Filby does not know', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY);
+      await filby.withTransaction((tx) => tx.query('CREATE UNIQUE INDEX one_rate ON vat_rate_v1 (rate)'));
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2 }, { type: 'reduced', rate: 0.2 }] }];
+
+      const later = path.join(import.meta.dirname, 'migrations', '002.should-pass-on-what-postgresql-says-of-a-row-it-refuses-for-a-reason-filby-does-not-know.yaml');
+      await fs.promises.unlink(later.replace('002.', '001.'));
+      await fs.promises.writeFile(later, transform(ADD_CHANGE_SET_1).set('0.frames', frames).toString(), { encoding: 'utf-8' });
+
+      await rejects(() => filby.init(), (err) => {
+        eq(err.message, '002.should-pass-on-what-postgresql-says-of-a-row-it-refuses-for-a-reason-filby-does-not-know.yaml: /0/frames/0/data/1 (VAT Rate v1) - PostgreSQL refused this row: duplicate key value violates unique constraint "one_rate"');
+        return true;
+      });
+    });
+
+    it('should report a check that reads one field by the value of the field', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.checks', { max_rate: 'rate <= 1' });
+      const source = await writeCsvText(t.name, ['fby_action,type,rate', 'SET,standard,0.2', 'SET,reduced,1.1'].join('\n'));
+
+      await rejects(() => filby.applyYaml(t.name, entity, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+        eq(err.message, `001.should-report-a-check-that-reads-one-field-by-the-value-of-the-field.yaml: ${source}:3 (VAT Rate v1) - rate '1.1' fails the check 'max_rate'.`);
+        return true;
+      });
+    });
+
     for (const action of ['SET', 'DELETE']) {
       it(`should reject an inline empty string in the key of a ${action} frame`, async (t) => {
         await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action, data: [{ type: 'standard', rate: 0.2 }, { type: '', rate: 0.1 }] }])), (err) => {
@@ -8592,6 +8692,24 @@ describe('DSL', () => {
         return true;
       });
     });
+
+    for (const { title, text, frame = {}, row, fault } of [
+      { title: 'an action that is not SET or DELETE', text: 'fby_action,type,rate\nSET,standard,0.2\nPUT,reduced,0.1\n', row: 3, fault: "fby_action 'PUT' is not SET or DELETE." },
+      { title: 'an action that is not SET or DELETE under the header as it is written', text: 'Action,type,rate\nset,standard,0.2\nPUT,reduced,0.1\n', row: 3, fault: "Action 'PUT' is not SET or DELETE." },
+      { title: 'an empty action under the header as it is written', text: 'Action,type,rate\nSET,standard,0.2\n,reduced,0.1\n', row: 3, fault: 'Action is empty. It must be SET or DELETE.' },
+      { title: 'a row of one value', text: 'type,rate\nstandard,0.2\nreduced\n', frame: { action: 'SET' }, row: 3, fault: 'This row has 1 value, but the header has 2 columns.' },
+      { title: 'a quoted value with text after its closing quote', text: 'fby_action,type,rate\nSET,"standard"x,0.2\n', row: 2, fault: 'A quoted value has text after its closing quote.' },
+    ]) {
+      it(`should reject a csv file with ${title}`, async (t) => {
+        const source = await writeCsvText(t.name, text);
+        const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, ...frame, source }]);
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:${row} (VAT Rate v1) - ${fault}`);
+          return true;
+        });
+      });
+    }
 
     it('should report csv columns that do not exist', async (t) => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/unknown-column.csv' }]);

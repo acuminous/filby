@@ -14,9 +14,9 @@ const PARKS = [
   { Code: 'PR', Season: 2026, Name: 'Primrose Valley', Grade: 'A' },
   { Code: 'RP', Season: 2026, Name: 'Rockley Park', Grade: 'C' },
 ];
-const NOT_A_NUMBER = { kind: 'check', message: 'invalid input syntax for type numeric: "dear"' } as const;
+const NOT_A_NUMBER = { kind: 'check', message: "Price 'dear' is not a valid number." } as const;
 const TOO_LONG = { kind: 'check', message: 'value too long for type character varying(10)' } as const;
-const ORDER = { kind: 'check', message: "Fails the check 'park_season_order'" } as const;
+const ORDER = { kind: 'check', message: "This row fails the check 'park_season_order'." } as const;
 
 function loaded() {
   localStorage.clear();
@@ -89,7 +89,7 @@ describe('the failures box', () => {
     expect(message()).toBe('');
     select(PR, PRICE);
     expect(count()).toBe('2 of 2');
-    expect(message()).toBe('invalid input syntax for type numeric: "dear"');
+    expect(message()).toBe("Price 'dear' is not a valid number.");
     expect(cell(PR, PRICE).getAttribute('aria-invalid')).toBe('true');
     expect(cell(GS, NAME).className).toContain('failing');
   });
@@ -99,7 +99,7 @@ describe('the failures box', () => {
     select(GS, GRADE);
     paste('Z');
     expect(count()).toBe('1 of 1');
-    expect(message()).toBe('"Z" is not one of A, B, C');
+    expect(message()).toBe("Grade 'Z' is not one of A, B, C.");
   });
 
   it('shows a duplicate key on each of its cells, without a Check', () => {
@@ -108,7 +108,7 @@ describe('the failures box', () => {
     fireEvent.click(tool('Copy row'));
     select(DC, CODE);
     expect(count()).toBe('1 of 4');
-    expect(message()).toBe('Another row has this key');
+    expect(message()).toBe("Code 'DC' with Season '2026' is in more than one row of this change set.");
     select(1, SEASON);
     expect(count()).toBe('4 of 4');
   });
@@ -117,7 +117,7 @@ describe('the failures box', () => {
     shown();
     type(GS, GRADE, 'Z');
     expect(editor().getAttribute('aria-invalid')).toBe('true');
-    expect(message()).toBe('"Z" is not one of A, B, C');
+    expect(message()).toBe("Grade 'Z' is not one of A, B, C.");
     expect(within(box() as HTMLElement).queryByRole('status', { name: 'Failing' })).toBeNull();
     expect(within(box() as HTMLElement).queryByRole('button')).toBeNull();
     fireEvent.input(editor(), { target: { value: 'B' } });
@@ -139,12 +139,32 @@ describe('the failures box', () => {
     expect(number(GS).className).toContain('failing');
     expect(number(DC).getAttribute('aria-invalid')).toBeNull();
     select(GS, NAME);
-    expect(message()).toBe("Fails the check 'park_season_order'");
+    expect(message()).toBe("This row fails the check 'park_season_order'.");
     expect(count()).toBe('2 of 2');
     select(GS, PRICE);
-    expect(message()).toBe('invalid input syntax for type numeric: "dear"');
+    expect(message()).toBe("Price 'dear' is not a valid number.");
     fireEvent.mouseDown(number(GS));
-    expect(message()).toBe("Fails the check 'park_season_order'");
+    expect(message()).toBe("This row fails the check 'park_season_order'.");
+  });
+
+  it('links the message of a failure that names a check to the design it is given', () => {
+    const sheet = loaded();
+    render(<SheetView sheet={sheet} design="/parks-development/entities/Park/1/design" />);
+    act(() => void sheet.mark([{ row: GS, failure: { ...ORDER, check: 'park_season_order' } }]));
+    select(GS, NAME);
+    const link = within(box() as HTMLElement).getByRole('link');
+    expect(link.getAttribute('href')).toBe('/parks-development/entities/Park/1/design');
+    expect(link.textContent).toBe("This row fails the check 'park_season_order'.");
+    expect(message()).toBe("This row fails the check 'park_season_order'.");
+  });
+
+  it('does not link the message of a failure that names no check', () => {
+    const sheet = loaded();
+    render(<SheetView sheet={sheet} design="/parks-development/entities/Park/1/design" />);
+    act(() => void sheet.mark([{ row: GS, failure: ORDER }]));
+    select(GS, NAME);
+    expect(message()).toBe("This row fails the check 'park_season_order'.");
+    expect(within(box() as HTMLElement).queryByRole('link')).toBeNull();
   });
 
   it('removes the mark of a cell she corrects, and goes when nothing fails', () => {
@@ -196,7 +216,7 @@ describe('stepping through the failures', () => {
     select(DC, NAME);
     fireEvent.click(arrow('Next failure'));
     expect(count()).toBe('2 of 3');
-    expect(message()).toBe("Fails the check 'park_season_order'");
+    expect(message()).toBe("This row fails the check 'park_season_order'.");
     expect([...grid().querySelectorAll(`td[data-r="${GS}"]`)].every((each) => each.getAttribute('aria-selected') === 'true')).toBe(true);
     fireEvent.click(arrow('Next failure'));
     expect(active()).toBe(`${RP}:${PRICE}`);
@@ -213,7 +233,7 @@ describe('stepping through the failures', () => {
     fireEvent.click(arrow('Next failure'));
     expect(heading('Price')).not.toBeNull();
     expect(active()).toBe(`${RP}:${PRICE}`);
-    expect(message()).toBe('invalid input syntax for type numeric: "dear"');
+    expect(message()).toBe("Price 'dear' is not a valid number.");
   });
 
   it('shows every row again to reach a failure in a row that has not changed', () => {
@@ -290,7 +310,7 @@ describe('Check', () => {
     expect(heading('Grade')).not.toBeNull();
     expect(heading('Open')).toBeNull();
     expect(count()).toBe('1 of 2');
-    expect(message()).toBe('invalid input syntax for type numeric: "dear"');
+    expect(message()).toBe("Price 'dear' is not a valid number.");
     expect(screen.getByRole('button', { name: 'Show 1 hidden' }).title).toBe('Open');
   });
 

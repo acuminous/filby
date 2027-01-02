@@ -132,24 +132,24 @@ describe('creating a change set from the workbook', () => {
     });
 
     it('opens the first tab that fails, and shows no dialogue', async () => {
-      const preprocess = vi.fn<Preprocess>((name) => answer({ failures: name === 'Beach' ? [{ row: 0, field: 'name', message: 'A value is required' }] : [] }));
+      const preprocess = vi.fn<Preprocess>((name) => answer({ failures: name === 'Beach' ? [{ row: 0, field: 'name', message: 'name needs a value.' }] : [] }));
       await worked({ preprocess });
       expect(tab('Park').getAttribute('aria-selected')).toBe('false');
       fireEvent.click(tab('Park'));
       fireEvent.click(creator());
       await waitFor(() => expect(tab('Beach').getAttribute('aria-selected')).toBe('true'));
-      await waitFor(() => expect(within(screen.getByRole('group', { name: 'Failures' })).getByRole('status', { name: 'Failure' }).textContent).toBe('A value is required'));
+      await waitFor(() => expect(within(screen.getByRole('group', { name: 'Failures' })).getByRole('status', { name: 'Failure' }).textContent).toBe('name needs a value.'));
       expect(dialogue()).toBeNull();
       expect(refusal()).toBeUndefined();
     });
 
     it('opens the tab whose rows kept the server from checking an earlier one, and shows no dialogue', async () => {
-      const preprocess = vi.fn<Preprocess>((name) => answer(name === 'Park' ? { failures: [], unchecked: [{ name: 'Beach', version: 1 }] } : { failures: [{ row: 0, field: 'name', message: 'A value is required' }] }));
+      const preprocess = vi.fn<Preprocess>((name) => answer(name === 'Park' ? { failures: [], unchecked: [{ name: 'Beach', version: 1 }] } : { failures: [{ row: 0, field: 'name', message: 'name needs a value.' }] }));
       await worked({ preprocess });
       fireEvent.click(tab('Park'));
       fireEvent.click(creator());
       await waitFor(() => expect(tab('Beach').getAttribute('aria-selected')).toBe('true'));
-      await waitFor(() => expect(within(screen.getByRole('group', { name: 'Failures' })).getByRole('status', { name: 'Failure' }).textContent).toBe('A value is required'));
+      await waitFor(() => expect(within(screen.getByRole('group', { name: 'Failures' })).getByRole('status', { name: 'Failure' }).textContent).toBe('name needs a value.'));
       expect(preprocess.mock.calls.map(([name]) => name)).toEqual(['Park', 'Beach']);
       expect(dialogue()).toBeNull();
     });

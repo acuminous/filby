@@ -69,12 +69,12 @@ function hitOf(target: EventTarget | null): Hit | undefined {
   return { type: 'column', column: Number(c) };
 }
 
-export function SheetView({ sheet, check }: { sheet: Sheet; check?: Check }) {
+export function SheetView({ sheet, check, design }: { sheet: Sheet; check?: Check; design?: string }) {
   const id = idOf(sheet);
-  return <Grid key={id} id={id} sheet={sheet} check={check} />;
+  return <Grid key={id} id={id} sheet={sheet} check={check} design={design} />;
 }
 
-function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | undefined }) {
+function Grid({ sheet, id, check, design }: { sheet: Sheet; id: number; check: Check | undefined; design: string | undefined }) {
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const frame = useRef<number | null>(null);
@@ -890,7 +890,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
           </Notice>
         </p>
       )}
-      <FailureBar count={failures.length} index={failing} message={failures[failing]?.failure.message} refused={objection} onGo={step} />
+      <FailureBar count={failures.length} index={failing} failure={failures[failing]?.failure} design={design} refused={objection} onGo={step} />
       <div class="sheet-bar">
         <span class="sheet-name">
           {declared?.name}

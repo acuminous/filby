@@ -459,14 +459,6 @@ describe('a cell of an enum field', () => {
 describe('a JSON cell', () => {
   const box = () => screen.getByRole('dialog', { name: /Details/ });
   const text = () => within(box()).getByRole('textbox', { name: 'Details' }) as HTMLTextAreaElement;
-  const parserSays = (value: string) => {
-    try {
-      JSON.parse(value);
-      return undefined;
-    } catch (err) {
-      return (err as Error).message;
-    }
-  };
 
   it('is edited in a larger box that shows the value formatted, opened by F2 or a double click', () => {
     shown();
@@ -515,7 +507,7 @@ describe('a JSON cell', () => {
     press('F2');
     fireEvent.input(text(), { target: { value: '{"pool": tru}' } });
     fireEvent.click(within(box()).getByRole('button', { name: 'Done' }));
-    expect(within(box()).getByRole('alert').textContent).toBe(parserSays('{"pool": tru}'));
+    expect(within(box()).getByRole('alert').textContent).toBe("Details '{\"pool\": tru}' is not valid JSON.");
     expect(text().getAttribute('aria-invalid')).toBe('true');
     expect(sheet.value(0, DETAILS)).toBe('{"pool":true,"pitches":3}');
     fireEvent.input(text(), { target: { value: '{"pool": true}' } });

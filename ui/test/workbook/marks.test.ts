@@ -6,8 +6,8 @@ import { CODE, GRADE, NAME, PRICE, SEASON, added, loadedSheet } from './fixtures
 const [DC, GS, PR] = [0, 1, 2];
 const typed = (message: string) => ({ kind: 'check', message }) as const;
 const TOO_LONG = typed('value too long for type character varying(10)');
-const NOT_A_NUMBER = typed('invalid input syntax for type numeric: "dear"');
-const ORDER = typed("Fails the check 'longer_than_wide'");
+const NOT_A_NUMBER = typed("Price 'dear' is not a valid number.");
+const ORDER = typed("This row fails the check 'longer_than_wide'.");
 
 describe('the marks that Check leaves', () => {
   it('mark a cell, typed or in force, with the message it was given', () => {
@@ -37,9 +37,23 @@ describe('the marks that Check leaves', () => {
     const sheet = loadedSheet();
     sheet.mark([
       { row: GS, failure: ORDER },
-      { row: GS, failure: typed("Fails the check 'priced'") },
+      { row: GS, failure: typed("This row fails the check 'priced'.") },
     ]);
-    expect(sheet.rowFailure(GS)).toEqual(typed("Fails the check 'longer_than_wide'\nFails the check 'priced'"));
+    expect(sheet.rowFailure(GS)).toEqual(typed("This row fails the check 'longer_than_wide'.\nThis row fails the check 'priced'."));
+    expect(sheet.failureCount).toBe(1);
+  });
+
+  it('give a row with two such failures a line for each, with the check of each that names one', () => {
+    const sheet = loadedSheet();
+    sheet.mark([
+      { row: GS, failure: { ...ORDER, check: 'longer_than_wide' } },
+      { row: GS, failure: TOO_LONG },
+    ]);
+    expect(sheet.rowFailure(GS)).toEqual({
+      kind: 'check',
+      message: "This row fails the check 'longer_than_wide'.\nvalue too long for type character varying(10)",
+      lines: [{ message: "This row fails the check 'longer_than_wide'.", check: 'longer_than_wide' }, { message: 'value too long for type character varying(10)' }],
+    });
     expect(sheet.failureCount).toBe(1);
   });
 

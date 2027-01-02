@@ -246,13 +246,13 @@ describe('failureOf', () => {
   });
 
   it('fails a value outside the list of the enum', () => {
-    expect(failureOf(column(GRADE), 'b')).toEqual({ kind: 'enum', message: '"b" is not one of A, B, C' });
+    expect(failureOf(column(GRADE), 'b')).toEqual({ kind: 'enum', message: "Grade 'b' is not one of A, B, C." });
   });
 
   it('fails text that is not valid JSON, with the message of the parser', () => {
     const failure = failureOf(column(DETAILS), '{ pool }');
     expect(failure?.kind).toBe('json');
-    expect(failure?.message).toBe(jsonError('{ pool }'));
+    expect(failure?.message).toBe("Details '{ pool }' is not valid JSON.");
     expect(failureOf(column(DETAILS), '{"pool":true}')).toBeUndefined();
   });
 
@@ -262,9 +262,9 @@ describe('failureOf', () => {
     expect(failureOf(grades, '{A,C}')).toBeUndefined();
     expect(failureOf(grades, '{A,A,NULL}')).toBeUndefined();
     expect(failureOf(grades, '{}')).toBeUndefined();
-    expect(failureOf(grades, '{A,D}')?.message).toBe('"D" is not one of A, B, C');
-    expect(failureOf(grades, '{"A, C"}')?.message).toBe('"A, C" is not one of A, B, C');
-    expect(failureOf(grades, '{""}')?.message).toBe('"" is not one of A, B, C');
+    expect(failureOf(grades, '{A,D}')?.message).toBe("Grades '{A,D}' has a value that is not one of A, B, C.");
+    expect(failureOf(grades, '{"A, C"}')?.message).toBe("Grades '{\"A, C\"}' has a value that is not one of A, B, C.");
+    expect(failureOf(grades, '{""}')?.message).toBe("Grades '{\"\"}' has a value that is not one of A, B, C.");
   });
 
   it('tests each item of a list of JSON values', () => {
@@ -289,15 +289,6 @@ describe('compareCells', () => {
     expect(compareCells(column(NAME), 'a', 'a')).toBe(0);
   });
 });
-
-function jsonError(text: string) {
-  try {
-    JSON.parse(text);
-  } catch (err) {
-    return (err as Error).message;
-  }
-  return undefined;
-}
 
 describe('the values an enum cell offers', () => {
   const regions = columnsOf({ fields: [{ name: 'Region', type: 'region', key: false, nullable: true, since: null }] }, [{ name: 'region', values: ['North East', 'North West', 'South West', 'Wales'].map((value) => ({ value, since: null })) }])[0] as (typeof columns)[number];

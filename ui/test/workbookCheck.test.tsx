@@ -6,7 +6,7 @@ import { type Preprocess, add, answer, box, describeWorkbook, loaded, open, shee
 
 const ROUTE = '/servers/parks-development/admin/entities/Park/v1/preprocess';
 const TOO_LONG = { row: 0, field: 'name', message: 'value too long for type character varying(10)' };
-const NAMED = { row: 1, message: "Fails the check 'named'" };
+const NAMED = { row: 1, message: "This row fails the check 'named'." };
 
 const grid = () => screen.getByRole('grid');
 const cell = (row: number, column: number) => grid().querySelector(`td[data-r="${row}"][data-c="${column}"]`) as HTMLElement;
@@ -172,7 +172,7 @@ describe('checking a tab of the workbook', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy row' }));
     fireEvent.click(check());
     await waitFor(() => expect(count()).toBe('1 of 2'));
-    expect(message()).toBe('Another row has this key');
+    expect(message()).toBe("code 'P001' is in more than one row of this change set.");
     expect(preprocess).not.toHaveBeenCalled();
     expect(checked()).toBeUndefined();
   });
@@ -182,7 +182,7 @@ describe('checking a tab of the workbook', () => {
     await opened({ preprocess });
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
     fireEvent.click(check());
-    await waitFor(() => expect(message()).toBe('code is empty'));
+    await waitFor(() => expect(message()).toBe('code needs a value.'));
     expect(cell(1, 0).getAttribute('aria-invalid')).toBe('true');
     expect(preprocess).not.toHaveBeenCalled();
   });
@@ -202,7 +202,7 @@ describe('checking a tab of the workbook', () => {
     expect(within(tab('Park')).getAllByRole('img')).toHaveLength(1);
     expect(tab('Park').querySelectorAll('.marker')).toHaveLength(1);
     fireEvent.click(within(failures() as HTMLElement).getByRole('button', { name: 'Next failure' }));
-    expect(message()).toBe("Fails the check 'named'");
+    expect(message()).toBe("This row fails the check 'named'.");
     type(0, 1, 'Devon');
     type(2, 1, 'Primrose');
     await waitFor(() => expect(marker('Park')).toBe('Has changes'));

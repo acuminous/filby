@@ -15,7 +15,7 @@ const RECORDS: Document[] = [
   { Code: 'B', Level: 'NaN', Read: null, Installed: null, Levels: null, Name: 'Lock' },
   { Code: 'C', Level: 2.5, Read: null, Installed: null, Levels: null, Name: 'NaN' },
 ];
-const NOT_FINITE = { kind: 'stored', message: "Value 'NaN' is not a finite value, which a REAL field needs" };
+const NOT_FINITE = { kind: 'stored', message: "Level 'NaN' is not a valid number." };
 const WORKBOOK = { effective: new Date('2027-06-01T00:00:00Z') };
 
 function sheetOf(records: Document[] = RECORDS, fields = FIELDS) {
@@ -39,11 +39,11 @@ describe('a value in force that is not finite', () => {
   });
 
   it.each([
-    ['Level', 'Infinity', LEVEL, "Value 'Infinity' is not a finite value, which a REAL field needs"],
-    ['Level', '-Infinity', LEVEL, "Value '-Infinity' is not a finite value, which a REAL field needs"],
-    ['Read', 'infinity', READ, "Value 'infinity' is not a finite value, which a TIMESTAMP WITH TIME ZONE field needs"],
-    ['Installed', '-infinity', INSTALLED, "Value '-infinity' is not a finite value, which a DATE field needs"],
-    ['Levels', [1.5, 'NaN'], LEVELS, "Value '{1.5,NaN}' is not a finite value, which a REAL[] field needs"],
+    ['Level', 'Infinity', LEVEL, "Level 'Infinity' is not a valid number."],
+    ['Level', '-Infinity', LEVEL, "Level '-Infinity' is not a valid number."],
+    ['Read', 'infinity', READ, "Read 'infinity' is not a valid date and time."],
+    ['Installed', '-infinity', INSTALLED, "Installed '-infinity' is not a valid date."],
+    ['Levels', [1.5, 'NaN'], LEVELS, "Levels '{1.5,NaN}' has a value that is not a valid number."],
   ])('fails in %s when it is %j', (name, value, column, message) => {
     expect(holding({ [name]: value }).failure(0, column)).toEqual({ kind: 'stored', message });
   });

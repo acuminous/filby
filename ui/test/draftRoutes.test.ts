@@ -107,7 +107,7 @@ describe('the route that creates a draft', () => {
     const asked = vi.spyOn(driver, 'createDraft');
     const made = ui(driver);
     const ending = (expiry: object, change: object = CHANGE) => create(made, 'ada', { ...ENDING, migrations: [change, expiry] });
-    expect(await ending({ ...REVERSAL, files: [{ name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name\nSET,DC\n' }] })).toEqual([422, { error: '2027-prices-expiry.yaml: Error parsing 2027-prices-expiry.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
+    expect(await ending({ ...REVERSAL, files: [{ name: '2027-prices-expiry.park.csv', content: 'fby_action,code,name\nSET,DC\n' }] })).toEqual([422, { error: '2027-prices-expiry.yaml: ./2027-prices-expiry.park.csv:2 (Park v1) - This row has 2 values, but the header has 3 columns.' }]);
     expect(await ending({ ...REVERSAL, migration: { name: '2027-prices-expiry.yaml', content: EXPIRY.replace('  timezone: Europe/London\n', '') } })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: \/0\/effective /) }]);
     expect(await ending({ ...REVERSAL, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: .*ENOENT/) }]);
     expect(await ending({ migration: { ...REVERSAL.migration, content: EXPIRY.replace('2027-prices-expiry.park.csv', '2027-prices.park.csv') }, files: [] })).toEqual([422, { error: expect.stringMatching(/^2027-prices-expiry\.yaml: .*ENOENT.*2027-prices\.park\.csv/) }]);
@@ -157,7 +157,7 @@ describe('the route that creates a draft', () => {
     const asked = vi.spyOn(driver, 'createDraft');
     const made = ui(driver);
     expect(await create(made, 'ada', { ...DRAFT, migrations: [{ ...CHANGE, migration: { name: '2027-prices.yaml', content: MIGRATION.replace('  timezone: Europe/London\n', '') } }] })).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: \/0\/effective '2027-06-01' is a calendar date in the change set's timezone, but the change set has no timezone/) }]);
-    expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC\n' }))).toEqual([422, { error: '2027-prices.yaml: Error parsing 2027-prices.park.csv:2 - Too few fields: expected 3 fields but parsed 2' }]);
+    expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'fby_action,code,name\nSET,DC\n' }))).toEqual([422, { error: '2027-prices.yaml: ./2027-prices.park.csv:2 (Park v1) - This row has 2 values, but the header has 3 columns.' }]);
     expect(await create(made, 'ada', holding({ name: '2027-prices.park.csv', content: 'code,name\nDC,Devon Cliffs\n' }))).toEqual([422, { error: "2027-prices.yaml: Frame for entity 'Park v1' does not specify an action and 2027-prices.park.csv has no fby_action column" }]);
     expect(await create(made, 'ada', holding())).toEqual([422, { error: expect.stringMatching(/^2027-prices\.yaml: .*ENOENT/) }]);
     expect(await create(made, 'ada', { ...DRAFT, migrations: [{ migration: { name: '2027-indexes.sql', content: 'CREATE INDEX park_name ON park_v1 (name);' }, files: [] }] })).toEqual([422, { error: '2027-indexes.sql: Filby does not apply SQL migrations from your migrations directories. Rewrite it as a YAML or JSON migration, or run it with another tool' }]);
