@@ -1,7 +1,5 @@
 START TRANSACTION;
 
-DROP FUNCTION fby_check_values(INTEGER, JSON);
-
 CREATE FUNCTION fby_check_values(p_entity_id INTEGER, p_rows JSON) RETURNS TABLE (row_number BIGINT, field TEXT, value TEXT, fault TEXT, kind TEXT)
 AS $$
 DECLARE
