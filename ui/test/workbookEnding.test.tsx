@@ -26,7 +26,7 @@ const EXPIRY = ['- operation: ADD_CHANGE_SET', '  description: "2027 prices expi
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-const creator = () => screen.getByRole('button', { name: 'Create change set' }) as HTMLButtonElement;
+const creator = () => screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
 const dialogue = () => document.querySelector('dialog.workbook-create') as HTMLDialogElement | null;
 const shown = async () =>
   waitFor(() => {
