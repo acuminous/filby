@@ -77,12 +77,10 @@ const ADD_OPENINGS = `
           visits: '{"2026-07-01 10:00:00",NULL}'
           recorded: '2026-07-01T10:00:00.000Z'
         - code: B
-          opens: infinity
-          starts: '-infinity'
-          closures: '{infinity,"0100-01-01 BC"}'
-          visits: '{"0100-01-01 10:00:00 BC",infinity}'
           recorded: '2026-07-01T10:00:00.000Z'
 `;
+
+const STORE_UNBOUNDED_OPENING = `UPDATE opening_v1 SET opens = 'infinity', starts = '-infinity', closures = '{infinity,"0100-01-01 BC"}', visits = '{"0100-01-01 10:00:00 BC",infinity}' WHERE code = 'B'`;
 
 const EXPECTED = [
   { code: 'A', opens: '2026-07-01', starts: '2026-07-01T10:00:00', closures: ['2026-12-25', '2026-12-26'], visits: ['2026-07-01T10:00:00', null], recorded: '2026-07-01T10:00:00.000Z' },
@@ -108,6 +106,7 @@ describe('Local date types', () => {
     await filby.reset();
     await Promise.all([pg.init(), pgWithTypes.init(), stringWithTypes.init()]);
     await filby.applyYaml('local date types', ADD_OPENINGS);
+    await filby.withTransaction((tx) => tx.query(STORE_UNBOUNDED_OPENING));
     const projection = await filby.getProjection('Openings', 1);
     ({ id: changeSetId } = await filby.getCurrentChangeSet(projection));
   });

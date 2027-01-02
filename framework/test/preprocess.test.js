@@ -13,6 +13,8 @@ const config = {
     await tx.query('DROP FUNCTION IF EXISTS get_pitch_v1_aggregate');
     await tx.query('DROP TABLE IF EXISTS tariff_v1');
     await tx.query('DROP FUNCTION IF EXISTS get_tariff_v1_aggregate');
+    await tx.query('DROP TABLE IF EXISTS gauge_v1');
+    await tx.query('DROP FUNCTION IF EXISTS get_gauge_v1_aggregate');
     await tx.query('DROP TYPE IF EXISTS surface');
     for (const entity of ['lodge_v1', 'park_v1', 'region_v1', 'warden_v1']) {
       await tx.query(`DROP TABLE IF EXISTS ${entity}`);
@@ -43,6 +45,26 @@ const ADD_PITCH = YAML.stringify([
       long_enough: 'length >= 5',
       longer_than_wide: 'length >= width',
     },
+  },
+]);
+
+const ADD_GAUGE = YAML.stringify([
+  {
+    operation: 'ADD_ENTITY',
+    name: 'Gauge',
+    version: 1,
+    fields: {
+      Code: 'TEXT',
+      Level: 'REAL',
+      Flow: 'DOUBLE PRECISION',
+      Depth: { type: 'NUMERIC', json: 'string' },
+      Capacity: { type: 'NUMERIC(6,2)', json: 'number' },
+      Read: 'TIMESTAMP WITH TIME ZONE',
+      Levels: 'REAL[]',
+      Reads: 'TIMESTAMPTZ[]',
+      Installed: 'DATE',
+    },
+    key: ['Code'],
   },
 ]);
 
@@ -194,6 +216,32 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [{ row: 0, field: 'opens', message: "Value '2027-03-01 09:00:00' has no time zone or offset, which a TIMESTAMP WITH TIME ZONE field needs" }],
+      });
+    });
+
+    it('should report a value that is not finite', async (t) => {
+      await filby.applyYaml(t.name, ADD_GAUGE);
+
+      const response = await post('/entities/Gauge/v1/preprocess', {
+        effective: EFFECTIVE,
+        fields: ['code', 'level', 'flow', 'depth', 'capacity', 'read', 'levels', 'reads', 'installed'],
+        rows: [
+          ['A', 'NaN', 'Infinity', '-Infinity', 'nan', 'infinity', '{1.5,NaN}', '{2027-03-01T09:00:00Z,-infinity}', 'infinity'],
+          ['B', '1.5', '2.5', '3.5', '4.5', '2027-03-01T09:00:00Z', '{1.5,NULL}', '{2027-03-01T09:00:00Z}', '2027-03-01'],
+        ],
+      });
+
+      deq(await response.json(), {
+        failures: [
+          { row: 0, field: 'level', message: "Value 'NaN' is not a finite value, which a REAL field needs" },
+          { row: 0, field: 'flow', message: "Value 'Infinity' is not a finite value, which a DOUBLE PRECISION field needs" },
+          { row: 0, field: 'depth', message: "Value '-Infinity' is not a finite value, which a NUMERIC field needs" },
+          { row: 0, field: 'capacity', message: "Value 'nan' is not a finite value, which a NUMERIC(6,2) field needs" },
+          { row: 0, field: 'read', message: "Value 'infinity' is not a finite value, which a TIMESTAMP WITH TIME ZONE field needs" },
+          { row: 0, field: 'levels', message: "Value '{1.5,NaN}' is not a finite value, which a REAL[] field needs" },
+          { row: 0, field: 'reads', message: "Value '{2027-03-01T09:00:00Z,-infinity}' is not a finite value, which a TIMESTAMPTZ[] field needs" },
+          { row: 0, field: 'installed', message: "Value 'infinity' is not a finite value, which a DATE field needs" },
+        ],
       });
     });
 

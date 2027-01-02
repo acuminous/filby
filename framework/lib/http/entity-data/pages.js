@@ -1,7 +1,7 @@
 import { escapeIdentifier } from 'pg';
 
 import { HttpError, getValue, getInteger } from '../handler.js';
-import { STRING, INTEGER, CACHE_CONTROL, response } from '../openapi.js';
+import { STRING, INTEGER, CACHE_CONTROL, response, unservableResponse } from '../openapi.js';
 import { findChangeSet, getPaging } from '../projections/documents.js';
 import { canonicalQuery } from '../projections/canonical-query.js';
 import { KEY_PARAMETER, entityErrors, getFilters } from './entity.js';
@@ -31,7 +31,7 @@ const PAGE_HEADERS = {
 };
 
 function pageResponses(description, items) {
-  return { 200: response(description, { type: 'array', items }, PAGE_HEADERS), ...entityErrors('A missing or malformed query parameter, a page asked for by number, a change set that does not exist') };
+  return { 200: response(description, { type: 'array', items }, PAGE_HEADERS), ...entityErrors('A missing or malformed query parameter, a page asked for by number, a change set that does not exist'), 500: unservableResponse('A stored timestamp beyond the range of a JSON date') };
 }
 
 async function getPageRequest(tx, url, entity, paging, own = []) {

@@ -1,5 +1,5 @@
 import type { Document, EntityDeclaration, EnumDeclaration, Reference } from '../types';
-import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, enteredCell, failureOf, normalise, same, shownCell, toCell } from './values';
+import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, enteredCell, failureOf, normalise, same, shownCell, storedFailure, toCell } from './values';
 
 export type Selection = { rows: readonly number[] | 'all'; columns: readonly number[] | 'all' };
 
@@ -55,6 +55,7 @@ export class Sheet {
   #failingCells = 0;
   #marks = new Map<number, Map<number, Failure>>();
   #rowMarks = new Map<number, Failure>();
+  #stored = new Map<number, Map<number, Failure>>();
   #listed: { version: number; failures: readonly Failed[] } | undefined;
   #checks = 0;
   #judged: number[];
@@ -105,6 +106,12 @@ export class Sheet {
     return this.failures().length;
   }
 
+  get stopping() {
+    let idle = 0;
+    for (const [row, columns] of this.#stored) for (const column of columns.keys()) if (this.#standing(row, column) && !this.#isWritten(row, column)) idle++;
+    return this.failureCount - idle;
+  }
+
   get checks() {
     return this.#checks;
   }
@@ -133,6 +140,11 @@ export class Sheet {
         this.#base.push(cells);
         this.#order.push(row);
         this.#index(row, cells);
+        const stored = new Map(this.columns.flatMap((column, index): [number, Failure][] => {
+          const failure = storedFailure(column, cells[index] ?? null);
+          return failure ? [[index, failure]] : [];
+        }));
+        if (stored.size > 0) this.#stored.set(row, stored);
       }
       step.structure = records.length > 0;
     });
@@ -200,7 +212,7 @@ export class Sheet {
   }
 
   failure(row: number, column: number): Failure | undefined {
-    return this.#failing.get(row)?.get(column) ?? this.#marks.get(row)?.get(column) ?? (column < this.keyCount && this.#duplicates.has(row) ? DUPLICATE : undefined);
+    return this.#failing.get(row)?.get(column) ?? this.#marks.get(row)?.get(column) ?? this.#standing(row, column) ?? (column < this.keyCount && this.#duplicates.has(row) ? DUPLICATE : undefined);
   }
 
   rowFailure(row: number): Failure | undefined {
@@ -210,12 +222,13 @@ export class Sheet {
   failures(): readonly Failed[] {
     if (this.#listed?.version === this.#version) return this.#listed.failures;
     const failures: Failed[] = [];
-    if (this.#failingCells + this.#duplicates.size + this.#marks.size + this.#rowMarks.size > 0) {
+    if (this.#failingCells + this.#duplicates.size + this.#marks.size + this.#rowMarks.size + this.#stored.size > 0) {
       for (const row of this.#order) {
         const [failing, marks, whole] = [this.#failing.get(row), this.#marks.get(row), this.#rowMarks.get(row)];
         const duplicate = this.#duplicates.has(row);
-        if (!failing && !marks && !whole && !duplicate) continue;
-        const columns = new Set([...(failing?.keys() ?? []), ...(marks?.keys() ?? []), ...(duplicate ? Array.from({ length: this.keyCount }, (_, column) => column) : [])]);
+        const stored = [...(this.#stored.get(row)?.keys() ?? [])].filter((column) => this.#standing(row, column));
+        if (!failing && !marks && !whole && !duplicate && stored.length === 0) continue;
+        const columns = new Set([...(failing?.keys() ?? []), ...(marks?.keys() ?? []), ...stored, ...(duplicate ? Array.from({ length: this.keyCount }, (_, column) => column) : [])]);
         for (const column of [...columns].sort((a, b) => a - b)) failures.push({ row, column, failure: this.failure(row, column) as Failure });
         if (whole) failures.push({ row, failure: whole });
       }
@@ -247,6 +260,9 @@ export class Sheet {
     const failures: CellFailure[] = [];
     for (const [row, columns] of this.#failing) for (const [column, failure] of columns) failures.push({ row, column, failure });
     for (const row of this.#duplicates) for (let column = 0; column < this.keyCount; column++) failures.push({ row, column, failure: DUPLICATE });
+    for (const [row, columns] of this.#stored) {
+      for (const [column, failure] of columns) if (this.#standing(row, column) && this.#isWritten(row, column) && !this.#failing.get(row)?.has(column)) failures.push({ row, column, failure });
+    }
     return failures;
   }
 
@@ -481,6 +497,14 @@ export class Sheet {
     this.#done = [];
     this.#undone = [];
     return unplaced;
+  }
+
+  #standing(row: number, column: number) {
+    return this.#edits.get(row)?.has(column) ? undefined : this.#stored.get(row)?.get(column);
+  }
+
+  #isWritten(row: number, column: number) {
+    return this.#deleted.has(row) ? column < this.keyCount : this.#edits.has(row);
   }
 
   #cellsOf(row: number) {

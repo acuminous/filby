@@ -4,7 +4,7 @@ import { json } from '../handler.js';
 import { object } from '../openapi.js';
 import { sql } from '../../database/sql.js';
 import { fieldReader } from '../../database/type-parsers.js';
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, where, keyOrder } from './entity.js';
+import { ENTITY_PARAMETERS, NOT_FINITE, loadEntity, fieldsAt, fieldValue, predicates, where, keyOrder } from './entity.js';
 import { pageParameters, pageResponses, getPageRequest, keyColumns,cursorPredicates, cursorValues, between, keyOf, toPage, countPage, pageHeaders } from './pages.js';
 
 const routes = [
@@ -17,7 +17,7 @@ function paths({ entityPaging }) {
       get: {
         operationId: 'getEntityDelta',
         summary: 'Entity delta',
-        description: 'One entry for each frame the change set holds for the entity, ordered by key',
+        description: `One entry for each frame the change set holds for the entity, ordered by key. ${NOT_FINITE}`,
         parameters: [...ENTITY_PARAMETERS, ...pageParameters(entityPaging)],
         responses: pageResponses('What the change set changed in the entity', { $ref: '#/components/schemas/EntityDelta' }),
       },

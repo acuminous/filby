@@ -449,7 +449,7 @@ export class Workbook {
   async #passes(key: string) {
     const tab = this.state.value.tabs.find((each) => each.key === key);
     const checked = this.checked(key);
-    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return { failures: 0, at: key };
+    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.stopping === 0) return { failures: 0, at: key };
     return this.#check(key);
   }
 

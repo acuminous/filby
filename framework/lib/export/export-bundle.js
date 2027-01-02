@@ -1,6 +1,7 @@
 import { openapi } from '../http/projections/openapi.js';
 import pkg from '../../package.json' with { type: 'json' };
 import { sql } from '../database/sql.js';
+import { stringify } from '../http/handler.js';
 
 const { version: filbyVersion } = pkg;
 
@@ -15,7 +16,7 @@ export async function exportBundle(filby, projection, getDocuments) {
     documents[changeSet.id] = await getAllDocuments(getDocuments, projection, changeSet.id);
   }
 
-  return JSON.parse(JSON.stringify({ format: FORMAT, filby: filbyVersion, name: projection.name, version: projection.version, description, schema, changeSets, documents }));
+  return JSON.parse(stringify({ format: FORMAT, filby: filbyVersion, name: projection.name, version: projection.version, description, schema, changeSets, documents }));
 }
 
 async function getDescription(filby, projection) {

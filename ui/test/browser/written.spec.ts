@@ -660,6 +660,40 @@ async function read<T>(route: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+test('a height that was stored as NaN is left alone by a workbook that does not touch its row, and is replaced by one that types over it', async () => {
+  const level = await nextLevel();
+  const [lost, other] = [['SANDY_BAY', '2027-03-28 06:38:00+01:00'], ['SANDY_BAY', '2027-10-31 01:52:00+00:00']];
+  const served = 'SANDY_BAY 2027-03-28T05:38:00.000Z';
+  await stored("UPDATE beach_tide_v1 SET height = 'NaN' WHERE beach_code = 'SANDY_BAY' AND at = '2027-03-28T05:38:00Z'");
+
+  const around = { description: 'Autumn tide', date: '2029-01-01', time: '00:00', zone: 'Europe/London' };
+  const [untouched] = (await opened(around, ['Beach Tide'])) as unknown as [Tab];
+  const height = columnOf(untouched, 'height');
+  expect(untouched.sheet.failures(), 'The failures of the sheet before anything is typed').toEqual([{ row: find(untouched, lost), column: height, failure: { kind: 'stored', message: "Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs" } }]);
+  set(untouched, other, { height: '1.8' });
+  expect(await failing([untouched], around), 'The failures that stop a change set of another row').toEqual([0]);
+  expect(await create(writeChangeSet(around, [framed(untouched)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  expect(await deploy(around.description), 'The files the driver committed').toEqual([`${level}.autumn-tide.beach-tide.csv`, `${level}.autumn-tide.yaml`]);
+  expect(await readFile(path.join(migrations, `${level}.autumn-tide.beach-tide.csv`), 'utf8'), 'The rows the change set wrote').not.toContain('NaN');
+  expect((await tidesAt(effectiveOf(around).instant))[served], 'The height of the tide the workbook did not touch, as Filby serves it').toBe('NaN');
+
+  const beside = { description: 'Spring tide', date: '2029-02-01', time: '00:00', zone: 'Europe/London' };
+  const [touched] = (await opened(beside, ['Beach Tide'])) as unknown as [Tab];
+  set(touched, lost, { tide: 'High' });
+  expect(await failing([touched], beside), 'The failures that stop a change set of another field of the row').toEqual([1]);
+  set(touched, lost, { height: '1.1' });
+  expect(await failing([touched], beside), 'The failures once a height is typed over NaN').toEqual([0]);
+  const ending = { ...beside, endDate: '2029-03-01', endTime: '00:00' };
+  expect(await failing([touched], ending), 'The failures when the change ends, and its end would put NaN back').toEqual([1]);
+  expect(touched.sheet.rowFailure(find(touched, lost))?.message, 'Why the row fails').toBe("Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs");
+  expect(await failing([touched], beside), 'The failures once the change no longer ends').toEqual([0]);
+  expect(await create(writeChangeSet(beside, [framed(touched)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
+  await deploy(beside.description);
+  const { instant } = effectiveOf(beside);
+  expect((await tidesAt(instant))[served], 'The height of the tide from the moment the workbook takes effect').toBe(1.1);
+  expect((await tidesAt(new Date(instant.getTime() - 1)))[served], 'The height of the tide just before the workbook takes effect').toBe('NaN');
+});
+
 function entityRoute(name: string) {
   return `/entities/${encodeURIComponent(name)}/v1`;
 }
@@ -789,10 +823,12 @@ function framed({ name, sheet }: Tab): Frame {
 
 function failing(tabs: Tab[], properties: Properties) {
   const { instant } = effectiveOf(properties);
+  const end = endOf(properties);
   return Promise.all(
     tabs.map(({ name, sheet }) =>
       checkSheet(sheet, {
         effective: instant,
+        ...(end && { until: { effective: effectiveOf(end).instant, description: `${properties.description} expiry` } }),
         send: async (rows) => {
           const response = await ask(`/admin${entityRoute(name)}/preprocess`, { method: 'POST', body: JSON.stringify(rows) });
           const answer = await response.json();

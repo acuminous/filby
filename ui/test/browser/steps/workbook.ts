@@ -1,5 +1,6 @@
 import { type Locator, type Page, type Route, expect } from '@playwright/test';
 
+import type { SheetCell } from '../support/dictionary.js';
 import type { Environment } from '../support/holidayPark.js';
 import { library } from '../support/library.js';
 import { chooseWorkbook, editOf, spaceOf } from '../support/navigation.js';
@@ -129,6 +130,14 @@ export default library()
       if (!declaration.fields.some((field) => field.name === name)) throw new Error(`${entity} has no field named ${name}`);
       await route.fulfill({ response, json: { ...declaration, fields: declaration.fields.map((field) => (field.name === name ? { ...field, type } : field)) } });
     });
+  })
+  .given('$SheetCell in $EntityName is $NotFinite', async ({ page, world }, cell: SheetCell, entity: string, value: string) => {
+    const route = new URL(`/servers/${environmentOf(world).id}/admin/entities/${encodeURIComponent(entity)}/v1`, page.url());
+    const changeSets: { id: number }[] = await (await page.request.get(`${route}/change-sets`)).json();
+    const records = await (await page.request.get(`${route}/aggregate?fby_change_set_id=${changeSets.at(-1)?.id}&fby_format=csv`)).text();
+    const lines: string[][] = records.trim().split('\r\n').map((line: string) => line.split(','));
+    const row = lines.find((values) => values.includes(cell.key));
+    expect(row?.[lines[0]?.indexOf(cell.field) ?? -1], `The ${cell.field} of ${cell.key} that ${entity} holds`).toBe(value);
   })
   .then('she is told that $EntityName cannot be opened, because $Field is $FieldType', async ({ page }, entity: string, name: string, type: string) => {
     await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toHaveText(`${entity} cannot be opened. ${name} is ${type}.`);

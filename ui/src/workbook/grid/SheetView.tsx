@@ -659,7 +659,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
     if ((checksSeen.get(sheet) ?? 0) === sheet.checks) return;
     checksSeen.set(sheet, sheet.checks);
     const [first] = failures;
-    if (!first) return;
+    if (!first || sheet.stopping === 0) return;
     if (session.current) showFailing(failures);
     else toFailure(first, failures);
   }, [sheet.checks]);
@@ -1102,7 +1102,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
             {refusal(barred)}
           </span>
         )}
-        {checked?.status === 'passed' && checked.version === version && (
+        {checked?.status === 'passed' && checked.version === version && failures.length === 0 && (
           <span class="sheet-checked" role="status" aria-label="Checked">
             0 failures
           </span>

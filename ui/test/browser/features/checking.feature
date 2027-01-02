@@ -57,6 +57,20 @@ Rule: A value the environment would refuse is marked, and she is taken to it and
         Then the code of DCX is marked as failing
         And the reason given is Fails the check 'park_code_len'
 
+Rule: A number that is not finite is refused
+
+    Background:
+
+        Given she has added Beach Tide
+
+    Scenario: A tide whose height is NaN
+
+        Given she has changed the height of row 1 to NaN
+        When she checks the sheet
+        Then the height of row 1 is marked as failing
+        And she is on failure 1 of 1
+        And the reason given is Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs
+
 Rule: A row that breaks a rule about several of its fields is marked as a whole
 
     Background:

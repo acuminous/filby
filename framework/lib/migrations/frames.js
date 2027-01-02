@@ -36,7 +36,12 @@ function* bodyRecords(csvPath) {
 }
 
 function emptyAsNull(data) {
-  return Object.fromEntries(Object.entries(data).map(([field, value]) => [field, value === '' ? null : value]));
+  return Object.fromEntries(Object.entries(data).map(([field, value]) => [field, value === '' ? null : nonFiniteAsText(value)]));
+}
+
+function nonFiniteAsText(value) {
+  if (Array.isArray(value)) return value.map(nonFiniteAsText);
+  return typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
 }
 
 function toChunk(frame, rows) {

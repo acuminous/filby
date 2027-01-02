@@ -2,7 +2,7 @@ import papaparse from 'papaparse';
 
 import { loadProjections } from '../../documents/projection-tree.js';
 import { chooseProperties } from '../../documents/relations.js';
-import { HttpError } from '../handler.js';
+import { HttpError, stringify } from '../handler.js';
 import { carriedFields } from '../../documents/carried-fields.js';
 
 const NEWLINE = '\r\n';
@@ -28,7 +28,7 @@ function hasNests({ nests }) {
 }
 
 function csv(documents, headers, columns = firstRowColumns(documents)) {
-  const rows = documents.map((document) => columns.map(({ path }) => toCell(path.reduce((value, property) => value?.[property], document))));
+  const rows = documents.map((document, index) => columns.map(({ path }) => toCell(path.reduce((value, property) => value?.[property], document), [index, ...path])));
   const body = columns.length ? `${papaparse.unparse([columns.map(({ name }) => name), ...rows], { newline: NEWLINE })}${NEWLINE}` : '';
   return new Response(body, { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', ...headers } });
 }
@@ -37,10 +37,10 @@ function firstRowColumns([row = {}]) {
   return Object.keys(row).map((name) => ({ name, path: [name] }));
 }
 
-function toCell(value) {
+function toCell(value, path) {
   if (value === null || value === undefined) return '';
   if (value instanceof Date) return value.toISOString();
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return typeof value === 'object' ? stringify(value, path) : String(value);
 }
 
 export { getColumns, csv };

@@ -6,9 +6,13 @@ export type Cell = string | null;
 
 export type Kind = 'text' | 'number' | 'boolean' | 'json';
 
-export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; zoned: boolean; allowed: ReadonlySet<string> | null };
+export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; zoned: boolean; dated: boolean; allowed: ReadonlySet<string> | null };
 
-export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check'; message: string };
+export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check' | 'stored'; message: string };
+
+const DATED = new Set(['date', 'timestamp', 'timestamp without time zone', 'timestamp with time zone', 'timestamptz']);
+const NOT_FINITE = /^(?:nan|[+-]?inf(?:inity)?)$/i;
+const INFINITE = /^[+-]?infinity$/i;
 
 const DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?$/;
 const TRUE = new Set(['true', 't', 'yes', 'y', 'on', '1']);
@@ -19,7 +23,7 @@ export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: Enum
   return ordered.map((field) => {
     const type = readType(field.type);
     const enumeration = enums.find(({ name }) => name === type.name);
-    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : (kindOf(type.name) as Kind | undefined)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : (kindOf(type.name) as Kind | undefined)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), dated: DATED.has(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
   });
 }
 
@@ -205,6 +209,13 @@ export function failureOf(column: Column, value: Cell): Failure | undefined {
     if (read && 'error' in read) return { kind: 'json', message: read.error };
   }
   return undefined;
+}
+
+export function storedFailure(column: Column, value: Cell): Failure | undefined {
+  const unbounded = column.dated ? INFINITE : column.kind === 'number' && !column.allowed ? NOT_FINITE : undefined;
+  if (!unbounded || value === null) return undefined;
+  const found = (column.list ? readList(value) : [value]).some((item) => item !== null && unbounded.test(item.trim()));
+  return found ? { kind: 'stored', message: `Value '${value}' is not a finite value, which a ${column.field.type} field needs` } : undefined;
 }
 
 export function choicesFor(column: Column, text: string): { options: string[]; picked: number } | undefined {
