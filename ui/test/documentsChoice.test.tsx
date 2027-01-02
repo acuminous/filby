@@ -151,6 +151,16 @@ describe('Documents with fields, nests and lookups chosen', () => {
       expect(names(within(bar.getByRole('form')))).toEqual(['Parks (shallow)', 'code', 'name', 'region', 'pin', 'pin (shallow)', 'pin.marker', 'models', 'models.model', 'models.model (shallow)', 'models.model.name']);
     });
 
+    it('offers the same names where Filby publishes only those it accepts by themselves', async () => {
+      stub({ [OPENAPI]: published(PINNED_INCLUDE, ['name', 'region', 'pin', 'models']) }, [PINNED]);
+      renderAt(`${AT}/2`);
+      const bar = await properties();
+      fireEvent.click(bar.getByRole('button', { name: 'Exclude' }));
+      expect(names(within(bar.getByRole('form')))).toEqual(['name', 'region', 'pin', 'models']);
+      fireEvent.click(bar.getByRole('button', { name: 'Include' }));
+      expect(names(within(bar.getByRole('form')))).toEqual(['Parks (shallow)', 'code', 'name', 'region', 'pin', 'pin (shallow)', 'pin.marker', 'models', 'models.model', 'models.model (shallow)', 'models.model.name']);
+    });
+
     it('offers them for a projection that declares no parameters', async () => {
       stub({}, [BARE]);
       renderAt(`${AT}/2`);
