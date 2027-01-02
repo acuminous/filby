@@ -7,7 +7,7 @@ import { findEntity } from '../declarations/entities.js';
 import { toNumber } from '../../database/type-parsers.js';
 import { sql } from '../../database/sql.js';
 
-const DATED = /^\s*(date|timestamp)/i;
+const DATED = /^\s*(pg_catalog\s*\.\s*)?(date|timestamp)/i;
 
 const NOT_FINITE = 'A number that is not finite, and a date or timestamp that is infinite, is given as the string PostgreSQL writes: NaN, Infinity or -Infinity for a number, infinity or -infinity for a date or timestamp';
 

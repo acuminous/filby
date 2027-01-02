@@ -683,6 +683,10 @@ test('a height that was stored as NaN is left alone by a workbook that does not 
   expect(await failing([touched], beside), 'The failures that stop a change set of another field of the row').toEqual([1]);
   set(touched, lost, { height: '1.1' });
   expect(await failing([touched], beside), 'The failures once a height is typed over NaN').toEqual([0]);
+  const ending = { ...beside, endDate: '2029-03-01', endTime: '00:00' };
+  expect(await failing([touched], ending), 'The failures when the change ends, and its end would put NaN back').toEqual([1]);
+  expect(touched.sheet.rowFailure(find(touched, lost))?.message, 'Why the row fails').toBe("Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs");
+  expect(await failing([touched], beside), 'The failures once the change no longer ends').toEqual([0]);
   expect(await create(writeChangeSet(beside, [framed(touched)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   await deploy(beside.description);
   const { instant } = effectiveOf(beside);
@@ -819,10 +823,12 @@ function framed({ name, sheet }: Tab): Frame {
 
 function failing(tabs: Tab[], properties: Properties) {
   const { instant } = effectiveOf(properties);
+  const end = endOf(properties);
   return Promise.all(
     tabs.map(({ name, sheet }) =>
       checkSheet(sheet, {
         effective: instant,
+        ...(end && { until: { effective: effectiveOf(end).instant, description: `${properties.description} expiry` } }),
         send: async (rows) => {
           const response = await ask(`/admin${entityRoute(name)}/preprocess`, { method: 'POST', body: JSON.stringify(rows) });
           const answer = await response.json();

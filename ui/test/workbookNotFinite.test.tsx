@@ -107,11 +107,14 @@ describe('a workbook whose entity holds a value in force that is not finite', ()
     expect(written(controller)).toBe('fby_action,code,level,name\nSET,G002,,Lock\n');
   });
 
-  it('does not say that a Check of other rows found no failures while the value fails', async () => {
-    const { sheet } = await opened();
+  it('still counts the cell after a Check of other rows, and does not say that nothing fails', async () => {
+    const preprocess = vi.fn<Preprocess>(() => answer({ failures: [] }));
+    const { sheet, workbook } = await opened(preprocess);
     sheet.edit([{ row: 0, column: 2, value: 'Sluice' }]);
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Edit' })).getByRole('button', { name: 'Check' }));
-    await waitFor(() => expect(count()).toBe('1 of 1'));
+    await waitFor(() => expect(workbook().checked('Gauge@1')?.status).toBe('passed'));
+    expect(preprocess).toHaveBeenCalledTimes(1);
+    expect(count()).toBe('1 failure');
     expect(screen.queryByRole('status', { name: 'Checked' })).toBeNull();
   });
 });
