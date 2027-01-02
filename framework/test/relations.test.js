@@ -496,6 +496,20 @@ describe('Relations', () => {
       await assertRefused(SEASONS, 'fby_exclude=park.name', "Relation 'park' would be left with nothing in it, so it must keep at least one of 'park.name'");
     });
 
+    it('should choose a field at the level it is named, and not the same field of the same entity at another level', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(PARKS, 'fby_include=seasons.park.name&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', park: { name: 'Primrose Valley' } }] }]);
+      deq(await getDocuments(PARKS, 'fby_exclude=name&code=PV'), [{ code: 'PV', seasons: [{ type: 'Guests', start: '2019-03-15T00:00:00.000Z', end: '2019-11-15T00:00:00.000Z', rates: [{ band: 'A', amount: '100.00' }], park: { name: 'Primrose Valley' } }] }]);
+    });
+
+    it('should leave out the only field of a relation when the request excludes the relation too', async (t) => {
+      await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_EMPTY_SEASONS_PROJECTION, ADD_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+      deq(await getDocuments(SEASONS, 'fby_exclude=park.name&fby_exclude=park'), await getDocuments(SEASONS, 'fby_exclude=park'));
+      deq(await getDocuments(PARKS, 'fby_exclude=seasons.park.name&fby_exclude=seasons.park'), await getDocuments(PARKS, 'fby_exclude=seasons.park'));
+    });
+
     it('should respond with 400 for a request that leaves the documents with nothing in them', async (t) => {
       await filby.applyYaml(t.name, ADD_PARK_ENTITIES, YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', version: 1, root: 'park@1', fields: ['name'] }]), ADD_PARK_CHANGE_SET);
 
@@ -644,7 +658,7 @@ describe('Relations', () => {
         await filby.applyYaml(t.name, ADD_PARK_ENTITIES, projection);
 
         const { parameters } = await getOperation('/projections/Seasons/v1');
-        deq(parameters.find(({ name }) => name === 'fby_exclude').schema.items.enum, ['closes', 'resort', 'resort.name']);
+        deq(parameters.find(({ name }) => name === 'fby_exclude').schema.items.enum, ['closes', 'resort']);
         deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['park', 'type', 'closes', 'resort', 'resort.name', 'fby_shallow', 'resort.fby_shallow']);
       });
 
@@ -668,6 +682,43 @@ describe('Relations', () => {
 
         const { parameters } = await getOperation('/projections/Parks/v1');
         deq(parameters.find(({ name }) => name === 'fby_include').schema.items.enum, ['code', 'seasons', 'seasons.type', 'seasons.start', 'seasons.rates', 'seasons.rates.band', 'seasons.rates.amount', 'fby_shallow', 'seasons.fby_shallow', 'seasons.rates.fby_shallow']);
+      });
+
+      it('should not list in fby_exclude the only field of a relation', async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_EMPTY_SEASONS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+        deq(await getExcludable(PARKS), ['name', 'seasons', 'seasons.rates', 'seasons.rates.amount', 'seasons.park']);
+        await assertListedExactlyWhenServedAlone(PARKS);
+      });
+
+      it('should not list in fby_exclude the only relation of a relation without fields', async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, parks({ entity: 'season@1', on: { park_code: 'code' }, fields: [], nest: { rates: RATES } }), ADD_PARK_CHANGE_SET);
+
+        deq(await getExcludable(PARKS), ['name', 'seasons', 'seasons.rates.amount']);
+        await assertListedExactlyWhenServedAlone(PARKS);
+      });
+
+      it('should not list in fby_exclude the only relation of a relation without fields, nor the only relation beneath that', async (t) => {
+        const park = { ...PARK, fields: [], nest: { seasons: { entity: 'season@1', on: { park_code: 'code' } } } };
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, parks({ entity: 'season@1', on: { park_code: 'code' }, fields: [], lookup: { park } }), ADD_PARK_CHANGE_SET);
+
+        deq(await getExcludable(PARKS), ['name', 'seasons', 'seasons.park.seasons.end']);
+        await assertListedExactlyWhenServedAlone(PARKS);
+      });
+
+      it('should list a relation in fby_exclude when its parent holds another, whatever is beneath it', async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, ADD_DEEP_PARKS_PROJECTION, ADD_PARK_CHANGE_SET);
+
+        deq(await getExcludable(PARKS), ['name', 'seasons', 'seasons.end', 'seasons.rates', 'seasons.rates.amount', 'seasons.park']);
+        await assertListedExactlyWhenServedAlone(PARKS);
+      });
+
+      it('should not list fby_exclude for a projection whose only field is not a key field', async (t) => {
+        await filby.applyYaml(t.name, ADD_PARK_ENTITIES, YAML.stringify([{ operation: 'ADD_PROJECTION', name: 'Parks', version: 1, root: 'park@1', fields: ['name'] }]), ADD_PARK_CHANGE_SET);
+
+        const { parameters } = await getOperation(PARKS);
+        deq(parameters.filter(({ name }) => ['fby_include', 'fby_exclude'].includes(name)).map(({ name, schema }) => [name, schema.items.enum]), [['fby_include', ['name', 'fby_shallow']]]);
+        await assertListedExactlyWhenServedAlone(PARKS);
       });
 
       it('should keep describing the default response, with every relation that was required still required', async (t) => {
@@ -705,6 +756,26 @@ describe('Relations', () => {
         eq(response.status, 200);
         const { paths } = await response.json();
         return paths[path].get;
+      }
+
+      async function getExcludable(path) {
+        const { parameters } = await getOperation(path);
+        return parameters.find(({ name }) => name === 'fby_exclude')?.schema.items.enum ?? [];
+      }
+
+      async function assertListedExactlyWhenServedAlone(path) {
+        const changeSetId = await getChangeSetId('2019 Parks');
+        const { parameters } = await getOperation(path);
+        const includable = parameters.find(({ name }) => name === 'fby_include').schema.items.enum;
+        const excludable = await getExcludable(path);
+        for (const value of includable) {
+          const response = await get(`${path}?fby_change_set_id=${changeSetId}&fby_include=${value}`);
+          eq(response.status, 200, `fby_include=${value}`);
+        }
+        for (const value of includable.filter((name) => !name.endsWith('fby_shallow'))) {
+          const response = await get(`${path}?fby_change_set_id=${changeSetId}&fby_exclude=${value}`);
+          eq(response.status, excludable.includes(value) ? 200 : 400, `fby_exclude=${value}`);
+        }
       }
     });
 

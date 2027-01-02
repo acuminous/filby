@@ -862,6 +862,34 @@ describe('API', () => {
     });
   });
 
+  describe('The fields and relations a projection offers to include or exclude', () => {
+    it('should not offer to exclude the only thing a relation holds', async () => {
+      const document = await (await get('/api/openapi.json')).json();
+      for (const version of [1, 2]) {
+        const { parameters } = document.paths[`/projections/Parks/v${version}`].get;
+        const excludable = parameters.find((parameter: any) => parameter.name === 'fby_exclude').schema.items.enum;
+        const includable = parameters.find((parameter: any) => parameter.name === 'fby_include').schema.items.enum;
+        for (const name of ['map_pin.marker', 'amenities.amenity']) {
+          ok(includable.includes(name), `Parks v${version} ${name}`);
+          ok(!excludable.includes(name), `Parks v${version} ${name}`);
+        }
+        for (const name of ['map_pin', 'amenities']) ok(excludable.includes(name), `Parks v${version} ${name}`);
+      }
+    });
+
+    it('should serve a request for each value that a projection offers, sent alone', async () => {
+      const document = await (await get('/api/openapi.json')).json();
+      const offers = Object.entries<any>(document.paths).flatMap(([path, { get: { parameters } }]) =>
+        (parameters ?? []).filter(({ name }: any) => ['fby_include', 'fby_exclude'].includes(name)).flatMap(({ name, schema }: any) => schema.items.enum.map((value: string) => ({ path, name, value }))));
+      deq([...new Set(offers.map(({ path, name }) => `${name} ${path}`))].length, 18);
+
+      for (const { path, name, value } of offers) {
+        const response = await get(`/api${path}?fby_change_set_id=13&${name}=${encodeURIComponent(value)}`);
+        eq(response.status, 200, `${path} ${name}=${value}`);
+      }
+    });
+  });
+
   describe('GET /documentation', () => {
     it('should render the generated OpenAPI document', async () => {
       const response = await get('/documentation');

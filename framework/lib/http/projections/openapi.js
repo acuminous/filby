@@ -199,7 +199,7 @@ function declaredParameters(projection, enums) {
 function choiceParameters(properties, shallows) {
   if (!properties.length) return [];
   const list = (names) => ({ type: 'array', items: { type: 'string', enum: names } });
-  const excludable = properties.filter(({ key }) => !key).map(({ path }) => path);
+  const excludable = properties.filter(({ excludable }) => excludable).map(({ path }) => path);
   const exclude = queryParameter('fby_exclude', list(excludable), { description: 'The fields, nests and lookups to leave out. The property of each one named is removed from the documents, and a nest or lookup takes everything beneath it. A field of a nest or lookup is named by its path. A key field cannot be left out. Cannot be combined with fby_include', style: 'form', explode: true });
   const include = queryParameter('fby_include', list([...properties.map(({ path }) => path), ...shallows]), { description: 'The only fields, nests and lookups to return. Every other property is removed from the documents, except for the key fields and the parents of a property that is named. A nest or lookup that is named is returned whole. fby_shallow returns every field of the root, and none of its nests or lookups. After the path of a nest or lookup, it does the same for that nest or lookup. Cannot be combined with fby_exclude', style: 'form', explode: true });
   return [...(excludable.length ? [exclude] : []), include];
