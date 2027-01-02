@@ -196,13 +196,13 @@ describe('Preprocess', () => {
     it('should say what is wrong with a value of each kind of field', async (t) => {
       await filby.applyYaml(t.name, YAML.stringify([{
         operation: 'ADD_ENTITY',
-        name: 'Stay',
+        name: 'Warden',
         version: 1,
         fields: { Code: 'TEXT', Sleeps: 'INTEGER', Opened: 'DATE', Opens: 'TIME', Open: 'BOOLEAN', Dates: 'DATERANGE', Expires: 'TIMESTAMPTZ(3)', Sizes: 'INTEGER[]', Codes: 'VARCHAR(2)[]' },
         key: ['Code'],
       }]));
 
-      const response = await post('/entities/Stay/v1/preprocess', {
+      const response = await post('/entities/Warden/v1/preprocess', {
         compare: false,
         fields: ['code', 'sleeps', 'opened', 'opens', 'open', 'dates', 'expires', 'sizes', 'codes'],
         rows: [
