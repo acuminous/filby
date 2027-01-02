@@ -614,26 +614,43 @@ span.versions {
 }
 
 .entity-design th:first-child,
-.entity-design .fields th:nth-child(2),
-.entity-design .references th:nth-child(2) {
+.entity-design .fields th:nth-child(2) {
   width: 26%;
 }
 
-.entity-design .refers a {
-  font-family: var(--font-sans);
-}
-
-.entity-design .fields th:nth-child(3),
-.entity-design .fields th:nth-child(4) {
+.entity-design .fields th:nth-child(3) {
   width: 16%;
 }
 
-.entity-design .fields.served th:nth-child(n + 3) {
+.entity-design .fields.served th:nth-child(3),
+.entity-design .fields.served th:nth-child(4),
+.entity-design .fields.refers th:nth-last-child(3) {
   width: 12%;
 }
 
+.entity-design .fields.served.refers th:nth-child(3),
+.entity-design .fields.served.refers th:nth-child(4) {
+  width: 10%;
+}
+
+.entity-design .fields.refers th:last-child {
+  width: 8%;
+}
+
+.entity-design .references div {
+  white-space: nowrap;
+}
+
+.entity-design .references .mono {
+  margin-left: 0.25rem;
+}
+
 .entity-design .key {
-  font-family: var(--font-mono);
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--color-base-100);
+  box-shadow: 0 0 0 1px var(--color-base-300);
   font-size: 0.6875rem;
   font-weight: 500;
 }
@@ -1344,7 +1361,8 @@ dialog.confirm a.file svg {
   opacity: 0.55;
 }
 
-.change-set-picker .id {
+.change-set-picker .id,
+.entity-design .since {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 500;

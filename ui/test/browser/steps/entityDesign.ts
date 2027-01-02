@@ -6,37 +6,42 @@ import { cellOf, expectRows, rowsIn } from '../support/listings.js';
 import { addresses } from '../support/navigation.js';
 import { type Context, environmentOf } from '../support/world.js';
 
+const NAME = 'td:first-child > span:first-child';
+const KEY_MARK = 'td:first-child > .key';
+
 const named = ({ name, version }: Versioned) => `${name} v${version}`;
 
 export default library()
   .given('she is looking at the design of the $Entity entity', look)
   .when('she looks at the design of the $Entity entity', look)
-  .then('she sees that it refers to\n$References', async ({ page }, references: Row[]) => {
-    await expectRows(listOf(page, 'References'), references, 'The entities it refers to');
+  .then('she sees that its fields refer to\n$References', async ({ page }, references: Row[]) => {
+    await expect.poll(() => referringFields(page), { message: 'The fields that refer to an entity' }).toEqual(references);
+  })
+  .then('she sees that none of its fields refers to an entity$', async ({ page }) => {
+    await expect(rowsIn(fieldsOf(page)).first(), 'The fields of the entity').toBeVisible();
+    await expect(fieldsOf(page).getByRole('columnheader', { name: 'References', exact: true }), 'The column of the entities its fields refer to').toHaveCount(0);
   })
   .then('she sees that it is referred to by\n$References', async ({ page }, references: Row[]) => {
-    await expectRows(listOf(page, 'Referenced by'), references, 'The entities that refer to it');
-  })
-  .then('she sees that it refers to no entity$', async ({ page }) => {
-    await expectNone(page, 'References', 'The entities it refers to');
+    await expectRows(referrersOf(page), references, 'The entities that refer to it');
   })
   .then('she sees that no entity refers to it$', async ({ page }) => {
-    await expectNone(page, 'Referenced by', 'The entities that refer to it');
+    await expect(rowsIn(fieldsOf(page)).first(), 'The fields of the entity').toBeVisible();
+    await expect(design(page).getByRole('heading', { name: 'Referenced by', exact: true }), 'The entities that refer to it').toHaveCount(0);
   })
-  .then('its $Field field is a $FieldType that refers to $Entity', async ({ page }, field: string, type: string, entity: Versioned) => {
-    await expect(await typeOf(page, field), `The type of ${field}, and the entity it refers to`).toHaveText(`${type} → ${named(entity)}`);
+  .then('she sees that its key is the fields $Fields', async ({ page }, fields: string[]) => {
+    await expect.poll(() => rowsIn(fieldsOf(page)).filter({ has: page.locator(KEY_MARK) }).locator(NAME).allTextContents(), { message: 'The fields marked as part of the key' }).toEqual(fields);
   })
-  .then('its $Field field is a $FieldType that refers to no entity$', async ({ page }, field: string, type: string) => {
-    await expect(await typeOf(page, field), `The type of ${field}, which refers to no entity`).toHaveText(type);
+  .then('its $Field field has been there since change set $ChangeSet', async ({ page }, field: string, changeSet: number) => {
+    await expect(await sinceOf(page, field), `The change set that added ${field}`).toHaveText(`Change set #${changeSet}`);
   })
-  .when('she picks $Entity from the entities it refers to', async ({ page }, entity: Versioned) => {
-    await pick(listOf(page, 'References'), entity);
+  .then('its $Field field has been there from the start$', async ({ page }, field: string) => {
+    await expect(await sinceOf(page, field), `The change set that added ${field}`).toHaveText('');
+  })
+  .when('she picks $Entity from what its $Field field refers to', async ({ page }, entity: Versioned, field: string) => {
+    await pick(await cellOf(fieldsOf(page), fieldNamed(page, field), 'References'), entity);
   })
   .when('she picks $Entity from the entities that refer to it', async ({ page }, entity: Versioned) => {
-    await pick(listOf(page, 'Referenced by'), entity);
-  })
-  .when('she picks $Entity from beside the type of its $Field field', async ({ page }, entity: Versioned, field: string) => {
-    await pick(await typeOf(page, field), entity);
+    await pick(referrersOf(page), entity);
   })
   .then('she is shown the design of the $Entity entity', async ({ page, world }, entity: Versioned) => {
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).locator('[aria-current="page"]'), 'The entity she is shown').toHaveText(named(entity));
@@ -52,20 +57,36 @@ function design(page: Page) {
   return page.locator('main .entity-design');
 }
 
-function listOf(page: Page, name: string) {
-  return design(page).getByRole('region', { name, exact: true }).locator('table.index');
+function fieldsOf(page: Page) {
+  return design(page).getByRole('region', { name: 'Fields', exact: true }).locator('table.index');
 }
 
-async function typeOf(page: Page, field: string) {
-  const fields = design(page).getByRole('region', { name: 'Fields', exact: true }).locator('table.index');
-  return cellOf(fields, rowsIn(fields).filter({ has: page.locator('td:first-child').getByText(field, { exact: true }) }), 'Type');
+function referrersOf(page: Page) {
+  return design(page).getByRole('region', { name: 'Referenced by', exact: true }).locator('table.index');
+}
+
+function fieldNamed(page: Page, field: string) {
+  return rowsIn(fieldsOf(page)).filter({ has: page.locator(NAME).getByText(field, { exact: true }) });
+}
+
+async function sinceOf(page: Page, field: string) {
+  return cellOf(fieldsOf(page), fieldNamed(page, field), 'Since');
+}
+
+async function referringFields(page: Page): Promise<Row[]> {
+  const fields = fieldsOf(page);
+  const column = await fields.locator(':scope > thead th').allTextContents();
+  const found = await rowsIn(fields).evaluateAll(
+    (rows, { name, references }) =>
+      rows.map((row) => ({
+        Field: row.querySelector(name)?.textContent ?? '',
+        References: references < 0 ? '' : ((row.children[references] as HTMLElement).innerText ?? '').replace(/\s+/g, ' ').trim(),
+      })),
+    { name: NAME, references: column.indexOf('References') },
+  );
+  return found.filter(({ References }) => References !== '');
 }
 
 async function pick(within: Locator, entity: Versioned) {
   await within.getByRole('link', { name: named(entity), exact: true }).click();
-}
-
-async function expectNone(page: Page, name: string, message: string) {
-  await expect(design(page).getByRole('region', { name: 'Fields', exact: true }), 'The design of the entity').toBeVisible();
-  await expect(design(page).getByRole('heading', { name, exact: true }), message).toHaveCount(0);
 }
