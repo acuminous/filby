@@ -27,7 +27,8 @@ function shallowPaths(tree) {
 }
 
 function propertyPaths(tree) {
-  return listProperties(flatten(tree)).map(({ path, field }) => ({ path, key: field?.identity === true }));
+  const levels = flatten(tree);
+  return listProperties(levels).map((property) => ({ path: property.path, excludable: !property.field?.identity && !emptied(levels, without(levels, [property])) }));
 }
 
 function included(levels, named) {
@@ -35,15 +36,19 @@ function included(levels, named) {
   const shallow = (level) => named.some((property) => property.shallow && property.level === level);
   const reaches = (level, target) => target !== undefined && (target === level || reaches(level, target.parent));
   const kept = levels.filter((level) => level.parent === undefined || whole(level) || named.some((property) => reaches(level, property.level)));
-  const omitted = (level) => (whole(level) || shallow(level) ? [] : level.fields.filter((field) => !field.identity && !named.some((property) => property.field === field)));
+  const omitted = (level) => (whole(level) || shallow(level) ? [] : level.fields.filter((field) => !field.identity && !named.some((property) => property.level === level && property.field === field)));
   return toChoice(levels.filter((level) => !kept.includes(level)), kept.map((level) => [level, omitted(level)]));
 }
 
 function excluded(projection, levels, named) {
   const key = named.find(({ field }) => field?.identity);
   if (key) throw new RelationError(`Projection '${projection.key}' always returns the key field '${key.path}', so it cannot be excluded`);
+  return without(levels, named);
+}
+
+function without(levels, named) {
   const gone = (level) => level.parent !== undefined && (named.some((property) => isRelation(property) && property.level === level) || gone(level.parent));
-  return toChoice(levels.filter(gone), levels.map((level) => [level, level.fields.filter((field) => named.some((property) => property.field === field))]));
+  return toChoice(levels.filter(gone), levels.map((level) => [level, level.fields.filter((field) => named.some((property) => property.level === level && property.field === field))]));
 }
 
 function isRelation({ field, shallow }) {
@@ -55,11 +60,16 @@ function toChoice(omittedLevels, omittedFields) {
 }
 
 function refuseEmpty(projection, levels, choice) {
+  const empty = emptied(levels, choice);
+  if (empty) throw new RelationError(`${empty.level.parent ? `Relation '${empty.level.path}'` : `Projection '${projection.key}'`} would be left with nothing in it, so it must keep at least one of ${quote(empty.declared)}`);
+}
+
+function emptied(levels, choice) {
   for (const level of levels.filter(({ id }) => !choice.relations.has(id))) {
     const children = levels.filter(({ parent }) => parent === level);
     const declared = [...level.fields.map(({ name }) => join(level.path, name)), ...children.map(({ path }) => path)];
     const left = level.fields.some(({ name }) => !choice.fields.get(level.id)?.has(name)) || children.some(({ id }) => !choice.relations.has(id));
-    if (declared.length && !left) throw new RelationError(`${level.parent ? `Relation '${level.path}'` : `Projection '${projection.key}'`} would be left with nothing in it, so it must keep at least one of ${quote(declared)}`);
+    if (declared.length && !left) return { level, declared };
   }
 }
 
