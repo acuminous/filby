@@ -55,13 +55,13 @@ export async function checkSheet(sheet: Sheet, { send, ...workbook }: CheckOptio
     const { rows, restored, body } = found.length === 0 ? requestOf(sheet, workbook) : { rows: [], restored: [], body: undefined };
     if (!body || rows.length === 0) {
       sheet.mark(found.filter(({ failure }) => failure.kind === 'nullKey'));
-      return sheet.failureCount;
+      return sheet.stopping;
     }
     const { version } = sheet;
     const failed = failedIn(sheet, rows, restored, await send(body));
     if (sheet.version !== version) continue;
     sheet.mark(failed);
-    return sheet.failureCount;
+    return sheet.stopping;
   }
 }
 

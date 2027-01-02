@@ -7,6 +7,10 @@ import { findEntity } from '../declarations/entities.js';
 import { toNumber } from '../../database/type-parsers.js';
 import { sql } from '../../database/sql.js';
 
+const DATED = /^\s*(date|timestamp)/i;
+
+const NOT_FINITE = 'A number that is not finite, and a date or timestamp that is infinite, is given as the string PostgreSQL writes: NaN, Infinity or -Infinity for a number, infinity or -infinity for a date or timestamp';
+
 const ENTITY_PARAMETERS = [
   { name: 'name', in: 'path', required: true, description: 'The entity name, URL-encoded', schema: STRING },
   { name: 'version', in: 'path', required: true, schema: INTEGER },
@@ -39,6 +43,7 @@ async function loadEntity(tx, [, name, version]) {
     fields,
     key: fields.filter(({ key }) => key).map(({ name: field }) => field),
     numbers: new Set(fields.filter(({ json }) => json === 'number').map(({ name: field }) => field)),
+    dated: new Set(fields.filter(({ type }) => DATED.test(type)).map(({ name: field }) => field)),
   };
 }
 
@@ -47,7 +52,13 @@ function fieldsAt(entity, changeSetId) {
 }
 
 function fieldValue(entity, field, value) {
-  return entity.numbers.has(field) ? toNumber(value) : value;
+  return asWritten(entity.numbers.has(field) ? toNumber(value) : value, entity.dated.has(field));
+}
+
+function asWritten(value, dated) {
+  if (Array.isArray(value)) return value.map((item) => asWritten(item, dated));
+  if (typeof value !== 'number' || Number.isFinite(value)) return value;
+  return dated ? String(value).toLowerCase() : String(value);
 }
 
 function getFilters(url, entity, own = []) {
@@ -72,4 +83,4 @@ function keyOrder(alias, entity, direction = 'ASC') {
   return entity.key.map((field) => `${alias}.${escapeIdentifier(field)} ${direction}`).join(', ');
 }
 
-export { ENTITY_PARAMETERS, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, where, keyOrder };
+export { ENTITY_PARAMETERS, NOT_FINITE, KEY_PARAMETER, entityErrors, loadEntity, fieldsAt, fieldValue, getFilters, predicates, where, keyOrder };

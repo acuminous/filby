@@ -180,30 +180,6 @@ Rule: An entity with a field of a type the Workbook cannot edit is not opened
         Beach
         ------
 
-Rule: An entity is not opened while one of its rows in force holds a number that is not finite
-
-    Background:
-
-        Given she has signed in
-        And she has started a workbook that takes effect on 1 June 2027
-
-    Scenario: Pool is not opened while the temperature of a pool is NaN
-
-        Given the temperature of LAGOON in Pool is NaN
-        When she tries to add Pool
-        Then she is told that Pool cannot be opened, because a temperature is NaN
-        And the workbook has no tabs
-
-    Scenario: An entity she can edit still opens after Pool was not
-
-        Given the temperature of LAGOON in Pool is NaN
-        And she has been told that Pool cannot be opened
-        When she adds Beach
-        Then the workbook has the tabs
-        ------
-        Beach
-        ------
-
 Rule: A tab that holds changes is marked, and removing it asks first
 
     Background:

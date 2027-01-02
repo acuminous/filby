@@ -24,8 +24,8 @@ function errorResponse(description) {
   return { description, headers: CACHE_CONTROL_HEADERS, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 }
 
-function unservableResponse() {
-  return { description: 'A stored value that JSON cannot hold, such as NaN or infinity', headers: CACHE_CONTROL_HEADERS, content: { 'application/json': { schema: { $ref: '#/components/schemas/UnservableValue' } } } };
+function unservableResponse(description = 'A stored value that JSON cannot hold, such as NaN or infinity') {
+  return { description, headers: CACHE_CONTROL_HEADERS, content: { 'application/json': { schema: { $ref: '#/components/schemas/UnservableValue' } } } };
 }
 
 function document(basePath, info, paths, schemas) {

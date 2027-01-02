@@ -1102,7 +1102,7 @@ function Grid({ sheet, id, check }: { sheet: Sheet; id: number; check: Check | u
             {refusal(barred)}
           </span>
         )}
-        {checked?.status === 'passed' && checked.version === version && (
+        {checked?.status === 'passed' && checked.version === version && failures.length === 0 && (
           <span class="sheet-checked" role="status" aria-label="Checked">
             0 failures
           </span>

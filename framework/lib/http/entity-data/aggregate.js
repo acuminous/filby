@@ -5,7 +5,7 @@ import { STRING } from '../openapi.js';
 import { getFormat } from '../projections/documents.js';
 import { csv } from '../projections/csv.js';
 import { fieldReader } from '../../database/type-parsers.js';
-import { ENTITY_PARAMETERS, loadEntity, fieldsAt, fieldValue, predicates, where, keyOrder } from './entity.js';
+import { ENTITY_PARAMETERS, NOT_FINITE, loadEntity, fieldsAt, fieldValue, predicates, where, keyOrder } from './entity.js';
 import { pageParameters, pageResponses, getPageRequest, keyColumns, cursorPredicates, cursorValues, upTo, keyOf, toPage, countPage, pageHeaders } from './pages.js';
 
 const FORMAT_PARAMETER = { name: 'fby_format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } };
@@ -20,7 +20,7 @@ function paths({ entityPaging }) {
       get: {
         operationId: 'getEntityAggregate',
         summary: 'Entity aggregate',
-        description: 'The records of the entity as they stand at the change set, ordered by key. Each record has the fields the entity has at that change set',
+        description: `The records of the entity as they stand at the change set, ordered by key. Each record has the fields the entity has at that change set. ${NOT_FINITE}`,
         parameters: [...ENTITY_PARAMETERS, ...pageParameters(entityPaging), FORMAT_PARAMETER],
         responses: responses(),
       },

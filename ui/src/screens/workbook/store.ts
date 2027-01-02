@@ -2,7 +2,7 @@ import { type Signal, signal } from '@preact/signals';
 
 import { getAggregatePage, getEntity, getEntityChangeSets, getPageMax, preprocessRows } from '../../api/entities';
 import { listEnums } from '../../api/enums';
-import { ApiError, UnservableError } from '../../api/http';
+import { ApiError } from '../../api/http';
 import { createDraft, getAccess, getApplied, getUndeployed } from '../../api/releases';
 import { basePath } from '../../base';
 import { toApiError } from '../../hooks';
@@ -30,7 +30,7 @@ export type Settings = { timezone: string; lockTimezone: boolean; rowLimit: numb
 
 export type Awaiting = { name: string; link?: string; entities: string[] | undefined };
 
-export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'value'; entity: string; field: string; value: string } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'ends' };
+export type Refusal = { kind: 'limit'; entity: string; total: number; limit: number } | { kind: 'type'; entity: string; fields: { name: string; type: string }[] } | { kind: 'moved'; entities: string[] } | { kind: 'failed'; error: ApiError } | { kind: 'stale'; entities: string[] } | { kind: 'undeployed'; migrations: Awaiting[] } | { kind: 'ends' };
 
 export type Later = { id: number; description: string; effective: string };
 
@@ -449,7 +449,7 @@ export class Workbook {
   async #passes(key: string) {
     const tab = this.state.value.tabs.find((each) => each.key === key);
     const checked = this.checked(key);
-    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.failureCount === 0) return { failures: 0, at: key };
+    if (tab?.load.status === 'ready' && checked?.status === 'passed' && checked.version === tab.load.sheet.version && tab.load.sheet.stopping === 0) return { failures: 0, at: key };
     return this.#check(key);
   }
 
@@ -611,7 +611,7 @@ export class Workbook {
         return this.#put({ refusal: { kind: 'type', entity: titleOf(tab), fields: unhandled.map(({ name, type }) => ({ name, type })) } });
       }
       const open = () => new Sheet({ entity, enums, zone: this.state.value.zone });
-      const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal, lasting: (err) => err instanceof UnservableError });
+      const loaded = await loadSheet({ source: this.#source(tab, effective), limit: this.#limit, pageSize, open, run: this.#run, onProgress: (progress) => show({ status: 'loading', ...progress }), signal: controller.signal });
       if (!current()) return;
       if (loaded.status === 'loaded') {
         const { sheet, base } = loaded;
@@ -629,10 +629,7 @@ export class Workbook {
       this.remove(tab.key);
       this.#put({ refusal: { kind: 'limit', entity: titleOf(tab), total: loaded.total, limit: this.#limit } });
     } catch (err) {
-      if (!(err instanceof UnservableError)) return show({ status: 'error', error: toApiError(err) });
-      if (!current()) return;
-      this.remove(tab.key);
-      this.#put({ refusal: { kind: 'value', entity: titleOf(tab), field: String(err.path[1]), value: err.value } });
+      show({ status: 'error', error: toApiError(err) });
     }
   }
 }

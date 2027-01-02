@@ -146,14 +146,6 @@ describe('loadSheet', () => {
     expect(opened[0]?.loading).toBe(true);
   });
 
-  it('gives up at once when a page fails in a way that will last', async () => {
-    const { request, asked, settled } = harness([7], { lasting: (err) => err === FAILED });
-    (await request()).answer(page(1, 10, 30, 'P010'));
-    (await request('P010')).fail(FAILED);
-    expect(await settled).toBe(FAILED);
-    expect(asked.filter(({ after }) => after === 'P010')).toHaveLength(1);
-  });
-
   it('does not open an entity with more rows than the limit, and asks for no more pages', async () => {
     const { request, asked, settled } = harness([7], { limit: 20 });
     (await request()).answer(page(1, 10, 21, 'P010'));

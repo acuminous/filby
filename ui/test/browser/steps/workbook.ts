@@ -139,9 +139,6 @@ export default library()
     const row = lines.find((values) => values.includes(cell.key));
     expect(row?.[lines[0]?.indexOf(cell.field) ?? -1], `The ${cell.field} of ${cell.key} that ${entity} holds`).toBe(value);
   })
-  .then('she is told that $EntityName cannot be opened, because a $Field is $NotFinite', async ({ page }, entity: string, name: string, value: string) => {
-    await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toHaveText(`${entity} cannot be opened. ${name} is ${value}.`);
-  })
   .then('she is told that $EntityName cannot be opened, because $Field is $FieldType', async ({ page }, entity: string, name: string, type: string) => {
     await expect(page.getByRole('main').getByRole('alert'), 'Why the entity was not opened').toHaveText(`${entity} cannot be opened. ${name} is ${type}.`);
   })

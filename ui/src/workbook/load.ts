@@ -18,7 +18,7 @@ export type Progress = { loaded: number; total: number | undefined };
 
 export type Loaded = { status: 'loaded'; sheet: Sheet; base: number | null } | { status: 'refused'; total: number };
 
-export type LoadOptions = { source: Source; limit: number; pageSize: number; open: () => Sheet; run: Run; onProgress: (progress: Progress) => void; signal: AbortSignal; lasting?: (err: unknown) => boolean };
+export type LoadOptions = { source: Source; limit: number; pageSize: number; open: () => Sheet; run: Run; onProgress: (progress: Progress) => void; signal: AbortSignal };
 
 export class Moved extends Error {
   constructor() {
@@ -53,12 +53,12 @@ export async function loadSheet(options: LoadOptions): Promise<Loaded> {
   throw new Moved();
 }
 
-async function loadOnce({ source, limit, pageSize, open, run, onProgress, signal, lasting }: LoadOptions): Promise<Loaded | 'moved'> {
+async function loadOnce({ source, limit, pageSize, open, run, onProgress, signal }: LoadOptions): Promise<Loaded | 'moved'> {
   onProgress({ loaded: 0, total: undefined });
   const base = await source.base(signal);
   const sheet = open();
   if (base !== null) {
-    const rows = await loadRows({ source, base, limit, pageSize, sheet, run, onProgress, signal, lasting });
+    const rows = await loadRows({ source, base, limit, pageSize, sheet, run, onProgress, signal });
     if (rows !== 'loaded') return rows;
   }
   if ((await source.base(signal)) !== base) return 'moved';
@@ -66,10 +66,10 @@ async function loadOnce({ source, limit, pageSize, open, run, onProgress, signal
   return { status: 'loaded', sheet, base };
 }
 
-type RowsOptions = Pick<LoadOptions, 'source' | 'limit' | 'pageSize' | 'run' | 'onProgress' | 'signal' | 'lasting'> & { base: number; sheet: Sheet };
+type RowsOptions = Pick<LoadOptions, 'source' | 'limit' | 'pageSize' | 'run' | 'onProgress' | 'signal'> & { base: number; sheet: Sheet };
 
-async function loadRows({ source, base, limit, pageSize, sheet, run, onProgress, signal, lasting = () => false }: RowsOptions): Promise<'loaded' | 'moved' | { status: 'refused'; total: number }> {
-  const read = (after: string | undefined) => run(() => tried(() => source.page(base, after, pageSize, signal), signal, lasting));
+async function loadRows({ source, base, limit, pageSize, sheet, run, onProgress, signal }: RowsOptions): Promise<'loaded' | 'moved' | { status: 'refused'; total: number }> {
+  const read = (after: string | undefined) => run(() => tried(() => source.page(base, after, pageSize, signal), signal));
   const first = await read(undefined);
   const total = first.total ?? first.records.length;
   if (total > limit) return { status: 'refused', total };
@@ -82,13 +82,13 @@ async function loadRows({ source, base, limit, pageSize, sheet, run, onProgress,
   return sheet.size === total ? 'loaded' : 'moved';
 }
 
-async function tried<T>(read: () => Promise<T>, signal: AbortSignal, lasting: (err: unknown) => boolean): Promise<T> {
+async function tried<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted();
     try {
       return await read();
     } catch (err) {
-      if (signal.aborted || attempt === ATTEMPTS || lasting(err)) throw err;
+      if (signal.aborted || attempt === ATTEMPTS) throw err;
     }
   }
 }

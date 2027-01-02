@@ -53,30 +53,45 @@ const ADD_EARLIER_GAUGES = YAML.stringify([
   },
 ]);
 
+const ADD_LATER_GAUGES = YAML.stringify([
+  {
+    operation: 'ADD_CHANGE_SET',
+    description: '2027 Gauges',
+    effective: '2027-01-01T00:00:00.000Z',
+    frames: [{ entity: 'Gauge', version: 1, action: 'SET', data: [{ code: 'A', level: 2.5 }] }],
+  },
+]);
+
 const ADD_OWNER = YAML.stringify([{ operation: 'ALTER_ENTITY', name: 'Gauge', version: 1, add: [{ name: 'Owner', type: 'TEXT' }] }]);
 
 const LOST = [
-  { field: 'level', stored: 'NaN', value: 'NaN' },
-  { field: 'level', stored: 'Infinity', value: 'Infinity' },
-  { field: 'level', stored: '-Infinity', value: '-Infinity' },
-  { field: 'flow', stored: 'NaN', value: 'NaN' },
-  { field: 'flow', stored: 'Infinity', value: 'Infinity' },
-  { field: 'flow', stored: '-Infinity', value: '-Infinity' },
-  { field: 'capacity', stored: 'NaN', value: 'NaN' },
-  { field: 'read', stored: 'infinity', value: 'Infinity' },
-  { field: 'read', stored: '-infinity', value: '-Infinity' },
-  { field: 'read', stored: '280000-01-01T00:00:00Z', value: 'Invalid Date' },
-  { field: 'levels', stored: '{1.5,NaN}', value: 'NaN', index: 1 },
-  { field: 'reads', stored: '{-infinity}', value: '-Infinity', index: 0 },
+  { field: 'level', stored: 'NaN', value: 'NaN', served: 'NaN' },
+  { field: 'level', stored: 'Infinity', value: 'Infinity', served: 'Infinity' },
+  { field: 'level', stored: '-Infinity', value: '-Infinity', served: '-Infinity' },
+  { field: 'flow', stored: 'NaN', value: 'NaN', served: 'NaN' },
+  { field: 'flow', stored: 'Infinity', value: 'Infinity', served: 'Infinity' },
+  { field: 'flow', stored: '-Infinity', value: '-Infinity', served: '-Infinity' },
+  { field: 'capacity', stored: 'NaN', value: 'NaN', served: 'NaN' },
+  { field: 'read', stored: 'infinity', value: 'Infinity', served: 'infinity' },
+  { field: 'read', stored: '-infinity', value: '-Infinity', served: '-infinity' },
+  { field: 'levels', stored: '{1.5,NaN}', value: 'NaN', index: 1, served: [1.5, 'NaN'] },
+  { field: 'reads', stored: '{-infinity}', value: '-Infinity', index: 0, served: ['-infinity'] },
 ];
+
+const NOT_FINITE = 'A number that is not finite, and a date or timestamp that is infinite, is given as the string PostgreSQL writes: NaN, Infinity or -Infinity for a number, infinity or -infinity for a date or timestamp';
+
+const BEYOND_A_DATE = '280000-01-01T00:00:00Z';
 
 describe('Stored values', () => {
 
   let filby;
+  let pg;
 
   before(async () => {
     filby = new TestFilby(config);
+    pg = new TestFilby({ ...config, localDateTypes: 'pg' });
     await filby.reset();
+    await pg.init();
   });
 
   beforeEach(async () => {
@@ -84,31 +99,30 @@ describe('Stored values', () => {
   });
 
   after(async () => {
-    await filby.stop();
+    await Promise.all([filby.stop(), pg.stop()]);
   });
 
   describe('that JSON cannot hold', () => {
 
-    for (const { field, stored, value, index } of LOST) {
+    for (const { field, stored, value, index, served } of LOST) {
       const position = index === undefined ? [] : [index];
 
-      it(`should not serve ${stored} in ${field} from the aggregate route`, async (t) => {
+      it(`should serve ${stored} in ${field} from the aggregate route as PostgreSQL writes it`, async (t) => {
         const changeSetId = await store(t, field, stored);
 
         const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}`));
 
-        eq(response.status, 500);
-        eq(response.headers.get('Cache-Control'), 'no-cache');
-        deq(await response.json(), { error: `JSON cannot hold the value ${value} at /0/${[field, ...position].join('/')}`, path: [0, field, ...position], value });
+        eq(response.status, 200);
+        deq((await response.json())[0][field], served);
       });
 
-      it(`should not serve ${stored} in ${field} from the delta route`, async (t) => {
+      it(`should serve ${stored} in ${field} from the delta route as PostgreSQL writes it`, async (t) => {
         const changeSetId = await store(t, field, stored);
 
         const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/delta?fby_change_set_id=${changeSetId}`));
 
-        eq(response.status, 500);
-        deq(await response.json(), { error: `JSON cannot hold the value ${value} at /0/record/${[field, ...position].join('/')}`, path: [0, 'record', field, ...position], value });
+        eq(response.status, 200);
+        deq((await response.json())[0].record[field], served);
       });
 
       it(`should not serve ${stored} in ${field} from a projection`, async (t) => {
@@ -132,21 +146,50 @@ describe('Stored values', () => {
       deq(await response.json(), { error: 'JSON cannot hold the value NaN at /0/level', path: [0, 'level'], value: 'NaN' });
     });
 
-    it('should name the first such value of a later record', async (t) => {
+    it('should name the first such value of a later document', async (t) => {
       const changeSetId = await store(t, 'flow', 'Infinity', 'B');
 
-      const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}`));
+      const response = await filby.fetchProjections(new Request(`http://localhost/projections/Gauges/v1?fby_change_set_id=${changeSetId}`));
 
       deq(await response.json(), { error: 'JSON cannot hold the value Infinity at /1/flow', path: [1, 'flow'], value: 'Infinity' });
     });
 
-    it('should serve the other records of the entity when a key filter leaves the value out', async (t) => {
-      const changeSetId = await store(t, 'level', 'NaN');
+    it('should serve the value a delta replaced as PostgreSQL writes it', async (t) => {
+      await store(t, 'level', 'NaN');
+      await applyLater(t, ADD_LATER_GAUGES);
+      const { rows: [{ id }] } = await filby.withTransaction((tx) => tx.query("SELECT id FROM fby_change_set WHERE description = '2027 Gauges'"));
 
-      const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}&code=B`));
+      const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/delta?fby_change_set_id=${id}`));
 
-      eq(response.status, 200);
-      deq((await response.json()).map(({ code, level }) => ({ code, level })), [{ code: 'B', level: null }]);
+      deq((await response.json()).map(({ record, previous }) => [record.level, previous.level]), [[2.5, 'NaN']]);
+    });
+
+    it('should serve an infinite date from the aggregate route as PostgreSQL writes it when dates are read as node-pg reads them', async (t) => {
+      const changeSetId = await store(t, 'installed', '-infinity');
+
+      const response = await pg.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}&code=A`));
+
+      eq((await response.json())[0].installed, '-infinity');
+    });
+
+    for (const route of ['aggregate', 'delta']) {
+      it(`should not serve a timestamp beyond the range of a JSON date from the ${route} route`, async (t) => {
+        const changeSetId = await store(t, 'read', BEYOND_A_DATE);
+
+        const response = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/${route}?fby_change_set_id=${changeSetId}`));
+
+        eq(response.status, 500);
+        eq(response.headers.get('Cache-Control'), 'no-cache');
+        eq((await response.json()).value, 'Invalid Date');
+      });
+    }
+
+    it('should not serve a timestamp beyond the range of a JSON date from a projection', async (t) => {
+      const changeSetId = await store(t, 'read', BEYOND_A_DATE);
+
+      const response = await filby.fetchProjections(new Request(`http://localhost/projections/Gauges/v1?fby_change_set_id=${changeSetId}`));
+
+      deq(await response.json(), { error: 'JSON cannot hold the value Invalid Date at /0/read', path: [0, 'read'], value: 'Invalid Date' });
     });
 
     it('should answer a HEAD request for the value with the same status', async (t) => {
@@ -169,16 +212,30 @@ describe('Stored values', () => {
       eq((await projection.text()).split('\r\n')[1].split(',')[1], 'NaN');
     });
 
-    it('should not serve the value in a list in CSV', async (t) => {
+    it('should serve an infinite timestamp in the CSV of the aggregate route as PostgreSQL writes it', async (t) => {
+      const changeSetId = await store(t, 'read', 'infinity');
+
+      const aggregate = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&code=A`));
+
+      eq((await aggregate.text()).split('\r\n')[1].split(',')[5], 'infinity');
+    });
+
+    it('should serve the value in a list in the CSV of the aggregate route', async (t) => {
       const changeSetId = await store(t, 'levels', '{1.5,NaN}');
 
-      const aggregate = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv`));
+      const aggregate = await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}&fby_format=csv&code=A`));
+
+      eq(aggregate.status, 200);
+      eq((await aggregate.text()).split('\r\n')[1].includes('"[1.5,""NaN""]"'), true);
+    });
+
+    it('should not serve the value in a list in the CSV of a projection', async (t) => {
+      const changeSetId = await store(t, 'levels', '{1.5,NaN}');
+
       const projection = await filby.fetchProjections(new Request(`http://localhost/projections/Gauges/v1?fby_change_set_id=${changeSetId}&fby_format=csv`));
 
-      for (const response of [aggregate, projection]) {
-        eq(response.status, 500);
-        deq(await response.json(), { error: 'JSON cannot hold the value NaN at /0/levels/1', path: [0, 'levels', 1], value: 'NaN' });
-      }
+      eq(projection.status, 500);
+      deq(await projection.json(), { error: 'JSON cannot hold the value NaN at /0/levels/1', path: [0, 'levels', 1], value: 'NaN' });
     });
 
     it('should not export the value', async (t) => {
@@ -191,17 +248,33 @@ describe('Stored values', () => {
       });
     });
 
-    it('should describe the response in both OpenAPI documents', async (t) => {
+    it('should describe the response of a projection', async (t) => {
       const changeSetId = await store(t, 'level', 'NaN');
-      const admin = await (await filby.fetchAdmin(new Request('http://localhost/openapi.json'))).json();
       const projections = await (await filby.fetchProjections(new Request('http://localhost/openapi.json'))).json();
+      const body = await (await filby.fetchProjections(new Request(`http://localhost/projections/Gauges/v1?fby_change_set_id=${changeSetId}`))).json();
+
+      deq(projections.paths['/projections/Gauges/v1'].get.responses['500'].content['application/json'].schema, { $ref: '#/components/schemas/UnservableValue' });
+      eq(new Ajv().validate(projections.components.schemas.UnservableValue, body), true);
+    });
+
+    it('should describe the response of the entity data routes for a timestamp beyond the range of a JSON date', async (t) => {
+      const changeSetId = await store(t, 'read', BEYOND_A_DATE);
+      const admin = await (await filby.fetchAdmin(new Request('http://localhost/openapi.json'))).json();
       const body = await (await filby.fetchAdmin(new Request(`http://localhost/entities/Gauge/v1/aggregate?fby_change_set_id=${changeSetId}`))).json();
 
-      for (const operation of [admin.paths['/entities/{name}/v{version}/aggregate'].get, admin.paths['/entities/{name}/v{version}/delta'].get, projections.paths['/projections/Gauges/v1'].get]) {
-        deq(operation.responses['500'].content['application/json'].schema, { $ref: '#/components/schemas/UnservableValue' });
+      for (const route of ['aggregate', 'delta']) {
+        const { responses } = admin.paths[`/entities/{name}/v{version}/${route}`].get;
+        eq(responses['500'].description, 'A stored timestamp beyond the range of a JSON date');
+        deq(responses['500'].content['application/json'].schema, { $ref: '#/components/schemas/UnservableValue' });
       }
-      for (const { components } of [admin, projections]) {
-        eq(new Ajv().validate(components.schemas.UnservableValue, body), true);
+      eq(new Ajv().validate(admin.components.schemas.UnservableValue, body), true);
+    });
+
+    it('should say in the OpenAPI document how the entity data routes give a value that is not finite', async () => {
+      const admin = await (await filby.fetchAdmin(new Request('http://localhost/openapi.json'))).json();
+
+      for (const route of ['aggregate', 'delta']) {
+        eq(admin.paths[`/entities/{name}/v{version}/${route}`].get.description.endsWith(NOT_FINITE), true);
       }
     });
   });

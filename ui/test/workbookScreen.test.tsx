@@ -283,20 +283,6 @@ describe('loading a tab', () => {
     expect(alert()).toBeUndefined();
   });
 
-  it('does not open an entity whose rows in force hold a value that cannot be served, and names the field and the value', async () => {
-    const declaration = entity({ name: 'Gauge', fields: [field('code', 'TEXT', { key: true }), field('level', 'REAL'), field('flow', 'DOUBLE PRECISION')] });
-    const gauges = [{ code: 'A', level: 1.5, flow: 2.5 }, { code: 'B', level: 2.5, flow: Number.NEGATIVE_INFINITY }];
-    const { asked } = await open({ entities: [{ declaration, changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => gauges }, park('Beach', 2)] });
-    await describeWorkbook();
-    add('Gauge');
-    await waitFor(() => expect(alert()).toBe('Gauge cannot be opened. flow is -Infinity.'));
-    expect(tabs()).toEqual([]);
-    expect(asked.filter(({ entity: name }) => name === 'Gauge')).toHaveLength(1);
-    add('Beach');
-    await loaded('Beach');
-    expect(alert()).toBeUndefined();
-  });
-
   const located = () => ({ declaration: entity({ name: 'Park', fields: [field('code', 'TEXT', { key: true }), field('name'), field('area', 'CITEXT'), field('routes', 'citext[]')] }), changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })], rows: () => [{ code: 'DC', name: 'Devon Cliffs', area: 'South West', routes: '{Coast,"Red Cliff"}' }] });
 
   it('does not open an entity with a field of a type that is not among those it edits', async () => {
