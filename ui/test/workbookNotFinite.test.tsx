@@ -21,7 +21,7 @@ const failures = () => screen.queryByRole('group', { name: 'Failures' });
 const count = () => within(failures() as HTMLElement).getByRole('status', { name: 'Failing' }).textContent;
 const message = () => within(failures() as HTMLElement).getByRole('status', { name: 'Failure' }).textContent;
 const marker = (name: string) => within(tab(name)).queryByRole('img')?.getAttribute('aria-label');
-const creator = () => screen.getByRole('button', { name: 'Create change set' }) as HTMLButtonElement;
+const creator = () => screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
 const dialogue = () => document.querySelector('dialog.workbook-create') as HTMLDialogElement | null;
 
 function written(controller: Awaited<ReturnType<typeof open>>['controller']) {

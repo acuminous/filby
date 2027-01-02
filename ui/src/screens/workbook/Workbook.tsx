@@ -97,7 +97,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
   const creator = (
     <button type="button" class="btn btn-sm btn-primary create" disabled={preparing.value || changes.value === 0 || !workbook.creatable} aria-busy={preparing.value} onClick={(event) => prepare(event.currentTarget)}>
       <Check size={14} aria-hidden="true" />
-      Create change set
+      Create
     </button>
   );
 
