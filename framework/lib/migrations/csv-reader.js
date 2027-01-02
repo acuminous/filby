@@ -30,7 +30,7 @@ function* csvBlocks(csvPath) {
       parsed += data.length;
       yield {
         records: data.map((values, index) => ({ values, row: offset + index })).filter(({ values }) => values.length > 1 || values[0] !== ''),
-        errors: errors.filter(({ row }) => row < data.length || finished).map(({ message, row }) => ({ message, row: offset + row })),
+        errors: errors.filter(({ row }) => row < data.length || finished).map(({ code, message, row }) => ({ code, message, row: offset + row })),
       };
     }
   } finally {

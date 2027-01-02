@@ -179,16 +179,16 @@ describe('Preprocess', () => {
       eq(response.headers.get('Cache-Control'), 'no-store');
       deq(await response.json(), {
         failures: [
-          { row: 1, field: 'number', message: 'invalid input syntax for type integer: "two"' },
-          { row: 1, field: 'surface', message: 'invalid input value for enum surface: "Sand"' },
-          { row: 1, field: 'length', message: 'invalid input syntax for type numeric: "long"' },
-          { row: 1, field: 'opens', message: 'invalid input syntax for type timestamp with time zone: "soon"' },
-          { row: 1, field: 'visitors', message: 'invalid input syntax for type bigint: "1.5"' },
-          { row: 2, field: 'park_code', message: 'value too long for type character varying(2)' },
-          { row: 2, field: 'opens', message: 'date/time field value out of range: "2027-02-30T09:00:00Z"' },
-          { row: 3, field: 'number', message: 'invalid input syntax for type integer: "two"' },
-          { row: 3, field: 'surface', message: 'invalid input value for enum surface: "Sand"' },
-          { row: 3, field: 'width', message: 'numeric field overflow' },
+          { row: 1, field: 'number', message: "Number 'two' is not a valid whole number." },
+          { row: 1, field: 'surface', message: "Surface 'Sand' is not one of Grass, Gravel." },
+          { row: 1, field: 'length', message: "Length 'long' is not a valid number." },
+          { row: 1, field: 'opens', message: "Opens 'soon' is not a valid date and time." },
+          { row: 1, field: 'visitors', message: "Visitors '1.5' is not a valid whole number." },
+          { row: 2, field: 'park_code', message: "Park Code 'DCX' is longer than 2 characters." },
+          { row: 2, field: 'opens', message: "Opens '2027-02-30T09:00:00Z' is not a valid date and time." },
+          { row: 3, field: 'number', message: "Number 'two' is not a valid whole number." },
+          { row: 3, field: 'surface', message: "Surface 'Sand' is not one of Grass, Gravel." },
+          { row: 3, field: 'width', message: "Width '12345' is not between -999.9 and 999.9." },
         ],
       });
     });
@@ -203,8 +203,8 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'length', message: "Value '10.55' would be stored as '10.6' to fit NUMERIC(4,1)" },
-          { row: 0, field: 'checked', message: "Value '2027-03-01T09:00:00.6Z' would be stored as '2027-03-01 09:00:01+00' to fit TIMESTAMP(0) WITH TIME ZONE" },
+          { row: 0, field: 'length', message: "Length '10.55' has more than 1 decimal place." },
+          { row: 0, field: 'checked', message: "Checked '2027-03-01T09:00:00.6Z' is not in whole seconds." },
         ],
       });
     });
@@ -215,7 +215,7 @@ describe('Preprocess', () => {
       const response = await check(['park_code', 'number', 'pitch_name', 'opens'], [['DC', '1', 'One', '2027-03-01 09:00:00'], ['DC', '2', 'Two', '2027-03-01 09:00:00 Europe/London']]);
 
       deq(await response.json(), {
-        failures: [{ row: 0, field: 'opens', message: "Value '2027-03-01 09:00:00' has no time zone or offset, which a TIMESTAMP WITH TIME ZONE field needs" }],
+        failures: [{ row: 0, field: 'opens', message: "Opens '2027-03-01 09:00:00' has no time zone. Add one, such as Z or +01:00." }],
       });
     });
 
@@ -233,14 +233,14 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'level', message: "Value 'NaN' is not a finite value, which a REAL field needs" },
-          { row: 0, field: 'flow', message: "Value 'Infinity' is not a finite value, which a DOUBLE PRECISION field needs" },
-          { row: 0, field: 'depth', message: "Value '-Infinity' is not a finite value, which a NUMERIC field needs" },
-          { row: 0, field: 'capacity', message: "Value 'nan' is not a finite value, which a NUMERIC(6,2) field needs" },
-          { row: 0, field: 'read', message: "Value 'infinity' is not a finite value, which a TIMESTAMP WITH TIME ZONE field needs" },
-          { row: 0, field: 'levels', message: "Value '{1.5,NaN}' is not a finite value, which a REAL[] field needs" },
-          { row: 0, field: 'reads', message: "Value '{2027-03-01T09:00:00Z,-infinity}' is not a finite value, which a TIMESTAMPTZ[] field needs" },
-          { row: 0, field: 'installed', message: "Value 'infinity' is not a finite value, which a DATE field needs" },
+          { row: 0, field: 'level', message: "Level 'NaN' is not a valid number." },
+          { row: 0, field: 'flow', message: "Flow 'Infinity' is not a valid number." },
+          { row: 0, field: 'depth', message: "Depth '-Infinity' is not a valid number." },
+          { row: 0, field: 'capacity', message: "Capacity 'nan' is not a valid number." },
+          { row: 0, field: 'read', message: "Read 'infinity' is not a valid date and time." },
+          { row: 0, field: 'levels', message: "Levels '{1.5,NaN}' has a value that is not a valid number." },
+          { row: 0, field: 'reads', message: "Reads '{2027-03-01T09:00:00Z,-infinity}' has a value that is not a valid date and time." },
+          { row: 0, field: 'installed', message: "Installed 'infinity' is not a valid date." },
         ],
       });
     });
@@ -257,10 +257,10 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'length', message: 'invalid input syntax for type numeric: "long"' },
-          { row: 0, field: 'opens', message: "Value '2027-03-01 09:00:00' has no time zone or offset, which a TIMESTAMP WITH TIME ZONE field needs" },
-          { row: 1, field: 'length', message: "Value '10.55' would be stored as '10.6' to fit NUMERIC(4,1)" },
-          { row: 2, message: "Fails the check 'longer_than_wide'" },
+          { row: 0, field: 'length', message: "Length 'long' is not a valid number." },
+          { row: 0, field: 'opens', message: "Opens '2027-03-01 09:00:00' has no time zone. Add one, such as Z or +01:00." },
+          { row: 1, field: 'length', message: "Length '10.55' has more than 1 decimal place." },
+          { row: 2, message: "This row fails the check 'longer_than_wide'.", check: 'longer_than_wide' },
         ],
       });
     });
@@ -277,9 +277,9 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'length', message: "Fails the check 'long_enough'" },
-          { row: 0, message: "Fails the check 'longer_than_wide'" },
-          { row: 2, message: "Fails the check 'longer_than_wide'" },
+          { row: 0, field: 'length', message: "Length '4' fails the check 'long_enough'.", check: 'long_enough' },
+          { row: 0, message: "This row fails the check 'longer_than_wide'.", check: 'longer_than_wide' },
+          { row: 2, message: "This row fails the check 'longer_than_wide'.", check: 'longer_than_wide' },
         ],
       });
     });
@@ -291,8 +291,8 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'length', message: "Fails the check 'long_enough'" },
-          { row: 0, field: 'width', message: 'invalid input syntax for type numeric: "wide"' },
+          { row: 0, field: 'length', message: "Length '4' fails the check 'long_enough'.", check: 'long_enough' },
+          { row: 0, field: 'width', message: "Width 'wide' is not a valid number." },
         ],
       });
     });
@@ -304,9 +304,9 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, field: 'number', message: 'A value is required' },
-          { row: 0, field: 'pitch_name', message: 'A value is required' },
-          { row: 1, field: 'park_code', message: 'A value is required' },
+          { row: 0, field: 'number', message: 'Number needs a value.' },
+          { row: 0, field: 'pitch_name', message: 'Pitch Name needs a value.' },
+          { row: 1, field: 'park_code', message: 'Park Code needs a value.' },
         ],
       });
     });
@@ -317,7 +317,7 @@ describe('Preprocess', () => {
       const response = await check(['park_code', 'number', 'pitch_name', 'visitors'], [['DC', '1', 'One', '9007199254740993'], ['DC', '2', 'Two', '9007199254740991']]);
 
       deq(await response.json(), {
-        failures: [{ row: 0, field: 'visitors', message: 'Is outside the range a JSON number holds exactly, which is -9007199254740991 to 9007199254740991' }],
+        failures: [{ row: 0, field: 'visitors', message: "Visitors '9007199254740993' is not between -9007199254740991 and 9007199254740991." }],
       });
     });
 
@@ -328,11 +328,11 @@ describe('Preprocess', () => {
 
       deq(await response.json(), {
         failures: [
-          { row: 0, message: 'More than one row has the key (park_code=DC, number=1)' },
-          { row: 3, message: 'More than one row has the key (park_code=DC, number=01)' },
-          { row: 4, message: 'More than one row has the key (park_code=DC, number= 1)' },
-          { row: 5, field: 'park_code', message: 'A value is required' },
-          { row: 6, field: 'park_code', message: 'A value is required' },
+          { row: 0, message: "Park Code 'DC' with Number '1' is in more than one row of this change set." },
+          { row: 3, message: "Park Code 'DC' with Number '01' is in more than one row of this change set." },
+          { row: 4, message: "Park Code 'DC' with Number ' 1' is in more than one row of this change set." },
+          { row: 5, field: 'park_code', message: 'Park Code needs a value.' },
+          { row: 6, field: 'park_code', message: 'Park Code needs a value.' },
         ],
       });
     });
@@ -559,8 +559,8 @@ describe('Preprocess', () => {
       await filby.applyYaml(t.name, ADD_PITCH);
 
       deq(await failures(PITCH, { fields: ['park_code', 'number', 'pitch_name'], rows: [['DC', '1', 'One']], deleted: [['DC', '2'], ['DCX', 'seven']] }), [
-        { row: 2, field: 'park_code', message: 'value too long for type character varying(2)' },
-        { row: 2, field: 'number', message: 'invalid input syntax for type integer: "seven"' },
+        { row: 2, field: 'park_code', message: "Park Code 'DCX' is longer than 2 characters." },
+        { row: 2, field: 'number', message: "Number 'seven' is not a valid whole number." },
       ]);
     });
 
@@ -568,10 +568,10 @@ describe('Preprocess', () => {
       await filby.applyYaml(t.name, ADD_PITCH);
 
       deq(await failures(PITCH, { fields: ['park_code', 'number', 'pitch_name'], rows: [['DC', '1', 'One'], ['DC', '2', 'Two']], deleted: [['DC', '01'], ['DC', '3'], ['DC', '4'], ['DC', ' 4']] }), [
-        { row: 0, message: 'More than one row has the key (park_code=DC, number=1)' },
-        { row: 2, message: 'More than one row has the key (park_code=DC, number=01)' },
-        { row: 4, message: 'More than one row has the key (park_code=DC, number=4)' },
-        { row: 5, message: 'More than one row has the key (park_code=DC, number= 4)' },
+        { row: 0, message: "Park Code 'DC' with Number '1' is in more than one row of this change set." },
+        { row: 2, message: "Park Code 'DC' with Number '01' is in more than one row of this change set." },
+        { row: 4, message: "Park Code 'DC' with Number '4' is in more than one row of this change set." },
+        { row: 5, message: "Park Code 'DC' with Number ' 4' is in more than one row of this change set." },
       ]);
     });
 
@@ -587,7 +587,7 @@ describe('Preprocess', () => {
     it('should report the other failures alone when a row has one', async (t) => {
       await applyParks(t);
 
-      deq(await failures(LODGE, { fields: ['code', 'park_code', 'sleeps'], rows: [['L1', 'ZZ', 'four']] }), [{ row: 0, field: 'sleeps', message: 'invalid input syntax for type integer: "four"' }]);
+      deq(await failures(LODGE, { fields: ['code', 'park_code', 'sleeps'], rows: [['L1', 'ZZ', 'four']] }), [{ row: 0, field: 'sleeps', message: "Sleeps 'four' is not a valid whole number." }]);
     });
 
     it('should report a broken reference in place of the comparison', async (t) => {
@@ -667,7 +667,7 @@ describe('Preprocess', () => {
 
         deq(await failures(LODGE, { effective: JUNE, fields: ['code', 'sleeps', 'park_code'], rows: [['L1', '4', 'ZZ']], until: ending({ rows: [['L1', 'four', 'DC']] }) }), [
           { row: 0, field: 'park_code', message: "Unknown Park Code 'ZZ'. No Park v1 record with this code exists." },
-          { row: 0, field: 'sleeps', message: 'invalid input syntax for type integer: "four"', until: true },
+          { row: 0, field: 'sleeps', message: "Sleeps 'four' is not a valid whole number.", until: true },
         ]);
       });
 
@@ -832,8 +832,8 @@ describe('Preprocess', () => {
       eq(failing.status, 200);
       deq(await failing.json(), {
         failures: [
-          { row: 0, field: 'number', message: 'invalid input syntax for type integer: "one"' },
-          { row: 0, field: 'length', message: "Fails the check 'long_enough'" },
+          { row: 0, field: 'number', message: "Number 'one' is not a valid whole number." },
+          { row: 0, field: 'length', message: "Length '4' fails the check 'long_enough'.", check: 'long_enough' },
         ],
       });
     });

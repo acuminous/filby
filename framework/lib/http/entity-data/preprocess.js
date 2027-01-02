@@ -8,8 +8,6 @@ import { ENTITY_PARAMETERS, loadEntity, fieldValue, keyOrder } from './entity.js
 
 const BODY_LIMIT = 32 * 1024 * 1024;
 const UNSTORABLE = /^(22|23)/;
-const TIME_ZONE_FAULT = /^has no time zone/;
-const REQUIRED = 'A value is required';
 
 const FIELDS = { type: 'array', items: STRING, description: 'The names of the fields the rows hold, as the entity declaration lists them. Every key field of the entity must be present' };
 const ROWS = { type: 'array', items: { type: 'array', items: { type: ['string', 'null'] } }, description: 'One array for each row, holding a value for each of the fields in the same order. A value is the text to convert to the type of its field, or null' };
@@ -98,6 +96,7 @@ const schemas = {
       row: { ...INTEGER, description: 'The position of the row in the request, counted from zero. The deleted rows are counted on from the last of the rows' },
       field: { ...STRING, description: 'The field at fault. Absent when the failure belongs to the whole row' },
       message: STRING,
+      check: { ...STRING, description: 'The name of the check the row fails, as the entity declares it. Present when the failure is a failed check' },
       until: { type: 'boolean', description: 'Present and true when the failure is in the rows of until. The row is then its position among those rows, with the deleted rows counted on from the last of them' },
     },
     required: ['row', 'message'],
@@ -126,7 +125,7 @@ async function getQuestions(filby, match, _instance, _url, request) {
     const upload = getUpload(entity, body);
     const { records } = await convert(tx, entity, upload);
     const faults = await listValueFaults(tx, entity, records);
-    const unzoned = new Set(faults.filter(({ fault }) => TIME_ZONE_FAULT.test(fault)).map(({ field }) => field));
+    const unzoned = new Set(faults.filter(({ kind }) => kind === 'time zone').map(({ field }) => field));
     return { questions: upload.fields.filter((field) => unzoned.has(field)).map((field) => ({ type: 'time zone', field })) };
   });
 }
@@ -159,10 +158,10 @@ async function test(tx, entity, upload) {
   const failures = [
     ...converted.failures,
     ...removed.failures.map((failure) => ({ ...failure, row: upload.rows.length + failure.row })),
-    ...missingKeys(entity, upload),
-    ...(await listValueFaults(tx, entity, converted.records)).map(({ row, field, value, fault }) => ({ row, field, message: `Value '${value}' ${fault}` })),
+    ...await missingKeys(tx, entity, upload),
+    ...(await listValueFaults(tx, entity, converted.records)).map(({ row, field, fault }) => ({ row, field, message: fault })),
     ...await failedChecks(tx, entity, upload, converted),
-    ...await repeatedKeys(tx, entity, upload, converted.records, removed.records),
+    ...await repeatedKeys(tx, entity, converted.records, removed.records),
   ];
   return { failures: inOrder(failures, upload), records: converted.records, removed: removed.records };
 }
@@ -258,12 +257,15 @@ function cell({ row, field }) {
 
 async function listValueFaults(tx, entity, records) {
   const { rows } = await tx.query(sql.entities.listValueFaults, [entity.id, records]);
-  return rows.map(({ row_number: rowNumber, field, value, fault }) => ({ row: Number(rowNumber) - 1, field, value, fault }));
+  return rows.map(({ row_number: rowNumber, field, fault, kind }) => ({ row: Number(rowNumber) - 1, field, fault, kind }));
 }
 
-function missingKeys(entity, { fields, rows }) {
+async function missingKeys(tx, entity, { fields, rows }) {
   const positions = entity.key.map((field) => ({ field, index: fields.indexOf(field) }));
-  return rows.flatMap((row, index) => positions.filter((position) => row[position.index] === null).map(({ field }) => ({ row: index, field, message: REQUIRED })));
+  const missing = rows.flatMap((row, index) => positions.filter((position) => row[position.index] === null).map(({ field }) => ({ row: index, field })));
+  if (!missing.length) return [];
+  const { rows: faults } = await tx.query(sql.entities.listMissingKeyFaults, [entity.id]);
+  return missing.map(({ row, field }) => ({ row, field, message: faults.find((fault) => fault.field === field).fault }));
 }
 
 async function failedChecks(tx, entity, { fields }, { unread, records }) {
@@ -280,35 +282,28 @@ async function failedChecks(tx, entity, { fields }, { unread, records }) {
     'ORDER BY r.ordinality, k.position',
   ].join(' ');
   const { rows } = await tx.query(text, [records]);
-  return rows
+  const failed = rows
     .map(({ row_number: rowNumber, position }) => ({ row: Number(rowNumber) - 1, constraint: constraints[Number(position) - 1] }))
     .filter(({ row, constraint }) => !constraint.fields.some((field) => unread.has(cell({ row, field }))))
-    .map(({ row, constraint }) => ({ row, ...(constraint.fields.length === 1 && { field: constraint.fields[0] }), message: checkMessage(constraint) }));
+    .map(({ row, constraint }) => ({ row, constraint: constraint.name }));
+  if (!failed.length) return [];
+  const { rows: faults } = await tx.query(sql.entities.listConstraintFaults, [entity.id, JSON.stringify(failed), records]);
+  return faults.map(({ row, field, fault, check_name: check }) => ({ row, ...(field !== null && { field }), message: fault, ...(check !== null && { check }) }));
 }
 
-function checkMessage({ name, fields }) {
-  if (name === `not_null_${fields[0]}`) return REQUIRED;
-  if (name === `json_number_${fields[0]}`) return `Is outside the range a JSON number holds exactly, which is -${Number.MAX_SAFE_INTEGER} to ${Number.MAX_SAFE_INTEGER}`;
-  return `Fails the check '${name.replace(/^chk_/, '')}'`;
-}
-
-async function repeatedKeys(tx, entity, { fields, rows: set, deleted, key: keyFields }, records, removed) {
+async function repeatedKeys(tx, entity, records, removed) {
   const keys = entity.key.map((field) => `c.${escapeIdentifier(field)}`);
-  const uploaded = [...set.map((row) => fields.map((field, index) => [field, row[index]])), ...deleted.map((row) => keyFields.map((field, index) => [field, row[index]]))].map(Object.fromEntries);
   const text = [
-    'SELECT d.row_number',
-    `FROM (SELECT r.ordinality AS row_number, COUNT(*) OVER (PARTITION BY ${keys.join(', ')}) AS copies`,
+    'SELECT d.row_number, d.fault',
+    `FROM (SELECT r.ordinality AS row_number, fby_duplicate_key_fault($3, r.value::json) AS fault, COUNT(*) OVER (PARTITION BY ${keys.join(', ')}) AS copies`,
     'FROM jsonb_array_elements($1::jsonb || $2::jsonb) WITH ORDINALITY r',
     `CROSS JOIN LATERAL jsonb_populate_record(null::${entity.table}, r.value) c`,
     `WHERE ${keys.map((key) => `${key} IS NOT NULL`).join(' AND ')}) d`,
     'WHERE d.copies > 1',
     'ORDER BY d.row_number',
   ].join(' ');
-  const { rows } = await tx.query(text, [records, removed]);
-  return rows.map(({ row_number: rowNumber }) => {
-    const row = Number(rowNumber) - 1;
-    return { row, message: `More than one row has the key (${entity.key.map((field) => `${field}=${uploaded[row][field]}`).join(', ')})` };
-  });
+  const { rows } = await tx.query(text, [records, removed, entity.id]);
+  return rows.map(({ row_number: rowNumber, fault }) => ({ row: Number(rowNumber) - 1, message: fault }));
 }
 
 async function brokenReferences(tx, effective, checked, others, until) {

@@ -161,23 +161,23 @@ describe('CSV statements', () => {
     it('should number a faulty row that lies beyond the first block of a csv file', () => {
       const { text, count } = edgeRows([{ written: 'x' }]);
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `${text}SET,short\n` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:${count + 2} - Too few fields: expected 3 fields but parsed 2` });
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `rates.yaml: ./rates.csv:${count + 2} (VAT Rate v1) - This row has 2 values, but the header has 3 columns.` });
     });
 
     it('should report a malformed quote late in a csv file before a row of the wrong length early in it', () => {
       const { text, count } = edgeRows([{ written: 'x' }]);
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\nSET,short\n${text.slice(text.indexOf('\n') + 1)}SET,late,"bad"quote"\n` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:${count + 3} - Trailing quote on quoted field is malformed` });
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `rates.yaml: ./rates.csv:${count + 3} (VAT Rate v1) - A quoted value has text after its closing quote.` });
     });
 
     it('should report a row of the wrong length late in a csv file before a missing action early in it', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `fby_action,type,rate\n,standard,1\n${csv(1500).slice(csv(0).length + 1)}\nSET,short\n` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:1503 - Too few fields: expected 3 fields but parsed 2` });
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv:1503 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.' });
     });
 
     it('should report a missing action beyond the first statement of a csv file', () => {
       write({ 'rates.yaml': ADD_CHANGE_SET, 'rates.csv': `${csv(1500)}\n,standard,1\n` });
-      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:1502 - Missing action` });
+      throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv:1502 (VAT Rate v1) - fby_action is empty. It must be SET or DELETE.' });
     });
 
     it('should read a csv file that begins with a byte order mark and ends its lines with a carriage return and line feed', () => {
@@ -248,7 +248,7 @@ describe('CSV statements', () => {
 
     it('should apply none of a migration when a late row of a csv file is refused, and all of it once the row is corrected', async () => {
       write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}`, 'rates.csv': csv(2500, { rate: (i) => (i === 2400 ? 'lots' : i) }) });
-      await rejects(() => migrate(), { message: '001.rates.yaml: ./rates.csv:2402 - invalid input syntax for type numeric: "lots"' });
+      await rejects(() => migrate(), { message: "001.rates.yaml: ./rates.csv:2402 (VAT Rate v1) - rate 'lots' is not a valid number." });
       deq(await query('SELECT (SELECT count(*)::INT FROM fby_entity) AS entities, (SELECT count(*)::INT FROM fby_change_set) AS change_sets'), [{ entities: 0, change_sets: 0 }]);
 
       write({ 'rates.csv': csv(2500) });
@@ -272,7 +272,7 @@ describe('CSV statements', () => {
 
     it('should report a fault in the last csv file of a migration before a row that the database refuses in the first', async () => {
       write({ '001.rates.yaml': `${ADD_ENTITY}\n${ADD_CHANGE_SET}\n${ADD_LATER_CHANGE_SET}`, 'rates.csv': csv(3, { rate: () => 'lots' }), 'later.csv': `${csv(1500)}\nSET,short\n` });
-      await rejects(() => migrate(), { message: `Error parsing ${path.join(directory, 'later.csv')}:1502 - Too few fields: expected 3 fields but parsed 2` });
+      await rejects(() => migrate(), { message: '001.rates.yaml: ./later.csv:1502 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.' });
     });
   });
 });
