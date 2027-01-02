@@ -41,7 +41,7 @@ Rule: The value fails from the moment its entity is added to a workbook
         When she goes to the next failure
         Then she is on the temperature of LAGOON
         And she is on failure 1 of 1
-        And the reason given is Value 'NaN' is not a finite value, which a REAL field needs
+        And the reason given is Temperature 'NaN' is not a valid number.
 
 Rule: A change to another row is not held up by the value
 
@@ -77,7 +77,7 @@ Rule: A change to the row that holds the value is refused until the value is rep
         When she asks for a change set
         Then she is not shown what it will change
         And she is on the temperature of LAGOON
-        And the reason given is Value 'NaN' is not a finite value, which a REAL field needs
+        And the reason given is Temperature 'NaN' is not a valid number.
 
     Scenario: A temperature is typed over the value
 

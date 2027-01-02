@@ -139,7 +139,7 @@ Rule: A time the clocks skip is refused
         When she types 2027-03-28 01:30
         And she presses Return
         Then what she typed is refused
-        And the reason given is 2027-03-28 01:30 is not a time in Europe/London
+        And the reason given is At '2027-03-28 01:30' is not a valid date and time in Europe/London.
         When she deletes what the cell holds
         And she types 2027-03-28 02:30
         And she presses Return

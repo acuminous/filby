@@ -193,6 +193,47 @@ describe('Preprocess', () => {
       });
     });
 
+    it('should say what is wrong with a value of each kind of field', async (t) => {
+      await filby.applyYaml(t.name, YAML.stringify([{
+        operation: 'ADD_ENTITY',
+        name: 'Stay',
+        version: 1,
+        fields: { Code: 'TEXT', Sleeps: 'INTEGER', Opened: 'DATE', Opens: 'TIME', Open: 'BOOLEAN', Dates: 'DATERANGE', Expires: 'TIMESTAMPTZ(3)', Sizes: 'INTEGER[]', Codes: 'VARCHAR(2)[]' },
+        key: ['Code'],
+      }]));
+
+      const response = await post('/entities/Stay/v1/preprocess', {
+        compare: false,
+        fields: ['code', 'sleeps', 'opened', 'opens', 'open', 'dates', 'expires', 'sizes', 'codes'],
+        rows: [
+          ['A', 'four', 'next week', 'noon-ish', 'maybe', '[2027-07-01', '2027-03-01T00:00:00.1234Z', '{1,four}', '{DC,DCX}'],
+          ['B', '99999999999', '1968-04-31', null, null, null, null, 'four', null],
+          ['C', null, null, null, null, null, null, '{1,99999999999}', null],
+          ['D', null, null, null, null, null, null, null, null],
+          ['D', null, null, null, null, null, null, null, null],
+        ],
+      });
+
+      deq(await response.json(), {
+        failures: [
+          { row: 0, field: 'sleeps', message: "Sleeps 'four' is not a valid whole number." },
+          { row: 0, field: 'opened', message: "Opened 'next week' is not a valid date." },
+          { row: 0, field: 'opens', message: "Opens 'noon-ish' is not a valid time." },
+          { row: 0, field: 'open', message: "Open 'maybe' is not true or false." },
+          { row: 0, field: 'dates', message: "Dates '[2027-07-01' is not a valid DATERANGE." },
+          { row: 0, field: 'expires', message: "Expires '2027-03-01T00:00:00.1234Z' has more than 3 decimal places in its seconds." },
+          { row: 0, field: 'sizes', message: "Sizes '{1,four}' has a value that is not a valid whole number." },
+          { row: 0, field: 'codes', message: "Codes '{DC,DCX}' has a value longer than 2 characters." },
+          { row: 1, field: 'sleeps', message: "Sleeps '99999999999' is not between -2147483648 and 2147483647." },
+          { row: 1, field: 'opened', message: "Opened '1968-04-31' is not a valid date." },
+          { row: 1, field: 'sizes', message: "Sizes 'four' is not a valid INTEGER[]." },
+          { row: 2, field: 'sizes', message: "Sizes '{1,99999999999}' has a value that is not between -2147483648 and 2147483647." },
+          { row: 3, message: "Code 'D' is in more than one row of this change set." },
+          { row: 4, message: "Code 'D' is in more than one row of this change set." },
+        ],
+      });
+    });
+
     it('should report a value that PostgreSQL would alter to fit its field', async (t) => {
       await filby.applyYaml(t.name, ADD_PITCH);
 

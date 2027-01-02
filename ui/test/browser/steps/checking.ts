@@ -41,6 +41,9 @@ export default library()
   .then('the reason given is $Reason', async ({ page }, reason: string) => {
     await expect(failures(page).getByRole('status', { name: 'Failure', exact: true }), 'The reason for the failure she is on').toHaveText(reason);
   })
+  .when('she follows the reason given', async ({ page }) => {
+    await failures(page).getByRole('status', { name: 'Failure', exact: true }).getByRole('link').click();
+  })
   .when('she goes to the next failure', async ({ page }) => {
     await failures(page).getByRole('button', { name: 'Next failure', exact: true }).click();
   })
