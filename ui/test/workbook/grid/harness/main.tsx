@@ -52,7 +52,7 @@ async function check() {
     effective: new Date('2027-06-01T00:00:00Z'),
     send: async (rows) => {
       Object.assign(sizes, { rows: rows.rows.length, bytes: new Blob([JSON.stringify(rows)]).size, built: performance.now() - started });
-      const answer = { failures: rows.rows.flatMap((_, row) => (failing > 0 && row % failing === 0 ? [{ row, field: 'Price 1', message: 'invalid input syntax for type numeric: "dear"' }] : [])) };
+      const answer = { failures: rows.rows.flatMap((_, row) => (failing > 0 && row % failing === 0 ? [{ row, field: 'Price 1', message: "Price 1 'dear' is not a valid number." }] : [])) };
       sizes.answered = performance.now();
       return answer;
     },

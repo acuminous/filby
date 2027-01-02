@@ -15,7 +15,7 @@ export type Rows = Written & { effective: string; compare: false; others?: Other
 
 export type Unchecked = { name: string; version: number };
 
-export type Answer = { failures: { row: number; field?: string; message: string; until?: boolean }[]; unchecked?: Unchecked[] };
+export type Answer = { failures: { row: number; field?: string; message: string; check?: string; until?: boolean }[]; unchecked?: Unchecked[] };
 
 export type CheckOptions = Workbook & { send: (rows: Rows) => Promise<Answer> };
 
@@ -67,11 +67,11 @@ export async function checkSheet(sheet: Sheet, { send, ...workbook }: CheckOptio
 
 function failedIn(sheet: Sheet, rows: readonly number[], restored: readonly number[], answer: Answer): Failed[] {
   const failures = answer?.failures;
-  const read = Array.isArray(failures) && failures.every((each) => Number.isInteger(each?.row) && typeof each.message === 'string' && (each.field === undefined || typeof each.field === 'string') && (each.until === undefined || typeof each.until === 'boolean'));
+  const read = Array.isArray(failures) && failures.every((each) => Number.isInteger(each?.row) && typeof each.message === 'string' && (each.field === undefined || typeof each.field === 'string') && (each.check === undefined || typeof each.check === 'string') && (each.until === undefined || typeof each.until === 'boolean'));
   if (!read) throw new Error('The answer is not a list of failures');
   const columnOf = new Map(sheet.columns.map(({ name }, index) => [name, index]));
-  return failures.flatMap(({ row, field, message, until }) => {
+  return failures.flatMap(({ row, field, message, check, until }) => {
     const [found, column] = until ? [restored[row], undefined] : [rows[row], field === undefined ? undefined : columnOf.get(field)];
-    return found === undefined ? [] : [{ row: found, ...(column !== undefined && { column }), failure: { kind: 'check' as const, message } }];
+    return found === undefined ? [] : [{ row: found, ...(column !== undefined && { column }), failure: { kind: 'check' as const, message, ...(check !== undefined && { check }) } }];
   });
 }

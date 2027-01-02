@@ -53,7 +53,7 @@ const schemas = {
     referencedBy: { type: 'array', items: { $ref: '#/components/schemas/EntityFieldReference' } },
     projections: { type: 'array', items: { $ref: '#/components/schemas/ProjectionReference' } },
   }),
-  EntityField: object({ name: STRING, type: STRING, json: { enum: ['string', 'number', null] }, key: BOOLEAN, nullable: BOOLEAN, since: { type: ['integer', 'null'] } }),
+  EntityField: object({ name: STRING, declaredName: { ...STRING, description: 'The name as the entity declares it' }, type: STRING, json: { enum: ['string', 'number', null] }, key: BOOLEAN, nullable: BOOLEAN, since: { type: ['integer', 'null'] } }),
   EntityCheck: object({ name: STRING, expression: STRING }),
   EntityFieldReference: object({ entity: ENTITY_REFERENCE, on: { type: 'array', items: object({ field: STRING, key: STRING }) } }),
   ProjectionReference: PROJECTION_REFERENCE,
@@ -67,13 +67,17 @@ async function listEntities(filby) {
 async function getEntity(filby, [, name, version]) {
   return filby.withTransaction(async (tx) => {
     const entity = await findEntity(tx, decode(name, 'entity'), Number(version));
-    const { rows: fields } = await tx.query(sql.entities.listFields, [entity.id]);
+    const { rows: fields } = await tx.query(sql.entities.listDeclaredFields, [entity.id]);
     const { rows: checks } = await tx.query(sql.entities.listChecks, [entity.id]);
     const { rows: references } = await tx.query(sql.entities.listReferences, [entity.id]);
     const { rows: referencedBy } = await tx.query(sql.entities.listReferencedBy, [entity.id]);
     const { rows: projections } = await tx.query(sql.entities.listProjections, [entity.id]);
-    return { name: entity.name, version: entity.version, description: entity.description, fields, checks, references: references.map(toReference), referencedBy: referencedBy.map(toReference), projections };
+    return { name: entity.name, version: entity.version, description: entity.description, fields: fields.map(toField), checks, references: references.map(toReference), referencedBy: referencedBy.map(toReference), projections };
   });
+}
+
+function toField({ name, declared_name: declaredName, ...field }) {
+  return { name, declaredName, ...field };
 }
 
 function toReference({ name, version, fields, keys }) {

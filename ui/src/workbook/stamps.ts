@@ -67,10 +67,10 @@ export function enteredStamp(text: string, zone: string): { value: string } | { 
   if (UNZONED.test(typed)) return { value: text };
   const found = read(typed);
   if (found?.offset !== undefined) return { value: text };
-  if (!found) return [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(typed)) ? { value: text } : { refused: `"${typed}" is not a date and time such as 2027-06-01 09:00` };
+  if (!found) return [OFFSET, ZULU, ABBREVIATION, NAMED].some((zoned) => zoned.test(typed)) ? { value: text } : { refused: 'a valid date and time' };
   const [offset] = offsetsOf(zone, found.wall);
   const value = offset === undefined ? undefined : written(found.wall, found.fraction, offset);
-  return value === undefined ? { refused: `${typed} is not a time in ${zone}` } : { value };
+  return value === undefined ? { refused: `a valid date and time in ${zone}` } : { value };
 }
 
 function written(wall: number, fraction: string, offset: number) {

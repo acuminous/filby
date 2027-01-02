@@ -63,7 +63,7 @@ describe('renderMigrationFile', () => {
 
   it('should reject a csv file with a row of too few fields', () => {
     write({ 'rates.yaml': CHANGE_SET, 'rates.csv': 'fby_action,type,rate\nSET,standard\n' });
-    throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: `Error parsing ${path.join(directory, 'rates.csv')}:2 - Too few fields: expected 3 fields but parsed 2` });
+    throws(() => renderMigrationFile(directory, 'rates.yaml'), { message: 'rates.yaml: ./rates.csv:2 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.' });
   });
 
   it('should reject a csv file with no action', () => {

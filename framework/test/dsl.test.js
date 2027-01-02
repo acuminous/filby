@@ -14,13 +14,13 @@ import { validateMigration } from '../lib/migrations/validate-migration.js';
 import { marvFilbyDriver as driver } from '../lib/migrations/marv-filby-driver.js';
 
 const NON_FINITE = [
-  { type: 'REAL', values: ['NaN', 'Infinity', '-Infinity'] },
-  { type: 'DOUBLE PRECISION', values: ['NaN', 'Infinity', '-Infinity'] },
-  { type: 'NUMERIC', json: 'string', values: ['NaN', 'Infinity', '-Infinity'] },
-  { type: 'NUMERIC(7,2)', json: 'number', values: ['NaN'] },
-  { type: 'TIMESTAMP WITH TIME ZONE', values: ['infinity', '-infinity'] },
-  { type: 'TIMESTAMP', values: ['infinity', '-infinity'] },
-  { type: 'DATE', values: ['infinity', '-infinity'] },
+  { type: 'REAL', kind: 'number', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'DOUBLE PRECISION', kind: 'number', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'NUMERIC', json: 'string', kind: 'number', values: ['NaN', 'Infinity', '-Infinity'] },
+  { type: 'NUMERIC(7,2)', json: 'number', kind: 'number', values: ['NaN'] },
+  { type: 'TIMESTAMP WITH TIME ZONE', kind: 'date and time', values: ['infinity', '-infinity'] },
+  { type: 'TIMESTAMP', kind: 'date and time', values: ['infinity', '-infinity'] },
+  { type: 'DATE', kind: 'date', values: ['infinity', '-infinity'] },
 ];
 
 const { INVALID_NAME, SYNTAX_ERROR, CHECK_VIOLATION, NOT_NULL_VIOLATION, FOREIGN_KEY_VIOLATION, INVALID_TEXT_REPRESENTATION, INVALID_DATETIME_FORMAT, DATA_EXCEPTION, UNSAFE_NEW_ENUM_VALUE_USAGE } = PostgresError;
@@ -412,7 +412,7 @@ describe('DSL', () => {
       await filby.applyYaml(t.name, ADD_ENUM, ADD_ENUM_ENTITY);
       await rejects(() => applyLaterYaml(t.name, ALTER_ENUM, ADD_EXEMPT_RATE), (err) => {
         eq(err.code, UNSAFE_NEW_ENUM_VALUE_USAGE);
-        eq(err.message, '002.should-reject-a-change-set-in-the-same-file-that-uses-an-added-value.yaml: /1/frames/0/data/0 - unsafe use of new value "exempt" of enum type vat_tax_rate');
+        eq(err.message, '002.should-reject-a-change-set-in-the-same-file-that-uses-an-added-value.yaml: /1/frames/0/data/0 (VAT Rate v1) - PostgreSQL refused this row: unsafe use of new value "exempt" of enum type vat_tax_rate');
         return true;
       });
     });
@@ -994,7 +994,7 @@ describe('DSL', () => {
         transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0', { type: 'reduced' }),
       ), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-reject-a-set-frame-that-omits-a-field-that-is-not-nullable.yaml: /1/frames/1/data/0 - new row for relation "vat_rate_v1" violates check constraint "not_null_rate"');
+        eq(err.message, '001.should-reject-a-set-frame-that-omits-a-field-that-is-not-nullable.yaml: /1/frames/1/data/0 (VAT Rate v1) - rate needs a value.');
         return true;
       });
     });
@@ -1006,7 +1006,7 @@ describe('DSL', () => {
         transform(ADD_CHANGE_SET_1).set('0.frames.2.data.0.rate', null),
       ), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-reject-a-set-frame-with-a-null-value-for-a-field-that-is-not-nullable.yaml: /1/frames/2/data/0 - new row for relation "vat_rate_v1" violates check constraint "not_null_rate"');
+        eq(err.message, '001.should-reject-a-set-frame-with-a-null-value-for-a-field-that-is-not-nullable.yaml: /1/frames/2/data/0 (VAT Rate v1) - rate needs a value.');
         return true;
       });
     });
@@ -1017,7 +1017,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).set('0.fields.1.nullable', false), changeSet), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-reject-a-csv-row-with-an-empty-cell-for-a-field-that-is-not-nullable.yaml: ./001.should-reject-a-csv-row-with-an-empty-cell-for-a-field-that-is-not-nullable.csv:3 - new row for relation "vat_rate_v1" violates check constraint "not_null_rate"');
+        eq(err.message, '001.should-reject-a-csv-row-with-an-empty-cell-for-a-field-that-is-not-nullable.yaml: ./001.should-reject-a-csv-row-with-an-empty-cell-for-a-field-that-is-not-nullable.csv:3 (VAT Rate v1) - rate needs a value.');
         return true;
       });
     });
@@ -1362,7 +1362,7 @@ describe('DSL', () => {
       for (const rate of ['9007199254740992', '-9007199254740992']) {
         await rejects(() => filby.applyYaml(t.name, entity, setRate(rate)), (err) => {
           eq(err.code, CHECK_VIOLATION);
-          eq(err.message, '001.should-reject-a-change-set-that-gives-a-bigint-field-served-as-a-number-a-value-a-number-cannot-hold.yaml: /1/frames/0/data/0 - new row for relation "vat_rate_v1" violates check constraint "json_number_rate"');
+          eq(err.message, `001.should-reject-a-change-set-that-gives-a-bigint-field-served-as-a-number-a-value-a-number-cannot-hold.yaml: /1/frames/0/data/0 (VAT Rate v1) - rate '${rate}' is not between -9007199254740991 and 9007199254740991.`);
           return true;
         });
 
@@ -1492,7 +1492,7 @@ describe('DSL', () => {
         transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.rate', null),
       ), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-apply-checks-to-set-frames.yaml: /1/frames/1/data/0 - new row for relation "vat_rate_v1" violates check constraint "chk_rate_required"');
+        eq(err.message, "001.should-apply-checks-to-set-frames.yaml: /1/frames/1/data/0 (VAT Rate v1) - This row fails the check 'rate_required'.");
         return true;
       });
     });
@@ -1850,9 +1850,9 @@ describe('DSL', () => {
 
       const { fields } = await (await filby.fetchAdmin(new Request('http://localhost/entities/park/v1'))).json();
       deq(fields, [
-        { name: 'code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
-        { name: 'name', type: 'TEXT', json: null, key: false, nullable: true, since: null },
-        { name: 'opened', type: 'DATE', json: null, key: false, nullable: true, since },
+        { name: 'code', declaredName: 'code', type: 'TEXT', json: null, key: true, nullable: false, since: null },
+        { name: 'name', declaredName: 'name', type: 'TEXT', json: null, key: false, nullable: true, since: null },
+        { name: 'opened', declaredName: 'opened', type: 'DATE', json: null, key: false, nullable: true, since },
       ]);
     });
 
@@ -2237,7 +2237,7 @@ describe('DSL', () => {
 
       await rejects(filby.applyYaml(t.name, ADD_PARK_ENTITIES, alter, transform(ADD_2020_PARKS).set('0.changes.0.data.0.visitors', '9007199254740992')), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-reject-a-value-a-number-cannot-hold-in-an-added-bigint-field-served-as-a-number.yaml: /4/changes/0/data/0 - new row for relation "park_v1" violates check constraint "json_number_visitors"');
+        eq(err.message, "001.should-reject-a-value-a-number-cannot-hold-in-an-added-bigint-field-served-as-a-number.yaml: /4/changes/0/data/0 (park v1) - visitors '9007199254740992' is not between -9007199254740991 and 9007199254740991.");
         return true;
       });
 
@@ -6224,21 +6224,21 @@ describe('DSL', () => {
 
     it('should reject more than one frame for the same key', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.type', 'standard')), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (type=standard) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-reject-more-than-one-frame-for-the-same-key.yaml: /1/frames/1/data/0 (VAT Rate v1) - type 'standard' is in more than one row of this change set.");
         return true;
       });
     });
 
     it('should reject a delete for a key already set in the same change set', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.type', 'standard')).set('0.frames.1.action', 'DELETE')), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (type=standard) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-reject-a-delete-for-a-key-already-set-in-the-same-change-set.yaml: /1/frames/1/data/0 (VAT Rate v1) - type 'standard' is in more than one row of this change set.");
         return true;
       });
     });
 
     it('should reject more than one frame for the same key in the same frame group', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames.0.data', [{ type: 'standard', rate: 0.10 }, { type: 'zero', rate: 0 }, { type: 'standard', rate: 0.15 }])), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (type=standard) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-reject-more-than-one-frame-for-the-same-key-in-the-same-frame-group.yaml: /1/frames/0/data/2 (VAT Rate v1) - type 'standard' is in more than one row of this change set.");
         return true;
       });
     });
@@ -6261,7 +6261,7 @@ describe('DSL', () => {
       const ADD_GIVEN_ENTITY = transform(transform(ADD_ENTITY).set('0.fields', [{ name: 'Tax Type', type: 'TEXT' }, { name: 'Rate', type: 'NUMERIC', json: 'string' }])).set('0.identified_by', ['Tax Type']);
       const ADD_GIVEN_CHANGE_SET = transform(ADD_CHANGE_SET_1).del('0.frames.1');
       await rejects(() => filby.applyYaml(t.name, ADD_GIVEN_ENTITY, transform(ADD_GIVEN_CHANGE_SET).set('0.frames.0.data', [{ 'Tax Type': 'standard', Rate: 0.2 }, { 'Tax Type': 'standard', Rate: 0.1 }])), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (Tax Type=standard) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-quote-data-fields-and-key-fields-as-written.yaml: /1/frames/0/data/1 (VAT Rate v1) - Tax Type 'standard' is in more than one row of this change set.");
         return true;
       });
 
@@ -6282,7 +6282,7 @@ describe('DSL', () => {
     it('should reject frames without a key', async (t) => {
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).del('0.frames.0.data.0.type')), (err) => {
         eq(err.code, NOT_NULL_VIOLATION);
-        eq(err.message, '001.should-reject-frames-without-a-key.yaml: /1/frames/0/data/0 - null value in column "type" of relation "vat_rate_v1" violates not-null constraint');
+        eq(err.message, '001.should-reject-frames-without-a-key.yaml: /1/frames/0/data/0 (VAT Rate v1) - type needs a value.');
         return true;
       });
     });
@@ -6292,7 +6292,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        eq(err.message, '001.should-report-the-file-and-row-of-a-value-that-cannot-be-cast-to-the-column-type.yaml: /1/frames/1/data/2 - invalid input syntax for type numeric: "abc"');
+        eq(err.message, "001.should-report-the-file-and-row-of-a-value-that-cannot-be-cast-to-the-column-type.yaml: /1/frames/1/data/2 (VAT Rate v1) - rate 'abc' is not a valid number.");
         return true;
       });
 
@@ -6305,7 +6305,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, '001.should-report-the-row-of-an-inline-value-beyond-the-first-batch.yaml: /1/frames/1/data/1500 - invalid input syntax for type numeric: "abc"');
+        eq(err.message, "001.should-report-the-row-of-an-inline-value-beyond-the-first-batch.yaml: /1/frames/1/data/1500 (VAT Rate v1) - rate 'abc' is not a valid number.");
         return true;
       });
     });
@@ -6317,7 +6317,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        eq(err.message, '001.should-report-the-row-of-an-inline-value-in-the-middle-of-a-later-batch.yaml: /1/frames/1/data/1200 - invalid input syntax for type numeric: "abc"');
+        eq(err.message, "001.should-report-the-row-of-an-inline-value-in-the-middle-of-a-later-batch.yaml: /1/frames/1/data/1200 (VAT Rate v1) - rate 'abc' is not a valid number.");
         return true;
       });
 
@@ -6331,7 +6331,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (type=type-5) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-reject-an-inline-key-repeated-in-the-middle-of-a-later-batch.yaml: /1/frames/1/data/1200 (VAT Rate v1) - type 'type-5' is in more than one row of this change set.");
         return true;
       });
     });
@@ -6353,7 +6353,7 @@ describe('DSL', () => {
       frames[2].data[0].rate = 'abc';
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, YAML.stringify([{ ...changeSet, changes: frames }])), (err) => {
-        eq(err.message, '001.should-report-the-row-location-as-changes-when-the-change-set-uses-changes.yaml: /1/changes/2/data/0 - invalid input syntax for type numeric: "abc"');
+        eq(err.message, "001.should-report-the-row-location-as-changes-when-the-change-set-uses-changes.yaml: /1/changes/2/data/0 (VAT Rate v1) - rate 'abc' is not a valid number.");
         return true;
       });
     });
@@ -6367,7 +6367,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENUM, entity, changeSet), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        eq(err.message, '001.should-report-the-file-and-row-of-an-unknown-enum-value.yaml: /2/frames/1/data/0 - invalid input value for enum vat_tax_rate: "wombat"');
+        eq(err.message, "001.should-report-the-file-and-row-of-an-unknown-enum-value.yaml: /2/frames/1/data/0 (VAT Rate v1) - type 'wombat' is not one of standard, reduced, zero.");
         return true;
       });
     });
@@ -6378,7 +6378,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-report-the-file-and-row-of-a-check-violation.yaml: /1/frames/2/data/0 - new row for relation "vat_rate_v1" violates check constraint "chk_max_rate"');
+        eq(err.message, "001.should-report-the-file-and-row-of-a-check-violation.yaml: /1/frames/2/data/0 (VAT Rate v1) - rate '1.1' fails the check 'max_rate'.");
         return true;
       });
     });
@@ -6389,7 +6389,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, INVALID_DATETIME_FORMAT);
-        eq(err.message, '001.should-report-the-file-and-row-of-a-malformed-timestamp.yaml: /1/frames/0/data/0 - invalid input syntax for type timestamp with time zone: "wombat"');
+        eq(err.message, "001.should-report-the-file-and-row-of-a-malformed-timestamp.yaml: /1/frames/0/data/0 (VAT Rate v1) - expires 'wombat' is not a valid date and time.");
         return true;
       });
     });
@@ -6400,7 +6400,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-number-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/1/data/0 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        eq(err.message, "001.should-reject-a-number-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/1/data/0 (VAT Rate v1) - rate '1.505' has more than 2 decimal places.");
         return true;
       });
 
@@ -6414,7 +6414,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-timestamp-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '2027-03-01T00:00:00.6Z' for field 'expires' of entity 'VAT Rate v1' would be stored as '2027-03-01 00:00:01+00' to fit TIMESTAMPTZ(0)");
+        eq(err.message, "001.should-reject-a-timestamp-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 (VAT Rate v1) - expires '2027-03-01T00:00:00.6Z' is not in whole seconds.");
         return true;
       });
     });
@@ -6425,7 +6425,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-time-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '10:00:00.6' for field 'opens' of entity 'VAT Rate v1' would be stored as '10:00:01' to fit TIME(0)");
+        eq(err.message, "001.should-reject-a-time-with-more-fractional-seconds-than-its-field-allows.yaml: /1/frames/0/data/0 (VAT Rate v1) - opens '10:00:00.6' is not in whole seconds.");
         return true;
       });
     });
@@ -6436,7 +6436,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-an-array-element-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/0/data/0 - Value '[1.5,2.505]' for field 'bands' of entity 'VAT Rate v1' would be stored as '{1.50,2.51}' to fit NUMERIC(7,2)[]");
+        eq(err.message, "001.should-reject-an-array-element-with-more-decimal-places-than-its-field-allows.yaml: /1/frames/0/data/0 (VAT Rate v1) - bands '[1.5,2.505]' has a value with more than 2 decimal places.");
         return true;
       });
     });
@@ -6447,7 +6447,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-text-with-trailing-spaces-that-its-field-would-remove.yaml: /1/frames/0/data/0 - Value 'std  ' for field 'code' of entity 'VAT Rate v1' would be stored as 'std' to fit VARCHAR(3)");
+        eq(err.message, "001.should-reject-text-with-trailing-spaces-that-its-field-would-remove.yaml: /1/frames/0/data/0 (VAT Rate v1) - code 'std  ' is longer than 3 characters.");
         return true;
       });
     });
@@ -6457,7 +6457,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data.0.rate', 1.505);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-name-the-field-of-a-value-its-field-would-alter-as-the-entity-declared-it.yaml: /1/frames/1/data/0 - Value '1.505' for field 'Rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        eq(err.message, "001.should-name-the-field-of-a-value-its-field-would-alter-as-the-entity-declared-it.yaml: /1/frames/1/data/0 (VAT Rate v1) - Rate '1.505' has more than 2 decimal places.");
         return true;
       });
     });
@@ -6490,7 +6490,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-delete-frame-whose-key-its-field-would-alter.yaml: /1/frames/0/data/0 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        eq(err.message, "001.should-reject-a-delete-frame-whose-key-its-field-would-alter.yaml: /1/frames/0/data/0 (VAT Rate v1) - rate '1.505' has more than 2 decimal places.");
         return true;
       });
     });
@@ -6502,7 +6502,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-report-the-row-of-a-value-its-field-would-alter-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        eq(err.message, "001.should-report-the-row-of-a-value-its-field-would-alter-beyond-the-first-batch.yaml: /1/frames/1/data/1200 (VAT Rate v1) - rate '1.505' has more than 2 decimal places.");
         return true;
       });
     });
@@ -6513,7 +6513,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        eq(err.message, '001.should-report-a-value-that-cannot-be-cast-before-a-value-its-field-would-alter.yaml: /1/frames/1/data/1 - invalid input syntax for type numeric: "abc"');
+        eq(err.message, "001.should-report-a-value-that-cannot-be-cast-before-a-value-its-field-would-alter.yaml: /1/frames/1/data/1 (VAT Rate v1) - rate 'abc' is not a valid number.");
         return true;
       });
     });
@@ -6524,7 +6524,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-timestamp-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/1/data/0 - Value '2027-07-01 13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMP WITH TIME ZONE field needs");
+        eq(err.message, "001.should-reject-a-timestamp-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/1/data/0 (VAT Rate v1) - expires '2027-07-01 13:30:00' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
 
@@ -6537,7 +6537,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { expires: '2027-07-01' });
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-date-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '2027-07-01' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        eq(err.message, "001.should-reject-a-date-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 (VAT Rate v1) - expires '2027-07-01' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
     });
@@ -6548,7 +6548,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, `001.should-reject-an-array-element-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '["2027-07-01T13:30:00Z","2027-08-01 13:30:00"]' for field 'reviews' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ[] field needs`);
+        eq(err.message, `001.should-reject-an-array-element-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 (VAT Rate v1) - reviews '["2027-07-01T13:30:00Z","2027-08-01 13:30:00"]' has no time zone. Add one, such as Z or +01:00.`);
         return true;
       });
     });
@@ -6558,7 +6558,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { season: '[2027-07-01T00:00:00Z,2027-09-01 00:00:00)' });
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-range-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '[2027-07-01T00:00:00Z,2027-09-01 00:00:00)' for field 'season' of entity 'VAT Rate v1' has no time zone or offset, which a TSTZRANGE field needs");
+        eq(err.message, "001.should-reject-a-range-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 (VAT Rate v1) - season '[2027-07-01T00:00:00Z,2027-09-01 00:00:00)' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
     });
@@ -6568,7 +6568,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { seasons: '{[2027-07-01T00:00:00Z,2027-09-01 00:00:00)}' });
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-multirange-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 - Value '{[2027-07-01T00:00:00Z,2027-09-01 00:00:00)}' for field 'seasons' of entity 'VAT Rate v1' has no time zone or offset, which a TSTZMULTIRANGE field needs");
+        eq(err.message, "001.should-reject-a-multirange-bound-with-no-time-zone-for-a-field-with-a-time-zone.yaml: /1/frames/0/data/0 (VAT Rate v1) - seasons '{[2027-07-01T00:00:00Z,2027-09-01 00:00:00)}' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
     });
@@ -6578,7 +6578,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { expires: '2027-07-01 13:30:00.6' });
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-report-a-value-its-field-would-alter-before-its-missing-time-zone.yaml: /1/frames/0/data/0 - Value '2027-07-01 13:30:00.6' for field 'expires' of entity 'VAT Rate v1' would be stored as '2027-07-01 13:30:01+00' to fit TIMESTAMPTZ(0)");
+        eq(err.message, "001.should-report-a-value-its-field-would-alter-before-its-missing-time-zone.yaml: /1/frames/0/data/0 (VAT Rate v1) - expires '2027-07-01 13:30:00.6' is not in whole seconds.");
         return true;
       });
     });
@@ -6590,12 +6590,12 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-report-the-row-of-a-value-with-no-time-zone-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value '2027-07-01T13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        eq(err.message, "001.should-report-the-row-of-a-value-with-no-time-zone-beyond-the-first-batch.yaml: /1/frames/1/data/1200 (VAT Rate v1) - expires '2027-07-01T13:30:00' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
     });
 
-    for (const { type, json, values } of NON_FINITE) {
+    for (const { type, kind, json, values } of NON_FINITE) {
       for (const value of values) {
         it(`should reject ${value} for a ${type} field`, async (t) => {
           const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'level', type, ...(json && { json }) }, 2);
@@ -6603,7 +6603,7 @@ describe('DSL', () => {
 
           await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
             eq(err.code, DATA_EXCEPTION);
-            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/1/data/0 - Value '${value}' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a ${type} field needs`);
+            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/1/data/0 (VAT Rate v1) - level '${value}' is not a valid ${kind}.`);
             return true;
           });
 
@@ -6617,7 +6617,7 @@ describe('DSL', () => {
 
           await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
             eq(err.code, DATA_EXCEPTION);
-            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 - Value '{NULL,${value}}' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a ${type}[] field needs`);
+            eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 (VAT Rate v1) - levels '{NULL,${value}}' has a value that is not a valid ${kind}.`);
             return true;
           });
         });
@@ -6629,7 +6629,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.2.data.0', { level: '+inf' });
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-value-that-is-not-finite-however-it-is-spelled.yaml: /1/frames/2/data/0 - Value '+inf' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        eq(err.message, "001.should-reject-a-value-that-is-not-finite-however-it-is-spelled.yaml: /1/frames/2/data/0 (VAT Rate v1) - level '+inf' is not a valid number.");
         return true;
       });
     });
@@ -6641,7 +6641,7 @@ describe('DSL', () => {
 
         await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
           eq(err.code, INVALID_TEXT_REPRESENTATION);
-          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 - invalid input syntax for type double precision: "${written}"`);
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/0 (VAT Rate v1) - level '${written}' is not a valid number.`);
           return true;
         });
       });
@@ -6652,7 +6652,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).merge('0.frames.0.data.0', { levels: [1.5, 'WRITTEN'] }).replace('WRITTEN', '.nan');
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, `001.should-reject-a-yaml-number-that-is-not-finite-in-a-list.yaml: /1/frames/0/data/0 - Value '[1.5,"NaN"]' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a REAL[] field needs`);
+        eq(err.message, `001.should-reject-a-yaml-number-that-is-not-finite-in-a-list.yaml: /1/frames/0/data/0 (VAT Rate v1) - levels '[1.5,"NaN"]' has a value that is not a valid number.`);
         return true;
       });
     });
@@ -6664,7 +6664,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames.1.data', data);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-report-the-row-of-a-value-that-is-not-finite-beyond-the-first-batch.yaml: /1/frames/1/data/1200 - Value 'NaN' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        eq(err.message, "001.should-report-the-row-of-a-value-that-is-not-finite-beyond-the-first-batch.yaml: /1/frames/1/data/1200 (VAT Rate v1) - level 'NaN' is not a valid number.");
         return true;
       });
     });
@@ -6674,7 +6674,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'DELETE', data: [{ type: 'NaN' }] }]);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-delete-frame-whose-key-is-not-finite.yaml: /1/frames/0/data/0 - Value 'NaN' for field 'type' of entity 'VAT Rate v1' is not a finite value, which a REAL field needs");
+        eq(err.message, "001.should-reject-a-delete-frame-whose-key-is-not-finite.yaml: /1/frames/0/data/0 (VAT Rate v1) - type 'NaN' is not a valid number.");
         return true;
       });
     });
@@ -7056,7 +7056,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'metadata', type: 'JSONB' }, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        ok(err.message.startsWith('001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.yaml: ./001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.csv:3 - invalid input syntax for type json'), err.message);
+        eq(err.message, "001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.yaml: ./001.should-reject-a-csv-cell-for-a-jsonb-field-that-is-not-json.csv:3 (VAT Rate v1) - metadata 'south west' is not valid JSON.");
         return true;
       });
     });
@@ -7078,7 +7078,107 @@ describe('DSL', () => {
     it('should reject an inline empty string for a field that is not nullable', async (t) => {
       await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', { name: 'label', type: 'TEXT', nullable: false }, 2), vatRateWith('label: ""')), (err) => {
         eq(err.code, CHECK_VIOLATION);
-        eq(err.message, '001.should-reject-an-inline-empty-string-for-a-field-that-is-not-nullable.yaml: /1/frames/0/data/0 - new row for relation "vat_rate_v1" violates check constraint "not_null_label"');
+        eq(err.message, '001.should-reject-an-inline-empty-string-for-a-field-that-is-not-nullable.yaml: /1/frames/0/data/0 (VAT Rate v1) - label needs a value.');
+        return true;
+      });
+    });
+
+    for (const { title, field, value, cell = value, fault } of [
+      { title: 'text for a whole number', field: { name: 'sleeps', type: 'INTEGER' }, value: 'four', fault: "sleeps 'four' is not a valid whole number." },
+      { title: 'text for a date', field: { name: 'opened', type: 'DATE' }, value: 'next week', fault: "opened 'next week' is not a valid date." },
+      { title: 'a day its month does not have', field: { name: 'opened', type: 'DATE' }, value: '1968-04-31', fault: "opened '1968-04-31' is not a valid date." },
+      { title: 'text for a date and time', field: { name: 'expires', type: 'TIMESTAMPTZ' }, value: 'wombat', fault: "expires 'wombat' is not a valid date and time." },
+      { title: 'text for a time', field: { name: 'opens', type: 'TIME' }, value: 'noon-ish', fault: "opens 'noon-ish' is not a valid time." },
+      { title: 'text for a boolean', field: { name: 'open', type: 'BOOLEAN' }, value: 'maybe', fault: "open 'maybe' is not true or false." },
+      { title: 'a value another type refuses', field: { name: 'dates', type: 'DATERANGE' }, value: '[2027-07-01', fault: "dates '[2027-07-01' is not a valid DATERANGE." },
+      { title: 'text longer than its field', field: { name: 'code', type: 'VARCHAR(2)' }, value: 'DCX', fault: "code 'DCX' is longer than 2 characters." },
+      { title: 'text longer than a field of one character', field: { name: 'code', type: 'VARCHAR(1)' }, value: 'DC', fault: "code 'DC' is longer than 1 character." },
+      { title: 'a whole number too large for its field', field: { name: 'sleeps', type: 'INTEGER' }, value: 99999999999, fault: "sleeps '99999999999' is not between -2147483648 and 2147483647." },
+      { title: 'a whole number too large for a smallint field', field: { name: 'sleeps', type: 'SMALLINT' }, value: 99999, fault: "sleeps '99999' is not between -32768 and 32767." },
+      { title: 'a whole number too large for a bigint field', field: { name: 'sleeps', type: 'BIGINT', json: 'string' }, value: '99999999999999999999', fault: "sleeps '99999999999999999999' is not between -9223372036854775808 and 9223372036854775807." },
+      { title: 'a number with too many digits', field: { name: 'width', type: 'NUMERIC(4,1)', json: 'string' }, value: 123456.7, fault: "width '123456.7' is not between -999.9 and 999.9." },
+      { title: 'a number too large for a real field', field: { name: 'width', type: 'REAL' }, value: '1e40', fault: "width '1e40' is not between -3.4028235e+38 and 3.4028235e+38." },
+      { title: 'a time more precise than its field', field: { name: 'expires', type: 'TIMESTAMPTZ(3)' }, value: '2027-03-01T00:00:00.1234Z', fault: "expires '2027-03-01T00:00:00.1234Z' has more than 3 decimal places in its seconds." },
+      { title: 'a time more precise than a field of one decimal place', field: { name: 'opens', type: 'TIME(1)' }, value: '10:00:00.12', fault: "opens '10:00:00.12' has more than 1 decimal place in its seconds." },
+      { title: 'a decimal for a numeric field with no decimal places', field: { name: 'sleeps', type: 'NUMERIC(3)', json: 'string' }, value: 1.5, fault: "sleeps '1.5' is not a valid whole number." },
+      { title: 'a value an interval field would alter', field: { name: 'stay', type: 'INTERVAL DAY' }, value: '1 day 2 hours', fault: "stay '1 day 2 hours' is not a valid INTERVAL DAY." },
+      { title: 'text that is not a list', field: { name: 'sizes', type: 'INTEGER[]' }, value: 'four', fault: "sizes 'four' is not a valid INTEGER[]." },
+      { title: 'a list with text for a whole number', field: { name: 'sizes', type: 'INTEGER[]' }, value: [1, 'four'], cell: '"{1,four}"', fault: { yaml: `sizes '[1,"four"]' has a value that is not a valid whole number.`, csv: "sizes '{1,four}' has a value that is not a valid whole number." } },
+      { title: 'a list with text longer than its field', field: { name: 'codes', type: 'VARCHAR(2)[]' }, value: ['DC', 'DCX'], cell: '"{DC,DCX}"', fault: { yaml: `codes '["DC","DCX"]' has a value longer than 2 characters.`, csv: "codes '{DC,DCX}' has a value longer than 2 characters." } },
+      { title: 'a list with a whole number too large for its field', field: { name: 'sizes', type: 'INTEGER[]' }, value: [1, 99999999999], cell: '"{1,99999999999}"', fault: { yaml: "sizes '[1,99999999999]' has a value that is not between -2147483648 and 2147483647.", csv: "sizes '{1,99999999999}' has a value that is not between -2147483648 and 2147483647." } },
+      { title: 'a list with a time more precise than its field', field: { name: 'opens', type: 'TIME(0)[]' }, value: ['10:00:00', '10:00:00.6'], cell: '"{10:00:00,10:00:00.6}"', fault: { yaml: `opens '["10:00:00","10:00:00.6"]' has a value that is not in whole seconds.`, csv: "opens '{10:00:00,10:00:00.6}' has a value that is not in whole seconds." } },
+      { title: 'a list with text its field would shorten', field: { name: 'codes', type: 'VARCHAR(2)[]' }, value: ['DC', 'PV  '], cell: '"{DC,""PV  ""}"', fault: { yaml: `codes '["DC","PV  "]' has a value longer than 2 characters.`, csv: `codes '{DC,"PV  "}' has a value longer than 2 characters.` } },
+    ]) {
+      it(`should say what is wrong with ${title} in inline data`, async (t) => {
+        const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2 }, { type: 'reduced', rate: 0.1, [field.name]: value }] }];
+
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', field, 2), transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: /1/frames/0/data/1 (VAT Rate v1) - ${fault.yaml ?? fault}`);
+          return true;
+        });
+      });
+
+      it(`should say what is wrong with ${title} in a csv file`, async (t) => {
+        const source = await writeCsvText(t.name, [`fby_action,type,rate,${field.name}`, 'SET,standard,0.2,', `SET,reduced,0.1,${cell}`].join('\n'));
+
+        await rejects(() => filby.applyYaml(t.name, transform(ADD_ENTITY).insert('0.fields', field, 2), transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:3 (VAT Rate v1) - ${fault.csv ?? fault}`);
+          return true;
+        });
+      });
+    }
+
+    it('should say what is wrong with a csv value the enum does not list', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.fields', [{ name: 'type', type: 'vat_tax_rate' }, { name: 'rate', type: 'NUMERIC', json: 'string' }]);
+      const source = await writeCsvText(t.name, ['fby_action,type,rate', 'SET,standard,0.2', 'SET,wombat,0.1'].join('\n'));
+
+      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, entity, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+        eq(err.message, `001.should-say-what-is-wrong-with-a-csv-value-the-enum-does-not-list.yaml: ${source}:3 (VAT Rate v1) - type 'wombat' is not one of standard, reduced, zero.`);
+        return true;
+      });
+    });
+
+    it('should say what is wrong with a list holding a value the enum does not list', async (t) => {
+      const entity = transform(ADD_ENTITY).insert('0.fields', { name: 'types', type: 'vat_tax_rate[]' }, 2);
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2, types: ['zero', 'wombat'] }] }];
+
+      await rejects(() => filby.applyYaml(t.name, ADD_ENUM, entity, transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+        eq(err.message, `001.should-say-what-is-wrong-with-a-list-holding-a-value-the-enum-does-not-list.yaml: /2/frames/0/data/0 (VAT Rate v1) - types '["zero","wombat"]' has a value that is not one of standard, reduced, zero.`);
+        return true;
+      });
+    });
+
+    it('should report a key of several fields that more than one row has', async (t) => {
+      const entity = transform(transform(ADD_ENTITY).insert('0.fields', { name: 'Band', type: 'INTEGER' }, 1)).set('0.identified_by', ['type', 'Band']);
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', band: 1, rate: 0.2 }, { type: 'standard', band: 2, rate: 0.1 }, { type: 'standard', band: 1, rate: 0.3 }] }];
+
+      await rejects(() => filby.applyYaml(t.name, entity, transform(ADD_CHANGE_SET_1).set('0.frames', frames)), (err) => {
+        eq(err.message, "001.should-report-a-key-of-several-fields-that-more-than-one-row-has.yaml: /1/frames/0/data/2 (VAT Rate v1) - type 'standard' with Band '1' is in more than one row of this change set.");
+        return true;
+      });
+    });
+
+    it('should pass on what PostgreSQL says of a row it refuses for a reason Filby does not know', async (t) => {
+      await filby.applyYaml(t.name, ADD_ENTITY);
+      await filby.withTransaction((tx) => tx.query('CREATE UNIQUE INDEX one_rate ON vat_rate_v1 (rate)'));
+      const frames = [{ entity: 'VAT Rate', version: 1, action: 'SET', data: [{ type: 'standard', rate: 0.2 }, { type: 'reduced', rate: 0.2 }] }];
+
+      const later = path.join(import.meta.dirname, 'migrations', '002.should-pass-on-what-postgresql-says-of-a-row-it-refuses-for-a-reason-filby-does-not-know.yaml');
+      await fs.promises.unlink(later.replace('002.', '001.'));
+      await fs.promises.writeFile(later, transform(ADD_CHANGE_SET_1).set('0.frames', frames).toString(), { encoding: 'utf-8' });
+
+      await rejects(() => filby.init(), (err) => {
+        eq(err.message, '002.should-pass-on-what-postgresql-says-of-a-row-it-refuses-for-a-reason-filby-does-not-know.yaml: /0/frames/0/data/1 (VAT Rate v1) - PostgreSQL refused this row: duplicate key value violates unique constraint "one_rate"');
+        return true;
+      });
+    });
+
+    it('should report a check that reads one field by the value of the field', async (t) => {
+      const entity = transform(ADD_ENTITY).set('0.checks', { max_rate: 'rate <= 1' });
+      const source = await writeCsvText(t.name, ['fby_action,type,rate', 'SET,standard,0.2', 'SET,reduced,1.1'].join('\n'));
+
+      await rejects(() => filby.applyYaml(t.name, entity, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }])), (err) => {
+        eq(err.message, `001.should-report-a-check-that-reads-one-field-by-the-value-of-the-field.yaml: ${source}:3 (VAT Rate v1) - rate '1.1' fails the check 'max_rate'.`);
         return true;
       });
     });
@@ -7087,7 +7187,7 @@ describe('DSL', () => {
       it(`should reject an inline empty string in the key of a ${action} frame`, async (t) => {
         await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action, data: [{ type: 'standard', rate: 0.2 }, { type: '', rate: 0.1 }] }])), (err) => {
           eq(err.code, NOT_NULL_VIOLATION);
-          eq(err.message, `001.should-reject-an-inline-empty-string-in-the-key-of-a-${action.toLowerCase()}-frame.yaml: /1/frames/0/data/1 - null value in column "type" of relation "vat_rate_v1" violates not-null constraint`);
+          eq(err.message, `001.should-reject-an-inline-empty-string-in-the-key-of-a-${action.toLowerCase()}-frame.yaml: /1/frames/0/data/1 (VAT Rate v1) - type needs a value.`);
           return true;
         });
       });
@@ -8251,7 +8351,7 @@ describe('DSL', () => {
     it('should reject empty csv action cells', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/vat-rate-v1-2020-empty-action.csv' }]);
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'vat-rate-v1-2020-empty-action.csv')}:3 - Missing action`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ../dsl/datafiles/vat-rate-v1-2020-empty-action.csv:3 (VAT Rate v1) - fby_action is empty. It must be SET or DELETE.`);
         return true;
       });
     });
@@ -8315,7 +8415,7 @@ describe('DSL', () => {
       }, [ADD_ENTITY, ADD_PROJECTION, ADD_CHANGE_SET_1].join('\n'));
 
       await rejects(() => filby.applyYaml(t.name, yaml), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'bad.csv')}:3 - Too few fields: expected 3 fields but parsed 2`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ../dsl/datafiles/bad.csv:3 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.`);
         return true;
       });
     });
@@ -8405,7 +8505,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, INVALID_TEXT_REPRESENTATION);
-        eq(err.message, '001.should-report-csv-values-that-cannot-be-cast-to-the-column-type.yaml: ../dsl/datafiles/invalid-cast.csv:4 - invalid input syntax for type integer: "abc"');
+        eq(err.message, "001.should-report-csv-values-that-cannot-be-cast-to-the-column-type.yaml: ../dsl/datafiles/invalid-cast.csv:4 (VAT Rate v1) - quantity 'abc' is not a valid whole number.");
         return true;
       });
     });
@@ -8415,7 +8515,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-csv-value-with-more-decimal-places-than-its-field-allows.yaml: ../dsl/datafiles/altered-value.csv:4 - Value '1.505' for field 'rate' of entity 'VAT Rate v1' would be stored as '1.51' to fit NUMERIC(7,2)");
+        eq(err.message, "001.should-reject-a-csv-value-with-more-decimal-places-than-its-field-allows.yaml: ../dsl/datafiles/altered-value.csv:4 (VAT Rate v1) - rate '1.505' has more than 2 decimal places.");
         return true;
       });
     });
@@ -8425,7 +8525,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite.yaml: ../dsl/datafiles/value-that-is-not-finite.csv:3 - Value '-Infinity' for field 'level' of entity 'VAT Rate v1' is not a finite value, which a DOUBLE PRECISION field needs");
+        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite.yaml: ../dsl/datafiles/value-that-is-not-finite.csv:3 (VAT Rate v1) - level '-Infinity' is not a valid number.");
         return true;
       });
     });
@@ -8434,7 +8534,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/list-that-is-not-finite.csv' }]);
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
-        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite-in-a-list.yaml: ../dsl/datafiles/list-that-is-not-finite.csv:4 - Value '{2027-07-01T13:30:00Z,infinity}' for field 'levels' of entity 'VAT Rate v1' is not a finite value, which a TIMESTAMPTZ[] field needs");
+        eq(err.message, "001.should-reject-a-csv-value-that-is-not-finite-in-a-list.yaml: ../dsl/datafiles/list-that-is-not-finite.csv:4 (VAT Rate v1) - levels '{2027-07-01T13:30:00Z,infinity}' has a value that is not a valid date and time.");
         return true;
       });
     });
@@ -8444,7 +8544,7 @@ describe('DSL', () => {
 
       await rejects(() => filby.applyYaml(t.name, entity, changeSet), (err) => {
         eq(err.code, DATA_EXCEPTION);
-        eq(err.message, "001.should-reject-a-csv-value-with-no-time-zone-for-a-field-with-a-time-zone.yaml: ../dsl/datafiles/value-without-a-zone.csv:4 - Value '2027-07-01 13:30:00' for field 'expires' of entity 'VAT Rate v1' has no time zone or offset, which a TIMESTAMPTZ field needs");
+        eq(err.message, "001.should-reject-a-csv-value-with-no-time-zone-for-a-field-with-a-time-zone.yaml: ../dsl/datafiles/value-without-a-zone.csv:4 (VAT Rate v1) - expires '2027-07-01 13:30:00' has no time zone. Add one, such as Z or +01:00.");
         return true;
       });
     });
@@ -8457,7 +8557,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-the-csv-line-of-a-row-beyond-the-first-batch.yaml: ${source}:1502 - invalid input syntax for type numeric: "abc"`);
+        eq(err.message, `001.should-report-the-csv-line-of-a-row-beyond-the-first-batch.yaml: ${source}:1502 (VAT Rate v1) - rate 'abc' is not a valid number.`);
         return true;
       });
     });
@@ -8467,7 +8567,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-the-csv-row-after-a-blank-line.yaml: ${source}:4 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-report-the-csv-row-after-a-blank-line.yaml: ${source}:4 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8477,7 +8577,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-a-csv-row-with-a-multi-line-cell-as-one-row.yaml: ${source}:3 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-report-a-csv-row-with-a-multi-line-cell-as-one-row.yaml: ${source}:3 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8487,7 +8587,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-count-blank-lines-before-the-csv-header-as-rows.yaml: ${source}:4 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-count-blank-lines-before-the-csv-header-as-rows.yaml: ${source}:4 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8497,7 +8597,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-count-a-csv-record-holding-only-an-empty-quoted-cell-as-a-blank-row.yaml: ${source}:7 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-count-a-csv-record-holding-only-an-empty-quoted-cell-as-a-blank-row.yaml: ${source}:7 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8507,7 +8607,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-the-csv-row-of-a-final-row-with-no-trailing-newline.yaml: ${source}:5 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-report-the-csv-row-of-a-final-row-with-no-trailing-newline.yaml: ${source}:5 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8517,7 +8617,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-the-csv-row-in-a-file-with-crlf-line-endings.yaml: ${source}:4 - invalid input syntax for type numeric: "five"`);
+        eq(err.message, `001.should-report-the-csv-row-in-a-file-with-crlf-line-endings.yaml: ${source}:4 (VAT Rate v1) - rate 'five' is not a valid number.`);
         return true;
       });
     });
@@ -8528,7 +8628,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `001.should-report-the-csv-row-beyond-the-first-batch-after-a-blank-line.yaml: ${source}:1503 - invalid input syntax for type numeric: "abc"`);
+        eq(err.message, `001.should-report-the-csv-row-beyond-the-first-batch-after-a-blank-line.yaml: ${source}:1503 (VAT Rate v1) - rate 'abc' is not a valid number.`);
         return true;
       });
     });
@@ -8538,7 +8638,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:4 - Missing action`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:4 (VAT Rate v1) - fby_action is empty. It must be SET or DELETE.`);
         return true;
       });
     });
@@ -8548,7 +8648,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:4 - Too few fields: expected 3 fields but parsed 2`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:4 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.`);
         return true;
       });
     });
@@ -8558,7 +8658,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:3 - Too few fields: expected 3 fields but parsed 2`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:3 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.`);
         return true;
       });
     });
@@ -8568,7 +8668,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:2 - Too many fields: expected 3 fields but parsed 4`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:2 (VAT Rate v1) - This row has 4 values, but the header has 3 columns.`);
         return true;
       });
     });
@@ -8578,7 +8678,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:4 - Quoted field unterminated`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:4 (VAT Rate v1) - A quoted value is never closed.`);
         return true;
       });
     });
@@ -8588,10 +8688,28 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'migrations', source)}:2 - Duplicate column 'type'`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:2 (VAT Rate v1) - The column 'type' appears more than once.`);
         return true;
       });
     });
+
+    for (const { title, text, frame = {}, row, fault } of [
+      { title: 'an action that is not SET or DELETE', text: 'fby_action,type,rate\nSET,standard,0.2\nPUT,reduced,0.1\n', row: 3, fault: "fby_action 'PUT' is not SET or DELETE." },
+      { title: 'an action that is not SET or DELETE under the header as it is written', text: 'Action,type,rate\nset,standard,0.2\nPUT,reduced,0.1\n', row: 3, fault: "Action 'PUT' is not SET or DELETE." },
+      { title: 'an empty action under the header as it is written', text: 'Action,type,rate\nSET,standard,0.2\n,reduced,0.1\n', row: 3, fault: 'Action is empty. It must be SET or DELETE.' },
+      { title: 'a row of one value', text: 'type,rate\nstandard,0.2\nreduced\n', frame: { action: 'SET' }, row: 3, fault: 'This row has 1 value, but the header has 2 columns.' },
+      { title: 'a quoted value with text after its closing quote', text: 'fby_action,type,rate\nSET,"standard"x,0.2\n', row: 2, fault: 'A quoted value has text after its closing quote.' },
+    ]) {
+      it(`should reject a csv file with ${title}`, async (t) => {
+        const source = await writeCsvText(t.name, text);
+        const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, ...frame, source }]);
+
+        await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
+          eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ${source}:${row} (VAT Rate v1) - ${fault}`);
+          return true;
+        });
+      });
+    }
 
     it('should report csv columns that do not exist', async (t) => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source: '../dsl/datafiles/unknown-column.csv' }]);
@@ -8631,7 +8749,7 @@ describe('DSL', () => {
       const changeSet = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, source }]);
 
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, changeSet), (err) => {
-        eq(err.message, "Entity 'VAT Rate v1' has more than one frame with key (type=type-00001) in change set '2020 VAT Rates'");
+        eq(err.message, "001.should-reject-csv-rows-that-repeat-a-key-from-an-earlier-batch.yaml: ./001.should-reject-csv-rows-that-repeat-a-key-from-an-earlier-batch.csv:1002 (VAT Rate v1) - type 'type-00001' is in more than one row of this change set.");
         return true;
       });
     });
@@ -8684,7 +8802,7 @@ describe('DSL', () => {
     it('should report bad tsv files', async (t) => {
       const yaml = transform(ADD_CHANGE_SET_1).set('0.frames', [{ entity: 'VAT Rate', version: 1, action: 'SET', source: '../dsl/datafiles/bad.tsv' }]);
       await rejects(() => filby.applyYaml(t.name, ADD_ENTITY, yaml), (err) => {
-        eq(err.message, `Error parsing ${path.join(import.meta.dirname, 'dsl', 'datafiles', 'bad.tsv')}:3 - Too few fields: expected 3 fields but parsed 2`);
+        eq(err.message, `001.${t.name.replace(/ /g, '-').toLowerCase()}.yaml: ../dsl/datafiles/bad.tsv:3 (VAT Rate v1) - This row has 2 values, but the header has 3 columns.`);
         return true;
       });
     });

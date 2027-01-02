@@ -207,7 +207,7 @@ Rule: Every entity is checked first, and the first that fails is opened
         When she asks for a change set
         Then Park is the tab on show
         And the opened of DC is marked as failing
-        And the reason given is invalid input syntax for type date: "next week"
+        And the reason given is Opened 'next week' is not a valid date.
         But she is not shown what it will change
 
 Rule: No change set is made from rows that are no longer the rows in force

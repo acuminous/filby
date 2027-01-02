@@ -57,7 +57,7 @@ describe('a list of dates and times', () => {
     open();
     add('2027-03-28 01:30');
     done();
-    expect(within(box()).getByRole('alert').textContent).toBe('2027-03-28 01:30 is not a time in Europe/London');
+    expect(within(box()).getByRole('alert').textContent).toBe(`seen '{"2027-06-01 09:00:00+01:00","2027-10-31 01:52:00+00:00","2027-03-28 01:30"}' has a value that is not a valid date and time in Europe/London.`);
     expect(sheet.counts.changed).toBe(0);
   });
 });

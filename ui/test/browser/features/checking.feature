@@ -41,21 +41,28 @@ Rule: A value the environment would refuse is marked, and she is taken to it and
         Then the opened of DC is marked as failing
         And she is on the opened of DC
         And she is on failure 1 of 1
-        And the reason given is invalid input syntax for type date: "next week"
+        And the reason given is Opened 'next week' is not a valid date.
 
     Scenario: A day that the month does not have
 
         Given she has changed the opened of GS to 1968-04-31
         When she checks the sheet
         Then the opened of GS is marked as failing
-        And the reason given is date/time field value out of range: "1968-04-31"
+        And the reason given is Opened '1968-04-31' is not a valid date.
 
     Scenario: A code that breaks the rule for the length of a park's code
 
         Given she has added a row for DCX beneath DC
         When she checks the sheet
         Then the code of DCX is marked as failing
-        And the reason given is Fails the check 'park_code_len'
+        And the reason given is Code 'DCX' fails the check 'park_code_len'.
+
+    Scenario: The reason leads to the design of the entity, where the rule is written
+
+        Given she has added a row for DCX beneath DC
+        And she has checked the sheet
+        When she follows the reason given
+        Then she is shown the design of the Park v1 entity
 
 Rule: A number that is not finite is refused
 
@@ -69,7 +76,7 @@ Rule: A number that is not finite is refused
         When she checks the sheet
         Then the height of row 1 is marked as failing
         And she is on failure 1 of 1
-        And the reason given is Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs
+        And the reason given is Height 'NaN' is not a valid number.
 
 Rule: A row that breaks a rule about several of its fields is marked as a whole
 
@@ -83,13 +90,13 @@ Rule: A row that breaks a rule about several of its fields is marked as a whole
         When she checks the sheet
         Then row 1 is marked as failing
         And she is on failure 1 of 1
-        And the reason given is Fails the check 'park_season_order'
+        And the reason given is This row fails the check 'park_season_order'.
 
     Scenario: The reason is given on any cell of the row
 
         Given she has checked the sheet
         When she selects the opens of row 1
-        Then the reason given is Fails the check 'park_season_order'
+        Then the reason given is This row fails the check 'park_season_order'.
 
     Scenario: The mark goes when she changes any cell of the row
 
@@ -113,7 +120,7 @@ Rule: The arrows step through the failures in the order of the sheet
         When she goes to the next failure
         Then she is on the opened of GS
         And she is on failure 2 of 2
-        And the reason given is date/time field value out of range: "1968-04-31"
+        And the reason given is Opened '1968-04-31' is not a valid date.
 
     Scenario: After the last failure comes the first, and before the first comes the last
 
@@ -162,7 +169,7 @@ Rule: Check brings back a hidden column that holds a failure
         And she has hidden the county column
         When she checks the sheet
         Then she is on the opened of DC
-        And the reason given is invalid input syntax for type date: "next week"
+        And the reason given is Opened 'next week' is not a valid date.
         But the sheet has no county column
 
 Rule: A failure the sheet finds by itself is given without a Check
@@ -177,7 +184,7 @@ Rule: A failure the sheet finds by itself is given without a Check
         And she copies the row
         Then both rows with the key DC are marked as duplicates
         And she is on failure 2 of 2
-        And the reason given is Another row has this key
+        And the reason given is Code 'DC' is in more than one row of this change set.
 
     Scenario: A pasted value outside the list of an enum
 
@@ -189,7 +196,7 @@ Rule: A failure the sheet finds by itself is given without a Check
         And she pastes
         Then the region of DC is marked as failing
         And she is on failure 1 of 1
-        And the reason given is "Cornwall" is not one of Scotland, North East, Yorkshire, North West, Wales, Midlands, East, South East, South West
+        And the reason given is Region 'Cornwall' is not one of Scotland, North East, Yorkshire, North West, Wales, Midlands, East, South East, South West.
 
     Scenario: A typed value outside the list of an enum, which the cell refuses
 
@@ -197,7 +204,7 @@ Rule: A failure the sheet finds by itself is given without a Check
         And she types Cornwall
         And she presses Return
         Then what she typed is refused
-        And the reason given is "Cornwall" is not one of Scotland, North East, Yorkshire, North West, Wales, Midlands, East, South East, South West
+        And the reason given is Region 'Cornwall' is not one of Scotland, North East, Yorkshire, North West, Wales, Midlands, East, South East, South West.
 
 Rule: A tab is marked while its sheet holds a failure
 

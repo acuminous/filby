@@ -5,7 +5,7 @@ import { entity, field, touching } from './fixtures';
 import { type Park, type Preprocess, add, answer, describeWorkbook, loaded, open, sheetOf, tab } from './workbookScreen';
 
 const AUTHOR = ['READ_CHANGES', 'READ_DRAFTS', 'CREATE_DRAFT', 'PROPOSE_DRAFT'];
-const NOT_FINITE = "Value 'NaN' is not a finite value, which a REAL field needs";
+const NOT_FINITE = "level 'NaN' is not a valid number.";
 const GAUGE: Park = {
   declaration: entity({ name: 'Gauge', fields: [field('code', 'TEXT', { key: true }), field('level', 'REAL', { nullable: true }), field('name')] }),
   changeSets: [touching({ id: 3, effective: '2024-10-01T00:00:00.000Z' })],

@@ -132,7 +132,7 @@ describe('API', () => {
       });
       eq(response.status, 200);
       eq(response.headers.get('Access-Control-Allow-Origin'), '*');
-      deq((await response.json()).failures, [{ row: 0, field: 'code', message: "Fails the check 'park_code_len'" }]);
+      deq((await response.json()).failures, [{ row: 0, field: 'code', message: "Code 'ZZZ' fails the check 'park_code_len'.", check: 'park_code_len' }]);
     });
   });
 
@@ -321,7 +321,7 @@ describe('API', () => {
           '          Discount Amount: 500.00',
         ].join('\n'));
         await rejects(() => filby.init(), (err: Error) => {
-          eq(err.message, '0014.percent-off-with-an-amount.yaml: /0/changes/0/data/0 - new row for relation "park_offer_v1" violates check constraint "chk_park_offer_value"');
+          eq(err.message, "0014.percent-off-with-an-amount.yaml: /0/changes/0/data/0 (Park Offer v1) - This row fails the check 'park_offer_value'.");
           return true;
         });
       } finally {
@@ -640,7 +640,7 @@ describe('API', () => {
 
     it('should report since for the field that ALTER_ENTITY added', async () => {
       const entity = await (await get('/admin/entities/Park/v1')).json();
-      deq(entity.fields.at(-1), { name: 'opened', type: 'DATE', json: null, key: false, nullable: true, since: 13 });
+      deq(entity.fields.at(-1), { name: 'opened', declaredName: 'Opened', type: 'DATE', json: null, key: false, nullable: true, since: 13 });
     });
 
     it('should carry the fields that ALTER_PROJECTION added to a lookup from the same change set', async () => {

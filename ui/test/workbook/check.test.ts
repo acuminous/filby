@@ -113,7 +113,7 @@ describe('Check', () => {
     const send = passing();
     expect(await checkSheet(sheet, { ...LONDON, send })).toBe(1);
     expect(send).not.toHaveBeenCalled();
-    expect(sheet.failure(row, SEASON)).toEqual({ kind: 'nullKey', message: 'Season is empty' });
+    expect(sheet.failure(row, SEASON)).toEqual({ kind: 'nullKey', message: 'Season needs a value.' });
     sheet.edit([{ row, column: SEASON, value: '2027' }]);
     expect(sheet.failure(row, SEASON)).toBeUndefined();
     expect(await checkSheet(sheet, { ...LONDON, send })).toBe(0);
@@ -125,15 +125,23 @@ describe('Check', () => {
     sheet.edit([{ row: GS, column: PRICE, value: 'dear' }]);
     const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027' });
     const failures = [
-      { row: 0, field: 'Price', message: 'invalid input syntax for type numeric: "dear"' },
+      { row: 0, field: 'Price', message: "Price 'dear' is not a valid number." },
       { row: 0, field: 'Name', message: 'value too long' },
-      { row: 1, message: "Fails the check 'named'" },
+      { row: 1, message: "This row fails the check 'named'." },
     ];
     expect(await checkSheet(sheet, { ...LONDON, send: async () => ({ failures }) })).toBe(3);
-    expect(sheet.failure(GS, PRICE)).toEqual({ kind: 'check', message: 'invalid input syntax for type numeric: "dear"' });
+    expect(sheet.failure(GS, PRICE)).toEqual({ kind: 'check', message: "Price 'dear' is not a valid number." });
     expect(sheet.failure(GS, NAME)).toEqual({ kind: 'check', message: 'value too long' });
-    expect(sheet.rowFailure(row)).toEqual({ kind: 'check', message: "Fails the check 'named'" });
+    expect(sheet.rowFailure(row)).toEqual({ kind: 'check', message: "This row fails the check 'named'." });
     expect(sheet.failure(DC, PRICE)).toBeUndefined();
+  });
+
+  it('marks a failure with the check the server names for it', async () => {
+    const sheet = loadedSheet();
+    const row = added(sheet, PR, { [CODE]: 'NQ', [SEASON]: '2027' });
+    const failures = [{ row: 0, message: "This row fails the check 'named'.", check: 'named' }];
+    expect(await checkSheet(sheet, { ...LONDON, send: async () => ({ failures }) })).toBe(1);
+    expect(sheet.rowFailure(row)).toEqual({ kind: 'check', message: "This row fails the check 'named'.", check: 'named' });
   });
 
   it('removes the marks of the Check before', async () => {
@@ -148,8 +156,8 @@ describe('Check', () => {
   it('marks the whole row for a failure in a field the sheet does not have', async () => {
     const sheet = loadedSheet();
     sheet.edit([{ row: GS, column: PRICE, value: '9' }]);
-    await checkSheet(sheet, { ...LONDON, send: async () => ({ failures: [{ row: 0, field: 'Width', message: 'A value is required' }] }) });
-    expect(sheet.rowFailure(GS)).toEqual({ kind: 'check', message: 'A value is required' });
+    await checkSheet(sheet, { ...LONDON, send: async () => ({ failures: [{ row: 0, field: 'Width', message: 'Width needs a value.' }] }) });
+    expect(sheet.rowFailure(GS)).toEqual({ kind: 'check', message: 'Width needs a value.' });
   });
 
   it('sends the rows again when the sheet changed while the server was checking, and marks what the second answer says', async () => {

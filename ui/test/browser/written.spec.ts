@@ -549,7 +549,7 @@ test('a tide is changed and deleted by the moment its key shows, and a time type
   add(tides, { beach_code: 'SANDY_BAY', at: '2027-10-31 01:30', tide: 'Low', height: '1.3' });
   add(tides, { beach_code: 'SANDY_BAY', at: '2027-10-31 01:30+00', tide: 'Low', height: '1.4' });
   const [skipped] = tides.sheet.addRows(null).added as [number];
-  expect(tides.sheet.edit([{ row: skipped, column: columnOf(tides, 'at'), value: '2027-03-28 01:30' }]).refused.map(({ message }) => message), 'Why a time the clocks skip in London is refused').toEqual(['2027-03-28 01:30 is not a time in Europe/London']);
+  expect(tides.sheet.edit([{ row: skipped, column: columnOf(tides, 'at'), value: '2027-03-28 01:30' }]).refused.map(({ message }) => message), 'Why a time the clocks skip in London is refused').toEqual(["At '2027-03-28 01:30' is not a valid date and time in Europe/London."]);
   tides.sheet.undo();
   expect(tides.sheet.counts, 'The rows the workbook changes').toEqual({ added: 4, changed: 2, deleted: 1 });
 
@@ -669,7 +669,7 @@ test('a height that was stored as NaN is left alone by a workbook that does not 
   const around = { description: 'Autumn tide', date: '2029-01-01', time: '00:00', zone: 'Europe/London' };
   const [untouched] = (await opened(around, ['Beach Tide'])) as unknown as [Tab];
   const height = columnOf(untouched, 'height');
-  expect(untouched.sheet.failures(), 'The failures of the sheet before anything is typed').toEqual([{ row: find(untouched, lost), column: height, failure: { kind: 'stored', message: "Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs" } }]);
+  expect(untouched.sheet.failures(), 'The failures of the sheet before anything is typed').toEqual([{ row: find(untouched, lost), column: height, failure: { kind: 'stored', message: "Height 'NaN' is not a valid number." } }]);
   set(untouched, other, { height: '1.8' });
   expect(await failing([untouched], around), 'The failures that stop a change set of another row').toEqual([0]);
   expect(await create(writeChangeSet(around, [framed(untouched)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
@@ -685,7 +685,7 @@ test('a height that was stored as NaN is left alone by a workbook that does not 
   expect(await failing([touched], beside), 'The failures once a height is typed over NaN').toEqual([0]);
   const ending = { ...beside, endDate: '2029-03-01', endTime: '00:00' };
   expect(await failing([touched], ending), 'The failures when the change ends, and its end would put NaN back').toEqual([1]);
-  expect(touched.sheet.rowFailure(find(touched, lost))?.message, 'Why the row fails').toBe("Value 'NaN' is not a finite value, which a NUMERIC(3,1) field needs");
+  expect(touched.sheet.rowFailure(find(touched, lost))?.message, 'Why the row fails').toBe("Height 'NaN' is not a valid number.");
   expect(await failing([touched], beside), 'The failures once the change no longer ends').toEqual([0]);
   expect(await create(writeChangeSet(beside, [framed(touched)])), 'What the route that creates a draft answered').toMatchObject({ ok: true });
   await deploy(beside.description);

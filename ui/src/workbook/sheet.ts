@@ -1,5 +1,5 @@
 import type { Document, EntityDeclaration, EnumDeclaration, Reference } from '../types';
-import { type Cell, type Column, type Failure, columnsOf, comparable, compareCells, enteredCell, failureOf, normalise, same, shownCell, storedFailure, toCell } from './values';
+import { type Cell, type Column, type Failure, type Line, columnsOf, comparable, compareCells, enteredCell, failureOf, normalise, same, shownCell, storedFailure, toCell } from './values';
 
 export type Selection = { rows: readonly number[] | 'all'; columns: readonly number[] | 'all' };
 
@@ -35,9 +35,17 @@ type Op = { type: 'cell'; row: number; column: number; before: Cell; after: Cell
 
 type Step = { ops: Op[]; rows: Set<number>; cells: { row: number; column: number }[]; structure: boolean; added: number[]; refused: Refusal[]; marked: boolean };
 
-const DUPLICATE: Failure = { kind: 'duplicate', message: 'Another row has this key' };
 
 const newStep = (): Step => ({ ops: [], rows: new Set(), cells: [], structure: false, added: [], refused: [], marked: false });
+
+function joined(first: Failure, second: Failure): Failure {
+  const lines = [...linesOf(first), ...linesOf(second)];
+  return { kind: first.kind, message: `${first.message}\n${second.message}`, ...(lines.some(({ check }) => check !== undefined) && { lines }) };
+}
+
+function linesOf({ message, check, lines }: Failure): readonly Line[] {
+  return lines ?? [{ message, ...(check !== undefined && { check }) }];
+}
 
 export class Sheet {
   readonly columns: readonly Column[];
@@ -212,7 +220,7 @@ export class Sheet {
   }
 
   failure(row: number, column: number): Failure | undefined {
-    return this.#failing.get(row)?.get(column) ?? this.#marks.get(row)?.get(column) ?? this.#standing(row, column) ?? (column < this.keyCount && this.#duplicates.has(row) ? DUPLICATE : undefined);
+    return this.#failing.get(row)?.get(column) ?? this.#marks.get(row)?.get(column) ?? this.#standing(row, column) ?? (column < this.keyCount && this.#duplicates.has(row) ? this.#duplicate(row) : undefined);
   }
 
   rowFailure(row: number): Failure | undefined {
@@ -245,7 +253,7 @@ export class Sheet {
       for (const { row, column, failure } of failed) {
         if (!this.has(row) || (column !== undefined && (this.#deleted.has(row) || !this.columns[column]))) continue;
         const [cells, whole] = [this.#marks.get(row), this.#rowMarks.get(row)];
-        if (column === undefined) this.#rowMarks.set(row, whole ? { kind: whole.kind, message: `${whole.message}\n${failure.message}` } : failure);
+        if (column === undefined) this.#rowMarks.set(row, whole ? joined(whole, failure) : failure);
         else if (cells) cells.set(column, failure);
         else this.#marks.set(row, new Map([[column, failure]]));
         step.rows.add(row);
@@ -259,7 +267,7 @@ export class Sheet {
   failed(): CellFailure[] {
     const failures: CellFailure[] = [];
     for (const [row, columns] of this.#failing) for (const [column, failure] of columns) failures.push({ row, column, failure });
-    for (const row of this.#duplicates) for (let column = 0; column < this.keyCount; column++) failures.push({ row, column, failure: DUPLICATE });
+    for (const row of this.#duplicates) for (let column = 0; column < this.keyCount; column++) failures.push({ row, column, failure: this.#duplicate(row) });
     for (const [row, columns] of this.#stored) {
       for (const [column, failure] of columns) if (this.#standing(row, column) && this.#isWritten(row, column) && !this.#failing.get(row)?.has(column)) failures.push({ row, column, failure });
     }
@@ -271,7 +279,7 @@ export class Sheet {
     const failures = this.failed();
     for (const [row, cells] of this.#added) {
       for (let column = 0; column < this.keyCount; column++) {
-        if (cells[column] === null) failures.push({ row, column, failure: { kind: 'nullKey', message: `${this.columns[column]?.name} is empty` } });
+        if (cells[column] === null) failures.push({ row, column, failure: { kind: 'nullKey', message: `${this.columns[column]?.label} needs a value.` } });
       }
     }
     return failures;
@@ -726,6 +734,12 @@ export class Sheet {
     this.#order = kept;
     this.#changed = undefined;
     step.structure = true;
+  }
+
+  #duplicate(row: number): Failure {
+    const cells = this.#cellsOf(row) ?? [];
+    const key = this.columns.slice(0, this.keyCount).map(({ label }, index) => `${label} '${cells[index] ?? ''}'`);
+    return { kind: 'duplicate', message: `${key.map((part, index) => (index === 0 ? part : `${index === 1 ? 'with' : 'and'} ${part}`)).join(' ')} is in more than one row of this change set.` };
   }
 
   #keyOf(cells: readonly Cell[]) {

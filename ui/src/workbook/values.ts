@@ -6,9 +6,11 @@ export type Cell = string | null;
 
 export type Kind = 'text' | 'number' | 'boolean' | 'json';
 
-export type Column = { field: EntityField; name: string; key: boolean; kind: Kind; list: boolean; zoned: boolean; dated: boolean; allowed: ReadonlySet<string> | null };
+export type Column = { field: EntityField; name: string; label: string; key: boolean; kind: Kind; list: boolean; zoned: boolean; dated: boolean; allowed: ReadonlySet<string> | null };
 
-export type Failure = { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check' | 'stored'; message: string };
+export type Line = { message: string; check?: string };
+
+export type Failure = Line & { kind: 'duplicate' | 'nullKey' | 'enum' | 'json' | 'check' | 'stored'; lines?: readonly Line[] };
 
 const DATED = new Set(['date', 'timestamp', 'timestamp without time zone', 'timestamp with time zone', 'timestamptz']);
 const NOT_FINITE = /^(?:nan|[+-]?inf(?:inity)?)$/i;
@@ -23,7 +25,7 @@ export function columnsOf(entity: Pick<EntityDeclaration, 'fields'>, enums: Enum
   return ordered.map((field) => {
     const type = readType(field.type);
     const enumeration = enums.find(({ name }) => name === type.name);
-    return { field, name: field.name, key: field.key, kind: (enumeration ? undefined : (kindOf(type.name) as Kind | undefined)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), dated: DATED.has(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
+    return { field, name: field.name, label: field.declaredName ?? field.name, key: field.key, kind: (enumeration ? undefined : (kindOf(type.name) as Kind | undefined)) ?? 'text', list: type.dimensions > 0, zoned: isStamp(type.name), dated: DATED.has(type.name), allowed: enumeration ? new Set(enumeration.values.map(({ value }) => value)) : null };
   });
 }
 
@@ -201,12 +203,12 @@ export function failureOf(column: Column, value: Cell): Failure | undefined {
   if (column.allowed) {
     const { allowed } = column;
     const unlisted = (column.list ? readList(value) : [value]).find((item) => item !== null && !allowed.has(item));
-    return unlisted === undefined || unlisted === null ? undefined : { kind: 'enum', message: `"${unlisted}" is not one of ${[...allowed].join(', ')}` };
+    return unlisted === undefined || unlisted === null ? undefined : { kind: 'enum', message: invalid(column, value, `one of ${[...allowed].join(', ')}`) };
   }
   if (column.kind !== 'json') return undefined;
   for (const item of column.list ? readList(value) : [value]) {
     const read = item === null ? undefined : parseJson(item);
-    if (read && 'error' in read) return { kind: 'json', message: read.error };
+    if (read && 'error' in read) return { kind: 'json', message: invalid(column, value, 'valid JSON') };
   }
   return undefined;
 }
@@ -215,7 +217,11 @@ export function storedFailure(column: Column, value: Cell): Failure | undefined 
   const unbounded = column.dated ? INFINITE : column.kind === 'number' && !column.allowed ? NOT_FINITE : undefined;
   if (!unbounded || value === null) return undefined;
   const found = (column.list ? readList(value) : [value]).some((item) => item !== null && unbounded.test(item.trim()));
-  return found ? { kind: 'stored', message: `Value '${value}' is not a finite value, which a ${column.field.type} field needs` } : undefined;
+  return found ? { kind: 'stored', message: invalid(column, value, !column.dated ? 'a valid number' : readType(column.field.type).name === 'date' ? 'a valid date' : 'a valid date and time') } : undefined;
+}
+
+function invalid(column: Column, value: string, rest: string) {
+  return `${column.label} '${value}' ${column.list ? 'has a value that is not' : 'is not'} ${rest}.`;
 }
 
 export function choicesFor(column: Column, text: string): { options: string[]; picked: number } | undefined {
@@ -252,11 +258,15 @@ export function shownCell(column: Column, cell: Cell, zone: string): Cell {
 
 export function enteredCell(column: Column, cell: Cell, zone: string): { value: Cell } | { refused: string } {
   if (!column.zoned || cell === null) return { value: cell };
-  if (!column.list) return enteredStamp(cell, zone);
+  const refusal = (rest: string) => ({ refused: invalid(column, cell.trim(), rest) });
+  if (!column.list) {
+    const entered = enteredStamp(cell, zone);
+    return 'refused' in entered ? refusal(entered.refused) : entered;
+  }
   const items: Item[] = [];
   for (const item of readList(cell)) {
     const entered = item === null ? { value: null } : enteredStamp(item, zone);
-    if ('refused' in entered) return entered;
+    if ('refused' in entered) return refusal(entered.refused);
     items.push(entered.value);
   }
   return { value: formatList(items) };

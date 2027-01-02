@@ -16,7 +16,7 @@ const DRIVER = '@filby/in-memory-driver';
 const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
 const ROWS = { compare: false, fields: ['code', 'name'], rows: [['DC', 'Devon Cliffs']] };
 const PREPROCESS = '/admin/entities/Park%20Season/v2/preprocess';
-const FAILURES = { failures: [{ row: 0, field: 'name', message: 'A value is required' }] };
+const FAILURES = { failures: [{ row: 0, field: 'name', message: 'name needs a value.' }] };
 const SETTINGS = { users: [{ userName: 'ada', name: 'Ada Okafor', password: 'ada' }], access: { nobody: {}, users: { ada: { 'parks-staging': ['READ_CHANGES', 'READ_DRAFTS'] } } }, seed: { changes: [], drafts: [], releases: [] } };
 
 function answering(got: Got[]) {

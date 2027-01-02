@@ -2,15 +2,16 @@ import type { Signal } from '@preact/signals';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-preact';
 
 import { plural } from '../../format';
+import type { Failure } from '../values';
 
-type Props = { count: number; index: number; message: string | undefined; refused: Signal<string | undefined>; onGo: (direction: 1 | -1) => void };
+type Props = { count: number; index: number; failure: Failure | undefined; design: string | undefined; refused: Signal<string | undefined>; onGo: (direction: 1 | -1) => void };
 
 const ICON = 14;
 const STAY = { onMouseDown: (event: MouseEvent) => event.preventDefault() };
 
-export function FailureBar({ count, index, message, refused, onGo }: Props) {
-  const said = refused.value ?? message;
-  if (count === 0 && said === undefined) return null;
+export function FailureBar({ count, index, failure, design, refused, onGo }: Props) {
+  const lines = refused.value !== undefined ? [{ message: refused.value }] : failure ? (failure.lines ?? [failure]) : [];
+  if (count === 0 && lines.length === 0) return null;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would draw a frame and a legend around one line
     <div class="sheet-failures" role="group" aria-label="Failures">
@@ -31,7 +32,16 @@ export function FailureBar({ count, index, message, refused, onGo }: Props) {
         </button>
       )}
       <span class="sheet-failure" role="status" aria-label="Failure">
-        {said}
+        {lines.map(({ message, check }, line) => [
+          line > 0 && '\n',
+          check !== undefined && design !== undefined ? (
+            <a class="link" href={design}>
+              {message}
+            </a>
+          ) : (
+            message
+          ),
+        ])}
       </span>
     </div>
   );

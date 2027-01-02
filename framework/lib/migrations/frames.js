@@ -5,8 +5,11 @@ import { csvBlocks } from './csv-reader.js';
 
 const CHUNK_SIZE = 1000;
 
-function frameChunks(frame, directory) {
-  return frame.source ? csvChunks(frame, path.resolve(directory, frame.source)) : dataChunks(frame);
+const ACTIONS = ['SET', 'DELETE', 'POST'];
+const UNPARSED = { MissingQuotes: 'A quoted value is never closed.', InvalidQuotes: 'A quoted value has text after its closing quote.' };
+
+function frameChunks(frame, { directory, filename }) {
+  return frame.source ? csvChunks(frame, path.resolve(directory, frame.source), filename) : dataChunks(frame);
 }
 
 function* dataChunks(frame) {
@@ -15,8 +18,8 @@ function* dataChunks(frame) {
   }
 }
 
-function* csvChunks(frame, csvPath) {
-  const toRow = rowReader(frame, csvPath);
+function* csvChunks(frame, csvPath, filename) {
+  const toRow = rowReader(frame, csvPath, filename);
   let rows = [];
   for (const record of bodyRecords(csvPath)) {
     rows.push(toRow(record));
@@ -66,13 +69,14 @@ function frameAction(action) {
   return canonicalAction === 'POST' ? 'SET' : canonicalAction;
 }
 
-function rowReader(frame, csvPath) {
+function rowReader(frame, csvPath, filename) {
   const { fields, actionColumn, fault, unspecified } = inspectCsv(frame, csvPath);
-  if (fault) throw new Error(`Error parsing ${csvPath}:${fault.row} - ${fault.message}`);
+  const unreadable = ({ row, message }) => new Error(`${filename}: ${frame.source}:${row} (${frame.entity} ${v(frame.version)}) - ${message}`);
+  if (fault) throw unreadable(fault);
   const hasActionColumn = actionColumn !== undefined;
   if (frame.action !== undefined && hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' specifies action '${frame.action}' but ${csvPath} also has an fby_action column`);
   if (frame.action === undefined && !hasActionColumn) throw new Error(`Frame for entity '${frame.entity} ${v(frame.version)}' does not specify an action and ${csvPath} has no fby_action column`);
-  if (unspecified !== undefined) throw new Error(`Error parsing ${csvPath}:${unspecified} - Missing action`);
+  if (unspecified) throw unreadable(unspecified);
   const toData = ({ values }) => Object.fromEntries(fields.map((field, index) => [field, values[index] === '' ? null : values[index]]));
   if (frame.action !== undefined) return (record) => ({ action: frame.action, data: toData(record), location: record.row });
   return (record) => {
@@ -95,23 +99,35 @@ function inspectCsv(frame, csvPath) {
         actionIndex = values.indexOf(actionColumn);
       } else {
         first.misshapen ??= shapeError(header.values, values, row);
-        if (values[actionIndex] === '') first.unspecified ??= row;
+        first.unspecified ??= actionError(actionColumn, values[actionIndex], row);
       }
     }
   }
   const fields = header?.values ?? [];
-  return { fields, actionColumn, fault: first.unparsed ?? duplicateError(fields, header?.row) ?? first.misshapen, unspecified: first.unspecified };
+  return { fields, actionColumn, fault: unparsedError(first.unparsed) ?? duplicateError(fields, header?.row) ?? first.misshapen, unspecified: first.unspecified };
+}
+
+function unparsedError(error) {
+  return error && { message: UNPARSED[error.code] ?? error.message, row: error.row };
 }
 
 function duplicateError(fields, row) {
   const duplicate = fields.find((field, index) => fields.indexOf(field) !== index);
-  return duplicate === undefined ? undefined : { message: `Duplicate column '${duplicate}'`, row };
+  return duplicate === undefined ? undefined : { message: `The column '${duplicate}' appears more than once.`, row };
 }
 
 function shapeError(fields, values, row) {
-  if (values.length < fields.length) return { message: `Too few fields: expected ${fields.length} fields but parsed ${values.length}`, row };
-  if (values.length > fields.length) return { message: `Too many fields: expected ${fields.length} fields but parsed ${values.length}`, row };
-  return undefined;
+  if (values.length === fields.length) return undefined;
+  return { message: `This row has ${counted(values.length, 'value')}, but the header has ${counted(fields.length, 'column')}.`, row };
+}
+
+function actionError(column, action, row) {
+  if (action === undefined || ACTIONS.includes(action.toUpperCase())) return undefined;
+  return { message: action === '' ? `${column} is empty. It must be SET or DELETE.` : `${column} '${action}' is not SET or DELETE.`, row };
+}
+
+function counted(count, noun) {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 function findActionColumn(frame, fields) {

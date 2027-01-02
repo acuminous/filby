@@ -217,7 +217,7 @@ describe('CSV limits', () => {
     it('should refuse as soon as the sql is too long, without reading the rest of the file', () => {
       write({ 'things.csv': `${MANY_ROWS}POST,short\n` });
       const migration = things({ keep: 'things.csv' });
-      throws(() => lengthOf(migration), /Too few fields/);
+      throws(() => lengthOf(migration), /This row has 2 values/);
       throws(() => renderMigration(migration, undefined, undefined, 1000), /The SQL is longer than the longest string JavaScript allows \(1000 characters\)/);
     });
 

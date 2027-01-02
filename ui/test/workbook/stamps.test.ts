@@ -104,7 +104,7 @@ describe('a date and time she enters', () => {
     ['2027-03-28 01:59:59', LONDON],
     ['2027-03-14 02:30', NEW_YORK],
   ])('is refused when the clocks skip it: %s in %s', (typed, zone) => {
-    expect(enteredStamp(typed, zone)).toEqual({ refused: `${typed} is not a time in ${zone}` });
+    expect(enteredStamp(typed, zone)).toEqual({ refused: `a valid date and time in ${zone}` });
   });
 
   it.each(['2027-06-01T09:00:00Z', '2027-06-01 09:00z', '2027-06-01 09:00+01', '2027-06-01 09:00:00+02:00', '2027-06-01T09:00:00-0500', '2027-06-01 09:00 -05:30', '2027-06-01 09:00 UTC', '2027-06-01 09:00 BST', '2027-06-01 09:00 Europe/Paris', '2027-06-01 09:00 America/Argentina/Buenos_Aires', 'infinity', '-infinity', 'Infinity', 'epoch'])('is kept as entered when it names a zone, or needs none: %j', (typed) => {
@@ -112,7 +112,7 @@ describe('a date and time she enters', () => {
   });
 
   it.each(['9am tomorrow', '09:00', '2027-02-30 09:00', '2027-06-01 25:00', '2027-13-01', '01/06/2027 09:00', 'now'])('is refused when it names no zone and is not a date and time the Workbook reads: %j', (typed) => {
-    expect(enteredStamp(typed, LONDON)).toEqual({ refused: `"${typed}" is not a date and time such as 2027-06-01 09:00` });
+    expect(enteredStamp(typed, LONDON)).toEqual({ refused: 'a valid date and time' });
   });
 });
 
@@ -157,9 +157,9 @@ describe('a sheet with dates and times', () => {
     const sheet = tides();
     const row = added(sheet, 2, { [BEACH]: 'SANDY_BAY' });
     const typed = sheet.edit([{ row, column: AT, value: '2027-03-28 01:30' }]);
-    expect(typed.refused).toEqual([{ row, column: AT, reason: 'time', message: '2027-03-28 01:30 is not a time in Europe/London' }]);
+    expect(typed.refused).toEqual([{ row, column: AT, reason: 'time', message: "at '2027-03-28 01:30' is not a valid date and time in Europe/London." }]);
     const pasted = sheet.paste({ rows: [row], column: AT }, [['2027-03-28 01:30', 'Low']]);
-    expect(pasted.refused).toEqual([{ row, column: AT, reason: 'time', message: '2027-03-28 01:30 is not a time in Europe/London' }]);
+    expect(pasted.refused).toEqual([{ row, column: AT, reason: 'time', message: "at '2027-03-28 01:30' is not a valid date and time in Europe/London." }]);
     expect(sheet.edit([{ row: 1, column: SEEN, value: '{"2027-06-01 09:00","2027-03-28 01:30"}' }], 'pasted').refused).toHaveLength(1);
     expect([sheet.value(row, AT), sheet.value(row, TIDE_NAME), sheet.value(1, SEEN)]).toEqual([null, 'Low', '{"2027-06-01 09:00:00+01:00",NULL}']);
   });

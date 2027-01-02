@@ -12,7 +12,7 @@ import { ErrorMessage, Loading } from '../../components/Status';
 import { plural, timeZone } from '../../format';
 import { useKeepAlive } from '../../keepAlive';
 import { useLists } from '../../model';
-import { releasesPath } from '../../routes';
+import { entityPath, releasesPath } from '../../routes';
 import { useServer } from '../../server';
 import { useDrivers } from '../../session';
 import type { EntitySummary } from '../../types';
@@ -185,7 +185,7 @@ function Page({ workbook, entities }: { workbook: Workbook; entities: EntitySumm
           {maxed.value ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         </button>
       </div>
-      {active && <Body key={active.key} tab={active} checked={workbook.checked(active.key)} onCheck={() => workbook.check(active.key)} />}
+      {active && <Body key={active.key} tab={active} design={entityPath(workbook.owner.server, active.name, active.version, 'design')} checked={workbook.checked(active.key)} onCheck={() => workbook.check(active.key)} />}
     </div>
   );
 }
@@ -373,7 +373,7 @@ function Ring({ tab, loaded, total }: { tab: Tab; loaded: number; total: number 
   );
 }
 
-function Body({ tab, checked, onCheck }: { tab: Tab; checked: Checked | undefined; onCheck: () => void }) {
+function Body({ tab, design, checked, onCheck }: { tab: Tab; design: string; checked: Checked | undefined; onCheck: () => void }) {
   const { load } = tab;
   return (
     <div class="workbook-body" role="tabpanel" aria-label={titleOf(tab)}>
@@ -390,7 +390,7 @@ function Body({ tab, checked, onCheck }: { tab: Tab; checked: Checked | undefine
       {load.status === 'error' && <ErrorMessage error={load.error} />}
       {load.status === 'ready' && (
         <div class="workbook-sheet">
-          <SheetView sheet={load.sheet} check={{ run: onCheck, ...(checked && { state: checked }) }} />
+          <SheetView sheet={load.sheet} design={design} check={{ run: onCheck, ...(checked && { state: checked }) }} />
         </div>
       )}
     </div>

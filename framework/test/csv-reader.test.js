@@ -32,7 +32,7 @@ describe('CSV reader, which relies on papaparse.Parser resuming a file where the
     const { data, errors } = papaparse.parse(fs.readFileSync(file, 'utf8'), { delimiter: ',', dynamicTyping: false });
     return {
       records: data.map((values, index) => ({ values, row: index + 1 })).filter(({ values }) => values.length > 1 || values[0] !== ''),
-      errors: errors.map(({ message, row }) => ({ message, row: row + 1 })),
+      errors: errors.map(({ code, message, row }) => ({ code, message, row: row + 1 })),
     };
   }
 

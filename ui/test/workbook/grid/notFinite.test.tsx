@@ -13,7 +13,7 @@ const PARKS = [
   { Code: 'GS', Season: 2026, Name: 'Golden Sands', Grade: 'B', Price: 'NaN' },
   { Code: 'PR', Season: 2026, Name: 'Primrose Valley', Grade: 'A', Price: '8.00' },
 ];
-const NOT_FINITE = "Value 'NaN' is not a finite value, which a NUMERIC(10,2) field needs";
+const NOT_FINITE = "Price 'NaN' is not a valid number.";
 const WORKBOOK = { effective: new Date('2027-06-01T00:00:00Z') };
 
 function shown(check?: Check) {

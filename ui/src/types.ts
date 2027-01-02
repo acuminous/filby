@@ -16,7 +16,7 @@ export type ProjectionSummary = Reference & { description: string | null; root: 
 
 export type EntitySummary = Reference & { description: string | null };
 
-export type EntityField = { name: string; type: string; json?: 'string' | 'number' | null; key: boolean; nullable: boolean; since: number | null };
+export type EntityField = { name: string; declaredName?: string; type: string; json?: 'string' | 'number' | null; key: boolean; nullable: boolean; since: number | null };
 
 export type EntityReference = { entity: Reference; on: { field: string; key: string }[] };
 
